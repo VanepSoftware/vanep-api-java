@@ -1,6 +1,6 @@
 # QA — contract-generation (constitution rule 55)
 
-Run from `VAN-31/1-item-snapshot-and-vehicle`. Run date: 2026-11-25. Result: **41/41 passed**, plus the regressions below.
+Run from `VAN-31/2-pdf-rendering`. Run date: 2026-11-25. Result: **41/41 passed** in `qa.sh`, the PR 2 render check passed, plus the regressions below.
 
 ## How to run
 
@@ -85,3 +85,17 @@ Each one on a fresh copy of a database seeded by this branch.
 | S8 | a client cannot sign by PATCH | 403 | PASS |
 | S9 | no token | 401 | PASS |
 | S10 | unknown contract | 404 | PASS |
+
+### PR 2 — the PDF renders from the jar in a clean container
+
+`scripts/qa/contract-generation/render-check.sh target/vanep-0.0.1-SNAPSHOT.jar` runs `RenderCheck.java` with the classes of the built jar inside `eclipse-temurin:25-jdk-jammy`, after removing every system font (`/usr/share/fonts`, `/usr/local/share/fonts`, `/etc/fonts`), and renders a contract-like HTML of 18 clauses.
+
+| id | scenario | expected | observed | result |
+|---|---|---|---|---|
+| P1 | no font left in the container | 0 font files | 0 | PASS |
+| P2 | the PDF has several pages | ≥ 3 | 5 | PASS |
+| P3 | only the bundled font is used | NotoSans-Regular and NotoSans-Bold | `AAAYIC+NotoSans-Bold AAAPYE+NotoSans-Regular` | PASS |
+| P4 | the accents survive | `João Conceição`, `Colégio São José` | true | PASS |
+| P5 | render time of the three-page HTML with a warm renderer (R8) | recorded | 166 ms, 15.5 KB | PASS |
+
+The rollback of a stored file (upload and generated PDF) is proven by `MediaFileServiceRollbackTest` against the real `LocalStorageService`; no endpoint stores a contract PDF until PR 5.

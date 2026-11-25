@@ -2,6 +2,7 @@ package br.com.vanep.media.service;
 
 import br.com.vanep.media.enums.MediaSlot;
 import br.com.vanep.media.event.MediaDiscardedEvent;
+import br.com.vanep.media.event.MediaStoredEvent;
 import br.com.vanep.media.model.MediaFileModel;
 import br.com.vanep.media.repository.MediaFileRepository;
 import br.com.vanep.media.storage.StorageService;
@@ -100,6 +101,7 @@ public class MediaFileService {
 
     storage.upload(
         media.getObjectKey(), new ByteArrayInputStream(content), mimeType, content.length);
+    events.publishEvent(new MediaStoredEvent(media.getObjectKey()));
 
     return repository.save(media);
   }

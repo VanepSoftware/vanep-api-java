@@ -53,14 +53,14 @@
 > Depends on: PR 1 | Parallel with: —
 > Order: test → dependência → service → media
 
-- [ ] 2.1 Criar branch `VAN-31/2-pdf-rendering` de dentro da branch do PR 1
-- [ ] 2.2 Teste do E4 (`ContractPdfServiceTest`): HTML com "João Conceição", "Colégio São José", "ç", "ã", "é", cláusulas longas e três páginas; o texto extraído pelo PDFBox contém os acentos; todo `TextPosition` do corpo tem ≥ 12 pt; nenhuma linha cortada entre páginas (cada cláusula aparece inteira numa página); a mesma entrada com o mesmo `generatedAt` dá os mesmos bytes
-- [ ] 2.3 Testes da mídia: `store(CONTRACT_PDF, token, bytes, nome)` grava arquivo e linha com `PRIVATE` e `application/pdf`; o slot recusa imagem (400 `media.mime.not_allowed`); em rollback da transação, o objeto some do storage (teste com `TransactionTemplate` e `LocalStorageService` sobre pasta temporária); o `store` de upload apaga o objeto no rollback do mesmo jeito; no commit, o objeto fica
-- [ ] 2.4 Adicionar `io.github.openhtmltopdf:openhtmltopdf-pdfbox` ao `pom.xml` na versão estável mais recente com pelo menos duas semanas de publicada; Noto Sans regular e negrito em `src/main/resources/fonts/` com o `OFL.txt`; `./mvnw dependency:tree` sem conflito de PDFBox
-- [ ] 2.5 `contractdocument.service.ContractPdfService.render(String html, Instant generatedAt)` → `byte[]`, com a fonte registrada e os metadados (criação, produtor) fixos a partir do `generatedAt`. Testes 2.2 verdes
-- [ ] 2.6 `MediaSlot.CONTRACT_PDF` (`contract`, `document`, `Kind.PDF`, `PRIVATE`), com `Kind.PDF` aceitando só `application/pdf` e o limite dos documentos; `MediaStoredEvent(objectKey)` publicado pelo `store` e o ouvinte `AFTER_ROLLBACK` no `MediaStorageCleanupService`. Testes 2.3 verdes
-- [ ] 2.7 `make lint` + `./mvnw verify -B`
-- [ ] 2.8 QA da regra 55 (`render-check.sh`): rodar o renderizador com as classes do jar construído num container limpo, com todas as fontes do sistema apagadas, e conferir que o PDF usa só a fonte do jar, com acentos e mais de uma página; registrar o tempo de renderização de um HTML de três páginas no `qa.md` (R8); prints e vídeo da regra 56 em `pr-assets/van-31/`. Nenhuma rota grava PDF até o PR 5, então a limpeza no rollback fica provada pelo teste de integração da 2.3, com o storage local de verdade
+- [x] 2.1 Criar branch `VAN-31/2-pdf-rendering` de dentro da branch do PR 1
+- [x] 2.2 Teste do E4 (`ContractPdfServiceTest`): HTML com "João Conceição", "Colégio São José", "ç", "ã", "é", cláusulas longas e três páginas; o texto extraído pelo PDFBox contém os acentos; todo `TextPosition` do corpo tem ≥ 12 pt; nenhuma linha cortada entre páginas (cada cláusula aparece inteira numa página); a mesma entrada com o mesmo `generatedAt` dá os mesmos bytes
+- [x] 2.3 Testes da mídia: `store(CONTRACT_PDF, token, bytes, nome)` grava arquivo e linha com `PRIVATE` e `application/pdf`; o slot recusa imagem (400 `media.mime.not_allowed`); em rollback da transação, o objeto some do storage (teste com `TransactionTemplate` e `LocalStorageService` sobre pasta temporária); o `store` de upload apaga o objeto no rollback do mesmo jeito; no commit, o objeto fica
+- [x] 2.4 Adicionar `io.github.openhtmltopdf:openhtmltopdf-pdfbox` ao `pom.xml` na versão estável mais recente com pelo menos duas semanas de publicada; Noto Sans regular e negrito em `src/main/resources/fonts/` com o `OFL.txt`; `./mvnw dependency:tree` sem conflito de PDFBox
+- [x] 2.5 `contractdocument.service.ContractPdfService.render(String html, Instant generatedAt)` → `byte[]`, com a fonte registrada e os metadados (criação, produtor) fixos a partir do `generatedAt`. Testes 2.2 verdes
+- [x] 2.6 `MediaSlot.CONTRACT_PDF` (`contract`, `document`, `Kind.PDF`, `PRIVATE`), com `Kind.PDF` aceitando só `application/pdf` e o limite dos documentos; `MediaStoredEvent(objectKey)` publicado pelo `store` e o ouvinte `AFTER_ROLLBACK` no `MediaStorageCleanupService`. Testes 2.3 verdes
+- [x] 2.7 `make lint` + `./mvnw verify -B`
+- [x] 2.8 QA da regra 55 (`render-check.sh`): rodar o renderizador com as classes do jar construído num container limpo, com todas as fontes do sistema apagadas, e conferir que o PDF usa só a fonte do jar, com acentos e mais de uma página; registrar o tempo de renderização de um HTML de três páginas no `qa.md` (R8); prints e vídeo da regra 56 em `pr-assets/van-31/`. Nenhuma rota grava PDF até o PR 5, então a limpeza no rollback fica provada pelo teste de integração da 2.3, com o storage local de verdade
 
 ## 3. PR 3 — Template versionado e documento do contrato (schema e texto v1)
 
