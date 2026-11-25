@@ -2,6 +2,8 @@ package br.com.vanep.contract.service;
 
 import br.com.vanep.address.model.AddressModel;
 import br.com.vanep.address.repository.AddressRepository;
+import br.com.vanep.city.model.CityModel;
+import br.com.vanep.city.repository.CityRepository;
 import br.com.vanep.clientdriver.enums.RelationshipStatus;
 import br.com.vanep.clientdriver.model.ClientDriverModel;
 import br.com.vanep.clientdriver.repository.ClientDriverRepository;
@@ -9,6 +11,7 @@ import br.com.vanep.clientdriver.service.LinkStatusPolicy;
 import br.com.vanep.contract.dto.ContractCreateRequestDTO;
 import br.com.vanep.contract.dto.ContractItemRequestDTO;
 import br.com.vanep.contract.dto.ContractResponseDTO;
+import br.com.vanep.contract.dto.ContractTokensDTO;
 import br.com.vanep.contract.dto.ContractUpdateRequestDTO;
 import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contract.enums.ContractTermsViolation;
@@ -27,11 +30,13 @@ import br.com.vanep.school.model.SchoolModel;
 import br.com.vanep.school.repository.SchoolRepository;
 import br.com.vanep.trip.service.TripService;
 import br.com.vanep.unlinkedpassenger.service.UnlinkedPassengerService;
+import br.com.vanep.vehicle.repository.VehicleRepository;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
@@ -53,6 +58,8 @@ public class ContractService {
   private final ClientDriverRepository links;
   private final DependentRepository dependents;
   private final SchoolRepository schools;
+  private final CityRepository cities;
+  private final VehicleRepository vehicles;
   private final AddressRepository addresses;
   private final ScheduleService schedules;
   private final ContractTermsPolicy termsPolicy;
@@ -69,6 +76,8 @@ public class ContractService {
       ClientDriverRepository links,
       DependentRepository dependents,
       SchoolRepository schools,
+      CityRepository cities,
+      VehicleRepository vehicles,
       AddressRepository addresses,
       ScheduleService schedules,
       ContractTermsPolicy termsPolicy,
@@ -83,6 +92,8 @@ public class ContractService {
     this.links = links;
     this.dependents = dependents;
     this.schools = schools;
+    this.cities = cities;
+    this.vehicles = vehicles;
     this.addresses = addresses;
     this.schedules = schedules;
     this.termsPolicy = termsPolicy;
@@ -120,7 +131,7 @@ public class ContractService {
     recomputeLinkStatus(link);
     retireMergedPassengers(saved, saved.getItems());
     events.publishEvent(new ContractCreatedEvent(saved.getToken(), link.getToken()));
-    return mapper.toResponse(saved, saved.getItems());
+    return toResponse(saved, saved.getItems());
   }
 
   @Transactional(readOnly = true)
@@ -138,7 +149,8 @@ public class ContractService {
   public Page<ContractResponseDTO> findAll(Pageable pageable) {
     Page<ContractModel> page = contracts.findPage(pageable);
     Map<Long, List<ContractItemModel>> itemsByContract = findItemsByContract(page.getContent());
-    return page.map(contract -> toResponse(contract, itemsByContract));
+    ContractTokensDTO tokens = findTokens(page.getContent(), itemsByContract);
+    return page.map(contract -> toResponse(contract, itemsByContract, tokens));
   }
 
   @Transactional
@@ -173,11 +185,11 @@ public class ContractService {
     ContractModel contract = requireContract(token);
     List<ContractItemModel> restoredItems = items.findByContractIdIn(List.of(contract.getId()));
     if (ContractStatus.SIGNED_AND_NOT_ENDED.contains(contract.getStatus())) {
-      restoredItems.forEach(item -> ensureNoSlotConflict(item));
+      ensureSlotsFree(restoredItems);
     }
     recomputeLinkStatus(contract.getClientDriver());
     retireMergedPassengers(contract, restoredItems);
-    return mapper.toResponse(contract, restoredItems);
+    return toResponse(contract, restoredItems);
   }
 
   void changeStatus(ContractModel contract, ContractStatus target) {
@@ -193,6 +205,9 @@ public class ContractService {
     if (target == ContractStatus.ACTIVE) {
       ensureNoActiveContract(contract.getClientDriver());
     }
+    if (target == ContractStatus.SIGNED) {
+      ensureSlotsFree(items.findByContractIdIn(List.of(contract.getId())));
+    }
     contract.setStatus(target);
     writeKeepingOneActiveContract(() -> contracts.saveAndFlush(contract));
     recomputeLinkStatus(contract.getClientDriver());
@@ -207,7 +222,14 @@ public class ContractService {
     }
     unlinkedPassengers.retireMergedPassengers(
         contract.getClientDriver().getDriver().getId(),
-        contractItems.stream().map(item -> item.getDependent().getId()).toList());
+        contractItems.stream().map(item -> item.getDependentId()).toList());
+  }
+
+  // A signed contract reserves the slot, so two contracts of the same dependent can never both get
+  // there by signing or restoring at once: the lock makes the second one see the first.
+  void ensureSlotsFree(List<ContractItemModel> contractItems) {
+    dependents.lockByIdIn(contractItems.stream().map(item -> item.getDependentId()).toList());
+    contractItems.forEach(item -> ensureNoSlotConflict(item));
   }
 
   boolean inForce(ContractModel contract) {
@@ -238,9 +260,10 @@ public class ContractService {
     AddressModel address = findAddressOf(dependent);
 
     ContractItemModel item = new ContractItemModel();
-    item.setDependent(dependent);
-    item.setSchool(school);
+    item.setDependentId(dependent.getId());
+    item.setSchoolId(school.getId());
     copyPickupAddress(address, item);
+    item.setSnapshot(snapshotOf(dependent, school, address.getCity()));
     item.setSchedule(schedules.create(request.slots()));
     ensureNoSlotConflict(item);
     return item;
@@ -264,8 +287,17 @@ public class ContractService {
         .orElseThrow(() -> unprocessableEntity("contract.item.address_required"));
   }
 
+  ContractItemModel.Snapshot snapshotOf(
+      DependentModel dependent, SchoolModel school, CityModel pickupCity) {
+    return new ContractItemModel.Snapshot(
+        ContractItemModel.Snapshot.CURRENT_VERSION,
+        new ContractItemModel.Snapshot.Dependent(dependent.getName(), dependent.getBirthDate()),
+        new ContractItemModel.Snapshot.School(school.getName()),
+        new ContractItemModel.Snapshot.Pickup(pickupCity.getName(), pickupCity.getState().getUf()));
+  }
+
   void copyPickupAddress(AddressModel address, ContractItemModel item) {
-    item.setPickupCity(address.getCity());
+    item.setPickupCityId(address.getCity().getId());
     item.setPickupZipCode(address.getZipCode());
     item.setPickupStreet(address.getStreet());
     item.setPickupNumber(address.getNumber());
@@ -320,7 +352,7 @@ public class ContractService {
     List<ScheduleSlotModel> taken =
         items
             .findSlotsByDependentIdAndContractStatusIn(
-                item.getDependent().getId(), ContractStatus.SIGNED_AND_NOT_ENDED)
+                item.getDependentId(), ContractStatus.SIGNED_AND_NOT_ENDED)
             .stream()
             .filter(slot -> !Objects.equals(slot.getSchedule().getId(), ownScheduleId))
             .toList();
@@ -346,17 +378,74 @@ public class ContractService {
   }
 
   ContractResponseDTO toResponse(ContractModel contract) {
-    return mapper.toResponse(contract, items.findByContractIdIn(List.of(contract.getId())));
+    return toResponse(contract, items.findByContractIdIn(List.of(contract.getId())));
+  }
+
+  ContractResponseDTO toResponse(
+      ContractModel contract, Collection<ContractItemModel> contractItems) {
+    return mapper.toResponse(
+        contract, contractItems, findTokens(List.of(contract), List.copyOf(contractItems)));
   }
 
   List<ContractResponseDTO> toResponses(List<ContractModel> contractList) {
     Map<Long, List<ContractItemModel>> itemsByContract = findItemsByContract(contractList);
-    return contractList.stream().map(contract -> toResponse(contract, itemsByContract)).toList();
+    ContractTokensDTO tokens = findTokens(contractList, itemsByContract);
+    return contractList.stream()
+        .map(contract -> toResponse(contract, itemsByContract, tokens))
+        .toList();
   }
 
   ContractResponseDTO toResponse(
-      ContractModel contract, Map<Long, List<ContractItemModel>> itemsByContract) {
-    return mapper.toResponse(contract, itemsByContract.getOrDefault(contract.getId(), List.of()));
+      ContractModel contract,
+      Map<Long, List<ContractItemModel>> itemsByContract,
+      ContractTokensDTO tokens) {
+    return mapper.toResponse(
+        contract, itemsByContract.getOrDefault(contract.getId(), List.of()), tokens);
+  }
+
+  ContractTokensDTO findTokens(
+      Collection<ContractModel> contractList, Map<Long, List<ContractItemModel>> itemsByContract) {
+    return findTokens(
+        contractList, itemsByContract.values().stream().flatMap(list -> list.stream()).toList());
+  }
+
+  // One query per kind of token, whatever the number of contracts (rule 17). The queries are
+  // native so a removed dependent, school, city or van still resolves.
+  ContractTokensDTO findTokens(
+      Collection<ContractModel> contractList, List<ContractItemModel> contractItems) {
+    return new ContractTokensDTO(
+        tokensOf(
+            idsOf(contractItems, item -> item.getDependentId()),
+            ids ->
+                indexTokens(
+                    dependents.findTokensByIdIn(ids), row -> row.getId(), row -> row.getToken())),
+        tokensOf(
+            idsOf(contractItems, item -> item.getSchoolId()),
+            ids ->
+                indexTokens(
+                    schools.findTokensByIdIn(ids), row -> row.getId(), row -> row.getToken())),
+        tokensOf(
+            idsOf(contractItems, item -> item.getPickupCityId()),
+            ids ->
+                indexTokens(
+                    cities.findTokensByIdIn(ids), row -> row.getId(), row -> row.getToken())),
+        tokensOf(
+            idsOf(contractList, contract -> contract.getVehicleId()),
+            ids ->
+                indexTokens(
+                    vehicles.findTokensByIdIn(ids), row -> row.getId(), row -> row.getToken())));
+  }
+
+  <T> List<Long> idsOf(Collection<T> rows, Function<T, Long> id) {
+    return rows.stream().map(id).filter(value -> value != null).distinct().toList();
+  }
+
+  Map<Long, String> tokensOf(List<Long> ids, Function<List<Long>, Map<Long, String>> find) {
+    return ids.isEmpty() ? Map.of() : find.apply(ids);
+  }
+
+  <T> Map<Long, String> indexTokens(List<T> rows, Function<T, Long> id, Function<T, String> token) {
+    return rows.stream().collect(Collectors.toMap(id, token));
   }
 
   Map<Long, List<ContractItemModel>> findItemsByContract(List<ContractModel> contractList) {

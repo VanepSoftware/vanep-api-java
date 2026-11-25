@@ -100,13 +100,19 @@ public class ClientDayService {
         contractItems.findActiveOfClientBetween(
             client.getId(), today, today.plusDays(DAYS_TO_LOOK_AHEAD));
 
+    Map<Long, String> dependentTokens = dependentTokensOf(items);
     Map<VanKey, List<RiderSlot>> slotsByVan = new LinkedHashMap<>();
     for (ContractItemModel item : items) {
       DriverModel driver = item.getContract().getClientDriver().getDriver();
       for (ScheduleSlotModel slot : slotsOn(item, today)) {
         slotsByVan
             .computeIfAbsent(new VanKey(driver, slot.getShift()), key -> new ArrayList<>())
-            .add(new RiderSlot(item.getDependent(), slot.getLeg(), slot.getPickupTime()));
+            .add(
+                new RiderSlot(
+                    dependentTokens.get(item.getDependentId()),
+                    item.getSnapshot().dependent().name(),
+                    slot.getLeg(),
+                    slot.getPickupTime()));
       }
     }
 
@@ -179,12 +185,23 @@ public class ClientDayService {
   private List<ClientDayChildDTO> childrenWithoutVan(
       ClientModel client, List<ContractItemModel> items) {
     Set<Long> covered =
-        items.stream().map(item -> item.getDependent().getId()).collect(Collectors.toSet());
+        items.stream().map(item -> item.getDependentId()).collect(Collectors.toSet());
     return dependentRepository.findByClientId(client.getId()).stream()
         .filter(dependent -> !dependent.isSelf() && !covered.contains(dependent.getId()))
         .sorted(Comparator.comparing(DependentModel::getName))
         .map(dependent -> new ClientDayChildDTO(dependent.getToken(), dependent.getName()))
         .toList();
+  }
+
+  // The item keeps the dependent's id and the name it was contracted with; one native query for
+  // all the tokens, which also finds a removed dependent.
+  private Map<Long, String> dependentTokensOf(List<ContractItemModel> items) {
+    List<Long> ids = items.stream().map(item -> item.getDependentId()).distinct().toList();
+    if (ids.isEmpty()) {
+      return Map.of();
+    }
+    return dependentRepository.findTokensByIdIn(ids).stream()
+        .collect(Collectors.toMap(row -> row.getId(), row -> row.getToken()));
   }
 
   private static boolean isInForce(ContractModel contract, LocalDate date) {
@@ -253,9 +270,8 @@ public class ClientDayService {
         .forEach(
             slot ->
                 riders.putIfAbsent(
-                    slot.dependent().getToken(),
-                    new ClientDayRiderDTO(
-                        slot.dependent().getToken(), slot.dependent().getName())));
+                    slot.dependentToken(),
+                    new ClientDayRiderDTO(slot.dependentToken(), slot.dependentName())));
 
     LocalTime boardingStart = earliest(slots, RouteLeg.OUTBOUND);
     LocalTime boardingEnd =
@@ -344,5 +360,6 @@ public class ClientDayService {
     }
   }
 
-  private record RiderSlot(DependentModel dependent, RouteLeg leg, LocalTime pickupTime) {}
+  private record RiderSlot(
+      String dependentToken, String dependentName, RouteLeg leg, LocalTime pickupTime) {}
 }

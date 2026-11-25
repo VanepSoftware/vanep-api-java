@@ -206,8 +206,8 @@ check_sql_rejected K7 "zero installments" contract_installments_check "$QA_LINK;
 check_sql_rejected K8 "due day 29" contract_due_day_check "$QA_LINK; $(ended qac1 2027-02-01 2027-12-17 4200 12 29)"
 check_sql_accepted K9 "due day 28 and one installment" "$QA_LINK; $(ended qac1 2027-02-01 2027-12-17 4200 1 28)"
 check_sql_rejected K10 "two live contracts with the same token" contract_token_active_key "$QA_LINK; $(ended qac1); $(ended qac1)"
-ITEM="insert into contract_item (token, contract_id, dependent_id, school_id, pickup_city_id, pickup_street, schedule_id) select"
-item_row() { echo "$ITEM '$1', (select id from contract where token = 'qac1'), d.id, d.school_id, a.city_id, $2, $3 from dependent d join address a on a.id = d.address_id order by d.id limit 1"; }
+ITEM="insert into contract_item (token, contract_id, dependent_id, school_id, pickup_city_id, pickup_street, schedule_id, snapshot) select"
+item_row() { echo "$ITEM '$1', (select id from contract where token = 'qac1'), d.id, d.school_id, a.city_id, $2, $3, '{\"version\": 1, \"dependent\": {}, \"school\": {}, \"pickup\": {}}' from dependent d join address a on a.id = d.address_id order by d.id limit 1"; }
 check_sql_rejected K11 "two items sharing one schedule" contract_item_schedule_id_active_key \
   "$QA_LINK; $ACTIVE_CONTRACT; $NEW_SCHEDULE; $(item_row qai1 a.street "$LAST_SCHEDULE"); $(item_row qai2 a.street "$LAST_SCHEDULE")"
 check_sql_rejected K13 "an item without a pickup street" pickup_street \

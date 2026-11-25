@@ -13,6 +13,7 @@ public record ContractResponseDTO(
     String clientName,
     String driverToken,
     String driverName,
+    String vehicleToken,
     ContractStatus status,
     LocalDate startsOn,
     LocalDate endsOn,

@@ -288,7 +288,7 @@ put_under_review "$FABIO_D"
 request GET /api/drivers/recommended "$ANA"
 expect V1 "a driver under review is not recommended" 200 \
   '.totalElements == 2 and ([.content[].name] | index("Fabio Teixeira")) == null'
-request POST "/api/drivers/$FABIO_D/reject" "$ADMIN" '{"reason":"Unreadable document"}'
+request POST "/api/drivers/$FABIO_D/reject" "$ADMIN" '{"reasonCode":"DATA_MISMATCH","reason":"Unreadable document"}'
 expect V2 "the admin rejects the driver" 200 '.approvalStatus == "REJECTED" and .available == false'
 check V3 "a rejected driver stays unavailable" f "$(is_available "$FABIO_D")"
 put_under_review "$FABIO_D"
@@ -989,8 +989,8 @@ expect T15 "the contract ends" 200 '.status == "ENDED"'
 check T16 "two removals at once after the contract ended: one 204, one 404" "204 404" \
   "$(in_parallel DELETE "$ANA" "" "/api/dependent/$RAFA" "/api/dependent/$RAFA")"
 request GET "/api/contracts/$RAFA_CONTRACT" "$ADMIN"
-expect T17 "the ended contract stays readable, without the removed dependent's item until phase 3 (R14)" 200 \
-  '.status == "ENDED" and .items == []'
+expect T17 "the ended contract keeps the removed dependent's item, read from its snapshot (R14)" 200 \
+  ".status == \"ENDED\" and (.items | map(.dependentToken) == [\"$RAFA\"])"
 request DELETE "/api/dependent/$MARINA" "$BRUNO"
 expect T18 "another client still cannot remove the dependent" 403
 create_qa_driver() {

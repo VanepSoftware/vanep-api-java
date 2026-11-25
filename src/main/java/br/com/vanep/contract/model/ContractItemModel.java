@@ -1,9 +1,7 @@
 package br.com.vanep.contract.model;
 
-import br.com.vanep.city.model.CityModel;
-import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.schedule.model.ScheduleModel;
-import br.com.vanep.school.model.SchoolModel;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -17,13 +15,16 @@ import jakarta.persistence.OneToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 import lombok.Getter;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.SoftDelete;
 import org.hibernate.annotations.SoftDeleteType;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "contract_item")
@@ -42,17 +43,20 @@ public class ContractItemModel {
   @JoinColumn(name = "contract_id", nullable = false)
   private ContractModel contract;
 
-  @ManyToOne(fetch = FetchType.EAGER, optional = false)
-  @JoinColumn(name = "dependent_id", nullable = false)
-  private DependentModel dependent;
+  // Plain ids, not associations: Hibernate hides a soft-deleted row in every join, which would
+  // hide the item of a contract that outlives its dependent, school or city.
+  @Column(name = "dependent_id", nullable = false, updatable = false)
+  private Long dependentId;
 
-  @ManyToOne(fetch = FetchType.EAGER, optional = false)
-  @JoinColumn(name = "school_id", nullable = false)
-  private SchoolModel school;
+  @Column(name = "school_id", nullable = false, updatable = false)
+  private Long schoolId;
 
-  @ManyToOne(fetch = FetchType.EAGER, optional = false)
-  @JoinColumn(name = "pickup_city_id", nullable = false)
-  private CityModel pickupCity;
+  @Column(name = "pickup_city_id", nullable = false, updatable = false)
+  private Long pickupCityId;
+
+  @JdbcTypeCode(SqlTypes.JSON)
+  @Column(nullable = false, updatable = false, columnDefinition = "jsonb")
+  private Snapshot snapshot;
 
   @Column(name = "pickup_zip_code", length = 8)
   private String pickupZipCode;
@@ -89,5 +93,19 @@ public class ContractItemModel {
     if (token == null) {
       token = UUID.randomUUID().toString().replace("-", "").substring(0, 25);
     }
+  }
+
+  @JsonIgnoreProperties(ignoreUnknown = true)
+  public record Snapshot(int version, Dependent dependent, School school, Pickup pickup) {
+    public static final int CURRENT_VERSION = 1;
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Dependent(String name, LocalDate birthDate) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record School(String name) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Pickup(String cityName, String stateUf) {}
   }
 }
