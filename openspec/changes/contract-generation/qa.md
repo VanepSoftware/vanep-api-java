@@ -1,10 +1,10 @@
 # QA — contract-generation (constitution rule 55)
 
-Run from `VAN-31/4-credentials`. Run date: 2026-11-28. Result: **94/94 passed** in `qa.sh`, the PR 2 render check passed, plus the regressions below.
+Run from `VAN-31/5-generation-on-accept`. Run date: 2026-11-28. Result: **130/130 passed** in `qa.sh`, the PR 2 render check passed, plus the regressions below.
 
 ## How to run
 
-The script writes rows (contracts, items, a second van), ends the seed's contract and renames a dependent, so it only points at a throwaway database seeded on an empty schema.
+The script writes rows (contracts, items, a second van), ends the seed's contract, renames a dependent, breaks credentials and accepts a proposal, so it only points at a throwaway database seeded on an empty schema. `QA_MEDIA_ROOT` must point at the API's `MEDIA_STORAGE_ROOT`, to compare the stored PDF with its recorded hash.
 
 ```bash
 # 1. Throwaway Postgres, seeded by the API of `main` (V86): seed on, Places pointed at
@@ -23,9 +23,9 @@ Each one on a fresh copy of a database seeded by this branch.
 
 | QA | Result |
 |---|---|
-| `scripts/qa/contract-core/qa.sh` | all passed (its SQL insert of an item now carries a snapshot) |
-| `scripts/qa/service-request-proposal/qa.sh` | 563/563 on PR 1 and again on PR 4 (T17 now expects the removed dependent's item; V2 sends the `reasonCode` the reject requires since VAN-86) |
-| `scripts/qa/driver-students-family/qa.sh` | 70/70 |
+| `scripts/qa/contract-core/qa.sh` | all passed on PR 1 and PR 5 (its SQL insert of an item now carries a snapshot; C1 and the setup guard count Fernanda's seeded contract) |
+| `scripts/qa/service-request-proposal/qa.sh` | 563/563 on PR 1, PR 4 and PR 5 (T17 expects the removed dependent's item; V2 sends the `reasonCode` the reject requires since VAN-86; every accept sends the consent, Y25 expects the generated contract, and the admin cancels it so the later scenarios can edit Lucas) |
+| `scripts/qa/driver-students-family/qa.sh` | 70/70 on PR 1 and PR 5 |
 | `scripts/qa/driver-credentials-review/qa.sh` | on PR 4: 307 passed up to the e-mail section, which was not run (it needs mail on and empties the local Mailpit inbox); `Z1x` needs the API in a zone whose date differs from São Paulo's (`TZ=UTC`, `QA_JVM_ZONE=UTC`) and `QA_MEDIA_ROOT` |
 
 ## Results
@@ -86,6 +86,54 @@ Each one on a fresh copy of a database seeded by this branch.
 | S8 | a client cannot sign by PATCH | 403 | PASS |
 | S9 | no token | 401 | PASS |
 | S10 | unknown contract | 404 | PASS |
+
+### PR 5 — the acceptance generates the contract
+Ana accepts Gustavo's current proposal for Lucas (the one PR 4 left SENT). Before that, she clears her personal address once and puts it back (G25 to G26). The accept time is measured with `curl` (R8).
+
+| id | scenario | expected | result |
+|---|---|---|---|
+| G1 | no body: the consent is required | 400 | PASS |
+| G1.1 | nothing changed | SENT|ANSWERED|0 | PASS |
+| G2 | an empty body | 400 | PASS |
+| G2.1 | nothing changed | SENT|ANSWERED|0 | PASS |
+| G3 | consent refused | 400 | PASS |
+| G3.1 | nothing changed | SENT|ANSWERED|0 | PASS |
+| G4 | a consent that is not a boolean | 400 | PASS |
+| G5 | malformed JSON | 400 | PASS |
+| G5.1 | nothing changed | SENT|ANSWERED|0 | PASS |
+| G25 | without the personal address, a missing consent still answers first | 400 | PASS |
+| G26 | the client cleared the personal address | 422 | PASS |
+| G26.1 | nothing changed | SENT|ANSWERED|0 | PASS |
+| G6.0 | Lucas already has the same slots in a SIGNED contract with Fabio | 1 | PASS |
+| G6 | the slot is taken by a signed contract | 409 | PASS |
+| G6.1 | nothing changed | SENT|ANSWERED|0 | PASS |
+| G7 | the admin cancels the signed contract (frees the slots) | 200 | PASS |
+| G8 | the acceptance generates the contract (time 0.259188s) | 200 | PASS |
+| G9 | the contract awaits signatures, with the offered van and the proposal's terms | AWAITING_SIGNATURES|true|true | PASS |
+| G10 | the request is converted and the link still PENDING | CONVERTED|PENDING | PASS |
+| G11 | each item has its own schedule, copied from the proposal | t | PASS |
+| G12 | the copied slots are the proposal's | 0 | PASS |
+| G13 | the document is a private PDF under the contract's folder | PRIVATE|application/pdf|contract/51f1fb179533498eb35e275dd/document/ | PASS |
+| G14 | the stored PDF matches the recorded SHA-256 | fe28f13bc64d8b0ac6318953c91c3e071177e2503bba276aa7e2735b827895ba | PASS |
+| G27 | the snapshot qualifies both parties by their personal address | Rua das Acácias|Avenida Paulista | PASS |
+| G15 | the terms snapshot has the consent at the acceptance moment | t | PASS |
+| G16 | the snapshot names the van and the credentials | t | PASS |
+| G17 | accepting the same proposal again | 409 | PASS |
+| G17.1 | still one contract for the proposal | 1 | PASS |
+| G18 | the client's view of the proposal has the contract token | 200 | PASS |
+| G19 | the driver's chain has it too | 200 | PASS |
+| G20 | the driver reads the generated contract with the van | 200 | PASS |
+| G22 | the link with a contract in progress cannot be blocked | 422 | PASS |
+| G23 | the driver gets one PROPOSAL_ACCEPTED with the contract token | 200 | PASS |
+| G24 | no CONTRACT_CREATED for a generated contract | 0 | PASS |
+
+### PR 5 — the seed's accepted proposal
+The seed now has a family of its own (Fernanda Dias and Pedro) with a proposal from Helena accepted through `ProposalService.accept`, so no older QA script meets a contract in progress.
+
+| id | scenario | expected | result |
+|---|---|---|---|
+| E1 | Fernanda's proposal from Helena is accepted with a contract awaiting signatures | ACCEPTED|AWAITING_SIGNATURES | PASS |
+| E2 | its PDF is on the volume with the recorded hash | dcfa58ac04124cc47d13ba0757a3ef59ec48382c2f9b37aa42973039ad89d6b6 | PASS |
 
 ### PR 4 — school transport credentials on sending and accepting
 Gustavo (seed) sends a new version of the proposal to Ana while one credential at a time is broken by SQL, with and without the personal address, then Ana accepts after the inspection expires and after Gustavo clears the address. Then Gustavo offers the seed's second van, whose inspection was sent with its file and awaits review: both parties read the proposal and their lists while the admin rejects and then approves the inspection through the review route, and Ana's accept waits meanwhile.

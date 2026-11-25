@@ -110,9 +110,9 @@ cleanup() {
 trap cleanup EXIT
 
 echo "== setup"
-[[ $(count client_driver) == 2 && $(count contract) -le 1 && $(count service_request) == 1 \
+[[ $(count client_driver) == 3 && $(count contract) -le 2 && $(count service_request) == 2 \
   && $(count driver_service_area) == 0 ]] || {
-  echo "SETUP FAIL | needs a database seeded on an empty schema (the seed link, the seeded request and its link, no service areas)" >&2
+  echo "SETUP FAIL | needs a database seeded on an empty schema (Ana's two links, Fernanda's accepted request and its link, no service areas)" >&2
   exit 1
 }
 ADMIN=$(login "$ADMIN_EMAIL")
@@ -1325,6 +1325,15 @@ adjustments_of() {
   sql "select count(*) from proposal_adjustment where proposal_id = (select id from proposal where token = '$1')"
 }
 
+# Since VAN-31 an acceptance generates a contract awaiting signatures, which locks the dependent;
+# the admin cancels it (D11 of contract-generation) so the scenarios after it can edit Lucas.
+cancel_generated_contract() {
+  local contract
+  contract=$(sql "select c.token from contract c join proposal p on p.resulting_contract_id = c.id where p.token = '$1'")
+  request PATCH "/api/contracts/$contract" "$ADMIN" '{"status": "CANCELLED"}'
+  [[ $RESP_STATUS == 200 ]] || { echo "SETUP FAIL | cancel the contract of $1 | HTTP $RESP_STATUS $RESP_BODY" >&2; return 1; }
+}
+
 link_contracts() {
   sql "select count(contract.id) || ' ' || min(link.status) from client_driver link left join contract on contract.client_driver_id = link.id
        where link.id = (select client_driver_id from service_request where token = '$1')"
@@ -1629,7 +1638,7 @@ request GET "$DRIVER_P/$G_P4" "$GUSTAVO"
 expect Y17 "Gustavo sees the four adjustments, in order" 200 \
   '(.adjustments | map(.field)) == ["PRICE", "SCHEDULE", "PRICE", "OTHER"] and .status == "SENT"'
 DRIVER_SENT_VIEW=$RESP_BODY
-request POST "$CLIENT_P/$G_P1/accept" "$ANA"
+request POST "$CLIENT_P/$G_P1/accept" "$ANA" "$CONSENT"
 expect Y18 "accepting version 1, superseded" 409 "$NOT_CURRENT"
 request POST "$CLIENT_P/$G_P2/decline" "$ANA"
 expect Y19 "declining version 2, withdrawn" 409 "$NOT_CURRENT"
@@ -1644,15 +1653,16 @@ check Y23 "the old versions and the current one did not change" "SUPERSEDED,WITH
 request GET "$CLIENT_P/$G_P4" "$ANA"
 CLIENT_SENT_VIEW=$RESP_BODY
 G_LINK=$(link_contracts "$G_REQ")
-request POST "$CLIENT_P/$G_P4/accept" "$ANA"
+request POST "$CLIENT_P/$G_P4/accept" "$ANA" "$CONSENT"
 expect Y24 "Ana accepts version 4" 200 '.status == "ACCEPTED" and .acceptedAt != null'
-check Y25 "the request is CONVERTED, no contract was created and the link status did not change" \
-  "CONVERTED $G_LINK" "$(request_status "$G_REQ") $(link_contracts "$G_REQ")"
+check Y25 "the request is CONVERTED, one contract was generated (VAN-31) and the link is still PENDING" \
+  "CONVERTED $(( ${G_LINK%% *} + 1 )) PENDING" "$(request_status "$G_REQ") $(link_contracts "$G_REQ")"
+cancel_generated_contract "$G_P4"
 request GET "$CLIENT_SR/$G_REQ" "$ANA"
 expect Y41 "the CONVERTED request carries the accepted version, with nothing pending" 200 \
   ".status == \"CONVERTED\" and .currentProposal.token == \"$G_P4\" and .currentProposal.status == \"ACCEPTED\"
    and .currentProposal.hasPendingAdjustment == false"
-UNCHANGED='del(.status, .acceptedAt, .updatedAt)'
+UNCHANGED='del(.status, .acceptedAt, .contractToken, .updatedAt)'
 request GET "$CLIENT_P/$G_P4" "$ANA"
 check Y26 "Ana reads the accepted proposal exactly as it was sent" "$(jq -S "$UNCHANGED" <<<"$CLIENT_SENT_VIEW")" \
   "$(jq -S "$UNCHANGED" <<<"$RESP_BODY")"
@@ -1662,7 +1672,9 @@ check Y28 "accept, decline, adjustment and withdrawal after the accept" "409 409
   "$(for route in "$CLIENT_P/$G_P4/accept $ANA" "$CLIENT_P/$G_P4/decline $ANA" "$CLIENT_P/$G_P4/adjustments $ANA" \
        "$DRIVER_P/$G_P4/withdraw $GUSTAVO"; do
        read -r path token <<<"$route"
-       if [[ $path == *"/adjustments" ]]; then request POST "$path" "$token" "$PRICE_ADJUSTMENT"; else request POST "$path" "$token"; fi
+       if [[ $path == *"/adjustments" ]]; then request POST "$path" "$token" "$PRICE_ADJUSTMENT"
+       elif [[ $path == *"/accept" ]]; then request POST "$path" "$token" "$CONSENT"
+       else request POST "$path" "$token"; fi
        printf '%s ' "$RESP_STATUS"
      done | sed 's/ $//')"
 request POST "$DRIVER_SR/$G_REQ/proposals" "$GUSTAVO" "$P_BODY"
@@ -1684,7 +1696,7 @@ request POST "$DRIVER_SR/$F_REQ/proposals" "$FABIO" "$(p_body "$FABIO_VAN" "$LUC
 expect Y35 "a new version after the decline" 409 "$NOT_OPEN_FOR_PROPOSALS"
 H_P1=$(send_proposal "$HELENA" "$H_REQ" "$(p_body "$HELENA_VAN" "$LUCAS_ITEM")")
 sql "update proposal set valid_until = now() - interval '1 minute' where token = '$H_P1'" >/dev/null
-request POST "$CLIENT_P/$H_P1/accept" "$ANA"
+request POST "$CLIENT_P/$H_P1/accept" "$ANA" "$CONSENT"
 expect Y36 "accepting a proposal past its validity, before the sweep" 409 '.detail == "Esta proposta venceu."'
 check Y37 "it is still SENT and the request ANSWERED" "SENT ANSWERED" "$(proposal_status "$H_P1") $(request_status "$H_REQ")"
 request POST "$DRIVER_P/$H_P1/withdraw" "$HELENA"
@@ -1715,7 +1727,7 @@ request GET "/api/vehicles/$HELENA_VAN" "$HELENA"
 HELENA_VAN_BODY=$(jq -c '{plate, brand, model, manufactureYear, color, capacity}' <<<"$RESP_BODY")
 request PUT "/api/vehicles/$HELENA_VAN" "$HELENA" "$(jq -c '.plate = "VAN9Z99"' <<<"$HELENA_VAN_BODY")"
 expect Z1 "Helena changes the plate of the offered van" 200 '.plate == "VAN9Z99"'
-request POST "$CLIENT_P/$H_P2/accept" "$ANA"
+request POST "$CLIENT_P/$H_P2/accept" "$ANA" "$CONSENT"
 expect Z2 "Ana accepts after the plate changed" 409 "$STALE"
 request GET "$CLIENT_P/$H_P2" "$ANA"
 expect Z3 "the proposal is still SENT and shows the plate it was sent with" 200 '.status == "SENT" and .vehicle.plate == "VAN3C45"'
@@ -1731,7 +1743,7 @@ LUCAS_ADDRESS=$(sql "select json_build_object('cityToken', city.token, 'street',
                      where dependent.token = '$LUCAS'")
 request PATCH "/api/dependent/$LUCAS" "$ANA" "$(jq -c '{address: (.neighborhood = "Vila Mariana")}' <<<"$LUCAS_ADDRESS")"
 expect Z5 "the family moves Lucas to another neighborhood after the proposal" 200
-request POST "$CLIENT_P/$F_P2/accept" "$ANA"
+request POST "$CLIENT_P/$F_P2/accept" "$ANA" "$CONSENT"
 expect Z6 "Ana accepts after the move" 409 "$STALE"
 check Z7 "the proposal stays SENT and the request ANSWERED" "SENT ANSWERED" "$(proposal_status "$F_P2") $(request_status "$F_REQ")"
 request PATCH "/api/dependent/$LUCAS" "$ANA" "$(jq -c '{address: .}' <<<"$LUCAS_ADDRESS")"
@@ -1741,7 +1753,8 @@ request PATCH "/api/dependent/$LUCAS" "$ANA" \
   "$(jq -c '{name: "Lucas Souza Prado", phone: "11988887777", birthDate: (.birthDate | split("-") | .[2] = (if .[2] == "02" then "03" else "02" end) | join("-"))}' <<<"$LUCAS_PERSONAL")"
 expect Z8 "Ana corrects Lucas's name, phone and birth date" 200 '.name == "Lucas Souza Prado"'
 check Z9 "two accepts at once after the correction: one 200, one 409" "200 409" \
-  "$(in_parallel POST "$ANA" "" "$CLIENT_P/$F_P2/accept" "$CLIENT_P/$F_P2/accept")"
+  "$(in_parallel POST "$ANA" "$CONSENT" "$CLIENT_P/$F_P2/accept" "$CLIENT_P/$F_P2/accept")"
+cancel_generated_contract "$F_P2"
 check Z10 "the corrected name did not block it: ACCEPTED, the request CONVERTED" "ACCEPTED CONVERTED" \
   "$(proposal_status "$F_P2") $(request_status "$F_REQ")"
 G_REQ=$(send_request "$(sr_body "$GUSTAVO_D" "" "$LUCAS_WEEK")")
@@ -1753,7 +1766,7 @@ check Z12 "the pair has a single SENT proposal, version 2" "1 2" \
           where client_driver_id = (select client_driver_id from service_request where token = '$G_REQ') and status = 'SENT'")"
 G_CURRENT=$(sql "select token from proposal where status = 'SENT'
                  and service_request_id = (select id from service_request where token = '$G_REQ')")
-RACE=$(race "$CLIENT_P/$G_CURRENT/accept" "$ANA" "" "$DRIVER_SR/$G_REQ/proposals" "$GUSTAVO" "$P_BODY")
+RACE=$(race "$CLIENT_P/$G_CURRENT/accept" "$ANA" "$CONSENT" "$DRIVER_SR/$G_REQ/proposals" "$GUSTAVO" "$P_BODY")
 check Z13 "Ana accepts while Gustavo sends a new version: exactly one wins, the other gets 409" "ok" \
   "$([[ $RACE == "200 409" || $RACE == "409 201" ]] && echo ok || echo "$RACE")"
 if [[ $RACE == "200 409" ]]; then RACE_WINNER="ACCEPTED CONVERTED"; else RACE_WINNER="SENT ANSWERED"; fi

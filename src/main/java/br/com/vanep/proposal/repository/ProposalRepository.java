@@ -141,6 +141,17 @@ public interface ProposalRepository extends JpaRepository<ProposalModel, Long> {
   @Query(
       """
       update ProposalModel proposal
+      set proposal.resultingContractId = :contractId, proposal.updatedAt = instant
+      where proposal.id = :id
+        and proposal.status = br.com.vanep.proposal.enums.ProposalStatus.ACCEPTED
+        and proposal.resultingContractId is null
+      """)
+  int recordResultingContract(Long id, Long contractId);
+
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(
+      """
+      update ProposalModel proposal
       set proposal.status = br.com.vanep.proposal.enums.ProposalStatus.DECLINED,
         proposal.declineReason = :declineReason, proposal.updatedAt = instant
       where proposal.id = :id

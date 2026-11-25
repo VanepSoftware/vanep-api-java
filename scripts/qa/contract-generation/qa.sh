@@ -81,8 +81,9 @@ check_sql_rejected M5 "CHECK refuses a snapshot without its keys" contract_item_
   "update contract_item set snapshot = '{\"version\": 1}' where token = 'qaendeditem00000000000001'"
 check_sql_rejected M6 "snapshot is NOT NULL" "null value" \
   "update contract_item set snapshot = null where token = 'qaendeditem00000000000001'"
-check M7 "contract.vehicle_id exists, null on old contracts" "0" \
-  "$(sql "select count(*) from contract where vehicle_id is not null")"
+check M7 "contract.vehicle_id exists, null on the contracts created before V87" "0" \
+  "$(sql "select count(*) from contract where vehicle_id is not null
+          and created_at < (select installed_on from flyway_schema_history where version = '87')")"
 check M8 "partial index on contract.vehicle_id" "1" \
   "$(sql "select count(*) from pg_indexes where indexname = 'contract_vehicle_idx'")"
 check_sql_rejected M9 "vehicle_id must reference a vehicle" contract_vehicle_id_fkey \
@@ -415,6 +416,126 @@ expect K26.1 "nor the driver's list" 200 '.awaitingCredentials == false and .pen
 sql "update vehicle_document set status = 'PENDING', document_number = null, expires_at = null, reviewed_by = null, reviewed_at = null, review_method = null where token = '$REVIEW_DOC'" >/dev/null
 request POST "$DRIVER_SR/$G_REQUEST/proposals" "$GUSTAVO" "$SEND_BODY"
 expect K27 "a new version with the first van leaves the request as the next sections expect" 201 '.awaitingCredentials == false'
+G_PROPOSAL=$(jq -r .token <<<"$RESP_BODY")
+
+table "PR 5 — the acceptance generates the contract"
+MEDIA_ROOT="${QA_MEDIA_ROOT:?set QA_MEDIA_ROOT to the MEDIA_STORAGE_ROOT of the API under test}"
+ACCEPT="/api/clients/me/proposals/$G_PROPOSAL/accept"
+contracts_of_link() {
+  sql "select count(*) from contract c join proposal p on p.client_driver_id = c.client_driver_id where p.token = '$G_PROPOSAL'"
+}
+CONTRACTS_BEFORE=$(contracts_of_link)
+nothing_accepted() {
+  check "$1.1" "nothing changed" "SENT|ANSWERED|$CONTRACTS_BEFORE" \
+    "$(sql "select p.status || '|' || r.status from proposal p join service_request r on r.id = p.service_request_id where p.token = '$G_PROPOSAL'")|$(contracts_of_link)"
+}
+request POST "$ACCEPT" "$ANA"
+expect G1 "no body: the consent is required" 400 '.code == "proposal.accept.consent_required" and .field == "childDataConsent"'
+nothing_accepted G1
+request POST "$ACCEPT" "$ANA" '{}'
+expect G2 "an empty body" 400 '.field == "childDataConsent" and (.detail | length) > 0'
+nothing_accepted G2
+request POST "$ACCEPT" "$ANA" '{"childDataConsent": false}'
+expect G3 "consent refused" 400 '.field == "childDataConsent"'
+nothing_accepted G3
+request POST "$ACCEPT" "$ANA" '{"childDataConsent": "sim"}'
+expect G4 "a consent that is not a boolean" 400
+request POST "$ACCEPT" "$ANA" '{"childDataConsent": tru'
+expect G5 "malformed JSON" 400
+nothing_accepted G5
+ANA_USER_ID=$(sql "select id from users where email = 'ana.souza@seed.vanep.com.br'")
+ANA_ADDRESS_ID=$(sql "select address_id from users where id = $ANA_USER_ID")
+sql "update users set address_id = null where id = $ANA_USER_ID" >/dev/null
+request POST "$ACCEPT" "$ANA"
+expect G25 "without the personal address, a missing consent still answers first" 400 '.code == "proposal.accept.consent_required"'
+request POST "$ACCEPT" "$ANA" "$CONSENT"
+expect G26 "the client cleared the personal address" 422 '.code == "proposal.accept.client_address_required" and .detail != null'
+nothing_accepted G26
+sql "update users set address_id = $ANA_ADDRESS_ID where id = $ANA_USER_ID" >/dev/null
+SIGNED_LUCAS=$(sql "select token from contract where token in ('qaawaitingcontract0000003', 'qaawaitingcontract0000004') and status = 'SIGNED'")
+G_DEPENDENT_SIGNED=$(sql "select count(*) from contract_item i join contract c on c.id = i.contract_id
+  where c.token = '$SIGNED_LUCAS' and i.dependent_id in (select i2.dependent_id from proposal p
+  join proposal_item i2 on i2.proposal_id = p.id where p.token = '$G_PROPOSAL')")
+check G6.0 "Lucas already has the same slots in a SIGNED contract with Fabio" 1 "$G_DEPENDENT_SIGNED"
+request POST "$ACCEPT" "$ANA" "$CONSENT"
+expect G6 "the slot is taken by a signed contract" 409 '.code == "proposal.accept.slot_taken"'
+nothing_accepted G6
+request PATCH "/api/contracts/$SIGNED_LUCAS" "$ADMIN" '{"status": "CANCELLED"}'
+expect G7 "the admin cancels the signed contract (frees the slots)" 200 '.status == "CANCELLED"'
+ACCEPT_TIME=$(curl -s -o "$BODY_FILE" -w '%{time_total}' -X POST "$BASE_URL$ACCEPT" \
+  -H "Authorization: Bearer $ANA" -H "Content-Type: application/json" --data-binary "$CONSENT")
+RESP_STATUS=200
+RESP_BODY=$(cat "$BODY_FILE")
+expect G8 "the acceptance generates the contract (time ${ACCEPT_TIME}s)" 200 \
+  '.status == "ACCEPTED" and (.contractToken | length) == 25'
+G_CONTRACT=$(jq -r .contractToken <<<"$RESP_BODY")
+check G9 "the contract awaits signatures, with the offered van and the proposal's terms" \
+  "AWAITING_SIGNATURES|true|true" \
+  "$(sql "select c.status || '|' || (c.vehicle_id = p.vehicle_id) || '|' || (c.total_amount = p.total_amount and c.installments = p.installments and c.starts_on = p.starts_on)
+          from contract c join proposal p on p.resulting_contract_id = c.id where c.token = '$G_CONTRACT'")"
+check G10 "the request is converted and the link still PENDING" "CONVERTED|PENDING" \
+  "$(sql "select r.status || '|' || l.status from proposal p join service_request r on r.id = p.service_request_id
+          join client_driver l on l.id = p.client_driver_id where p.token = '$G_PROPOSAL'")"
+check G11 "each item has its own schedule, copied from the proposal" "t" \
+  "$(sql "select bool_and(ci.schedule_id <> pi.schedule_id) and count(*) = (select count(*) from proposal_item x join proposal y on y.id = x.proposal_id where y.token = '$G_PROPOSAL')
+          from contract_item ci join contract c on c.id = ci.contract_id join proposal p on p.resulting_contract_id = c.id
+          join proposal_item pi on pi.proposal_id = p.id and pi.dependent_id = ci.dependent_id where c.token = '$G_CONTRACT'")"
+check G12 "the copied slots are the proposal's" "0" \
+  "$(sql "(select s.weekday, s.leg, s.shift, s.pickup_time from schedule_slot s join proposal_item pi on pi.schedule_id = s.schedule_id
+           join proposal p on p.id = pi.proposal_id where p.token = '$G_PROPOSAL'
+          except select s.weekday, s.leg, s.shift, s.pickup_time from schedule_slot s join contract_item ci on ci.schedule_id = s.schedule_id
+           join contract c on c.id = ci.contract_id where c.token = '$G_CONTRACT') " | wc -l | tr -d ' ')"
+DOC=$(sql "select d.pdf_sha256 || '|' || m.object_key || '|' || m.visibility || '|' || m.mime_type from contract_document d
+           join contract c on c.id = d.contract_id join media_file m on m.id = d.pdf_media_id where c.token = '$G_CONTRACT'")
+IFS='|' read -r PDF_HASH PDF_KEY PDF_VISIBILITY PDF_MIME <<<"$DOC"
+check G13 "the document is a private PDF under the contract's folder" "PRIVATE|application/pdf|contract/$G_CONTRACT/document/" \
+  "$PDF_VISIBILITY|$PDF_MIME|${PDF_KEY%/*}/"
+check G14 "the stored PDF matches the recorded SHA-256" "$PDF_HASH" \
+  "$(shasum -a 256 "$MEDIA_ROOT/$PDF_KEY" | cut -d' ' -f1)"
+check G27 "the snapshot qualifies both parties by their personal address" "Rua das Acácias|Avenida Paulista" \
+  "$(sql "select d.terms_snapshot -> 'client' -> 'address' ->> 'street' || '|' || (d.terms_snapshot -> 'driver' -> 'address' ->> 'street')
+          from contract_document d join contract c on c.id = d.contract_id where c.token = '$G_CONTRACT'")"
+check G15 "the terms snapshot has the consent at the acceptance moment" "t" \
+  "$(sql "select (d.terms_snapshot -> 'consent' ->> 'childDataConsentAt')::timestamptz = p.accepted_at
+          from contract_document d join contract c on c.id = d.contract_id join proposal p on p.resulting_contract_id = c.id where c.token = '$G_CONTRACT'")"
+check G16 "the snapshot names the van and the credentials" "t" \
+  "$(sql "select d.terms_snapshot -> 'vehicle' ->> 'plate' = v.plate and jsonb_array_length(d.terms_snapshot -> 'credentials') >= 6
+          from contract_document d join contract c on c.id = d.contract_id join vehicle v on v.id = c.vehicle_id where c.token = '$G_CONTRACT'")"
+request POST "$ACCEPT" "$ANA" "$CONSENT"
+expect G17 "accepting the same proposal again" 409
+check G17.1 "still one contract for the proposal" 1 \
+  "$(sql "select count(*) from contract c join proposal p on p.resulting_contract_id = c.id where p.token = '$G_PROPOSAL'")"
+request GET "/api/clients/me/proposals/$G_PROPOSAL" "$ANA"
+expect G18 "the client's view of the proposal has the contract token" 200 ".contractToken == \"$G_CONTRACT\""
+request GET "$DRIVER_SR/$G_REQUEST/proposals" "$GUSTAVO"
+expect G19 "the driver's chain has it too" 200 "map(select(.status == \"ACCEPTED\"))[0].contractToken == \"$G_CONTRACT\""
+request GET "/api/contracts/$G_CONTRACT" "$GUSTAVO"
+expect G20 "the driver reads the generated contract with the van" 200 ".status == \"AWAITING_SIGNATURES\" and .vehicleToken == \"$G_VAN\""
+LUCAS_TOKEN=$(sql "select d.token from dependent d join proposal_item pi on pi.dependent_id = d.id join proposal p on p.id = pi.proposal_id where p.token = '$G_PROPOSAL' limit 1")
+OTHER_SCHOOL=$(sql "select token from school where deleted_at is null and id <> (select school_id from dependent where token = '$LUCAS_TOKEN') order by id limit 1")
+if [[ -n $OTHER_SCHOOL ]]; then
+  request PATCH "/api/dependent/$LUCAS_TOKEN" "$ANA" "{\"schoolToken\": \"$OTHER_SCHOOL\"}"
+  expect G21 "the contract awaiting signatures locks the dependent's school" 422 '.code == "dependent.open_contract"'
+fi
+G_LINK=$(sql "select l.token from client_driver l join proposal p on p.client_driver_id = l.id where p.token = '$G_PROPOSAL'")
+request POST "/api/client-drivers/$G_LINK/block" "$ANA"
+expect G22 "the link with a contract in progress cannot be blocked" 422
+request GET /api/notifications "$GUSTAVO"
+expect G23 "the driver gets one PROPOSAL_ACCEPTED with the contract token" 200 \
+  "([(.content // .)[] | select(.data.contractToken == \"$G_CONTRACT\")] | length == 1 and .[0].type == \"PROPOSAL_ACCEPTED\")"
+check G24 "no CONTRACT_CREATED for a generated contract" 0 \
+  "$(sql "select count(*) from notification where type = 'CONTRACT_CREATED' and data ->> 'contractToken' = '$G_CONTRACT'")"
+
+table "PR 5 — the seed's accepted proposal"
+check E1 "Fernanda's proposal from Helena is accepted with a contract awaiting signatures" "ACCEPTED|AWAITING_SIGNATURES" \
+  "$(sql "select p.status || '|' || c.status from proposal p join contract c on c.id = p.resulting_contract_id
+          join client_driver l on l.id = p.client_driver_id join client cl on cl.id = l.client_id join users u on u.id = cl.user_id
+          where u.email = 'fernanda.dias@seed.vanep.com.br'")"
+SEED_DOC=$(sql "select d.pdf_sha256 || '|' || m.object_key from contract_document d join contract c on c.id = d.contract_id
+  join media_file m on m.id = d.pdf_media_id join client_driver l on l.id = c.client_driver_id join client cl on cl.id = l.client_id
+  join users u on u.id = cl.user_id where u.email = 'fernanda.dias@seed.vanep.com.br'")
+check E2 "its PDF is on the volume with the recorded hash" "${SEED_DOC%%|*}" \
+  "$(shasum -a 256 "$MEDIA_ROOT/${SEED_DOC#*|}" | cut -d' ' -f1)"
 
 echo
 echo "PASSED: $PASSED"

@@ -33,6 +33,7 @@ public record ProposalResponseDTO(
     String message,
     String declineReason,
     Instant acceptedAt,
+    String contractToken,
     boolean awaitingCredentials,
     List<PendingCredentialResponseDTO> pendingCredentials,
     List<Item> items,

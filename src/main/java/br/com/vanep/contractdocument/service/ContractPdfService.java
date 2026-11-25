@@ -1,5 +1,6 @@
 package br.com.vanep.contractdocument.service;
 
+import br.com.vanep.shared.hash.Sha256;
 import com.openhtmltopdf.outputdevice.helper.BaseRendererBuilder.FontStyle;
 import com.openhtmltopdf.outputdevice.helper.ExternalResourceControlPriority;
 import com.openhtmltopdf.pdfboxout.PdfBoxRenderer;
@@ -10,8 +11,6 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.Calendar;
 import java.util.GregorianCalendar;
@@ -68,13 +67,7 @@ public class ContractPdfService {
 
   // Part of the PDF /ID, so two contracts generated in the same millisecond still differ.
   long contentFingerprint(String html) {
-    try {
-      byte[] digest =
-          MessageDigest.getInstance("SHA-256").digest(html.getBytes(StandardCharsets.UTF_8));
-      return ByteBuffer.wrap(digest).getLong();
-    } catch (NoSuchAlgorithmException missing) {
-      throw new IllegalStateException(missing);
-    }
+    return ByteBuffer.wrap(Sha256.digestOf(html.getBytes(StandardCharsets.UTF_8))).getLong();
   }
 
   InputStream openFont(String path) {

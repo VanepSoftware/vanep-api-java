@@ -102,7 +102,7 @@ public class ContractTemplateService {
 
   static String sha256Of(String resourcePath) {
     try (InputStream content = new ClassPathResource(resourcePath).getInputStream()) {
-      return Sha256.hex(content.readAllBytes());
+      return Sha256.hexOf(content.readAllBytes());
     } catch (IOException failure) {
       throw new UncheckedIOException(
           "Could not read the contract template " + resourcePath, failure);

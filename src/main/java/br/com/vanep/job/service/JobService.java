@@ -2,6 +2,7 @@ package br.com.vanep.job.service;
 
 import br.com.vanep.job.enums.JobStatus;
 import br.com.vanep.job.enums.JobType;
+import br.com.vanep.job.event.JobEvent;
 import br.com.vanep.job.handler.PermanentJobFailureException;
 import br.com.vanep.job.model.JobModel;
 import br.com.vanep.job.repository.JobRepository;
@@ -13,6 +14,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -29,13 +31,19 @@ public class JobService {
   private final JobRepository jobs;
   private final FailedJobService failedJobs;
   private final JsonMapper jsonMapper;
+  private final ApplicationEventPublisher events;
   private final Clock clock;
 
   public JobService(
-      JobRepository jobs, FailedJobService failedJobs, JsonMapper jsonMapper, Clock clock) {
+      JobRepository jobs,
+      FailedJobService failedJobs,
+      JsonMapper jsonMapper,
+      ApplicationEventPublisher events,
+      Clock clock) {
     this.jobs = jobs;
     this.failedJobs = failedJobs;
     this.jsonMapper = jsonMapper;
+    this.events = events;
     this.clock = clock;
   }
 
@@ -127,6 +135,8 @@ public class JobService {
   void moveToFailedJobs(JobModel job, int attempts, Throwable failure, boolean permanent) {
     failedJobs.recordFailure(job, attempts, describe(failure), permanent);
     jobs.delete(job);
+    events.publishEvent(
+        new JobEvent.GaveUp(job.getType(), job.getToken(), job.getPayload(), failure, permanent));
   }
 
   // A crashed worker leaves its jobs PROCESSING; counting that as an attempt keeps a job that

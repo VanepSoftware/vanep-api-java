@@ -74,6 +74,7 @@ public class ProposalMapper {
       ServiceRequestModel request,
       Map<Long, String> dependentTokens,
       List<ProposalAdjustmentModel> adjustments,
+      String contractToken,
       List<PendingCredentialResponseDTO> pendingCredentials) {
     Map<Long, String> names = requestedNamesOf(request);
     return toResponse(
@@ -81,6 +82,7 @@ public class ProposalMapper {
         request,
         adjustments,
         null,
+        contractToken,
         !pendingCredentials.isEmpty(),
         null,
         item ->
@@ -97,6 +99,7 @@ public class ProposalMapper {
       Map<Long, String> dependentTokens,
       List<ProposalAdjustmentModel> adjustments,
       String vehicleToken,
+      String contractToken,
       List<PendingCredentialResponseDTO> pendingCredentials) {
     Map<Long, String> names = requestedNamesOf(request);
     return toResponse(
@@ -104,6 +107,7 @@ public class ProposalMapper {
         request,
         adjustments,
         vehicleToken,
+        contractToken,
         !pendingCredentials.isEmpty(),
         pendingCredentials,
         item ->
@@ -119,6 +123,7 @@ public class ProposalMapper {
       ServiceRequestModel request,
       List<ProposalAdjustmentModel> adjustments,
       String vehicleToken,
+      String contractToken,
       boolean awaitingCredentials,
       List<PendingCredentialResponseDTO> pendingCredentials,
       Function<ProposalItemModel, ProposalResponseDTO.Item> toItem) {
@@ -143,6 +148,7 @@ public class ProposalMapper {
         proposal.getMessage(),
         proposal.getDeclineReason(),
         proposal.getAcceptedAt(),
+        contractToken,
         awaitingCredentials,
         pendingCredentials,
         proposal.getItems().stream()

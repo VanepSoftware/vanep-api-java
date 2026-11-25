@@ -15,6 +15,14 @@ public interface ContractDocumentRepository extends JpaRepository<ContractDocume
       """
       select document from ContractDocumentModel document
       join fetch document.template
+      where document.contractId = :contractId
+      """)
+  Optional<ContractDocumentModel> findByContractId(Long contractId);
+
+  @Query(
+      """
+      select document from ContractDocumentModel document
+      join fetch document.template
       where document.contractId in :contractIds
       """)
   List<ContractDocumentModel> findByContractIdIn(Collection<Long> contractIds);
@@ -46,6 +54,7 @@ public interface ContractDocumentRepository extends JpaRepository<ContractDocume
       """)
   int markReady(Long id, Long pdfMediaId, String pdfSha256, Instant renderedAt);
 
+  // PENDING -> FAILED is written by ContractDocumentFailureListener inside a savepoint, not here.
   @Modifying(flushAutomatically = true, clearAutomatically = true)
   @Query(
       """

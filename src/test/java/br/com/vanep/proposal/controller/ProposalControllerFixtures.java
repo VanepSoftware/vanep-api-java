@@ -2,6 +2,8 @@ package br.com.vanep.proposal.controller;
 
 import static br.com.vanep.servicerequest.controller.ServiceRequestControllerFixtures.WEEKDAYS;
 
+import br.com.vanep.contracttemplate.repository.ContractTemplateRepository;
+import br.com.vanep.contracttemplate.service.PublishedContractTemplates;
 import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.drivercnh.repository.DriverCnhRepository;
@@ -34,12 +36,14 @@ public class ProposalControllerFixtures {
   private final DriverCnhRepository cnhs;
   private final ProposalService service;
   private final SchoolTransportCredentialFixtures credentials;
+  private final ContractTemplateRepository templates;
 
   public ProposalControllerFixtures(ApplicationContext context) {
     vehicles = context.getBean(VehicleRepository.class);
     cnhs = context.getBean(DriverCnhRepository.class);
     service = context.getBean(ProposalService.class);
     credentials = new SchoolTransportCredentialFixtures(context);
+    templates = context.getBean(ContractTemplateRepository.class);
   }
 
   public VehicleModel createVehicle(DriverModel driver, String plate) {
@@ -54,6 +58,11 @@ public class ProposalControllerFixtures {
     VehicleModel saved = vehicles.save(vehicle);
     approveSchoolTransportCredentials(driver, saved);
     return saved;
+  }
+
+  // H2 runs no migration, so the published v1 the acceptance renders is registered here.
+  public void publishContractTemplate() {
+    templates.save(PublishedContractTemplates.contractV1());
   }
 
   public void approveSchoolTransportCredentials(DriverModel driver, VehicleModel vehicle) {

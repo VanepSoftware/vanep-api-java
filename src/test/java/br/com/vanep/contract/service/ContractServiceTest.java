@@ -34,6 +34,9 @@ import br.com.vanep.contract.model.ContractItemModel;
 import br.com.vanep.contract.model.ContractModel;
 import br.com.vanep.contract.repository.ContractItemRepository;
 import br.com.vanep.contract.repository.ContractRepository;
+import br.com.vanep.contractdocument.enums.ContractDocumentStatus;
+import br.com.vanep.contractdocument.model.ContractDocumentModel;
+import br.com.vanep.contractdocument.repository.ContractDocumentRepository;
 import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.dependent.repository.DependentRepository;
 import br.com.vanep.driver.DriverApprovalStatus;
@@ -49,6 +52,7 @@ import br.com.vanep.school.model.SchoolModel;
 import br.com.vanep.school.repository.SchoolRepository;
 import br.com.vanep.shared.enums.OperationShift;
 import br.com.vanep.shared.enums.RouteLeg;
+import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.shared.mapper.InstallmentMapper;
 import br.com.vanep.state.model.StateModel;
 import br.com.vanep.trip.service.TripService;
@@ -86,6 +90,7 @@ class ContractServiceTest {
 
   @Mock private ContractRepository contracts;
   @Mock private ContractItemRepository items;
+  @Mock private ContractDocumentRepository documents;
   @Mock private ClientDriverRepository links;
   @Mock private DependentRepository dependents;
   @Mock private SchoolRepository schools;
@@ -115,6 +120,7 @@ class ContractServiceTest {
     when(contracts.findActiveByClientDriverId(anyLong())).thenReturn(Optional.empty());
     when(items.findSlotsByDependentIdAndContractStatusIn(anyLong(), any())).thenReturn(List.of());
     when(items.findByContractIdIn(any())).thenReturn(List.of());
+    when(documents.findByContractId(anyLong())).thenReturn(Optional.empty());
 
     ScheduleService scheduleService =
         new ScheduleService(scheduleRepository, new ScheduleSlotPolicy(), messages);
@@ -122,6 +128,7 @@ class ContractServiceTest {
         new ContractService(
             contracts,
             items,
+            documents,
             links,
             dependents,
             schools,
@@ -741,6 +748,49 @@ class ContractServiceTest {
         .isInstanceOf(ResponseStatusException.class)
         .hasMessageContaining(status)
         .hasMessageContaining(messageKey);
+  }
+
+  @Test
+  void signingRefusesPendingAndFailedDocumentsBeforeCheckingSlots() {
+    for (ContractDocumentStatus docStatus :
+        List.of(ContractDocumentStatus.PENDING, ContractDocumentStatus.FAILED)) {
+      ContractModel awaiting = contract(ContractStatus.AWAITING_SIGNATURES);
+      ContractDocumentModel doc = new ContractDocumentModel();
+      doc.setContractId(awaiting.getId());
+      doc.setStatus(docStatus);
+      when(documents.findByContractId(awaiting.getId())).thenReturn(Optional.of(doc));
+
+      assertThatThrownBy(() -> service.update("contract", statusPatch(ContractStatus.SIGNED)))
+          .isInstanceOfSatisfying(
+              ApiProblemException.class,
+              error -> {
+                assertThat(error.getStatusCode().value()).isEqualTo(409);
+                assertThat(error.getMessageKey()).isEqualTo("contract.document.not_ready");
+              });
+      assertThat(awaiting.getStatus()).isEqualTo(ContractStatus.AWAITING_SIGNATURES);
+      verify(dependents, never()).lockByIdIn(any());
+    }
+  }
+
+  @Test
+  void signingAllowsReadyDocumentAndCancellingAllowsFailedDocument() {
+    ContractModel readyContract = contract(ContractStatus.AWAITING_SIGNATURES, "ready-c", 31L);
+    ContractDocumentModel readyDoc = new ContractDocumentModel();
+    readyDoc.setContractId(31L);
+    readyDoc.setStatus(ContractDocumentStatus.READY);
+    when(documents.findByContractId(31L)).thenReturn(Optional.of(readyDoc));
+
+    service.update("ready-c", statusPatch(ContractStatus.SIGNED));
+    assertThat(readyContract.getStatus()).isEqualTo(ContractStatus.SIGNED);
+
+    ContractModel failedContract = contract(ContractStatus.AWAITING_SIGNATURES, "failed-c", 32L);
+    ContractDocumentModel failedDoc = new ContractDocumentModel();
+    failedDoc.setContractId(32L);
+    failedDoc.setStatus(ContractDocumentStatus.FAILED);
+    when(documents.findByContractId(32L)).thenReturn(Optional.of(failedDoc));
+
+    service.update("failed-c", statusPatch(ContractStatus.CANCELLED));
+    assertThat(failedContract.getStatus()).isEqualTo(ContractStatus.CANCELLED);
   }
 
   private ContractCreateRequestDTO createRequest(ContractItemRequestDTO... contractItems) {

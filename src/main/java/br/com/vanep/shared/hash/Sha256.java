@@ -8,11 +8,15 @@ public final class Sha256 {
 
   private Sha256() {}
 
-  public static String hex(byte[] content) {
+  public static byte[] digestOf(byte[] content) {
     try {
-      return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
+      return MessageDigest.getInstance("SHA-256").digest(content);
     } catch (NoSuchAlgorithmException missing) {
-      throw new IllegalStateException(missing);
+      throw new IllegalStateException("Every Java platform ships SHA-256", missing);
     }
+  }
+
+  public static String hexOf(byte[] content) {
+    return HexFormat.of().formatHex(digestOf(content));
   }
 }

@@ -1,6 +1,7 @@
 package br.com.vanep.job.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import br.com.vanep.job.enums.JobType;
 import br.com.vanep.job.handler.PermanentJobFailureException;
@@ -13,9 +14,11 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -182,6 +185,32 @@ class FailedJobServiceTest {
     assertThat(row.getTries()).isZero();
     assertThat(row.getAttempts()).isEqualTo(5);
     assertThat(row.getFailedAt()).isNotNull();
+  }
+
+  @Test
+  void replayNowEnqueuesWithSameTokenFullAttemptCycleAndClearsPermanent() {
+    FailedJobModel permanent = failed("pdf-job-1");
+    permanent.setType(JobType.GENERATE_CONTRACT_PDF.name());
+    permanent.setPayload(Map.of("contractToken", "contract-1"));
+    permanent.setPermanent(true);
+    permanent.setRetryAt(null);
+    failedJobs.save(permanent);
+
+    Optional<JobModel> queued = service.replayNow("pdf-job-1");
+
+    assertThat(queued).isPresent();
+    assertThat(queued.get().getToken()).isEqualTo("pdf-job-1");
+    assertThat(queued.get().getMaxAttempts())
+        .isEqualTo(JobType.GENERATE_CONTRACT_PDF.maxAttempts());
+    assertThat(queued.get().getAttempts()).isZero();
+    FailedJobModel updated = failedJobs.findByToken("pdf-job-1").orElseThrow();
+    assertThat(updated.isPermanent()).isFalse();
+    assertThat(updated.getLastTriedAt()).isNotNull();
+    assertThat(updated.getRetryAt()).isNull();
+
+    assertThatThrownBy(() -> service.replayNow("pdf-job-1"))
+        .isInstanceOf(DataIntegrityViolationException.class);
+    assertThat(service.replayNow("unknown-token")).isEmpty();
   }
 
   private static FailedJobModel failed(String token) {

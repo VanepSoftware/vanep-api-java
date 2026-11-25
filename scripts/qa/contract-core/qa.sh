@@ -72,8 +72,8 @@ cleanup() {
 trap cleanup EXIT
 
 echo "== setup"
-[[ $(count client_driver) == 2 && $(count contract) -le 1 && $(count dependent) == 2 ]] || {
-  echo "SETUP FAIL | needs a database seeded on an empty schema (the seed link and the seeded request's link, two dependents)" >&2
+[[ $(count client_driver) == 3 && $(count contract) -le 2 && $(count dependent) == 3 ]] || {
+  echo "SETUP FAIL | needs a database seeded on an empty schema (Ana's two links and Fernanda's, three dependents)" >&2
   exit 1
 }
 ADMIN=$(login "$ADMIN_EMAIL")
@@ -277,7 +277,8 @@ echo "fixtures ok"
 
 table "GET /api/contracts and GET /api/contracts/{token}"
 request GET /api/contracts "$ADMIN"
-expect C1 "the admin lists the seeded contract" 200 '.totalElements == 1 and .content[0].status == "ACTIVE"'
+expect C1 "the admin lists the seeded contracts (Ana's active one and Fernanda's awaiting signatures)" 200 \
+  '.totalElements == 2 and ([.content[].status] | sort) == ["ACTIVE", "AWAITING_SIGNATURES"]'
 request GET "/api/contracts/$SEED_CONTRACT" "$ANA"
 expect C2 "the client of the link reads it" 200 '.clientName == "Ana Souza" and (.items | length) == 1 and (.items[0].slots | length) == 10'
 request GET "/api/contracts/$SEED_CONTRACT" "$FABIO"

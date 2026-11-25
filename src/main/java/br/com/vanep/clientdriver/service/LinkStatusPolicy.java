@@ -13,11 +13,13 @@ public class LinkStatusPolicy {
     if (current == RelationshipStatus.BLOCKED) {
       return RelationshipStatus.BLOCKED;
     }
-    if (contractStatuses.isEmpty()) {
-      return RelationshipStatus.PENDING;
+    if (hasSignedContractNotEnded(contractStatuses)) {
+      return RelationshipStatus.ACTIVE;
     }
-    return hasSignedContractNotEnded(contractStatuses)
-        ? RelationshipStatus.ACTIVE
+    // A contract awaiting signatures, first or a renewal, puts the link back to pending.
+    return contractStatuses.isEmpty()
+            || contractStatuses.contains(ContractStatus.AWAITING_SIGNATURES)
+        ? RelationshipStatus.PENDING
         : RelationshipStatus.INACTIVE;
   }
 

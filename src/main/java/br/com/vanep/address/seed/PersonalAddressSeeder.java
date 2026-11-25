@@ -23,6 +23,7 @@ public class PersonalAddressSeeder {
   private static final List<Home> HOMES =
       List.of(
           new Home("ana.souza@seed.vanep.com.br", "Rua das Acácias", "250"),
+          new Home("fernanda.dias@seed.vanep.com.br", "Rua das Palmeiras", "88"),
           new Home("fabio.teixeira@seed.vanep.com.br", "Rua dos Ipês", "48"),
           new Home("gustavo.santos@seed.vanep.com.br", "Avenida Paulista", "1100"),
           new Home("helena.costa@seed.vanep.com.br", "Rua Augusta", "730"),

@@ -2,6 +2,7 @@ package br.com.vanep.contract.repository;
 
 import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contract.model.ContractModel;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
@@ -87,6 +88,16 @@ public interface ContractRepository extends JpaRepository<ContractModel, Long> {
           """,
       nativeQuery = true)
   boolean existsActiveConflictForRestore(@Param("token") String token);
+
+  // Native, so it also finds removed contracts: the proposals that generated them outlive them.
+  @Query(value = "SELECT id, token FROM contract WHERE id IN (:ids)", nativeQuery = true)
+  List<IdAndToken> findTokensByIdIn(@Param("ids") Collection<Long> ids);
+
+  interface IdAndToken {
+    Long getId();
+
+    String getToken();
+  }
 
   @Modifying
   @Query(value = "UPDATE contract SET deleted_at = NULL WHERE token = :token", nativeQuery = true)

@@ -21,16 +21,21 @@ import br.com.vanep.contract.model.ContractItemModel;
 import br.com.vanep.contract.model.ContractModel;
 import br.com.vanep.contract.repository.ContractItemRepository;
 import br.com.vanep.contract.repository.ContractRepository;
+import br.com.vanep.contractdocument.enums.ContractDocumentStatus;
+import br.com.vanep.contractdocument.repository.ContractDocumentRepository;
 import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.dependent.repository.DependentRepository;
 import br.com.vanep.driver.DriverApprovalStatus;
+import br.com.vanep.schedule.dto.ScheduleSlotRequestDTO;
 import br.com.vanep.schedule.model.ScheduleSlotModel;
 import br.com.vanep.schedule.service.ScheduleService;
 import br.com.vanep.school.model.SchoolModel;
 import br.com.vanep.school.repository.SchoolRepository;
+import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.trip.service.TripService;
 import br.com.vanep.unlinkedpassenger.service.UnlinkedPassengerService;
 import br.com.vanep.vehicle.repository.VehicleRepository;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
@@ -55,6 +60,7 @@ public class ContractService {
 
   private final ContractRepository contracts;
   private final ContractItemRepository items;
+  private final ContractDocumentRepository documents;
   private final ClientDriverRepository links;
   private final DependentRepository dependents;
   private final SchoolRepository schools;
@@ -73,6 +79,7 @@ public class ContractService {
   public ContractService(
       ContractRepository contracts,
       ContractItemRepository items,
+      ContractDocumentRepository documents,
       ClientDriverRepository links,
       DependentRepository dependents,
       SchoolRepository schools,
@@ -89,6 +96,7 @@ public class ContractService {
       MessageSource messages) {
     this.contracts = contracts;
     this.items = items;
+    this.documents = documents;
     this.links = links;
     this.dependents = dependents;
     this.schools = schools;
@@ -113,7 +121,8 @@ public class ContractService {
             .lockByToken(request.clientDriverToken())
             .orElseThrow(() -> notFound("client_driver.not_found"));
     ensureLinkCanBeContracted(link);
-    ensureValidTerms(request);
+    ensureValidTerms(
+        request.startsOn(), request.endsOn(), request.totalAmount(), request.installments());
     ensureDistinctDependents(request.items());
     ensureNoActiveContract(link);
 
@@ -185,6 +194,7 @@ public class ContractService {
     ContractModel contract = requireContract(token);
     List<ContractItemModel> restoredItems = items.findByContractIdIn(List.of(contract.getId()));
     if (ContractStatus.SIGNED_AND_NOT_ENDED.contains(contract.getStatus())) {
+      links.lockByToken(contract.getClientDriver().getToken());
       ensureSlotsFree(restoredItems);
     }
     recomputeLinkStatus(contract.getClientDriver());
@@ -206,6 +216,8 @@ public class ContractService {
       ensureNoActiveContract(contract.getClientDriver());
     }
     if (target == ContractStatus.SIGNED) {
+      ensureDocumentReady(contract);
+      links.lockByToken(contract.getClientDriver().getToken());
       ensureSlotsFree(items.findByContractIdIn(List.of(contract.getId())));
     }
     contract.setStatus(target);
@@ -223,6 +235,17 @@ public class ContractService {
     unlinkedPassengers.retireMergedPassengers(
         contract.getClientDriver().getDriver().getId(),
         contractItems.stream().map(item -> item.getDependentId()).toList());
+  }
+
+  void ensureDocumentReady(ContractModel contract) {
+    documents
+        .findByContractId(contract.getId())
+        .ifPresent(
+            document -> {
+              if (document.getStatus() != ContractDocumentStatus.READY) {
+                throw ApiProblemException.conflict("contract.document.not_ready");
+              }
+            });
   }
 
   // A signed contract reserves the slot, so two contracts of the same dependent can never both get
@@ -253,6 +276,14 @@ public class ContractService {
         dependents
             .lockByToken(request.dependentToken())
             .orElseThrow(() -> notFound("dependent.not_found"));
+    ContractItemModel item = buildItem(link, dependent, request.slots());
+    ensureNoSlotConflict(item);
+    return item;
+  }
+
+  // The dependent must be locked by the caller: the item copies its school and address.
+  ContractItemModel buildItem(
+      ClientDriverModel link, DependentModel dependent, List<ScheduleSlotRequestDTO> slots) {
     if (!link.getClient().getId().equals(dependent.getClientId())) {
       throw unprocessableEntity("contract.item.dependent_not_in_link");
     }
@@ -264,8 +295,7 @@ public class ContractService {
     item.setSchoolId(school.getId());
     copyPickupAddress(address, item);
     item.setSnapshot(snapshotOf(dependent, school, address.getCity()));
-    item.setSchedule(schedules.create(request.slots()));
-    ensureNoSlotConflict(item);
+    item.setSchedule(schedules.create(slots));
     return item;
   }
 
@@ -315,10 +345,10 @@ public class ContractService {
     }
   }
 
-  void ensureValidTerms(ContractCreateRequestDTO request) {
+  void ensureValidTerms(
+      LocalDate startsOn, LocalDate endsOn, BigDecimal totalAmount, Integer installments) {
     termsPolicy
-        .validate(
-            request.startsOn(), request.endsOn(), request.totalAmount(), request.installments())
+        .validate(startsOn, endsOn, totalAmount, installments)
         .ifPresent(
             violation -> {
               throw unprocessableEntity(messageKey(violation));
@@ -348,6 +378,12 @@ public class ContractService {
   }
 
   void ensureNoSlotConflict(ContractItemModel item) {
+    if (collidesWithSignedContract(item)) {
+      throw conflict("contract.item.slot_conflict");
+    }
+  }
+
+  boolean collidesWithSignedContract(ContractItemModel item) {
     Long ownScheduleId = item.getSchedule().getId();
     List<ScheduleSlotModel> taken =
         items
@@ -356,18 +392,14 @@ public class ContractService {
             .stream()
             .filter(slot -> !Objects.equals(slot.getSchedule().getId(), ownScheduleId))
             .toList();
-    boolean collides =
-        item.getSchedule().getSlots().stream()
-            .anyMatch(
-                slot ->
-                    taken.stream()
-                        .anyMatch(
-                            takenSlot ->
-                                takenSlot.getWeekday() == slot.getWeekday()
-                                    && takenSlot.getLeg() == slot.getLeg()));
-    if (collides) {
-      throw conflict("contract.item.slot_conflict");
-    }
+    return item.getSchedule().getSlots().stream()
+        .anyMatch(
+            slot ->
+                taken.stream()
+                    .anyMatch(
+                        takenSlot ->
+                            takenSlot.getWeekday() == slot.getWeekday()
+                                && takenSlot.getLeg() == slot.getLeg()));
   }
 
   void recomputeLinkStatus(ClientDriverModel link) {

@@ -2,8 +2,12 @@ package br.com.vanep.proposal.seed;
 
 import br.com.vanep.client.model.ClientModel;
 import br.com.vanep.client.repository.ClientRepository;
+import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.dependent.repository.DependentRepository;
+import br.com.vanep.dependent.repository.DependentSchoolDayRepository;
+import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.proposal.dto.ProposalAcceptRequestDTO;
 import br.com.vanep.proposal.dto.ProposalCreateRequestDTO;
 import br.com.vanep.proposal.dto.ProposalItemRequestDTO;
 import br.com.vanep.proposal.repository.ProposalRepository;
@@ -15,6 +19,8 @@ import br.com.vanep.servicerequest.model.ServiceRequestDayModel;
 import br.com.vanep.servicerequest.model.ServiceRequestItemModel;
 import br.com.vanep.servicerequest.model.ServiceRequestModel;
 import br.com.vanep.servicerequest.repository.ServiceRequestRepository;
+import br.com.vanep.servicerequest.seed.ServiceRequestSeeder;
+import br.com.vanep.servicerequest.service.ServiceRequestService;
 import br.com.vanep.shared.enums.AdjustmentPolicy;
 import br.com.vanep.shared.enums.CancellationPolicy;
 import br.com.vanep.shared.enums.OperationShift;
@@ -29,6 +35,7 @@ import java.time.Instant;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -44,6 +51,8 @@ public class ProposalSeeder {
 
   private static final Logger log = LoggerFactory.getLogger(ProposalSeeder.class);
   private static final String SEED_CLIENT_EMAIL = "ana.souza@seed.vanep.com.br";
+  private static final String ACCEPTED_CLIENT_EMAIL = "fernanda.dias@seed.vanep.com.br";
+  private static final String ACCEPTED_DRIVER_EMAIL = "helena.costa@seed.vanep.com.br";
   private static final LocalTime OUTBOUND_PICKUP_TIME = LocalTime.of(6, 40);
   private static final LocalTime RETURN_PICKUP_TIME = LocalTime.of(12, 10);
   private static final LocalTime FULLTIME_RETURN_PICKUP_TIME = LocalTime.of(17, 20);
@@ -57,6 +66,10 @@ public class ProposalSeeder {
   private final ClientRepository clients;
   private final DependentRepository dependents;
   private final VehicleRepository vehicles;
+  private final DriverRepository drivers;
+  private final DependentSchoolDayRepository schoolDays;
+  private final ServiceRequestService serviceRequestService;
+  private final ServiceRequestSeeder requestSeeder;
   private final SchoolTransportCredentialService credentials;
 
   public ProposalSeeder(
@@ -67,6 +80,10 @@ public class ProposalSeeder {
       ClientRepository clients,
       DependentRepository dependents,
       VehicleRepository vehicles,
+      DriverRepository drivers,
+      DependentSchoolDayRepository schoolDays,
+      ServiceRequestService serviceRequestService,
+      ServiceRequestSeeder requestSeeder,
       SchoolTransportCredentialService credentials) {
     this.proposalService = proposalService;
     this.proposals = proposals;
@@ -75,6 +92,10 @@ public class ProposalSeeder {
     this.clients = clients;
     this.dependents = dependents;
     this.vehicles = vehicles;
+    this.drivers = drivers;
+    this.schoolDays = schoolDays;
+    this.serviceRequestService = serviceRequestService;
+    this.requestSeeder = requestSeeder;
     this.credentials = credentials;
   }
 
@@ -107,6 +128,69 @@ public class ProposalSeeder {
     proposalService.send(
         driver.getUser().getToken(), request.getToken(), createProposal(request, vehicle));
     log.info("Seed: SENT proposal created for the seeded service request.");
+  }
+
+  // A family of its own, so the contract it generates never touches the families the QA scripts
+  // use.
+  @Transactional
+  public void seedAcceptedProposal() {
+    UserModel clientUser = users.findByEmail(ACCEPTED_CLIENT_EMAIL).orElse(null);
+    UserModel driverUser = users.findByEmail(ACCEPTED_DRIVER_EMAIL).orElse(null);
+    ClientModel client =
+        clientUser == null ? null : clients.findByUserId(clientUser.getId()).orElse(null);
+    DriverModel driver =
+        driverUser == null ? null : drivers.findByUserId(driverUser.getId()).orElse(null);
+    if (client == null || driver == null || hasAnyRequest(client)) {
+      return;
+    }
+    DependentModel dependent =
+        dependents.findByClientId(client.getId()).stream()
+            .min(Comparator.comparing(candidate -> candidate.getId()))
+            .orElse(null);
+    VehicleModel vehicle =
+        vehicles.findActiveWithPhotosByDriverId(driver.getId()).stream().findFirst().orElse(null);
+    if (dependent == null || vehicle == null) {
+      log.info("Seed: accepted proposal skipped; no dependent or no active vehicle.");
+      return;
+    }
+    if (!credentials
+        .findCredentials(driver.getId(), vehicle.getId(), SchoolTransportCredentialService.today())
+        .satisfied()) {
+      log.info("Seed: accepted proposal skipped; the driver's credentials are incomplete.");
+      return;
+    }
+    if (clientUser.getAddressId() == null || driverUser.getAddressId() == null) {
+      log.info("Seed: accepted proposal skipped; a party has no personal address.");
+      return;
+    }
+
+    String requestToken =
+        serviceRequestService
+            .send(
+                clientUser.getToken(),
+                requestSeeder.createRequest(
+                    driver, dependent, schoolDays.findByDependentId(dependent.getId())))
+            .token();
+    ServiceRequestModel request =
+        requests
+            .findByTokenAndClientId(requestToken, client.getId())
+            .flatMap(
+                found -> requests.findWithItemsByIdIn(List.of(found.getId())).stream().findFirst())
+            .orElseThrow();
+    String proposalToken =
+        proposalService
+            .send(driverUser.getToken(), requestToken, createProposal(request, vehicle))
+            .token();
+    proposalService.accept(
+        clientUser.getToken(), proposalToken, new ProposalAcceptRequestDTO(true));
+    log.info(
+        "Seed: proposal accepted with a contract awaiting signatures ({}).", ACCEPTED_CLIENT_EMAIL);
+  }
+
+  boolean hasAnyRequest(ClientModel client) {
+    return requests.countByClientIdAndStatusIn(
+            client.getId(), EnumSet.allOf(ServiceRequestStatus.class))
+        > 0;
   }
 
   ServiceRequestModel findOpenSeedRequest() {
