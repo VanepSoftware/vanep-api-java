@@ -485,6 +485,23 @@ check G12 "the copied slots are the proposal's" "0" \
            join proposal p on p.id = pi.proposal_id where p.token = '$G_PROPOSAL'
           except select s.weekday, s.leg, s.shift, s.pickup_time from schedule_slot s join contract_item ci on ci.schedule_id = s.schedule_id
            join contract c on c.id = ci.contract_id where c.token = '$G_CONTRACT') " | wc -l | tr -d ' ')"
+wait_document_status() {
+  local contract_token=$1 expected_status=$2 timeout_s=${3:-20}
+  local elapsed=0 status=""
+  while (( elapsed < timeout_s * 5 )); do
+    status=$(sql "select d.status from contract_document d join contract c on c.id = d.contract_id where c.token = '$contract_token'")
+    if [[ $status == "$expected_status" ]]; then
+      echo "$status"
+      return 0
+    fi
+    sleep 0.2
+    elapsed=$((elapsed + 1))
+  done
+  echo "$status"
+}
+DOC_STATUS=$(wait_document_status "$G_CONTRACT" READY 20)
+READY_TIME=$(sql "select round(extract(epoch from (d.rendered_at - d.created_at))::numeric, 3) from contract_document d join contract c on c.id = d.contract_id where c.token = '$G_CONTRACT'")
+check G12.1 "the worker moves the document to READY (time ${READY_TIME}s)" "READY" "$DOC_STATUS"
 DOC=$(sql "select d.pdf_sha256 || '|' || m.object_key || '|' || m.visibility || '|' || m.mime_type from contract_document d
            join contract c on c.id = d.contract_id join media_file m on m.id = d.pdf_media_id where c.token = '$G_CONTRACT'")
 IFS='|' read -r PDF_HASH PDF_KEY PDF_VISIBILITY PDF_MIME <<<"$DOC"
@@ -531,11 +548,104 @@ check E1 "Fernanda's proposal from Helena is accepted with a contract awaiting s
   "$(sql "select p.status || '|' || c.status from proposal p join contract c on c.id = p.resulting_contract_id
           join client_driver l on l.id = p.client_driver_id join client cl on cl.id = l.client_id join users u on u.id = cl.user_id
           where u.email = 'fernanda.dias@seed.vanep.com.br'")"
+SEED_CONTRACT_TOKEN=$(sql "select c.token from contract c join client_driver l on l.id = c.client_driver_id join client cl on cl.id = l.client_id
+  join users u on u.id = cl.user_id where u.email = 'fernanda.dias@seed.vanep.com.br'")
+check E1.1 "the worker moves Fernanda's seeded document to READY" "READY" "$(wait_document_status "$SEED_CONTRACT_TOKEN" READY 20)"
 SEED_DOC=$(sql "select d.pdf_sha256 || '|' || m.object_key from contract_document d join contract c on c.id = d.contract_id
   join media_file m on m.id = d.pdf_media_id join client_driver l on l.id = c.client_driver_id join client cl on cl.id = l.client_id
   join users u on u.id = cl.user_id where u.email = 'fernanda.dias@seed.vanep.com.br'")
 check E2 "its PDF is on the volume with the recorded hash" "${SEED_DOC%%|*}" \
   "$(shasum -a 256 "$MEDIA_ROOT/${SEED_DOC#*|}" | cut -d' ' -f1)"
+
+table "PR 6 — the parties read the document and the summary"
+DOCUMENT="/api/contracts/$G_CONTRACT/document"
+SUMMARY="/api/contracts/$G_CONTRACT/summary"
+download_hash() {
+  curl -s -o "$BODY_FILE" -w '%{http_code} %{content_type}' "$BASE_URL$1" -H "Authorization: Bearer $2" >"$BODY_FILE.status"
+  echo "$(cat "$BODY_FILE.status") $(shasum -a 256 "$BODY_FILE" | cut -d' ' -f1)"
+}
+check H1 "the client downloads the PDF, which matches pdfSha256" "200 application/pdf $PDF_HASH" "$(download_hash "$DOCUMENT" "$ANA")"
+check H2 "the driver downloads it too" "200 application/pdf $PDF_HASH" "$(download_hash "$DOCUMENT" "$GUSTAVO")"
+check H3 "and the admin" "200 application/pdf $PDF_HASH" "$(download_hash "$DOCUMENT" "$ADMIN")"
+request GET "/api/contracts/$G_CONTRACT" "$ANA"
+expect H4 "the contract describes its document with status READY and the same hash" 200 \
+  ".document.status == \"READY\" and .document.templateType == \"CONTRACT\" and .document.templateVersion == 1 and .document.pdfSha256 == \"$PDF_HASH\" and .document.generatedAt != null and (.document | has(\"failureCode\") | not)"
+request GET "$DOCUMENT" "$BRUNO"
+expect H5 "another client is refused" 403
+request GET "$DOCUMENT" "$FABIO"
+expect H6 "another driver is refused" 403
+request GET "$SUMMARY" "$BRUNO"
+expect H7 "the summary too" 403
+request GET "$DOCUMENT" ""
+expect H8 "no token" 401
+request GET "$SUMMARY" "invalid.token.value"
+expect H9 "invalid token" 401
+request GET "/api/contracts/unknowncontracttoken00001/document" "$ADMIN"
+expect H10 "an unknown contract" 404 '.code == "contract.not_found"'
+request GET "/api/contracts/$ENDED_CONTRACT/document" "$ADMIN"
+expect H11 "a contract created without proposal has no document" 404 '.code == "contract.document.not_found"'
+request GET "/api/contracts/$ENDED_CONTRACT/summary" "$ANA"
+expect H12 "nor a summary" 404 '.code == "contract.document.not_found"'
+request GET "/api/contracts/$ENDED_CONTRACT" "$ANA"
+expect H13 "and its response has no document" 200 '.document == null'
+request GET "$SUMMARY" "$ANA"
+expect H14 "the client's summary repeats the contract's terms" 200 \
+  ".totalAmount == $(sql "select total_amount from contract where token = '$G_CONTRACT'") and .installments == $(sql "select installments from contract where token = '$G_CONTRACT'") and .dueDay == $(sql "select due_day from contract where token = '$G_CONTRACT'")"
+expect H15 "it highlights the clauses in order, with title and text" 200 \
+  '([.clauses[].key][0:5]) == ["INSTALLMENTS", "LATE_PAYMENT", "CANCELLATION", "ADJUSTMENT", "WITHDRAWAL"] and all(.clauses[]; (.title | length) > 0 and (.text | length) > 0)'
+expect H16 "the cancellation follows the proposal's menu (30 days, no fee) and the 30-day default" 200 \
+  '(.clauses[] | select(.key == "CANCELLATION") | .text) | test("30 dias de aviso") and test("sem multa") and test("mais de 30 dias")'
+expect H17 "the enrollment fee appears because the proposal has one" 200 \
+  '.enrollmentFee != null and ([.clauses[].key] | index("ENROLLMENT_FEE")) == 5'
+expect H22 "the installments are due in school holidays, with no discount for absences" 200 \
+  '(.clauses[] | select(.key == "INSTALLMENTS") | .text) | test("férias") and test("faltas")'
+request GET "$SUMMARY" "$GUSTAVO"
+expect H18 "the driver reads the summary" 200 ".vehicle.plate == \"$(sql "select plate from vehicle where id = $G_VAN_ID")\""
+request GET "$SUMMARY" "$ADMIN"
+expect H21 "the admin reads the summary" 200 '.clauses | length == 6'
+disposition() {
+  curl -s -D - -o /dev/null "$BASE_URL$1" -H "Authorization: Bearer $2" | tr -d '\r' | sed -n 's/^[Cc]ontent-[Dd]isposition: //p'
+}
+G_YEAR=$(sql "select extract(year from starts_on)::int from contract where token = '$G_CONTRACT'")
+check H23 "the PDF is named after the parties and the year" "inline; filename=\"contrato-ana-souza-gustavo-santos-$G_YEAR.pdf\"" \
+  "$(disposition "$DOCUMENT" "$GUSTAVO")"
+G_DRIVER_TOKEN=$(sql "select token from driver where id = $G_DRIVER_ID")
+base64 --decode >"$BODY_FILE.png" <<<"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+curl -s -o /dev/null -X POST "$BASE_URL/api/drivers/$G_DRIVER_TOKEN/photo" -H "Authorization: Bearer $GUSTAVO" \
+  -F "file=@$BODY_FILE.png;type=image/png"
+check H24 "any other file is named by its token with the extension (a driver photo uploaded now)" \
+  "inline; filename=\"$(sql "select regexp_replace(m.object_key, '^.*/', '') from driver d join media_file m on m.id = d.photo_media_id where d.id = $G_DRIVER_ID")\"" \
+  "$(disposition "/api/drivers/$G_DRIVER_TOKEN/photo" "$GUSTAVO")"
+SEED_CONTRACT_TOKEN=$(sql "select c.token from contract c join client_driver l on l.id = c.client_driver_id join client cl on cl.id = l.client_id
+  join users u on u.id = cl.user_id where u.email = 'fernanda.dias@seed.vanep.com.br'")
+FERNANDA=$(login fernanda.dias@seed.vanep.com.br)
+check H19 "Fernanda downloads the seed's contract with its hash" "200 application/pdf ${SEED_DOC%%|*}" \
+  "$(download_hash "/api/contracts/$SEED_CONTRACT_TOKEN/document" "$FERNANDA")"
+check H25 "the seed's PDF is named after Fernanda and Helena" "contrato-fernanda-dias-helena-costa-$(sql "select extract(year from starts_on)::int from contract where token = '$SEED_CONTRACT_TOKEN'").pdf" \
+  "$(disposition "/api/contracts/$SEED_CONTRACT_TOKEN/document" "$FERNANDA" | sed -n 's/.*filename="\(.*\)"/\1/p')"
+request GET "/api/contracts/$SEED_CONTRACT_TOKEN/document" "$ANA"
+expect H20 "Ana cannot read Fernanda's contract" 403
+
+table "PR 6 — admin filter by documentStatus and retry guards"
+request GET "/api/contracts?documentStatus=READY&size=50" "$ADMIN"
+expect H26 "admin filters contracts by documentStatus=READY" 200 \
+  "([.content[].token] | index(\"$G_CONTRACT\") != null) and ([.content[].token] | index(\"$SEED_CONTRACT_TOKEN\") != null) and all(.content[]; .document.status == \"READY\")"
+request GET "/api/contracts?documentStatus=INVALID" "$ADMIN"
+expect H27 "invalid documentStatus returns 400" 400
+request GET "/api/contracts?documentStatus=FAILED" "$ANA"
+expect H28 "client cannot list contracts by documentStatus" 403
+request GET "/api/contracts?documentStatus=FAILED" "$GUSTAVO"
+expect H29 "driver cannot list contracts by documentStatus" 403
+request POST "/api/contracts/$G_CONTRACT/document/retry" "$ADMIN"
+expect H30 "retrying a READY document returns 409 already_ready" 409 '.code == "contract.document.already_ready"'
+request POST "/api/contracts/$ENDED_CONTRACT/document/retry" "$ADMIN"
+expect H31 "retrying a contract without document returns 404" 404 '.code == "contract.document.not_found"'
+request POST "/api/contracts/$G_CONTRACT/document/retry" "$ANA"
+expect H32 "client cannot retry document" 403
+request POST "/api/contracts/$G_CONTRACT/document/retry" "$GUSTAVO"
+expect H33 "driver cannot retry document" 403
+request POST "/api/contracts/$G_CONTRACT/document/retry" ""
+expect H34 "unauthenticated cannot retry document" 401
 
 echo
 echo "PASSED: $PASSED"

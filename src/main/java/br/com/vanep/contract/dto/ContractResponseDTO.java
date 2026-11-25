@@ -1,6 +1,7 @@
 package br.com.vanep.contract.dto;
 
 import br.com.vanep.contract.enums.ContractStatus;
+import br.com.vanep.contractdocument.dto.ContractDocumentResponseDTO;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -23,5 +24,6 @@ public record ContractResponseDTO(
     BigDecimal lastInstallmentAmount,
     Integer dueDay,
     List<ContractItemResponseDTO> items,
+    ContractDocumentResponseDTO document,
     Instant createdAt,
     Instant updatedAt) {}

@@ -27,6 +27,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpHeaders;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
@@ -186,6 +187,8 @@ class AssistantPhotoControllerTest {
             .andReturn();
 
     assertThat(result.getResponse().getContentAsByteArray()).isEqualTo(png());
+    assertThat(result.getResponse().getHeader(HttpHeaders.CONTENT_DISPOSITION))
+        .isEqualTo("inline; filename=\"" + mediaFiles.findAll().getFirst().getToken() + ".png\"");
   }
 
   @Test

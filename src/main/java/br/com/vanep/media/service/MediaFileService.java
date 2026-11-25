@@ -106,6 +106,13 @@ public class MediaFileService {
     return repository.save(media);
   }
 
+  @Transactional(readOnly = true)
+  public MediaFileModel requireById(Long id) {
+    return repository
+        .findById(id)
+        .orElseThrow(() -> new IllegalStateException("Media file " + id + " is gone"));
+  }
+
   @Transactional
   public void discard(MediaFileModel media) {
     if (media == null) {
@@ -118,6 +125,11 @@ public class MediaFileService {
   @Transactional(readOnly = true)
   public InputStream openContent(MediaFileModel media) {
     return storage.open(media.getObjectKey());
+  }
+
+  // The name the user sent never leaves the API: the download is named by the token.
+  public String downloadNameOf(MediaFileModel media) {
+    return media.getToken() + "." + extensionFor(media.getMimeType());
   }
 
   private String objectKey(MediaSlot slot, String ownerToken, String mediaToken, String mimeType) {

@@ -2,6 +2,7 @@ package br.com.vanep.contract.repository;
 
 import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contract.model.ContractModel;
+import br.com.vanep.contractdocument.enums.ContractDocumentStatus;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -69,6 +70,27 @@ public interface ContractRepository extends JpaRepository<ContractModel, Long> {
           """,
       countQuery = "select count(contract) from ContractModel contract")
   Page<ContractModel> findPage(Pageable pageable);
+
+  @Query(
+      value =
+          """
+          select contract from ContractModel contract
+          join fetch contract.clientDriver link
+          join fetch link.client client
+          join fetch client.user
+          join fetch link.driver driver
+          join fetch driver.user
+          join ContractDocumentModel document on document.contractId = contract.id
+          where document.status = :documentStatus
+          """,
+      countQuery =
+          """
+          select count(contract) from ContractModel contract
+          join ContractDocumentModel document on document.contractId = contract.id
+          where document.status = :documentStatus
+          """)
+  Page<ContractModel> findPageByDocumentStatus(
+      @Param("documentStatus") ContractDocumentStatus documentStatus, Pageable pageable);
 
   @Query(
       value = "SELECT count(*) > 0 FROM contract WHERE token = :token AND deleted_at IS NOT NULL",

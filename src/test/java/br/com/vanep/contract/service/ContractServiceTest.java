@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -35,8 +36,7 @@ import br.com.vanep.contract.model.ContractModel;
 import br.com.vanep.contract.repository.ContractItemRepository;
 import br.com.vanep.contract.repository.ContractRepository;
 import br.com.vanep.contractdocument.enums.ContractDocumentStatus;
-import br.com.vanep.contractdocument.model.ContractDocumentModel;
-import br.com.vanep.contractdocument.repository.ContractDocumentRepository;
+import br.com.vanep.contractdocument.service.ContractDocumentService;
 import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.dependent.repository.DependentRepository;
 import br.com.vanep.driver.DriverApprovalStatus;
@@ -79,6 +79,9 @@ import org.openapitools.jackson.nullable.JsonNullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.MessageSource;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.web.server.ResponseStatusException;
 
 @ExtendWith(MockitoExtension.class)
@@ -90,7 +93,6 @@ class ContractServiceTest {
 
   @Mock private ContractRepository contracts;
   @Mock private ContractItemRepository items;
-  @Mock private ContractDocumentRepository documents;
   @Mock private ClientDriverRepository links;
   @Mock private DependentRepository dependents;
   @Mock private SchoolRepository schools;
@@ -100,6 +102,7 @@ class ContractServiceTest {
   @Mock private ScheduleRepository scheduleRepository;
   @Mock private MessageSource messages;
   @Mock private UnlinkedPassengerService unlinkedPassengers;
+  @Mock private ContractDocumentService documents;
   @Mock private ApplicationEventPublisher events;
 
   @Captor private ArgumentCaptor<ContractModel> savedContract;
@@ -120,7 +123,6 @@ class ContractServiceTest {
     when(contracts.findActiveByClientDriverId(anyLong())).thenReturn(Optional.empty());
     when(items.findSlotsByDependentIdAndContractStatusIn(anyLong(), any())).thenReturn(List.of());
     when(items.findByContractIdIn(any())).thenReturn(List.of());
-    when(documents.findByContractId(anyLong())).thenReturn(Optional.empty());
 
     ScheduleService scheduleService =
         new ScheduleService(scheduleRepository, new ScheduleSlotPolicy(), messages);
@@ -128,7 +130,6 @@ class ContractServiceTest {
         new ContractService(
             contracts,
             items,
-            documents,
             links,
             dependents,
             schools,
@@ -141,6 +142,7 @@ class ContractServiceTest {
             new LinkStatusPolicy(),
             new ContractMapper(new ScheduleMapper(), new InstallmentMapper()),
             unlinkedPassengers,
+            documents,
             events,
             messages);
 
@@ -751,46 +753,54 @@ class ContractServiceTest {
   }
 
   @Test
-  void signingRefusesPendingAndFailedDocumentsBeforeCheckingSlots() {
-    for (ContractDocumentStatus docStatus :
-        List.of(ContractDocumentStatus.PENDING, ContractDocumentStatus.FAILED)) {
-      ContractModel awaiting = contract(ContractStatus.AWAITING_SIGNATURES);
-      ContractDocumentModel doc = new ContractDocumentModel();
-      doc.setContractId(awaiting.getId());
-      doc.setStatus(docStatus);
-      when(documents.findByContractId(awaiting.getId())).thenReturn(Optional.of(doc));
+  void signingRefusesUnreadyDocumentBeforeCheckingSlots() {
+    ContractModel awaiting = contract(ContractStatus.AWAITING_SIGNATURES);
+    doThrow(ApiProblemException.conflict("contract.document.not_ready"))
+        .when(documents)
+        .ensureReadyForSigning(awaiting.getId());
 
-      assertThatThrownBy(() -> service.update("contract", statusPatch(ContractStatus.SIGNED)))
-          .isInstanceOfSatisfying(
-              ApiProblemException.class,
-              error -> {
-                assertThat(error.getStatusCode().value()).isEqualTo(409);
-                assertThat(error.getMessageKey()).isEqualTo("contract.document.not_ready");
-              });
-      assertThat(awaiting.getStatus()).isEqualTo(ContractStatus.AWAITING_SIGNATURES);
-      verify(dependents, never()).lockByIdIn(any());
-    }
+    assertThatThrownBy(() -> service.update("contract", statusPatch(ContractStatus.SIGNED)))
+        .isInstanceOfSatisfying(
+            ApiProblemException.class,
+            error -> {
+              assertThat(error.getStatusCode().value()).isEqualTo(409);
+              assertThat(error.getMessageKey()).isEqualTo("contract.document.not_ready");
+            });
+    assertThat(awaiting.getStatus()).isEqualTo(ContractStatus.AWAITING_SIGNATURES);
+    verify(dependents, never()).lockByIdIn(any());
   }
 
   @Test
-  void signingAllowsReadyDocumentAndCancellingAllowsFailedDocument() {
+  void signingAllowsReadyDocumentAndCancellingSkipsDocumentReadinessCheck() {
     ContractModel readyContract = contract(ContractStatus.AWAITING_SIGNATURES, "ready-c", 31L);
-    ContractDocumentModel readyDoc = new ContractDocumentModel();
-    readyDoc.setContractId(31L);
-    readyDoc.setStatus(ContractDocumentStatus.READY);
-    when(documents.findByContractId(31L)).thenReturn(Optional.of(readyDoc));
 
     service.update("ready-c", statusPatch(ContractStatus.SIGNED));
     assertThat(readyContract.getStatus()).isEqualTo(ContractStatus.SIGNED);
+    verify(documents).ensureReadyForSigning(31L);
 
     ContractModel failedContract = contract(ContractStatus.AWAITING_SIGNATURES, "failed-c", 32L);
-    ContractDocumentModel failedDoc = new ContractDocumentModel();
-    failedDoc.setContractId(32L);
-    failedDoc.setStatus(ContractDocumentStatus.FAILED);
-    when(documents.findByContractId(32L)).thenReturn(Optional.of(failedDoc));
-
     service.update("failed-c", statusPatch(ContractStatus.CANCELLED));
     assertThat(failedContract.getStatus()).isEqualTo(ContractStatus.CANCELLED);
+    verify(documents, never()).ensureReadyForSigning(32L);
+  }
+
+  @Test
+  void findAllDelegatesToDocumentStatusQueryOnlyWhenFilterIsProvided() {
+    ContractModel failed = contract(ContractStatus.AWAITING_SIGNATURES, "failed-c", 33L);
+    PageRequest pageable = PageRequest.of(0, 10);
+    when(contracts.findPageByDocumentStatus(ContractDocumentStatus.FAILED, pageable))
+        .thenReturn(new PageImpl<>(List.of(failed)));
+    when(contracts.findPage(pageable)).thenReturn(new PageImpl<>(List.of(failed)));
+
+    Page<ContractResponseDTO> filtered = service.findAll(ContractDocumentStatus.FAILED, pageable);
+    assertThat(filtered.getContent())
+        .extracting(ContractResponseDTO::token)
+        .containsExactly("failed-c");
+    verify(contracts).findPageByDocumentStatus(ContractDocumentStatus.FAILED, pageable);
+
+    Page<ContractResponseDTO> unfiltered = service.findAll(pageable);
+    assertThat(unfiltered.getContent()).hasSize(1);
+    verify(contracts).findPage(pageable);
   }
 
   private ContractCreateRequestDTO createRequest(ContractItemRequestDTO... contractItems) {

@@ -21,8 +21,9 @@ import br.com.vanep.contract.model.ContractItemModel;
 import br.com.vanep.contract.model.ContractModel;
 import br.com.vanep.contract.repository.ContractItemRepository;
 import br.com.vanep.contract.repository.ContractRepository;
+import br.com.vanep.contractdocument.dto.ContractDocumentResponseDTO;
 import br.com.vanep.contractdocument.enums.ContractDocumentStatus;
-import br.com.vanep.contractdocument.repository.ContractDocumentRepository;
+import br.com.vanep.contractdocument.service.ContractDocumentService;
 import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.dependent.repository.DependentRepository;
 import br.com.vanep.driver.DriverApprovalStatus;
@@ -31,7 +32,6 @@ import br.com.vanep.schedule.model.ScheduleSlotModel;
 import br.com.vanep.schedule.service.ScheduleService;
 import br.com.vanep.school.model.SchoolModel;
 import br.com.vanep.school.repository.SchoolRepository;
-import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.trip.service.TripService;
 import br.com.vanep.unlinkedpassenger.service.UnlinkedPassengerService;
 import br.com.vanep.vehicle.repository.VehicleRepository;
@@ -60,7 +60,6 @@ public class ContractService {
 
   private final ContractRepository contracts;
   private final ContractItemRepository items;
-  private final ContractDocumentRepository documents;
   private final ClientDriverRepository links;
   private final DependentRepository dependents;
   private final SchoolRepository schools;
@@ -73,13 +72,13 @@ public class ContractService {
   private final LinkStatusPolicy linkStatusPolicy;
   private final ContractMapper mapper;
   private final UnlinkedPassengerService unlinkedPassengers;
+  private final ContractDocumentService documents;
   private final ApplicationEventPublisher events;
   private final MessageSource messages;
 
   public ContractService(
       ContractRepository contracts,
       ContractItemRepository items,
-      ContractDocumentRepository documents,
       ClientDriverRepository links,
       DependentRepository dependents,
       SchoolRepository schools,
@@ -92,11 +91,11 @@ public class ContractService {
       LinkStatusPolicy linkStatusPolicy,
       ContractMapper mapper,
       UnlinkedPassengerService unlinkedPassengers,
+      ContractDocumentService documents,
       ApplicationEventPublisher events,
       MessageSource messages) {
     this.contracts = contracts;
     this.items = items;
-    this.documents = documents;
     this.links = links;
     this.dependents = dependents;
     this.schools = schools;
@@ -109,6 +108,7 @@ public class ContractService {
     this.linkStatusPolicy = linkStatusPolicy;
     this.mapper = mapper;
     this.unlinkedPassengers = unlinkedPassengers;
+    this.documents = documents;
     this.events = events;
     this.messages = messages;
   }
@@ -156,10 +156,20 @@ public class ContractService {
 
   @Transactional(readOnly = true)
   public Page<ContractResponseDTO> findAll(Pageable pageable) {
-    Page<ContractModel> page = contracts.findPage(pageable);
+    return findAll(null, pageable);
+  }
+
+  @Transactional(readOnly = true)
+  public Page<ContractResponseDTO> findAll(
+      ContractDocumentStatus documentStatus, Pageable pageable) {
+    Page<ContractModel> page =
+        documentStatus == null
+            ? contracts.findPage(pageable)
+            : contracts.findPageByDocumentStatus(documentStatus, pageable);
     Map<Long, List<ContractItemModel>> itemsByContract = findItemsByContract(page.getContent());
     ContractTokensDTO tokens = findTokens(page.getContent(), itemsByContract);
-    return page.map(contract -> toResponse(contract, itemsByContract, tokens));
+    Map<Long, ContractDocumentResponseDTO> documentsByContract = findDocuments(page.getContent());
+    return page.map(contract -> toResponse(contract, itemsByContract, tokens, documentsByContract));
   }
 
   @Transactional
@@ -238,14 +248,7 @@ public class ContractService {
   }
 
   void ensureDocumentReady(ContractModel contract) {
-    documents
-        .findByContractId(contract.getId())
-        .ifPresent(
-            document -> {
-              if (document.getStatus() != ContractDocumentStatus.READY) {
-                throw ApiProblemException.conflict("contract.document.not_ready");
-              }
-            });
+    documents.ensureReadyForSigning(contract.getId());
   }
 
   // A signed contract reserves the slot, so two contracts of the same dependent can never both get
@@ -416,23 +419,36 @@ public class ContractService {
   ContractResponseDTO toResponse(
       ContractModel contract, Collection<ContractItemModel> contractItems) {
     return mapper.toResponse(
-        contract, contractItems, findTokens(List.of(contract), List.copyOf(contractItems)));
+        contract,
+        contractItems,
+        findTokens(List.of(contract), List.copyOf(contractItems)),
+        findDocuments(List.of(contract)).get(contract.getId()));
   }
 
   List<ContractResponseDTO> toResponses(List<ContractModel> contractList) {
     Map<Long, List<ContractItemModel>> itemsByContract = findItemsByContract(contractList);
     ContractTokensDTO tokens = findTokens(contractList, itemsByContract);
+    Map<Long, ContractDocumentResponseDTO> documentsByContract = findDocuments(contractList);
     return contractList.stream()
-        .map(contract -> toResponse(contract, itemsByContract, tokens))
+        .map(contract -> toResponse(contract, itemsByContract, tokens, documentsByContract))
         .toList();
   }
 
   ContractResponseDTO toResponse(
       ContractModel contract,
       Map<Long, List<ContractItemModel>> itemsByContract,
-      ContractTokensDTO tokens) {
+      ContractTokensDTO tokens,
+      Map<Long, ContractDocumentResponseDTO> documentsByContract) {
     return mapper.toResponse(
-        contract, itemsByContract.getOrDefault(contract.getId(), List.of()), tokens);
+        contract,
+        itemsByContract.getOrDefault(contract.getId(), List.of()),
+        tokens,
+        documentsByContract.get(contract.getId()));
+  }
+
+  Map<Long, ContractDocumentResponseDTO> findDocuments(List<ContractModel> contractList) {
+    return documents.findResponsesByContractIdIn(
+        contractList.stream().map(contract -> contract.getId()).toList());
   }
 
   ContractTokensDTO findTokens(

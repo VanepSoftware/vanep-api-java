@@ -6,6 +6,7 @@ import br.com.vanep.contract.dto.ContractResponseDTO;
 import br.com.vanep.contract.dto.ContractTokensDTO;
 import br.com.vanep.contract.model.ContractItemModel;
 import br.com.vanep.contract.model.ContractModel;
+import br.com.vanep.contractdocument.dto.ContractDocumentResponseDTO;
 import br.com.vanep.schedule.mapper.ScheduleMapper;
 import br.com.vanep.shared.mapper.InstallmentMapper;
 import java.util.Collection;
@@ -25,7 +26,8 @@ public class ContractMapper {
   public ContractResponseDTO toResponse(
       ContractModel contract,
       Collection<ContractItemModel> contractItems,
-      ContractTokensDTO tokens) {
+      ContractTokensDTO tokens,
+      ContractDocumentResponseDTO document) {
     ClientDriverModel link = contract.getClientDriver();
     return new ContractResponseDTO(
         contract.getToken(),
@@ -44,6 +46,7 @@ public class ContractMapper {
         installmentMapper.lastAmountOf(contract.getTotalAmount(), contract.getInstallments()),
         contract.getDueDay(),
         contractItems.stream().map(item -> toItemResponse(item, tokens)).toList(),
+        document,
         contract.getCreatedAt(),
         contract.getUpdatedAt());
   }
