@@ -4,10 +4,12 @@ import static br.com.vanep.servicerequest.controller.ServiceRequestControllerFix
 
 import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.drivercnh.repository.DriverCnhRepository;
 import br.com.vanep.proposal.dto.ProposalCreateRequestDTO;
 import br.com.vanep.proposal.dto.ProposalItemRequestDTO;
 import br.com.vanep.proposal.service.ProposalService;
 import br.com.vanep.schedule.dto.ScheduleSlotRequestDTO;
+import br.com.vanep.schooltransportcredential.SchoolTransportCredentialFixtures;
 import br.com.vanep.shared.enums.AdjustmentPolicy;
 import br.com.vanep.shared.enums.CancellationPolicy;
 import br.com.vanep.shared.enums.OperationShift;
@@ -29,11 +31,15 @@ public class ProposalControllerFixtures {
   private static final LocalTime RETURN_PICKUP_TIME = LocalTime.of(12, 10);
 
   private final VehicleRepository vehicles;
+  private final DriverCnhRepository cnhs;
   private final ProposalService service;
+  private final SchoolTransportCredentialFixtures credentials;
 
   public ProposalControllerFixtures(ApplicationContext context) {
     vehicles = context.getBean(VehicleRepository.class);
+    cnhs = context.getBean(DriverCnhRepository.class);
     service = context.getBean(ProposalService.class);
+    credentials = new SchoolTransportCredentialFixtures(context);
   }
 
   public VehicleModel createVehicle(DriverModel driver, String plate) {
@@ -45,7 +51,16 @@ public class ProposalControllerFixtures {
     vehicle.setManufactureYear(2022);
     vehicle.setColor("Branca");
     vehicle.setCapacity(15);
-    return vehicles.save(vehicle);
+    VehicleModel saved = vehicles.save(vehicle);
+    approveSchoolTransportCredentials(driver, saved);
+    return saved;
+  }
+
+  public void approveSchoolTransportCredentials(DriverModel driver, VehicleModel vehicle) {
+    if (cnhs.findByDriverIdAndSupersededAtIsNull(driver.getId()).isEmpty()) {
+      credentials.approveTheDriversDocuments(driver, "CNH" + driver.getId());
+    }
+    credentials.approveTheVansDocuments(vehicle);
   }
 
   public String sendProposal(

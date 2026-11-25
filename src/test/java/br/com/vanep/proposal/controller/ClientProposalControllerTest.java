@@ -14,9 +14,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import br.com.vanep.client.model.ClientModel;
 import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.schooltransportcredential.SchoolTransportCredentialFixtures;
+import br.com.vanep.schooltransportcredential.service.SchoolTransportCredentialService;
 import br.com.vanep.servicerequest.controller.ServiceRequestControllerFixtures;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.vehicle.model.VehicleModel;
+import br.com.vanep.vehicledocument.enums.VehicleDocumentType;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDate;
@@ -74,6 +77,72 @@ class ClientProposalControllerTest {
     van = proposalFixtures.createVehicle(carlos, "VAN1A23");
     requestToken = fixtures.sendRequest(ana, carlos, lucas);
     proposalToken = proposalFixtures.sendProposal(carlos, requestToken, van, lucas);
+  }
+
+  @Test
+  void acceptingAfterTheVansInspectionExpiredWaitsForTheDriver() throws Exception {
+    jdbc.update(
+        "update vehicle_document set expires_at = ? where vehicle_id = ? and document_type ="
+            + " 'VEHICLE_INSPECTION'",
+        SchoolTransportCredentialService.today().minusDays(1),
+        van.getId());
+
+    mockMvc
+        .perform(post(proposal() + "/accept").with(as(anaUser)))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("proposal.accept.driver_pending"))
+        .andExpect(jsonPath("$.detail").value(message("proposal.accept.driver_pending")));
+    assertThat(proposalStatuses()).containsExactly("SENT");
+    assertThat(requestStatus()).isEqualTo("ANSWERED");
+  }
+
+  @Test
+  void theClientSeesTheAcceptHeldBackWithoutWhichCredential() throws Exception {
+    new SchoolTransportCredentialFixtures(context)
+        .sendForReview(van, VehicleDocumentType.VEHICLE_INSPECTION);
+
+    mockMvc
+        .perform(get(proposal()).with(as(anaUser)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.awaitingCredentials").value(true))
+        .andExpect(jsonPath("$.pendingCredentials").doesNotExist());
+    mockMvc
+        .perform(get(REQUESTS).with(as(anaUser)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.content[0].currentProposal.awaitingCredentials").value(true))
+        .andExpect(jsonPath("$.content[0].currentProposal.pendingCredentials").doesNotExist());
+  }
+
+  @Test
+  void theAcceptGoesThroughOnceTheReviewApprovesTheInspection() throws Exception {
+    SchoolTransportCredentialFixtures credentials = new SchoolTransportCredentialFixtures(context);
+    credentials.sendForReview(van, VehicleDocumentType.VEHICLE_INSPECTION);
+    mockMvc
+        .perform(post(proposal() + "/accept").with(as(anaUser)))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("proposal.accept.driver_pending"));
+
+    jdbc.update(
+        "update vehicle_document set status = 'APPROVED' where vehicle_id = ? and document_type ="
+            + " 'VEHICLE_INSPECTION'",
+        van.getId());
+
+    mockMvc
+        .perform(post(proposal() + "/accept").with(as(anaUser)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("ACCEPTED"));
+  }
+
+  @Test
+  void acceptingAfterTheDriverClearedTheirAddressIsStale() throws Exception {
+    jdbc.update("update users set address_id = null where id = ?", carlos.getUser().getId());
+
+    mockMvc
+        .perform(post(proposal() + "/accept").with(as(anaUser)))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.detail").value(message("proposal.accept.stale")));
+    assertThat(proposalStatuses()).containsExactly("SENT");
+    assertThat(requestStatus()).isEqualTo("ANSWERED");
   }
 
   @Test

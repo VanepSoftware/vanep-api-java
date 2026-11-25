@@ -256,5 +256,165 @@ check_sql_rejected D16 "a FAILED document without failure_code" contract_documen
 check_sql_rejected D17 "a status outside the enum" contract_document_status_check \
   "$NEW_DOCUMENT, $FULL_SNAPSHOT, 'SIGNED', null, null, null, 'jobtokenqa13', null, null"
 
+table "PR 4 — school transport credentials on sending and accepting"
+DRIVER_SR=/api/drivers/me/service-requests
+PROPOSALS_OF_DRIVER=/api/drivers/me/proposals
+G_REQUEST=$(sql "select r.token from service_request r join client_driver l on l.id = r.client_driver_id
+                 join driver d on d.id = l.driver_id join users u on u.id = d.user_id
+                 where u.email = 'gustavo.santos@seed.vanep.com.br' order by r.id limit 1")
+G_DRIVER_ID=$(sql "select d.id from driver d join users u on u.id = d.user_id where u.email = 'gustavo.santos@seed.vanep.com.br'")
+G_VAN_ID=$(sql "select id from vehicle where driver_id = $G_DRIVER_ID and deleted_at is null order by id limit 1")
+G_VAN=$(sql "select token from vehicle where id = $G_VAN_ID")
+request GET "$DRIVER_SR/$G_REQUEST/proposals" "$GUSTAVO"
+SEND_BODY=$(jq -c --arg v "$G_VAN" 'map(select(.status == "SENT"))[0]
+  | {startsOn, endsOn, totalAmount, installments, dueDay, enrollmentFee, adjustmentPolicy,
+     cancellationPolicy, vehicleToken: $v,
+     items: [.items[] | {dependentToken, slots: [.slots[] | .pickupTime |= .[0:5]]}]}' <<<"$RESP_BODY")
+proposals_of_request() {
+  sql "select count(*) from proposal p join service_request r on r.id = p.service_request_id where r.token = '$G_REQUEST'"
+}
+PROPOSALS_BEFORE=$(proposals_of_request)
+REQUEST_STATUS_BEFORE=$(sql "select status from service_request where token = '$G_REQUEST'")
+van_document() {
+  echo "vehicle_document where vehicle_id = $G_VAN_ID and document_type = '$1' and superseded_at is null and deleted_at is null"
+}
+driver_document() {
+  echo "driver_document where driver_id = $G_DRIVER_ID and document_type = '$1' and superseded_at is null and deleted_at is null"
+}
+expect_refused() {
+  local id=$1 scenario=$2 failed=$3
+  request POST "$DRIVER_SR/$G_REQUEST/proposals" "$GUSTAVO" "$SEND_BODY"
+  expect "$id" "$scenario" 422 \
+    ".code == \"proposal.credentials.invalid\" and .failedCredentials == $failed"
+  check "$id.1" "nothing was written" "$PROPOSALS_BEFORE|$REQUEST_STATUS_BEFORE" \
+    "$(proposals_of_request)|$(sql "select status from service_request where token = '$G_REQUEST'")"
+}
+sql "update vehicle_document set status = 'PENDING' where id = (select id from $(van_document VEHICLE_INSPECTION))" >/dev/null
+expect_refused K1 "the offered van's inspection is pending without its file: still the driver's move" '["VEHICLE_INSPECTION"]'
+sql "update vehicle_document set status = 'REJECTED', rejection_reason_code = 'ILLEGIBLE' where id = (select id from $(van_document VEHICLE_INSPECTION))" >/dev/null
+expect_refused K2 "the offered van's inspection was rejected" '["VEHICLE_INSPECTION"]'
+sql "update vehicle_document set status = 'APPROVED', rejection_reason_code = null, expires_at = (now() at time zone 'America/Sao_Paulo')::date - 1 where id = (select id from $(van_document VEHICLE_INSPECTION))" >/dev/null
+expect_refused K3 "the offered van's inspection expired yesterday" '["VEHICLE_INSPECTION"]'
+sql "update vehicle_document set expires_at = (now() at time zone 'America/Sao_Paulo')::date where id = (select id from $(van_document VEHICLE_INSPECTION))" >/dev/null
+request POST "$DRIVER_SR/$G_REQUEST/proposals" "$GUSTAVO" "$SEND_BODY"
+expect K4 "an inspection valid until today still counts" 201 '.status == "SENT" and .version == 2'
+sql "update vehicle_document set expires_at = (now() at time zone 'America/Sao_Paulo')::date + 180 where id = (select id from $(van_document VEHICLE_INSPECTION))" >/dev/null
+PROPOSALS_BEFORE=$(proposals_of_request)
+REQUEST_STATUS_BEFORE=$(sql "select status from service_request where token = '$G_REQUEST'")
+CRLV_ID=$(sql "select id from $(van_document CRLV)")
+sql "update vehicle_document set deleted_at = now() where id = $CRLV_ID" >/dev/null
+expect_refused K5 "the van's registration is missing" '["VEHICLE_REGISTRATION"]'
+sql "update vehicle_document set deleted_at = null where id = $CRLV_ID" >/dev/null
+sql "update driver_document set expires_at = (now() at time zone 'America/Sao_Paulo')::date - 1 where id = (select id from $(driver_document SCHOOL_DRIVER_COURSE))" >/dev/null
+expect_refused K6 "the driver's school transport course expired: any van is refused" '["SCHOOL_DRIVER_COURSE"]'
+sql "update driver_document set expires_at = (now() at time zone 'America/Sao_Paulo')::date + 365 where id = (select id from $(driver_document SCHOOL_DRIVER_COURSE))" >/dev/null
+sql "update driver_cnh set status = 'PENDING' where driver_id = $G_DRIVER_ID and superseded_at is null" >/dev/null
+expect_refused K7 "the driver's license is pending without its file" '["DRIVER_LICENSE"]'
+sql "update driver_cnh set status = 'APPROVED' where driver_id = $G_DRIVER_ID and superseded_at is null" >/dev/null
+MUNICIPAL_ID=$(sql "select id from $(driver_document MUNICIPAL_AUTHORIZATION)")
+sql "update driver_document set deleted_at = now() where id = $MUNICIPAL_ID" >/dev/null
+sql "delete from vehicle where token = 'qagustavovan000000000001'" >/dev/null
+OTHER_VAN_ID=$(sql "insert into vehicle (token, driver_id, plate, brand, model, manufacture_year, color, capacity, is_active)
+                    values ('qagustavovan000000000001', $G_DRIVER_ID, 'QAG4H56', 'Fiat', 'Ducato', 2021, 'Prata', 16, true)
+                    returning id")
+SEND_OTHER=$(jq -c '.vehicleToken = "qagustavovan000000000001"' <<<"$SEND_BODY")
+request POST "$DRIVER_SR/$G_REQUEST/proposals" "$GUSTAVO" "$SEND_OTHER"
+expect K8 "another van of the same driver without documents is refused with the van's requirements" 422 \
+  '.failedCredentials == ["VEHICLE_REGISTRATION", "VEHICLE_INSPECTION", "SCHOOL_VEHICLE_AUTHORIZATION"]'
+request POST "$DRIVER_SR/$G_REQUEST/proposals" "$GUSTAVO" "$SEND_BODY"
+expect K9 "the documented van goes out even without the optional municipal authorization" 201 '.version == 3'
+sql "update driver_document set deleted_at = null where id = $MUNICIPAL_ID" >/dev/null
+G_USER_ID=$(sql "select user_id from driver where id = $G_DRIVER_ID")
+G_ADDRESS_ID=$(sql "select coalesce(address_id::text, '') from users where id = $G_USER_ID")
+check K13 "the seed gives the driver a personal address" true "$([[ -n $G_ADDRESS_ID ]] && echo true || echo false)"
+PROPOSALS_BEFORE=$(proposals_of_request)
+REQUEST_STATUS_BEFORE=$(sql "select status from service_request where token = '$G_REQUEST'")
+sql "update users set address_id = null where id = $G_USER_ID" >/dev/null
+request POST "$DRIVER_SR/$G_REQUEST/proposals" "$GUSTAVO" "$SEND_BODY"
+expect K14 "a driver without personal address is refused" 422 '.code == "proposal.driver_address_required" and .detail != null'
+check K14.1 "nothing was written" "$PROPOSALS_BEFORE|$REQUEST_STATUS_BEFORE" \
+  "$(proposals_of_request)|$(sql "select status from service_request where token = '$G_REQUEST'")"
+sql "update users set address_id = $G_ADDRESS_ID where id = $G_USER_ID" >/dev/null
+request POST "$DRIVER_SR/$G_REQUEST/proposals" "" "$SEND_BODY"
+expect K10 "sending without a token" 401
+request POST "$DRIVER_SR/$G_REQUEST/proposals" "$ANA" "$SEND_BODY"
+expect K11 "a client cannot send" 403
+G_PROPOSAL=$(sql "select p.token from proposal p join service_request r on r.id = p.service_request_id
+                  where r.token = '$G_REQUEST' and p.status = 'SENT'")
+sql "update vehicle_document set expires_at = (now() at time zone 'America/Sao_Paulo')::date - 1 where id = (select id from $(van_document VEHICLE_INSPECTION))" >/dev/null
+request POST "/api/clients/me/proposals/$G_PROPOSAL/accept" "$ANA" '{"childDataConsent": true}'
+expect K12 "accepting after the inspection expired waits for the driver" 409 \
+  '.code == "proposal.accept.driver_pending" and .detail != null'
+check K12.1 "the proposal is still SENT and the request ANSWERED" "SENT|ANSWERED" \
+  "$(sql "select p.status || '|' || r.status from proposal p join service_request r on r.id = p.service_request_id where p.token = '$G_PROPOSAL'")"
+sql "update vehicle_document set expires_at = (now() at time zone 'America/Sao_Paulo')::date + 180 where id = (select id from $(van_document VEHICLE_INSPECTION))" >/dev/null
+sql "update users set address_id = null where id = $G_USER_ID" >/dev/null
+request POST "/api/clients/me/proposals/$G_PROPOSAL/accept" "$ANA" '{"childDataConsent": true}'
+expect K15 "accepting after the driver cleared the personal address is stale" 409 '.detail != null'
+check K15.1 "the proposal is still SENT" SENT "$(sql "select status from proposal where token = '$G_PROPOSAL'")"
+sql "update users set address_id = $G_ADDRESS_ID where id = $G_USER_ID" >/dev/null
+sql "delete from vehicle where id = $OTHER_VAN_ID" >/dev/null
+
+REVIEW_VAN_ID=$(sql "select id from vehicle where plate = 'VAN2B35'")
+REVIEW_VAN=$(sql "select token from vehicle where id = $REVIEW_VAN_ID")
+REVIEW_DOC=$(sql "select token from vehicle_document where vehicle_id = $REVIEW_VAN_ID and document_type = 'VEHICLE_INSPECTION' and superseded_at is null and deleted_at is null")
+check K16 "the seed gives the second van an inspection awaiting review, with its file" "PENDING|true" \
+  "$(sql "select status || '|' || (file_media_id is not null) from vehicle_document where token = '$REVIEW_DOC'")"
+SEND_REVIEW=$(jq -c --arg v "$REVIEW_VAN" '.vehicleToken = $v' <<<"$SEND_BODY")
+request POST "$DRIVER_SR/$G_REQUEST/proposals" "$GUSTAVO" "$SEND_REVIEW"
+expect K17 "a van whose inspection awaits review goes out, listing what holds the accept" 201 \
+  '.status == "SENT" and .awaitingCredentials == true and .pendingCredentials == [{"requirement": "VEHICLE_INSPECTION", "inReview": true}]'
+R_PROPOSAL=$(jq -r .token <<<"$RESP_BODY")
+list_summary() {
+  request GET "$1?size=100" "$2"
+  RESP_BODY=$(jq -c --arg r "$G_REQUEST" '.content[] | select(.token == $r) | .currentProposal' <<<"$RESP_BODY")
+}
+list_summary "$DRIVER_SR" "$GUSTAVO"
+expect K17.1 "the driver's list says what holds the proposal back" 200 \
+  '.token == "'"$R_PROPOSAL"'" and .awaitingCredentials == true and .pendingCredentials == [{"requirement": "VEHICLE_INSPECTION", "inReview": true}]'
+list_summary /api/clients/me/service-requests "$ANA"
+expect K18.1 "the client's list says only that the accept waits" 200 \
+  '.token == "'"$R_PROPOSAL"'" and .awaitingCredentials == true and .pendingCredentials == null'
+request GET "/api/clients/me/proposals/$R_PROPOSAL" "$ANA"
+expect K18 "the client sees the accept held back without learning which credential" 200 \
+  '.awaitingCredentials == true and .pendingCredentials == null'
+request POST "/api/clients/me/proposals/$R_PROPOSAL/accept" "$ANA" '{"childDataConsent": true}'
+expect K19 "accepting while the inspection awaits review waits for the driver" 409 \
+  '.code == "proposal.accept.driver_pending"'
+check K19.1 "the proposal is still SENT and the request ANSWERED" "SENT|ANSWERED" \
+  "$(sql "select p.status || '|' || r.status from proposal p join service_request r on r.id = p.service_request_id where p.token = '$R_PROPOSAL'")"
+review_inspection() {
+  request GET "/api/vehicle-documents/$REVIEW_DOC" "$ADMIN"
+  request PUT "/api/vehicle-documents/$REVIEW_DOC/status" "$ADMIN" \
+    "$(jq -c --argjson v "$(jq .version <<<"$RESP_BODY")" '. + {version: $v}' <<<"$1")"
+}
+review_inspection '{"status": "REJECTED", "rejectionReasonCode": "ILLEGIBLE", "rejectionReason": "Foto desfocada"}'
+expect K20 "the admin rejects the inspection" 200 '.status == "REJECTED"'
+request GET "$PROPOSALS_OF_DRIVER/$R_PROPOSAL" "$GUSTAVO"
+expect K21 "the driver sees the open proposal now waiting on the driver" 200 \
+  '.status == "SENT" and .pendingCredentials == [{"requirement": "VEHICLE_INSPECTION", "inReview": false}]'
+list_summary "$DRIVER_SR" "$GUSTAVO"
+expect K21.1 "the driver's list shows the inspection is now the driver's to resend" 200 \
+  '.pendingCredentials == [{"requirement": "VEHICLE_INSPECTION", "inReview": false}]'
+request GET "/api/clients/me/proposals/$R_PROPOSAL" "$ANA"
+expect K22 "the client still sees only that the accept is held back" 200 \
+  '.status == "SENT" and .awaitingCredentials == true and .pendingCredentials == null'
+request POST "$DRIVER_SR/$G_REQUEST/proposals" "$GUSTAVO" "$SEND_REVIEW"
+expect K23 "with the inspection rejected the van cannot go out in a new version" 422 \
+  '.code == "proposal.credentials.invalid" and .failedCredentials == ["VEHICLE_INSPECTION"]'
+sql "update vehicle_document set status = 'PENDING', rejection_reason_code = null, rejection_reason = null, reviewed_by = null, reviewed_at = null, review_method = null where token = '$REVIEW_DOC'" >/dev/null
+review_inspection "{\"status\": \"APPROVED\", \"reviewMethod\": \"MANUAL\", \"documentNumber\": \"VIST-VAN2B35\", \"expiresAt\": \"$(date -v+180d +%F)\"}"
+expect K24 "the admin approves the resent inspection" 200 '.status == "APPROVED"'
+request GET "/api/clients/me/proposals/$R_PROPOSAL" "$ANA"
+expect K25 "the client can accept the same proposal once the review clears it" 200 \
+  '.status == "SENT" and .awaitingCredentials == false'
+request GET "$PROPOSALS_OF_DRIVER/$R_PROPOSAL" "$GUSTAVO"
+expect K26 "nothing holds the driver's proposal back" 200 '.awaitingCredentials == false and .pendingCredentials == []'
+list_summary "$DRIVER_SR" "$GUSTAVO"
+expect K26.1 "nor the driver's list" 200 '.awaitingCredentials == false and .pendingCredentials == []'
+sql "update vehicle_document set status = 'PENDING', document_number = null, expires_at = null, reviewed_by = null, reviewed_at = null, review_method = null where token = '$REVIEW_DOC'" >/dev/null
+request POST "$DRIVER_SR/$G_REQUEST/proposals" "$GUSTAVO" "$SEND_BODY"
+expect K27 "a new version with the first van leaves the request as the next sections expect" 201 '.awaitingCredentials == false'
+
 echo
 echo "PASSED: $PASSED"

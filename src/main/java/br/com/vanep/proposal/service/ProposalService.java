@@ -11,6 +11,7 @@ import br.com.vanep.dependent.repository.DependentRepository;
 import br.com.vanep.dependent.repository.DependentSchoolDayRepository;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.proposal.dto.PendingCredentialResponseDTO;
 import br.com.vanep.proposal.dto.ProposalAdjustmentRequestDTO;
 import br.com.vanep.proposal.dto.ProposalCreateRequestDTO;
 import br.com.vanep.proposal.dto.ProposalDeclineRequestDTO;
@@ -24,10 +25,14 @@ import br.com.vanep.proposal.model.ProposalModel;
 import br.com.vanep.proposal.repository.ProposalAdjustmentRepository;
 import br.com.vanep.proposal.repository.ProposalRepository;
 import br.com.vanep.schedule.service.ScheduleService;
+import br.com.vanep.schooltransportcredential.dto.SchoolTransportCredentialsDTO;
+import br.com.vanep.schooltransportcredential.enums.CredentialRequirement;
+import br.com.vanep.schooltransportcredential.service.SchoolTransportCredentialService;
 import br.com.vanep.servicerequest.enums.ServiceRequestStatus;
 import br.com.vanep.servicerequest.model.ServiceRequestModel;
 import br.com.vanep.servicerequest.repository.ServiceRequestRepository;
 import br.com.vanep.servicerequest.service.ServiceRequestService;
+import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.service.UserService;
@@ -74,6 +79,7 @@ public class ProposalService {
   private final DependentSchoolDayRepository schoolDays;
   private final AddressRepository addresses;
   private final VehicleRepository vehicles;
+  private final SchoolTransportCredentialService credentials;
   private final ScheduleService schedules;
   private final ContractTermsPolicy termsPolicy;
   private final ProposalAcceptancePolicy acceptancePolicy;
@@ -94,6 +100,7 @@ public class ProposalService {
       DependentSchoolDayRepository schoolDays,
       AddressRepository addresses,
       VehicleRepository vehicles,
+      SchoolTransportCredentialService credentials,
       ScheduleService schedules,
       ContractTermsPolicy termsPolicy,
       ProposalAcceptancePolicy acceptancePolicy,
@@ -112,6 +119,7 @@ public class ProposalService {
     this.schoolDays = schoolDays;
     this.addresses = addresses;
     this.vehicles = vehicles;
+    this.credentials = credentials;
     this.schedules = schedules;
     this.termsPolicy = termsPolicy;
     this.acceptancePolicy = acceptancePolicy;
@@ -133,6 +141,8 @@ public class ProposalService {
     Map<String, Long> requestedIds = requireItemsCoveringTheRequest(request, body.items());
     ensureOnlyRequestedLegs(request, requestedIds, body.items());
     VehicleModel vehicle = requireOwnActiveVehicle(driver, body.vehicleToken());
+    ensureSchoolTransportCredentials(driver, vehicle);
+    ensureDriverAddress(driver);
     // Read before the request row is locked, so a version sent meanwhile makes the writes miss.
     Optional<ProposalModel> current =
         proposals.findByClientDriverIdAndStatus(
@@ -178,7 +188,11 @@ public class ProposalService {
         .map(
             proposal ->
                 mapper.toClientResponse(
-                    proposal, request, related.dependentTokens(), related.adjustmentsOf(proposal)))
+                    proposal,
+                    request,
+                    related.dependentTokens(),
+                    related.adjustmentsOf(proposal),
+                    pendingCredentialsOf(proposal)))
         .toList();
   }
 
@@ -197,7 +211,8 @@ public class ProposalService {
                     request,
                     related.dependentTokens(),
                     related.adjustmentsOf(proposal),
-                    vehicleTokens.get(proposal.getVehicleId())))
+                    vehicleTokens.get(proposal.getVehicleId()),
+                    pendingCredentialsOf(proposal)))
         .toList();
   }
 
@@ -301,6 +316,31 @@ public class ProposalService {
     ensureChanged(
         proposals.updateStatus(proposal.getId(), ProposalStatus.SENT, closedAs),
         "proposal.not_current");
+  }
+
+  // The contract qualifies the driver by their personal address, which the onboarding leaves
+  // optional.
+  void ensureDriverAddress(DriverModel driver) {
+    if (driver.getUser().getAddressId() == null) {
+      throw ApiProblemException.unprocessable("proposal.driver_address_required");
+    }
+  }
+
+  // A document awaiting Vanep's review does not hold the proposal back; the accept waits for it.
+  void ensureSchoolTransportCredentials(DriverModel driver, VehicleModel vehicle) {
+    Set<CredentialRequirement> awaitingDriver =
+        credentialsOf(driver.getId(), vehicle.getId()).awaitingDriver();
+    if (!awaitingDriver.isEmpty()) {
+      throw ApiProblemException.unprocessable("proposal.credentials.invalid")
+          .withProperty(
+              "failedCredentials",
+              awaitingDriver.stream().sorted().map(requirement -> requirement.name()).toList());
+    }
+  }
+
+  SchoolTransportCredentialsDTO credentialsOf(Long driverId, Long vehicleId) {
+    return credentials.findCredentials(
+        driverId, vehicleId, SchoolTransportCredentialService.today());
   }
 
   void ensureRequestTakesProposals(ServiceRequestModel request, Instant now) {
@@ -434,6 +474,10 @@ public class ProposalService {
     if (changed) {
       throw conflict("proposal.accept.stale");
     }
+    if (!credentialsOf(proposal.getClientDriver().getDriver().getId(), proposal.getVehicleId())
+        .satisfied()) {
+      throw ApiProblemException.conflict("proposal.accept.driver_pending");
+    }
   }
 
   void ensureCurrent(ProposalModel proposal) {
@@ -460,7 +504,11 @@ public class ProposalService {
     ServiceRequestModel request = requireRequestWithItems(proposal);
     Related related = relatedTo(request, List.of(proposal));
     return mapper.toClientResponse(
-        proposal, request, related.dependentTokens(), related.adjustmentsOf(proposal));
+        proposal,
+        request,
+        related.dependentTokens(),
+        related.adjustmentsOf(proposal),
+        pendingCredentialsOf(proposal));
   }
 
   ProposalResponseDTO toDriverResponse(ProposalModel proposal) {
@@ -471,7 +519,17 @@ public class ProposalService {
         request,
         related.dependentTokens(),
         related.adjustmentsOf(proposal),
-        vehicleTokensOf(List.of(proposal)).get(proposal.getVehicleId()));
+        vehicleTokensOf(List.of(proposal)).get(proposal.getVehicleId()),
+        pendingCredentialsOf(proposal));
+  }
+
+  // Only the proposal still open to an accept waits for the driver's credentials.
+  List<PendingCredentialResponseDTO> pendingCredentialsOf(ProposalModel proposal) {
+    if (proposal.getStatus() != ProposalStatus.SENT) {
+      return List.of();
+    }
+    return mapper.toPendingCredentials(
+        credentialsOf(proposal.getClientDriver().getDriver().getId(), proposal.getVehicleId()));
   }
 
   Map<Long, String> vehicleTokensOf(List<ProposalModel> loaded) {

@@ -93,8 +93,10 @@ public class ServiceRequestControllerFixtures {
   }
 
   public DriverModel createAvailableDriver(String name, String email, String document) {
+    UserModel user = createUser(UserType.DRIVER, name, email, document);
+    user.setAddressId(createAddress("Rua do Motorista", "Centro").getId());
     DriverModel driver = new DriverModel();
-    driver.setUser(createUser(UserType.DRIVER, name, email, document));
+    driver.setUser(users.save(user));
     driver.setApprovalStatus(DriverApprovalStatus.APPROVED);
     driver.setAvailable(true);
     return drivers.save(driver);

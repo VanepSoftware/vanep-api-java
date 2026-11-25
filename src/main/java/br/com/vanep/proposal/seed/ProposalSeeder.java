@@ -9,6 +9,7 @@ import br.com.vanep.proposal.dto.ProposalItemRequestDTO;
 import br.com.vanep.proposal.repository.ProposalRepository;
 import br.com.vanep.proposal.service.ProposalService;
 import br.com.vanep.schedule.dto.ScheduleSlotRequestDTO;
+import br.com.vanep.schooltransportcredential.service.SchoolTransportCredentialService;
 import br.com.vanep.servicerequest.enums.ServiceRequestStatus;
 import br.com.vanep.servicerequest.model.ServiceRequestDayModel;
 import br.com.vanep.servicerequest.model.ServiceRequestItemModel;
@@ -56,6 +57,7 @@ public class ProposalSeeder {
   private final ClientRepository clients;
   private final DependentRepository dependents;
   private final VehicleRepository vehicles;
+  private final SchoolTransportCredentialService credentials;
 
   public ProposalSeeder(
       ProposalService proposalService,
@@ -64,7 +66,8 @@ public class ProposalSeeder {
       UserRepository users,
       ClientRepository clients,
       DependentRepository dependents,
-      VehicleRepository vehicles) {
+      VehicleRepository vehicles,
+      SchoolTransportCredentialService credentials) {
     this.proposalService = proposalService;
     this.proposals = proposals;
     this.requests = requests;
@@ -72,6 +75,7 @@ public class ProposalSeeder {
     this.clients = clients;
     this.dependents = dependents;
     this.vehicles = vehicles;
+    this.credentials = credentials;
   }
 
   @Transactional
@@ -86,6 +90,17 @@ public class ProposalSeeder {
         vehicles.findActiveWithPhotosByDriverId(driver.getId()).stream().findFirst().orElse(null);
     if (vehicle == null) {
       log.info("Seed: proposal skipped; the driver of the seeded request has no active vehicle.");
+      return;
+    }
+    if (!credentials
+        .findCredentials(driver.getId(), vehicle.getId(), SchoolTransportCredentialService.today())
+        .awaitingDriver()
+        .isEmpty()) {
+      log.info("Seed: proposal skipped; the driver's school transport credentials are invalid.");
+      return;
+    }
+    if (driver.getUser().getAddressId() == null) {
+      log.info("Seed: proposal skipped; the driver has no personal address.");
       return;
     }
 

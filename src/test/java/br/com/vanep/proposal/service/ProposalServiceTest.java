@@ -7,7 +7,10 @@ import static org.assertj.core.groups.Tuple.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
@@ -30,6 +33,7 @@ import br.com.vanep.dependent.repository.DependentSchoolDayRepository;
 import br.com.vanep.driver.DriverApprovalStatus;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.proposal.dto.PendingCredentialResponseDTO;
 import br.com.vanep.proposal.dto.ProposalAdjustmentRequestDTO;
 import br.com.vanep.proposal.dto.ProposalCreateRequestDTO;
 import br.com.vanep.proposal.dto.ProposalDeclineRequestDTO;
@@ -50,6 +54,9 @@ import br.com.vanep.schedule.model.ScheduleModel;
 import br.com.vanep.schedule.repository.ScheduleRepository;
 import br.com.vanep.schedule.service.ScheduleService;
 import br.com.vanep.schedule.service.ScheduleSlotPolicy;
+import br.com.vanep.schooltransportcredential.dto.SchoolTransportCredentialsDTO;
+import br.com.vanep.schooltransportcredential.enums.CredentialRequirement;
+import br.com.vanep.schooltransportcredential.service.SchoolTransportCredentialService;
 import br.com.vanep.servicerequest.enums.ServiceRequestStatus;
 import br.com.vanep.servicerequest.mapper.ServiceRequestMapper;
 import br.com.vanep.servicerequest.model.ServiceRequestDayModel;
@@ -62,6 +69,7 @@ import br.com.vanep.shared.enums.CancellationPolicy;
 import br.com.vanep.shared.enums.OperationShift;
 import br.com.vanep.shared.enums.RouteLeg;
 import br.com.vanep.shared.enums.SchoolShift;
+import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.shared.mapper.InstallmentMapper;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
@@ -76,6 +84,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -120,6 +129,7 @@ class ProposalServiceTest {
   @Mock private TransactionTemplate transactions;
   @Mock private ApplicationEventPublisher events;
   @Mock private MessageSource messages;
+  @Mock private SchoolTransportCredentialService credentials;
 
   @Captor private ArgumentCaptor<ProposalModel> savedProposal;
   @Captor private ArgumentCaptor<ProposalAdjustmentModel> savedAdjustment;
@@ -149,6 +159,7 @@ class ProposalServiceTest {
             schoolDays,
             addresses,
             vehicles,
+            credentials,
             new ScheduleService(scheduleRepository, new ScheduleSlotPolicy(), messages),
             new ContractTermsPolicy(),
             new ProposalAcceptancePolicy(),
@@ -159,6 +170,8 @@ class ProposalServiceTest {
             events,
             messages);
     when(messages.getMessage(anyString(), any(), any())).thenAnswer(call -> call.getArgument(0));
+    when(credentials.findCredentials(any(), any(), any()))
+        .thenReturn(new SchoolTransportCredentialsDTO(List.of(), Set.of(), Set.of()));
     doAnswer(
             call -> {
               call.<Consumer<TransactionStatus>>getArgument(0).accept(null);
@@ -177,6 +190,7 @@ class ProposalServiceTest {
 
     UserModel carlosUser = user(2L, "Carlos Pereira", UserType.DRIVER);
     carlosUser.setToken(CARLOS_UID);
+    carlosUser.setAddressId(81L);
     carlos = new DriverModel();
     carlos.setId(20L);
     carlos.setUser(carlosUser);
@@ -445,6 +459,101 @@ class ProposalServiceTest {
         () -> service.send(CARLOS_UID, "request", validBody()),
         HttpStatus.CONFLICT,
         "proposal.request.not_open");
+  }
+
+  @Test
+  void aCredentialTheDriverStillHasToSendTakesNoProposal() {
+    when(credentials.findCredentials(eq(carlos.getId()), eq(60L), any()))
+        .thenReturn(
+            new SchoolTransportCredentialsDTO(
+                List.of(),
+                EnumSet.of(
+                    CredentialRequirement.VEHICLE_INSPECTION,
+                    CredentialRequirement.CRIMINAL_RECORD,
+                    CredentialRequirement.DRIVER_LICENSE),
+                EnumSet.of(CredentialRequirement.VEHICLE_INSPECTION)));
+
+    assertThatThrownBy(() -> service.send(CARLOS_UID, "request", validBody()))
+        .isInstanceOfSatisfying(
+            ApiProblemException.class,
+            error -> {
+              assertThat(error.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+              assertThat(error.getMessageKey()).isEqualTo("proposal.credentials.invalid");
+              assertThat(error.getBody().getProperties())
+                  .containsEntry("failedCredentials", List.of("DRIVER_LICENSE", "CRIMINAL_RECORD"));
+            });
+    verify(requests, never()).answer(anyLong(), any());
+    verify(proposals, never()).saveAndFlush(any());
+  }
+
+  @Test
+  void aCredentialAwaitingReviewLetsTheProposalGoAndShowsInTheDriversResponse() {
+    when(credentials.findCredentials(any(), any(), any())).thenReturn(inspectionInReview());
+
+    ProposalResponseDTO response = service.send(CARLOS_UID, "request", validBody());
+
+    verify(proposals).saveAndFlush(any());
+    assertThat(response.awaitingCredentials()).isTrue();
+    assertThat(response.pendingCredentials())
+        .containsExactly(
+            new PendingCredentialResponseDTO(CredentialRequirement.VEHICLE_INSPECTION, true));
+  }
+
+  @Test
+  void theClientLearnsOnlyThatTheAcceptWaitsForTheDriver() {
+    when(credentials.findCredentials(any(), any(), any())).thenReturn(inspectionInReview());
+
+    ProposalResponseDTO client = service.findForClient(ANA_UID, "sent");
+
+    assertThat(client.awaitingCredentials()).isTrue();
+    assertThat(client.pendingCredentials()).isNull();
+  }
+
+  @Test
+  void aProposalWithValidCredentialsAwaitsNothing() {
+    ProposalResponseDTO client = service.findForClient(ANA_UID, "sent");
+    ProposalResponseDTO driver = service.findForDriver(CARLOS_UID, "sent");
+
+    assertThat(client.awaitingCredentials()).isFalse();
+    assertThat(driver.awaitingCredentials()).isFalse();
+    assertThat(driver.pendingCredentials()).isEmpty();
+  }
+
+  @Test
+  void aClosedProposalIsNotCheckedForCredentials() {
+    sent.setStatus(ProposalStatus.DECLINED);
+    clearInvocations(credentials);
+
+    ProposalResponseDTO driver = service.findForDriver(CARLOS_UID, "sent");
+
+    assertThat(driver.awaitingCredentials()).isFalse();
+    assertThat(driver.pendingCredentials()).isEmpty();
+    verifyNoInteractions(credentials);
+  }
+
+  @Test
+  void aDriverWithoutPersonalAddressTakesNoProposal() {
+    carlos.getUser().setAddressId(null);
+
+    assertThatThrownBy(() -> service.send(CARLOS_UID, "request", validBody()))
+        .isInstanceOfSatisfying(
+            ApiProblemException.class,
+            error -> {
+              assertThat(error.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+              assertThat(error.getMessageKey()).isEqualTo("proposal.driver_address_required");
+            });
+    verify(requests, never()).answer(anyLong(), any());
+    verify(proposals, never()).saveAndFlush(any());
+  }
+
+  @Test
+  void theCredentialsAreCheckedForTheOfferedVanOnTheDayOfSending() {
+    LocalDate today = SchoolTransportCredentialService.today();
+
+    service.send(CARLOS_UID, "request", validBody());
+
+    verify(credentials, atLeastOnce())
+        .findCredentials(eq(carlos.getId()), eq(60L), argThat(day -> !day.isBefore(today)));
   }
 
   @Test
@@ -772,6 +881,39 @@ class ProposalServiceTest {
   }
 
   @Test
+  void acceptingWhileACredentialIsPendingWaitsForTheDriver() {
+    when(credentials.findCredentials(eq(carlos.getId()), eq(60L), any()))
+        .thenReturn(
+            new SchoolTransportCredentialsDTO(
+                List.of(), EnumSet.of(CredentialRequirement.VEHICLE_INSPECTION), Set.of()));
+
+    assertThatThrownBy(() -> service.accept(ANA_UID, "sent"))
+        .isInstanceOfSatisfying(
+            ApiProblemException.class,
+            error -> {
+              assertThat(error.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+              assertThat(error.getMessageKey()).isEqualTo("proposal.accept.driver_pending");
+            });
+    verify(proposals, never()).accept(anyLong(), any());
+    verify(requests, never()).updateStatus(anyLong(), any(), any());
+  }
+
+  @Test
+  void aChangeInTheProposalOutranksThePendingCredential() {
+    when(credentials.findCredentials(any(), any(), any())).thenReturn(inspectionInReview());
+    van.setPlate("VAN9Z99");
+
+    expectNothingAccepted(HttpStatus.CONFLICT, "proposal.accept.stale");
+  }
+
+  @Test
+  void acceptingAfterTheDriverClearedTheirAddressIsStale() {
+    carlos.getUser().setAddressId(null);
+
+    expectNothingAccepted(HttpStatus.CONFLICT, "proposal.accept.stale");
+  }
+
+  @Test
   void acceptingAfterTheDriverWasRejectedIsStale() {
     carlos.setApprovalStatus(DriverApprovalStatus.REJECTED);
 
@@ -1023,6 +1165,13 @@ class ProposalServiceTest {
     service.expireOverdue(Instant.now(), 10);
 
     verifyNoInteractions(events);
+  }
+
+  private static SchoolTransportCredentialsDTO inspectionInReview() {
+    return new SchoolTransportCredentialsDTO(
+        List.of(),
+        EnumSet.of(CredentialRequirement.VEHICLE_INSPECTION),
+        EnumSet.of(CredentialRequirement.VEHICLE_INSPECTION));
   }
 
   private void expectNothingAccepted(HttpStatus status, String key) {

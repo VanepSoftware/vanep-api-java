@@ -62,6 +62,7 @@ public interface ProposalRepository extends JpaRepository<ProposalModel, Long> {
   @Query(
       """
       select proposal.serviceRequest.id as serviceRequestId, proposal.token as token,
+        proposal.clientDriver.driver.id as driverId, proposal.vehicleId as vehicleId,
         proposal.version as version, proposal.status as status,
         proposal.totalAmount as totalAmount, proposal.installments as installments,
         proposal.validUntil as validUntil, proposal.startsOn as startsOn,
@@ -79,6 +80,10 @@ public interface ProposalRepository extends JpaRepository<ProposalModel, Long> {
     Long getServiceRequestId();
 
     String getToken();
+
+    Long getDriverId();
+
+    Long getVehicleId();
 
     Integer getVersion();
 

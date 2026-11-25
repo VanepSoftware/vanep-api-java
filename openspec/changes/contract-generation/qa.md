@@ -1,6 +1,6 @@
 # QA — contract-generation (constitution rule 55)
 
-Run from `VAN-31/3-template-and-document`. Run date: 2026-11-25. Result: **53/53 passed** in `qa.sh`, the PR 2 render check passed, plus the regressions below.
+Run from `VAN-31/4-credentials`. Run date: 2026-11-28. Result: **94/94 passed** in `qa.sh`, the PR 2 render check passed, plus the regressions below.
 
 ## How to run
 
@@ -24,8 +24,9 @@ Each one on a fresh copy of a database seeded by this branch.
 | QA | Result |
 |---|---|
 | `scripts/qa/contract-core/qa.sh` | all passed (its SQL insert of an item now carries a snapshot) |
-| `scripts/qa/service-request-proposal/qa.sh` | 563/563 (T17 now expects the removed dependent's item; V2 sends the `reasonCode` the reject requires since VAN-86) |
+| `scripts/qa/service-request-proposal/qa.sh` | 563/563 on PR 1 and again on PR 4 (T17 now expects the removed dependent's item; V2 sends the `reasonCode` the reject requires since VAN-86) |
 | `scripts/qa/driver-students-family/qa.sh` | 70/70 |
+| `scripts/qa/driver-credentials-review/qa.sh` | on PR 4: 307 passed up to the e-mail section, which was not run (it needs mail on and empties the local Mailpit inbox); `Z1x` needs the API in a zone whose date differs from São Paulo's (`TZ=UTC`, `QA_JVM_ZONE=UTC`) and `QA_MEDIA_ROOT` |
 
 ## Results
 
@@ -85,6 +86,53 @@ Each one on a fresh copy of a database seeded by this branch.
 | S8 | a client cannot sign by PATCH | 403 | PASS |
 | S9 | no token | 401 | PASS |
 | S10 | unknown contract | 404 | PASS |
+
+### PR 4 — school transport credentials on sending and accepting
+Gustavo (seed) sends a new version of the proposal to Ana while one credential at a time is broken by SQL, with and without the personal address, then Ana accepts after the inspection expires and after Gustavo clears the address. Then Gustavo offers the seed's second van, whose inspection was sent with its file and awaits review: both parties read the proposal and their lists while the admin rejects and then approves the inspection through the review route, and Ana's accept waits meanwhile.
+
+| id | scenario | expected | result |
+|---|---|---|---|
+| K1 | the offered van's inspection is pending without its file: still the driver's move | 422 | PASS |
+| K1.1 | nothing was written | 1|ANSWERED | PASS |
+| K2 | the offered van's inspection was rejected | 422 | PASS |
+| K2.1 | nothing was written | 1|ANSWERED | PASS |
+| K3 | the offered van's inspection expired yesterday | 422 | PASS |
+| K3.1 | nothing was written | 1|ANSWERED | PASS |
+| K4 | an inspection valid until today still counts | 201 | PASS |
+| K5 | the van's registration is missing | 422 | PASS |
+| K5.1 | nothing was written | 2|ANSWERED | PASS |
+| K6 | the driver's school transport course expired: any van is refused | 422 | PASS |
+| K6.1 | nothing was written | 2|ANSWERED | PASS |
+| K7 | the driver's license is pending without its file | 422 | PASS |
+| K7.1 | nothing was written | 2|ANSWERED | PASS |
+| K8 | another van of the same driver without documents is refused with the van's requirements | 422 | PASS |
+| K9 | the documented van goes out even without the optional municipal authorization | 201 | PASS |
+| K13 | the seed gives the driver a personal address | true | PASS |
+| K14 | a driver without personal address is refused | 422 | PASS |
+| K14.1 | nothing was written | 3|ANSWERED | PASS |
+| K10 | sending without a token | 401 | PASS |
+| K11 | a client cannot send | 403 | PASS |
+| K12 | accepting after the inspection expired waits for the driver | 409 | PASS |
+| K12.1 | the proposal is still SENT and the request ANSWERED | SENT|ANSWERED | PASS |
+| K15 | accepting after the driver cleared the personal address is stale | 409 | PASS |
+| K15.1 | the proposal is still SENT | SENT | PASS |
+| K16 | the seed gives the second van an inspection awaiting review, with its file | PENDING|true | PASS |
+| K17 | a van whose inspection awaits review goes out, listing what holds the accept | 201 | PASS |
+| K17.1 | the driver's list says what holds the proposal back | 200 | PASS |
+| K18.1 | the client's list says only that the accept waits | 200 | PASS |
+| K18 | the client sees the accept held back without learning which credential | 200 | PASS |
+| K19 | accepting while the inspection awaits review waits for the driver | 409 | PASS |
+| K19.1 | the proposal is still SENT and the request ANSWERED | SENT|ANSWERED | PASS |
+| K20 | the admin rejects the inspection | 200 | PASS |
+| K21 | the driver sees the open proposal now waiting on the driver | 200 | PASS |
+| K21.1 | the driver's list shows the inspection is now the driver's to resend | 200 | PASS |
+| K22 | the client still sees only that the accept is held back | 200 | PASS |
+| K23 | with the inspection rejected the van cannot go out in a new version | 422 | PASS |
+| K24 | the admin approves the resent inspection | 200 | PASS |
+| K25 | the client can accept the same proposal once the review clears it | 200 | PASS |
+| K26 | nothing holds the driver's proposal back | 200 | PASS |
+| K26.1 | nor the driver's list | 200 | PASS |
+| K27 | a new version with the first van leaves the request as the next sections expect | 201 | PASS |
 
 ### PR 3 — the template registry and the contract document
 | id | scenario | expected | result |

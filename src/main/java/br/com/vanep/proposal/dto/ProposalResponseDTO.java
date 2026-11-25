@@ -10,6 +10,8 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
+// pendingCredentials is null for the client, who only learns through awaitingCredentials that the
+// accept waits for the driver's credentials.
 public record ProposalResponseDTO(
     String token,
     String serviceRequestToken,
@@ -31,6 +33,8 @@ public record ProposalResponseDTO(
     String message,
     String declineReason,
     Instant acceptedAt,
+    boolean awaitingCredentials,
+    List<PendingCredentialResponseDTO> pendingCredentials,
     List<Item> items,
     List<Adjustment> adjustments,
     Instant createdAt,
