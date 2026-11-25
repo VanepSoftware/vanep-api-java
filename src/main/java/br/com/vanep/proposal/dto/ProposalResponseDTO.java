@@ -1,10 +1,10 @@
 package br.com.vanep.proposal.dto;
 
 import br.com.vanep.proposal.enums.ProposalAdjustmentField;
-import br.com.vanep.proposal.enums.ProposalAdjustmentPolicy;
-import br.com.vanep.proposal.enums.ProposalCancellationPolicy;
 import br.com.vanep.proposal.enums.ProposalStatus;
 import br.com.vanep.schedule.dto.ScheduleSlotResponseDTO;
+import br.com.vanep.shared.enums.AdjustmentPolicy;
+import br.com.vanep.shared.enums.CancellationPolicy;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -25,8 +25,8 @@ public record ProposalResponseDTO(
     BigDecimal lastInstallmentAmount,
     Integer dueDay,
     BigDecimal enrollmentFee,
-    ProposalAdjustmentPolicy adjustmentPolicy,
-    ProposalCancellationPolicy cancellationPolicy,
+    AdjustmentPolicy adjustmentPolicy,
+    CancellationPolicy cancellationPolicy,
     Vehicle vehicle,
     String message,
     String declineReason,

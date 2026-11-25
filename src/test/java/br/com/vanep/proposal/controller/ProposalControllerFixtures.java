@@ -6,10 +6,10 @@ import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.proposal.dto.ProposalCreateRequestDTO;
 import br.com.vanep.proposal.dto.ProposalItemRequestDTO;
-import br.com.vanep.proposal.enums.ProposalAdjustmentPolicy;
-import br.com.vanep.proposal.enums.ProposalCancellationPolicy;
 import br.com.vanep.proposal.service.ProposalService;
 import br.com.vanep.schedule.dto.ScheduleSlotRequestDTO;
+import br.com.vanep.shared.enums.AdjustmentPolicy;
+import br.com.vanep.shared.enums.CancellationPolicy;
 import br.com.vanep.shared.enums.OperationShift;
 import br.com.vanep.shared.enums.RouteLeg;
 import br.com.vanep.vehicle.model.VehicleModel;
@@ -65,8 +65,8 @@ public class ProposalControllerFixtures {
                 10,
                 5,
                 new BigDecimal("100.00"),
-                ProposalAdjustmentPolicy.NONE,
-                ProposalCancellationPolicy.NOTICE_30_DAYS,
+                AdjustmentPolicy.NONE,
+                CancellationPolicy.NOTICE_30_DAYS,
                 vehicle.getToken(),
                 null,
                 "Saio às 6h20",

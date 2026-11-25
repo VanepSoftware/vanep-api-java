@@ -36,8 +36,6 @@ import br.com.vanep.proposal.dto.ProposalDeclineRequestDTO;
 import br.com.vanep.proposal.dto.ProposalItemRequestDTO;
 import br.com.vanep.proposal.dto.ProposalResponseDTO;
 import br.com.vanep.proposal.enums.ProposalAdjustmentField;
-import br.com.vanep.proposal.enums.ProposalAdjustmentPolicy;
-import br.com.vanep.proposal.enums.ProposalCancellationPolicy;
 import br.com.vanep.proposal.enums.ProposalStatus;
 import br.com.vanep.proposal.event.ProposalEvent;
 import br.com.vanep.proposal.mapper.ProposalMapper;
@@ -59,6 +57,8 @@ import br.com.vanep.servicerequest.model.ServiceRequestItemModel;
 import br.com.vanep.servicerequest.model.ServiceRequestModel;
 import br.com.vanep.servicerequest.repository.ServiceRequestRepository;
 import br.com.vanep.servicerequest.service.ServiceRequestService;
+import br.com.vanep.shared.enums.AdjustmentPolicy;
+import br.com.vanep.shared.enums.CancellationPolicy;
 import br.com.vanep.shared.enums.OperationShift;
 import br.com.vanep.shared.enums.RouteLeg;
 import br.com.vanep.shared.enums.SchoolShift;
@@ -1077,8 +1077,8 @@ class ProposalServiceTest {
         10,
         5,
         new BigDecimal("100.00"),
-        ProposalAdjustmentPolicy.NONE,
-        ProposalCancellationPolicy.NOTICE_30_DAYS,
+        AdjustmentPolicy.NONE,
+        CancellationPolicy.NOTICE_30_DAYS,
         vehicleToken,
         validDays,
         "  Saio às 6h ",
@@ -1118,8 +1118,8 @@ class ProposalServiceTest {
     proposal.setTotalAmount(new BigDecimal("6500.00"));
     proposal.setInstallments(10);
     proposal.setDueDay(5);
-    proposal.setAdjustmentPolicy(ProposalAdjustmentPolicy.NONE);
-    proposal.setCancellationPolicy(ProposalCancellationPolicy.NOTICE_30_DAYS);
+    proposal.setAdjustmentPolicy(AdjustmentPolicy.NONE);
+    proposal.setCancellationPolicy(CancellationPolicy.NOTICE_30_DAYS);
     proposal.setVehicleId(60L);
     proposal.setSnapshot(
         new ProposalModel.Snapshot(

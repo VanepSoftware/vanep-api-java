@@ -1,6 +1,6 @@
 # QA — contract-generation (constitution rule 55)
 
-Run from `VAN-31/2-pdf-rendering`. Run date: 2026-11-25. Result: **41/41 passed** in `qa.sh`, the PR 2 render check passed, plus the regressions below.
+Run from `VAN-31/3-template-and-document`. Run date: 2026-11-25. Result: **53/53 passed** in `qa.sh`, the PR 2 render check passed, plus the regressions below.
 
 ## How to run
 
@@ -85,6 +85,22 @@ Each one on a fresh copy of a database seeded by this branch.
 | S8 | a client cannot sign by PATCH | 403 | PASS |
 | S9 | no token | 401 | PASS |
 | S10 | unknown contract | 404 | PASS |
+
+### PR 3 — the template registry and the contract document
+| id | scenario | expected | result |
+|---|---|---|---|
+| D1 | V88 leaves one published CONTRACT v1 and nothing else | CONTRACT|1|PUBLISHED | PASS |
+| D2 | the registered hash is the SHA-256 of the file in the jar | 4e043a7e154b7b6b5375de37bd4768f815e98134a20ded3bfef999e4a99b1a0d | PASS |
+| D3 | a second PUBLISHED version of the same type | rejected by contract_template_published_key | PASS |
+| D4 | archiving v1 and publishing v2 in one migration | accepted | PASS |
+| D5 | a repeated (type, version) | rejected by contract_template_type_version_key | PASS |
+| D6 | a hash that is not lowercase hex | rejected by contract_template_body_sha256_check | PASS |
+| D7 | an unknown template type | rejected by contract_template_type_check | PASS |
+| D8 | a document with every snapshot key and a hex hash | accepted | PASS |
+| D9 | a snapshot without the consent | rejected by contract_document_terms_snapshot_check | PASS |
+| D10 | a PDF hash that is not 64 hex characters | rejected by contract_document_pdf_sha256_check | PASS |
+| D11 | two documents for one contract | rejected by contract_document_contract_key | PASS |
+| D12 | a document pointing to a missing file | rejected by contract_document_pdf_media_id_fkey | PASS |
 
 ### PR 2 — the PDF renders from the jar in a clean container
 

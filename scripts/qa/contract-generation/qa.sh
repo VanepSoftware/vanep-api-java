@@ -208,5 +208,53 @@ expect S9 "no token" 401
 request PATCH /api/contracts/unknowncontracttoken00001 "$ADMIN" "$signed_patch"
 expect S10 "unknown contract" 404
 
+table "PR 3 — the template registry and the contract document"
+check D1 "V88 leaves one published CONTRACT v1 and nothing else" "CONTRACT|1|PUBLISHED" \
+  "$(sql "select contract_type, version, status from contract_template")"
+JAR_HASH=$(unzip -p "${APP_JAR:-$SCRIPT_DIR/../../../target/vanep-0.0.1-SNAPSHOT.jar}" \
+  BOOT-INF/classes/templates/contract/contract-v1.html | shasum -a 256 | cut -d' ' -f1)
+check D2 "the registered hash is the SHA-256 of the file in the jar" "$JAR_HASH" \
+  "$(sql "select body_sha256 from contract_template where contract_type = 'CONTRACT' and version = 1")"
+NEW_TEMPLATE="insert into contract_template (contract_type, version, status, resource_path, body_sha256, published_at)"
+check_sql_rejected D3 "a second PUBLISHED version of the same type" contract_template_published_key \
+  "$NEW_TEMPLATE values ('CONTRACT', 2, 'PUBLISHED', 'templates/contract/contract-v2.html', repeat('a', 64), now())"
+check_sql_accepted D4 "archiving v1 and publishing v2 in one migration" \
+  "update contract_template set status = 'ARCHIVED' where version = 1;
+   $NEW_TEMPLATE values ('CONTRACT', 2, 'PUBLISHED', 'templates/contract/contract-v2.html', repeat('a', 64), now())"
+check_sql_rejected D5 "a repeated (type, version)" contract_template_type_version_key \
+  "$NEW_TEMPLATE values ('CONTRACT', 1, 'ARCHIVED', 'templates/contract/contract-v1.html', repeat('a', 64), now())"
+check_sql_rejected D6 "a hash that is not lowercase hex" contract_template_body_sha256_check \
+  "$NEW_TEMPLATE values ('AMENDMENT', 1, 'PUBLISHED', 'templates/contract/amendment-v1.html', repeat('G', 64), now())"
+check_sql_rejected D7 "an unknown template type" contract_template_type_check \
+  "$NEW_TEMPLATE values ('LEASE', 1, 'PUBLISHED', 'templates/contract/lease-v1.html', repeat('a', 64), now())"
+NEW_DOCUMENT="insert into contract_document (contract_id, contract_template_id, terms_snapshot, status, pdf_media_id, pdf_sha256, rendered_at, render_job_token, failure_code, failed_at)
+  select (select id from contract where token = '$ENDED_CONTRACT'), (select id from contract_template limit 1)"
+MEDIA="(select id from media_file order by id limit 1)"
+FULL_SNAPSHOT="'{\"version\": 1, \"contractToken\": \"qa\", \"client\": {}, \"driver\": {}, \"vehicle\": {}, \"credentials\": [], \"items\": [], \"terms\": {}, \"proposal\": {}, \"consent\": {}, \"generatedAt\": \"2027-01-10T15:20:01Z\"}'"
+check_sql_accepted D8 "a READY document with every snapshot key, PDF, hash and rendered_at" \
+  "$NEW_DOCUMENT, $FULL_SNAPSHOT, 'READY', $MEDIA, repeat('a', 64), now(), 'jobtokenqa01', null, null"
+check_sql_accepted D8b "a PENDING document without PDF or failure" \
+  "$NEW_DOCUMENT, $FULL_SNAPSHOT, 'PENDING', null, null, null, 'jobtokenqa02', null, null"
+check_sql_accepted D8c "a FAILED document with failure_code and failed_at" \
+  "$NEW_DOCUMENT, $FULL_SNAPSHOT, 'FAILED', null, null, null, 'jobtokenqa03', 'RENDER_FAILED', now()"
+check_sql_rejected D9 "a snapshot without the consent" contract_document_terms_snapshot_check \
+  "$NEW_DOCUMENT, '{\"version\": 1, \"client\": {}, \"driver\": {}, \"vehicle\": {}, \"credentials\": [], \"items\": [], \"terms\": {}, \"proposal\": {}, \"generatedAt\": \"2027-01-10T15:20:01Z\"}', 'PENDING', null, null, null, 'jobtokenqa04', null, null"
+check_sql_rejected D10 "a PDF hash that is not 64 hex characters" contract_document_pdf_sha256_check \
+  "$NEW_DOCUMENT, $FULL_SNAPSHOT, 'READY', $MEDIA, repeat('a', 63) || 'Z', now(), 'jobtokenqa05', null, null"
+check_sql_rejected D11 "two documents for one contract" contract_document_contract_key \
+  "$NEW_DOCUMENT, $FULL_SNAPSHOT, 'PENDING', null, null, null, 'jobtokenqa06', null, null; $NEW_DOCUMENT, $FULL_SNAPSHOT, 'PENDING', null, null, null, 'jobtokenqa07', null, null"
+check_sql_rejected D12 "a document pointing to a missing file" contract_document_pdf_media_id_fkey \
+  "$NEW_DOCUMENT, $FULL_SNAPSHOT, 'READY', 999999, repeat('a', 64), now(), 'jobtokenqa08', null, null"
+check_sql_rejected D13 "a READY document without pdf_media_id" contract_document_ready_check \
+  "$NEW_DOCUMENT, $FULL_SNAPSHOT, 'READY', null, repeat('a', 64), now(), 'jobtokenqa09', null, null"
+check_sql_rejected D14 "a READY document without rendered_at" contract_document_ready_check \
+  "$NEW_DOCUMENT, $FULL_SNAPSHOT, 'READY', $MEDIA, repeat('a', 64), null, 'jobtokenqa10', null, null"
+check_sql_rejected D15 "a PENDING document with a PDF" contract_document_ready_check \
+  "$NEW_DOCUMENT, $FULL_SNAPSHOT, 'PENDING', $MEDIA, null, null, 'jobtokenqa11', null, null"
+check_sql_rejected D16 "a FAILED document without failure_code" contract_document_failed_check \
+  "$NEW_DOCUMENT, $FULL_SNAPSHOT, 'FAILED', null, null, null, 'jobtokenqa12', null, now()"
+check_sql_rejected D17 "a status outside the enum" contract_document_status_check \
+  "$NEW_DOCUMENT, $FULL_SNAPSHOT, 'SIGNED', null, null, null, 'jobtokenqa13', null, null"
+
 echo
 echo "PASSED: $PASSED"
