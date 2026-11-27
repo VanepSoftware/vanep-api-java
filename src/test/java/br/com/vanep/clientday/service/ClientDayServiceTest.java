@@ -29,6 +29,7 @@ import br.com.vanep.schedule.model.ScheduleSlotModel;
 import br.com.vanep.shared.document.enums.DocumentStatus;
 import br.com.vanep.shared.enums.OperationShift;
 import br.com.vanep.shared.enums.RouteLeg;
+import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.service.UserService;
@@ -55,8 +56,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
-import org.springframework.context.MessageSource;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -77,7 +77,6 @@ class ClientDayServiceTest {
   @Mock private VehicleRepository vehicles;
   @Mock private VehicleDocumentRepository vehicleDocuments;
   @Mock private RoutePassengerQueryService passengers;
-  @Mock private MessageSource messages;
 
   private ClientDayService service;
   private DriverModel carlos;
@@ -95,7 +94,6 @@ class ClientDayServiceTest {
             vehicles,
             vehicleDocuments,
             passengers,
-            messages,
             CLOCK);
 
     UserModel user = new UserModel();
@@ -339,8 +337,12 @@ class ClientDayServiceTest {
     when(clients.findByUserId(1L)).thenReturn(Optional.empty());
 
     assertThatThrownBy(() -> service.findMyDay(CALLER))
-        .isInstanceOf(ResponseStatusException.class)
-        .hasMessageContaining("404");
+        .isInstanceOfSatisfying(
+            ApiProblemException.class,
+            error -> {
+              assertThat(error.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+              assertThat(error.getCode()).isEqualTo("client.profile.not_found");
+            });
   }
 
   private void givenItems(ContractItemModel... contractItems) {

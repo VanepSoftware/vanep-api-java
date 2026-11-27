@@ -72,5 +72,5 @@ Phase 0 (Constitution + OpenSpec + Client Inventory)
 - [ ] M1 Update `vanep-mobile` mappers to decide strictly by `code` (including dual-format `auth`/`profile`).
 - [ ] A1 Update `vanep-frontend` admin pages to use a unified `ApiProblem` parser and `code`.
 - [x] N+1 Migrate `auth` and `profile` exceptions to `ApiProblemException` and remove legacy envelopes/advices (branch `feat(VAN-89)/phase-7/error-contract-from-api`; merge only after `M1` is in staging).
-- [ ] N+2 Enforce zero `ResponseStatusException`, single `@ControllerAdvice`, multiline message-key checks, and full DTO validation key audit (including class-level & controller parameters) in `./mvnw verify` via ArchUnit + JUnit, plus Rule 55 QA script.
+- [x] N+2 Enforce zero `ResponseStatusException`, single `@ControllerAdvice`, multiline message-key checks, and full DTO validation key audit (including class-level & controller parameters) in `./mvnw verify` via ArchUnit + JUnit, plus Rule 55 QA script (`Makefile`, CI, and tests).
 - [ ] M2 Remove legacy `auth`/`profile` envelope readers in `vanep-mobile`.
