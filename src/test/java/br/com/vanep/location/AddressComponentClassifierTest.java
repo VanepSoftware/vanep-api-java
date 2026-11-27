@@ -168,7 +168,8 @@ class AddressComponentClassifierTest {
 
     assertThatThrownBy(() -> AddressComponentClassifier.classify(components))
         .isInstanceOf(UnknownAddressComponentException.class)
-        .hasMessageContaining("Algum Bairro");
+        .extracting(ex -> ((UnknownAddressComponentException) ex).getComponentName())
+        .isEqualTo("Algum Bairro");
   }
 
   @Test
