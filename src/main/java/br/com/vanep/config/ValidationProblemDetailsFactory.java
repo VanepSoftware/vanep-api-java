@@ -65,7 +65,13 @@ public class ValidationProblemDetailsFactory {
   private record ValidationError(String field, String code, String message, String constraint) {
 
     int priority() {
-      return constraint != null && REQUIRED_CONSTRAINTS.contains(constraint) ? 0 : 1;
+      if (constraint == null) {
+        return 2;
+      }
+      if (REQUIRED_CONSTRAINTS.contains(constraint)) {
+        return 0;
+      }
+      return "Size".equals(constraint) ? 1 : 2;
     }
 
     Map<String, String> response() {

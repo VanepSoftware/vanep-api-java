@@ -83,6 +83,45 @@ class ValidationProblemDetailsFactoryTest {
         .containsExactly("a:validation.failed", "b:validation.failed", "c:contract.amount.invalid");
   }
 
+  @Test
+  void ordersSizeBeforeOtherNonRequiredConstraintsOnTheSameFieldRegardlessOfMessage()
+      throws NoSuchMethodException {
+    BeanPropertyBindingResult result = new BeanPropertyBindingResult(new Object(), "payload");
+    FieldError emailFormat =
+        new FieldError(
+            "payload",
+            "email",
+            null,
+            false,
+            new String[] {"Email"},
+            null,
+            "E-mail em formato inválido.");
+    FieldError emailSize =
+        new FieldError(
+            "payload",
+            "email",
+            null,
+            false,
+            new String[] {"Size"},
+            null,
+            "O e-mail deve ter no máximo 180 caracteres.");
+    result.addError(emailFormat);
+    result.addError(emailSize);
+
+    ProblemDetail detail =
+        factory.create(new MethodArgumentNotValidException(stubParameter(), result));
+
+    assertThat(detail.getDetail()).isEqualTo("O e-mail deve ter no máximo 180 caracteres.");
+    assertThat(detail.getProperties()).containsEntry("field", "email");
+    @SuppressWarnings("unchecked")
+    List<Map<String, String>> errors =
+        (List<Map<String, String>>) detail.getProperties().get("errors");
+    assertThat(errors)
+        .extracting(e -> e.get("message"))
+        .containsExactly(
+            "O e-mail deve ter no máximo 180 caracteres.", "E-mail em formato inválido.");
+  }
+
   private static MethodParameter stubParameter() throws NoSuchMethodException {
     return new MethodParameter(
         ValidationProblemDetailsFactoryTest.class.getDeclaredMethod("stubEndpoint", Object.class),
