@@ -1,12 +1,14 @@
 package br.com.vanep.auth.security;
 
 import br.com.vanep.auth.oauth.grant.MobileAuthorizationGrantTypes;
+import br.com.vanep.shared.error.ApiProblemResponseWriter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Set;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.security.autoconfigure.web.servlet.SecurityFilterProperties;
 import org.springframework.core.annotation.Order;
@@ -35,13 +37,18 @@ public class RateLimitingFilter extends OncePerRequestFilter {
           "/verify-email/resend",
           TOKEN_PATH);
 
-  private final RateLimiter rateLimiter;
-
-  public RateLimitingFilter(@Qualifier("authRateLimiter") RateLimiter rateLimiter) {
-    this.rateLimiter = rateLimiter;
-  }
-
   private static final String LIMITED_PATH_PREFIX = "/api/auth/";
+
+  private final RateLimiter rateLimiter;
+  private final ApiProblemResponseWriter problemWriter;
+
+  @Autowired
+  public RateLimitingFilter(
+      @Qualifier("authRateLimiter") RateLimiter rateLimiter,
+      ApiProblemResponseWriter problemWriter) {
+    this.rateLimiter = rateLimiter;
+    this.problemWriter = problemWriter;
+  }
 
   @Override
   protected boolean shouldNotFilter(HttpServletRequest request) {
@@ -71,6 +78,11 @@ public class RateLimitingFilter extends OncePerRequestFilter {
     // proxy configured in server.tomcat.remoteip may rewrite getRemoteAddr().
     String key = request.getRemoteAddr() + "|" + request.getRequestURI();
     if (!rateLimiter.tryAcquire(key)) {
+      if (request.getRequestURI().startsWith("/api/")) {
+        problemWriter.write(
+            request, response, HttpStatus.TOO_MANY_REQUESTS, "request.rate_limited");
+        return;
+      }
       response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
       response.setContentType("text/plain;charset=UTF-8");
       response.getWriter().write("Muitas tentativas. Tente novamente em instantes.");

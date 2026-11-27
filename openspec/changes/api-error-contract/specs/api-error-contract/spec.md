@@ -25,8 +25,13 @@ Framework-generated HTTP errors under `/api/**` MUST carry deterministic generic
 | Forbidden / `@PreAuthorize` denial | `403` | `auth.forbidden` |
 | Unknown route | `404` | `request.route_not_found` |
 | Unsupported HTTP method | `405` | `request.method_not_allowed` |
+| Not acceptable / unsupported response media type | `406` | `request.media_type_not_acceptable` |
+| Generic resource conflict / optimistic lock | `409` | `request.conflict` |
+| Payload exceeds maximum allowed size | `413` | `request.payload_too_large` |
 | Unsupported media type | `415` | `request.media_type_unsupported` |
+| Unprocessable entity | `422` | `request.unprocessable` |
 | Rate limit exceeded | `429` | `request.rate_limited` |
+| Other `4xx` client error without a more specific code | `4xx` | `request.error` |
 | Unhandled server exception | `500` | `internal.error` |
 
 #### Scenario: Missing or invalid bearer token on `/api/**`
