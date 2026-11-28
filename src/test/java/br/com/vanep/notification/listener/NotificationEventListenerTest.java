@@ -234,7 +234,10 @@ class NotificationEventListenerTest {
 
   private ConversationMessageSentEvent messageSent(ConversationParticipant sender) {
     return new ConversationMessageSentEvent(
-        "conv-1", new ConversationMessageResponseDTO("msg-1", "Oi", sender, Instant.now()));
+        "conv-1",
+        new ConversationMessageResponseDTO("msg-1", "Oi", sender, Instant.now()),
+        "maria-uid",
+        "carlos-uid");
   }
 
   private UserModel user(Long id, String uid, String name) {

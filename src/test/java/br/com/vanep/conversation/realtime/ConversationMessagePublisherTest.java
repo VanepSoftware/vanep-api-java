@@ -2,6 +2,7 @@ package br.com.vanep.conversation.realtime;
 
 import static org.mockito.Mockito.verify;
 
+import br.com.vanep.conversation.dto.ConversationEventDTO;
 import br.com.vanep.conversation.dto.ConversationMessageResponseDTO;
 import br.com.vanep.conversation.enums.ConversationParticipant;
 import br.com.vanep.conversation.event.ConversationMessageSentEvent;
@@ -20,14 +21,26 @@ class ConversationMessagePublisherTest {
 
   @InjectMocks private ConversationMessagePublisher publisher;
 
-  @Test
-  void publishesTheMessageOnTheConversationTopic() {
-    ConversationMessageResponseDTO message =
-        new ConversationMessageResponseDTO(
-            "message-1", "Oi", ConversationParticipant.CLIENT, Instant.now());
+  private final ConversationMessageResponseDTO message =
+      new ConversationMessageResponseDTO(
+          "message-1", "Oi", ConversationParticipant.CLIENT, Instant.now());
 
-    publisher.publishSentMessage(new ConversationMessageSentEvent("abc123", message));
+  private final ConversationMessageSentEvent event =
+      new ConversationMessageSentEvent("abc123", message, "client-uid", "driver-uid");
+
+  @Test
+  void publishesTheMessageOnTheLegacyConversationTopic() {
+    publisher.publishSentMessage(event);
 
     verify(messaging).convertAndSend("/topic/conversations/abc123", message);
+  }
+
+  @Test
+  void publishesTheEventOnTheQueueOfBothParties() {
+    publisher.publishSentMessage(event);
+
+    ConversationEventDTO expected = new ConversationEventDTO("abc123", message);
+    verify(messaging).convertAndSendToUser("client-uid", "/queue/conversation-events", expected);
+    verify(messaging).convertAndSendToUser("driver-uid", "/queue/conversation-events", expected);
   }
 }
