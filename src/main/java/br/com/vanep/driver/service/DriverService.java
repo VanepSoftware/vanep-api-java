@@ -1,5 +1,6 @@
 package br.com.vanep.driver.service;
 
+import br.com.vanep.driver.DriverApprovalStatus;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.dto.DriverAvailabilityRequestDTO;
 import br.com.vanep.driver.dto.DriverMeSummaryResponseDTO;
@@ -8,6 +9,7 @@ import br.com.vanep.driver.dto.DriverUpdateRequestDTO;
 import br.com.vanep.driver.mapper.DriverMapper;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.driverrating.repository.DriverRatingRepository;
+import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.service.UserService;
@@ -67,6 +69,9 @@ public class DriverService {
       String uid, DriverAvailabilityRequestDTO request) {
     UserModel user = userService.requireByTokenAndType(uid, UserType.DRIVER);
     DriverModel driver = requireByUserId(user.getId());
+    if (request.available() && driver.getApprovalStatus() != DriverApprovalStatus.APPROVED) {
+      throw ApiProblemException.unprocessable("driver.availability.requires_approval");
+    }
     driver.setAvailable(request.available());
     return toMeSummary(driverRepository.save(driver), user);
   }

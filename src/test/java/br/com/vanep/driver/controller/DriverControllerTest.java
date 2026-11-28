@@ -393,6 +393,31 @@ class DriverControllerTest {
   }
 
   @Test
+  void updateMyAvailabilityRefusesToTurnOnAnUnapprovedDriver() throws Exception {
+    DriverModel driver = drivers.findByToken(driverToken).orElseThrow();
+    driver.setApprovalStatus(DriverApprovalStatus.PENDING);
+    driver.setAvailable(false);
+    drivers.save(driver);
+
+    mockMvc
+        .perform(
+            put("/api/drivers/me/availability")
+                .with(ownerJwt())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"available\":true}"))
+        .andExpect(status().isUnprocessableEntity());
+    assertThat(drivers.findByToken(driverToken).orElseThrow().isAvailable()).isFalse();
+
+    mockMvc
+        .perform(
+            put("/api/drivers/me/availability")
+                .with(ownerJwt())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"available\":false}"))
+        .andExpect(status().isOk());
+  }
+
+  @Test
   void updateMyAvailabilityRejectsAMissingNullOrWronglyTypedFlag() throws Exception {
     for (String body : List.of("{}", "{\"available\":null}", "{\"available\":\"maybe\"}", "{")) {
       mockMvc
