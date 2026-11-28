@@ -16,10 +16,12 @@ import br.com.vanep.user.repository.UserRepository;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -181,6 +183,65 @@ class ConversationRepositoryTest {
   }
 
   @Test
+  void theDeltaHoldsTheMessagesAfterTheAnchorOldestFirstAndHonorsTheLimit() {
+    ConversationModel conversation = conversations.save(newConversation(maria, carlos));
+    List<ConversationMessageModel> saved = saveMessagesOneMinuteApart(conversation, 5);
+
+    List<ConversationMessageModel> delta = findAfter(conversation, saved.get(1), 2);
+
+    assertThat(delta)
+        .extracting(message -> message.getBody())
+        .containsExactly("message 2", "message 3");
+  }
+
+  @Test
+  void theDeltaNeitherSkipsNorRepeatsMessagesSentAtTheSameInstant() {
+    ConversationModel conversation = conversations.save(newConversation(maria, carlos));
+    Instant sameInstant = Instant.parse("2026-10-12T09:00:00Z");
+    List<ConversationMessageModel> saved =
+        messages.saveAll(
+            List.of(
+                newMessage(conversation, "first", sameInstant),
+                newMessage(conversation, "second", sameInstant),
+                newMessage(conversation, "third", sameInstant)));
+
+    assertThat(findAfter(conversation, saved.get(0), 100))
+        .extracting(message -> message.getBody())
+        .containsExactly("second", "third");
+    assertThat(findAfter(conversation, saved.get(1), 100))
+        .extracting(message -> message.getBody())
+        .containsExactly("third");
+    assertThat(findAfter(conversation, saved.get(2), 100)).isEmpty();
+  }
+
+  @Test
+  void theDeltaHoldsOnlyTheMessagesOfThatConversation() {
+    ConversationModel withCarlos = conversations.save(newConversation(maria, carlos));
+    DriverModel helena = createDriver("Helena", "helena@vanep.com", "15350946056");
+    ConversationModel withHelena = conversations.save(newConversation(maria, helena));
+    List<ConversationMessageModel> carlosMessages = saveMessagesOneMinuteApart(withCarlos, 2);
+    messages.save(newMessage(withHelena, "para a Helena", Instant.now().plusSeconds(600)));
+
+    assertThat(findAfter(withCarlos, carlosMessages.get(0), 100))
+        .extracting(message -> message.getBody())
+        .containsExactly("message 1");
+  }
+
+  @Test
+  void anAnchorIsFoundOnlyInsideItsOwnConversation() {
+    ConversationModel withCarlos = conversations.save(newConversation(maria, carlos));
+    DriverModel helena = createDriver("Helena", "helena@vanep.com", "15350946056");
+    ConversationModel withHelena = conversations.save(newConversation(maria, helena));
+    ConversationMessageModel anchor = saveMessagesOneMinuteApart(withCarlos, 1).get(0);
+
+    assertThat(messages.findByTokenAndConversationId(anchor.getToken(), withCarlos.getId()))
+        .isPresent();
+    assertThat(messages.findByTokenAndConversationId(anchor.getToken(), withHelena.getId()))
+        .isEmpty();
+    assertThat(messages.findByTokenAndConversationId("unknown", withCarlos.getId())).isEmpty();
+  }
+
+  @Test
   void theBodyIsStoredEncryptedAndReadBackAsText() {
     ConversationModel conversation = conversations.save(newConversation(maria, carlos));
     ConversationMessageModel saved =
@@ -195,6 +256,23 @@ class ConversationRepositoryTest {
         .get()
         .extracting(message -> message.getBody())
         .isEqualTo("Tem vaga para a manhã?");
+  }
+
+  private List<ConversationMessageModel> saveMessagesOneMinuteApart(
+      ConversationModel conversation, int count) {
+    Instant start = Instant.parse("2026-10-12T09:00:00Z");
+    return messages.saveAll(
+        IntStream.range(0, count)
+            .mapToObj(
+                minute ->
+                    newMessage(conversation, "message " + minute, start.plusSeconds(60L * minute)))
+            .toList());
+  }
+
+  private List<ConversationMessageModel> findAfter(
+      ConversationModel conversation, ConversationMessageModel anchor, int limit) {
+    return messages.findByConversationIdAfter(
+        conversation.getId(), anchor.getSentAt(), anchor.getId(), Limit.of(limit));
   }
 
   private ConversationModel newConversation(ClientModel client, DriverModel driver) {
