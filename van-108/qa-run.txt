@@ -1,0 +1,53 @@
+== setup
+tokens and conversations ok
+
+== GET /api/conversations/{token}/messages?after= (delta sync)
+| id | scenario | expected | result |
+|---|---|---|---|
+| D1 | the client syncs after m2: m3, m4, m5 oldest first | 200 | PASS |
+| D2 | the driver gets the same delta | 200 | PASS |
+| D3 | after the latest message nothing is returned | 200 | PASS |
+| D4 | after the first message returns the other four | 200 | PASS |
+| D5 | an anchor that does not exist in this conversation | 404 | PASS |
+| D6 | the delta is capped at 100, oldest first | 200 | PASS |
+| D7 | the next call returns the remaining 49 | 200 | PASS |
+| D8 | messages sent at the same instant: after the first returns the next two in order | 200 | PASS |
+| D9 | ...and after the second only the third, none skipped or repeated | 200 | PASS |
+| D10 | an anchor that belongs to another conversation | 404 | PASS |
+| D11 | an empty anchor | 404 | PASS |
+| D12 | an unknown anchor | 404 | PASS |
+| D13 | the anchor repeated twice is not a valid token | 404 | PASS |
+| D14 | an injection-looking anchor is just an unknown token | 404 | PASS |
+| D15 | another client cannot sync a conversation | 403 | PASS |
+| D16 | another driver cannot sync it either | 403 | PASS |
+| D17 | an unknown conversation is forbidden, not leaked as not found | 403 | PASS |
+| D18 | no token | 401 | PASS |
+| D19 | an invalid token | 401 | PASS |
+| D20 | the after parameter does not turn a POST into a sync | 201 | PASS |
+| D21 | without after the history keeps its paged shape | 200 | PASS |
+
+== WebSocket /api/ws
+| id | scenario | expected | result |
+|---|---|---|---|
+| R1 | handshake without a token is refused (HTTP 401) | refused | PASS |
+| R2 | handshake with an invalid token is refused | refused | PASS |
+| R3 | CONNECTED negotiates 10-second heartbeats in both directions | heart-beat:10000,10000 | PASS |
+| R4 | the driver receives the event on their queue: conversation token + the REST message | MESSAGE | PASS |
+| R5 | the sender receives the event of the message they sent | MESSAGE | PASS |
+| R6 | the legacy topic still gets the same message in its old shape | MESSAGE | PASS |
+| R7 | users who are not parties receive nothing on their own queue | no event | PASS |
+| R8 | one subscription receives the events of two different conversations | MESSAGE x2 | PASS |
+| R9 | a rejected or forbidden send publishes nothing, on the queue or the topic | no event | PASS |
+| R10 | subscribing to another user's queue by name is rejected | ERROR | PASS |
+| R11 | subscribing to the queue without the /user prefix is rejected | ERROR | PASS |
+| R12 | subscribing to another queue under /user is rejected | ERROR | PASS |
+| R13 | subscribing to a nested path under the queue is rejected | ERROR | PASS |
+| R14 | subscribing to a topic outside the conversations is rejected | ERROR | PASS |
+| R15 | subscribing to a wildcard destination is rejected | ERROR | PASS |
+| R16 | subscribing to the legacy topic of a conversation they are not part of is rejected | ERROR | PASS |
+| R17 | a SEND frame is rejected and nothing reaches the queue | ERROR | PASS |
+| R18 | a client that sends no heartbeat is disconnected by the server (after 32s) | closed | PASS |
+| R19 | a client that sends a heartbeat every 10s stays connected for 45s | open | PASS |
+realtime: 19 passed
+
+ALL PASSED: 40 scenarios (21 HTTP, 19 realtime)
