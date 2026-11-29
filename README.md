@@ -397,6 +397,17 @@ Constituição, regra 50. A suíte roda sem rede e sem credencial: tudo é mocka
 
 A regra é aplicada por configuração, não por disciplina — `application-test.properties` aponta `vanep.google.places.base-url` para `http://localhost:1`, então uma chamada não mockada morre em *connection refused* em vez de consumir quota paga. O `PlacesTestIsolationTest` falha se alguém apontar o profile de teste para um host real.
 
+## Redis local
+
+O Redis de dev roda no container **`redis`**, no profile **`redis`** do Compose. Os alvos do `make` já ativam o profile; para `docker compose` direto, o `.env.example` traz **`COMPOSE_PROFILES=mailpit,redis`**. Em produção o Redis é instalado no host (`apt install redis-server`) e o container não sobe.
+
+```bash
+make redis-up      # sobe o Redis em 127.0.0.1:6379
+make redis-cli     # abre o redis-cli autenticado
+```
+
+O acesso vem do `.env` (`REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`; em dev a senha é `redis`). O Redis não tem usuário, só senha. Para ver as chaves num cliente gráfico (TablePlus, RedisInsight), crie uma conexão do tipo Redis com host `127.0.0.1`, porta `6379`, usuário vazio e essa senha.
+
 ## E-mail (verificação de conta e reset de senha)
 
 A API envia e-mails transacionais em dois fluxos: **verificação de e-mail** (no cadastro por e-mail/senha) e **reset de senha** (esqueci minha senha). O login exige e-mail verificado — sem e-mail funcional, usuários cadastrados por e-mail/senha não conseguem logar.
@@ -545,6 +556,11 @@ Na raiz do repositório (com `make` instalado):
 | `make mail-up` | Sobe o Mailpit (`docker compose up -d mailpit`) — UI em `http://localhost:8025` |
 | `make mail-down` | `docker compose stop mailpit` |
 | `make mail-logs` | Logs do Mailpit (`docker compose logs -f mailpit`) |
+| `make redis-up` | Sobe o Redis de dev (`docker compose up -d redis`) em `127.0.0.1:6379`, senha `REDIS_PASSWORD` do `.env` |
+| `make redis-down` | `docker compose stop redis` |
+| `make redis-logs` | Logs do Redis (`docker compose logs -f redis`) |
+| `make redis-cli` | **`redis-cli`** no container, já autenticado (ex.: `KEYS *`, `TTL <chave>`, `MONITOR`) |
+| `make redis-flush` | Apaga todas as chaves do Redis local (`FLUSHALL`) |
 | `make up` | Exige **`.env`**; `docker compose up -d` — Postgres + Mailpit + API |
 | `make up-build` | Igual ao `up`, com `--build` |
 | `make down` | `docker compose down` |
@@ -610,13 +626,14 @@ Outros comandos úteis:
 
 A imagem usa **multi-stage Dockerfile** (JDK 25 build, JRE 25 runtime). O **`Dockerfile`** define **`SPRING_PROFILES_ACTIVE=docker`** por padrão; o Compose pode reforçar o mesmo valor.
 
-O **`docker-compose.yml`** define **postgres**, **mailpit** e **vanep**, com **`env_file: .env`** para credenciais e portas no host. O serviço **vanep** usa **`POSTGRES_HOST=postgres`** e, sem `MAIL_HOST` no `.env`, **`mailpit`** como SMTP na rede interna.
+O **`docker-compose.yml`** define **postgres**, **mailpit**, **redis** e **vanep**, com **`env_file: .env`** para credenciais e portas no host. O serviço **vanep** usa **`POSTGRES_HOST=postgres`** e, sem `MAIL_HOST` no `.env`, **`mailpit`** como SMTP na rede interna.
 
 Pensando no servidor de produção:
 
 - **postgres** e **vanep** têm `restart: unless-stopped`, então voltam sozinhos após reboot.
 - As portas do Postgres e do Mailpit são publicadas só em **`127.0.0.1`**. O Docker ignora o UFW, então publicar em `0.0.0.0` exporia o banco no IP público. Para acessar o banco de fora, use túnel SSH (`ssh -L 5432:127.0.0.1:5432 usuario@servidor`).
 - O **mailpit** só sobe com o profile `mailpit` (ver [Desenvolvimento local (Mailpit)](#desenvolvimento-local-mailpit)).
+- O **redis** só sobe com o profile `redis` (ver [Redis local](#redis-local)). Em produção o Redis é o do host (`apt install redis-server`): o profile fica desligado e o deploy nem baixa a imagem.
 
 ```bash
 cp .env.example .env   # preencher
