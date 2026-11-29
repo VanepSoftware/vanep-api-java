@@ -212,6 +212,37 @@ class DriverControllerTest {
   }
 
   @Test
+  void updateRefusesToTurnOnAnUnapprovedDriver() throws Exception {
+    DriverModel driver = drivers.findByToken(driverToken).orElseThrow();
+    driver.setApprovalStatus(DriverApprovalStatus.PENDING);
+    driver.setAvailable(false);
+    drivers.save(driver);
+
+    mockMvc
+        .perform(
+            put("/api/drivers/" + driverToken)
+                .with(ownerJwt())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {
+                      "bio": "Expert driver",
+                      "cnpj": "11222333000181",
+                      "experienceYears": 10,
+                      "basePrice": 120.50,
+                      "workStartTime": "08:00:00",
+                      "workEndTime": "18:00:00",
+                      "workDays": ["Monday"],
+                      "waitToleranceMinutes": 15,
+                      "serviceAreas": ["Centro"],
+                      "available": true
+                    }
+                    """))
+        .andExpect(status().isUnprocessableEntity());
+    assertThat(drivers.findByToken(driverToken).orElseThrow().isAvailable()).isFalse();
+  }
+
+  @Test
   void updateReturns200ForAdmin() throws Exception {
     String requestBody =
         """
@@ -390,6 +421,31 @@ class DriverControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.available").value(false));
     assertThat(drivers.findByToken(driverToken).orElseThrow().isAvailable()).isFalse();
+  }
+
+  @Test
+  void updateMyAvailabilityRefusesToTurnOnAnUnapprovedDriver() throws Exception {
+    DriverModel driver = drivers.findByToken(driverToken).orElseThrow();
+    driver.setApprovalStatus(DriverApprovalStatus.PENDING);
+    driver.setAvailable(false);
+    drivers.save(driver);
+
+    mockMvc
+        .perform(
+            put("/api/drivers/me/availability")
+                .with(ownerJwt())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"available\":true}"))
+        .andExpect(status().isUnprocessableEntity());
+    assertThat(drivers.findByToken(driverToken).orElseThrow().isAvailable()).isFalse();
+
+    mockMvc
+        .perform(
+            put("/api/drivers/me/availability")
+                .with(ownerJwt())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"available\":false}"))
+        .andExpect(status().isOk());
   }
 
   @Test
