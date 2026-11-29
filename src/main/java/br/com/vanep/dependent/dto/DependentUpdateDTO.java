@@ -20,7 +20,6 @@ public record DependentUpdateDTO(
             @Size(max = 255, message = "{user.profile.email.too_long}") String>
         email,
     JsonNullable<Boolean> isSelf,
-    JsonNullable<Boolean> isDefault,
     JsonNullable<@Valid DependentAddressRequestDTO> address,
     JsonNullable<String> schoolToken) {
 
@@ -45,9 +44,6 @@ public record DependentUpdateDTO(
     }
     if (isSelf == null) {
       isSelf = JsonNullable.undefined();
-    }
-    if (isDefault == null) {
-      isDefault = JsonNullable.undefined();
     }
     if (address == null) {
       address = JsonNullable.undefined();

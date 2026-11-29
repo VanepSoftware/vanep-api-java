@@ -82,7 +82,6 @@ public class DependentService {
     DependentModel model = mapper.toModel(dto, clientId);
     model.setDocument(document);
     applySchoolOnCreate(dto.getSchoolToken(), model);
-    applyDefaultOnCreate(model, dto, clientId);
 
     DependentModel saved = dependents.save(model);
     if (dto.getAddress() != null) {
@@ -128,16 +127,12 @@ public class DependentService {
     DependentModel model = lockActiveForAccess(jwt, token);
     ensureNoOpenContract(model);
     ensureNoOpenNegotiation(model);
-    boolean wasDefault = model.isDefaultDependent();
-    Long clientId = model.getClientId();
-
     addressService.clearForDependent(model.getId());
     // Hibernate drops pending updates of an entity it is about to delete, so the cleared
     // address_id is written first; otherwise the restored dependent points to a removed address.
     dependents.flush();
     dependents.delete(model);
     dependents.flush();
-    promoteDefaultAfterDelete(clientId, wasDefault);
   }
 
   @Transactional
@@ -149,7 +144,6 @@ public class DependentService {
     Long clientId = dependents.findClientIdOfDeletedByToken(token).orElseThrow(this::notFound);
     assertOwnership(jwt, clientId);
 
-    dependents.clearActiveDefaultsIfDeletedIsDefault(clientId, token);
     dependents.restoreByToken(token);
     DependentModel restored = dependents.findByToken(token).orElseThrow(this::notFound);
     return toResponse(restored);
@@ -208,7 +202,6 @@ public class DependentService {
     applyNullable(dto.phone(), model::setPhone);
     applyNullable(dto.email(), model::setEmail);
     applyIsSelf(dto.isSelf(), model);
-    applyDefaultFlag(dto.isDefault(), model);
     applySchoolTokenMerge(dto.schoolToken(), model);
   }
 
@@ -261,22 +254,6 @@ public class DependentService {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, message("dependent.field.null"));
     }
     model.setSelf(value);
-  }
-
-  private void applyDefaultFlag(JsonNullable<Boolean> isDefaultField, DependentModel model) {
-    if (!isDefaultField.isPresent()) {
-      return;
-    }
-    Boolean isDefault = isDefaultField.get();
-    if (isDefault == null) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, message("dependent.field.null"));
-    }
-    if (isDefault) {
-      clearOtherDefaults(model.getClientId(), model.getToken());
-      model.setDefaultDependent(true);
-    } else {
-      model.setDefaultDependent(false);
-    }
   }
 
   private void applySchoolOnCreate(String schoolToken, DependentModel model) {
@@ -419,43 +396,6 @@ public class DependentService {
 
   private DependentSchoolDTO toSchoolDto(SchoolModel school, AddressResponseDTO address) {
     return new DependentSchoolDTO(school.getToken(), school.getName(), address);
-  }
-
-  private void promoteDefaultAfterDelete(Long clientId, boolean wasDefault) {
-    if (!wasDefault) {
-      return;
-    }
-    List<DependentModel> remaining = dependents.findByClientId(clientId);
-    if (remaining.size() == 1) {
-      DependentModel only = remaining.getFirst();
-      only.setDefaultDependent(true);
-      dependents.save(only);
-    }
-  }
-
-  private void applyDefaultOnCreate(DependentModel model, DependentCreateDTO dto, Long clientId) {
-    long activeCount = dependents.countByClientId(clientId);
-    if (activeCount == 0) {
-      model.setDefaultDependent(true);
-      return;
-    }
-    if (Boolean.TRUE.equals(dto.getIsDefault())) {
-      clearOtherDefaults(clientId, null);
-      model.setDefaultDependent(true);
-    } else {
-      model.setDefaultDependent(false);
-    }
-  }
-
-  private void clearOtherDefaults(Long clientId, String excludeToken) {
-    dependents.findByClientId(clientId).stream()
-        .filter(dependent -> excludeToken == null || !dependent.getToken().equals(excludeToken))
-        .filter(dependent -> dependent.isDefaultDependent())
-        .forEach(
-            dependent -> {
-              dependent.setDefaultDependent(false);
-              dependents.saveAndFlush(dependent);
-            });
   }
 
   private void assertDocumentAvailable(String document, String excludeToken) {

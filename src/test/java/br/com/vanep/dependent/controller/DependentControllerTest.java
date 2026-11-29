@@ -128,11 +128,10 @@ class DependentControllerTest {
     return clients.save(client);
   }
 
-  private DependentModel createDependent(Long clientId, String name, boolean isDefault) {
+  private DependentModel createDependent(Long clientId, String name) {
     DependentModel dependent = new DependentModel();
     dependent.setClientId(clientId);
     dependent.setName(name);
-    dependent.setDefaultDependent(isDefault);
     return dependents.save(dependent);
   }
 
@@ -345,7 +344,7 @@ class DependentControllerTest {
 
   @Test
   void getReturnsThePickupNeighborhood() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
     AddressModel pickup = persistPickupAddress(own, "10");
     pickup.setNeighborhood("Centro");
     addresses.save(pickup);
@@ -513,8 +512,8 @@ class DependentControllerTest {
 
   @Test
   void listReturnsOnlyOwnDependentsForClient() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
-    createDependent(otherClientId, "Other Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
+    createDependent(otherClientId, "Other Kid");
 
     mockMvc
         .perform(get("/api/dependent").with(ownerJwt()))
@@ -526,7 +525,7 @@ class DependentControllerTest {
 
   @Test
   void getByTokenReturns200ForOwner() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
 
     mockMvc
         .perform(get("/api/dependent/" + own.getToken()).with(ownerJwt()))
@@ -536,7 +535,7 @@ class DependentControllerTest {
 
   @Test
   void getByTokenReturns403ForOtherClient() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
 
     mockMvc
         .perform(get("/api/dependent/" + own.getToken()).with(otherJwt()))
@@ -553,7 +552,7 @@ class DependentControllerTest {
 
   @Test
   void updateReturns200ForOwner() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Old Name", true);
+    DependentModel own = createDependent(ownerClientId, "Old Name");
 
     mockMvc
         .perform(
@@ -567,7 +566,7 @@ class DependentControllerTest {
 
   @Test
   void patchInvalidJsonNullableNameReturnsTheResolvedValidationError() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Old Name", true);
+    DependentModel own = createDependent(ownerClientId, "Old Name");
 
     mockMvc
         .perform(
@@ -587,7 +586,7 @@ class DependentControllerTest {
 
   @Test
   void patchInvalidNestedJsonNullableAddressReturnsTheFullFieldPath() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Old Name", true);
+    DependentModel own = createDependent(ownerClientId, "Old Name");
 
     mockMvc
         .perform(
@@ -609,7 +608,7 @@ class DependentControllerTest {
 
   @Test
   void updateReturns403ForOtherClient() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Old Name", true);
+    DependentModel own = createDependent(ownerClientId, "Old Name");
 
     mockMvc
         .perform(
@@ -626,7 +625,7 @@ class DependentControllerTest {
 
   @Test
   void patchNameOnlyLeavesPhoneEmailBirthDateAndAddressUnchanged() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Nome Antigo", true);
+    DependentModel own = createDependent(ownerClientId, "Nome Antigo");
     own.setPhone("11988887777");
     own.setEmail("kid@vanep.com");
     own.setBirthDate(LocalDate.of(2015, 3, 20));
@@ -658,7 +657,7 @@ class DependentControllerTest {
 
   @Test
   void patchOmitAddressKeepsPickupAddress() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
     AddressModel pickup = persistPickupAddress(own, "10");
 
     mockMvc
@@ -673,7 +672,7 @@ class DependentControllerTest {
 
   @Test
   void patchNestedAddressReplacesTheOwnedRowInPlace() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
     AddressModel pickup = persistPickupAddress(own, "10");
 
     mockMvc
@@ -697,7 +696,7 @@ class DependentControllerTest {
 
   @Test
   void patchNestedAddressSwitchesTheCityKeepingTheSameRow() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
     AddressModel pickup = persistPickupAddress(own, "10");
     CityModel santos = saveCity("Santos", "RJ");
 
@@ -718,7 +717,7 @@ class DependentControllerTest {
 
   @Test
   void patchAddressWithUnknownCityTokenReturns404WithCityCode() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
     AddressModel pickup = persistPickupAddress(own, "10");
 
     mockMvc
@@ -750,7 +749,7 @@ class DependentControllerTest {
 
   @Test
   void patchNestedAddressNullsTheOptionalFieldsThatWereOmitted() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
     AddressModel pickup = persistPickupAddress(own, "10");
     pickup.setComplement("Bloco B");
     pickup.setNeighborhood("Centro");
@@ -777,7 +776,7 @@ class DependentControllerTest {
 
   @Test
   void patchPartialAddressReturns400AndKeepsTheStoredAddress() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
     AddressModel pickup = persistPickupAddress(own, "10");
 
     mockMvc
@@ -795,7 +794,7 @@ class DependentControllerTest {
 
   @Test
   void patchAddressAlsoOwnedByASchoolReturns409AndKeepsTheRow() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
     AddressModel pickup = persistPickupAddress(own, "10");
     SchoolModel school = persistSchool("Escola Compartilhada");
     school.setAddressId(pickup.getId());
@@ -818,7 +817,7 @@ class DependentControllerTest {
 
   @Test
   void patchNullAddressClearsPickupAddress() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
     AddressModel pickup = persistPickupAddress(own, "10");
     String pickupToken = pickup.getToken();
 
@@ -838,7 +837,7 @@ class DependentControllerTest {
 
   @Test
   void patchNullPhoneClearsPhone() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
     own.setPhone("11988887777");
     dependents.save(own);
 
@@ -857,7 +856,7 @@ class DependentControllerTest {
 
   @Test
   void patchSchoolTokenLinksSchool() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
     SchoolModel school = persistSchool("Escola Teste");
 
     mockMvc
@@ -876,7 +875,7 @@ class DependentControllerTest {
 
   @Test
   void patchSchoolTokenNullClearsSchool() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
     SchoolModel school = persistSchool("Escola Teste");
     own.setSchoolId(school.getId());
     dependents.save(own);
@@ -895,7 +894,7 @@ class DependentControllerTest {
 
   @Test
   void patchOmitSchoolTokenLeavesSchoolUnchanged() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
     SchoolModel school = persistSchool("Escola Teste");
     own.setSchoolId(school.getId());
     dependents.save(own);
@@ -917,7 +916,7 @@ class DependentControllerTest {
 
   @Test
   void patchUnknownSchoolTokenReturns404() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
 
     mockMvc
         .perform(
@@ -930,7 +929,7 @@ class DependentControllerTest {
 
   @Test
   void patchBlankSchoolTokenReturns400() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
 
     mockMvc
         .perform(
@@ -943,7 +942,7 @@ class DependentControllerTest {
 
   @Test
   void listReturnsNestedSchoolForLinkedDependent() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
     SchoolModel school = persistSchool("Escola Teste");
     own.setSchoolId(school.getId());
     dependents.save(own);
@@ -957,7 +956,7 @@ class DependentControllerTest {
 
   @Test
   void patchPresentBlankNameReturns400AndLeavesStoredName() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
 
     mockMvc
         .perform(
@@ -972,7 +971,7 @@ class DependentControllerTest {
 
   @Test
   void patchReturns400WhenNameTooLong() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
 
     mockMvc
         .perform(
@@ -987,7 +986,7 @@ class DependentControllerTest {
 
   @Test
   void patchReturns400WhenPhoneTooLong() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
 
     mockMvc
         .perform(
@@ -1000,7 +999,7 @@ class DependentControllerTest {
 
   @Test
   void patchReturns400WhenTheDocumentIsNotAValidCpfAndKeepsTheStoredOne() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
     own.setDocument("39053344705");
     dependents.save(own);
 
@@ -1043,7 +1042,7 @@ class DependentControllerTest {
 
   @Test
   void patchNullDocumentClearsTheDocument() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
     own.setDocument("39053344705");
     dependents.save(own);
 
@@ -1059,7 +1058,7 @@ class DependentControllerTest {
 
   @Test
   void patchReturns400WhenEmailInvalid() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
 
     mockMvc
         .perform(
@@ -1071,26 +1070,11 @@ class DependentControllerTest {
   }
 
   @Test
-  void patchPresentNullIsDefaultReturns400() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
-
-    mockMvc
-        .perform(
-            patch("/api/dependent/" + own.getToken())
-                .with(ownerJwt())
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"isDefault\":null}"))
-        .andExpect(status().isBadRequest());
-
-    assertThat(dependents.findByToken(own.getToken()).orElseThrow().isDefaultDependent()).isTrue();
-  }
-
-  @Test
   void patchDuplicateDocumentOnAnotherDependentReturns409() throws Exception {
-    DependentModel first = createDependent(ownerClientId, "First", true);
+    DependentModel first = createDependent(ownerClientId, "First");
     first.setDocument("52998224725");
     dependents.save(first);
-    DependentModel second = createDependent(ownerClientId, "Second", false);
+    DependentModel second = createDependent(ownerClientId, "Second");
     second.setDocument("39053344705");
     dependents.save(second);
 
@@ -1108,7 +1092,7 @@ class DependentControllerTest {
 
   @Test
   void patchSameDocumentResentReturns200() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
     own.setDocument("52998224725");
     dependents.save(own);
 
@@ -1124,7 +1108,7 @@ class DependentControllerTest {
 
   @Test
   void deleteReturns204AndThenGetReturns404() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
 
     mockMvc
         .perform(delete("/api/dependent/" + own.getToken()).with(ownerJwt()))
@@ -1137,7 +1121,7 @@ class DependentControllerTest {
 
   @Test
   void deleteClearsPickupAddress() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
     AddressModel pickup = persistPickupAddress(own, "10");
     String pickupToken = pickup.getToken();
 
@@ -1150,7 +1134,7 @@ class DependentControllerTest {
 
   @Test
   void restoreReturns200AfterDeleteAndThenGetReturns200() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
 
     mockMvc
         .perform(delete("/api/dependent/" + own.getToken()).with(ownerJwt()))
@@ -1169,7 +1153,7 @@ class DependentControllerTest {
 
   @Test
   void restoreDependentHasAddressNull() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
     persistPickupAddress(own, "10");
 
     mockMvc
@@ -1185,7 +1169,7 @@ class DependentControllerTest {
 
   @Test
   void deletingLeavesNoLinkToTheRemovedPickupAddress() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
     persistPickupAddress(own, "10");
 
     mockMvc
@@ -1200,7 +1184,7 @@ class DependentControllerTest {
 
   @Test
   void restoreReturns409ForActiveDependent() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
 
     mockMvc
         .perform(post("/api/dependent/" + own.getToken() + "/restore").with(ownerJwt()))
@@ -1209,8 +1193,8 @@ class DependentControllerTest {
 
   @Test
   void adminListsAllDependents() throws Exception {
-    createDependent(ownerClientId, "Own Kid", true);
-    createDependent(otherClientId, "Other Kid", true);
+    createDependent(ownerClientId, "Own Kid");
+    createDependent(otherClientId, "Other Kid");
 
     mockMvc
         .perform(get("/api/dependent").with(adminJwt()))
@@ -1220,7 +1204,7 @@ class DependentControllerTest {
 
   @Test
   void adminAccessesAnyDependent() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
 
     mockMvc
         .perform(get("/api/dependent/" + own.getToken()).with(adminJwt()))
@@ -1230,7 +1214,7 @@ class DependentControllerTest {
 
   @Test
   void replacingTheSchoolDaysReturnsThemMondayFirstAndGetReadsTheSame() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
 
     mockMvc
         .perform(
@@ -1264,7 +1248,7 @@ class DependentControllerTest {
 
   @Test
   void aDependentWithoutSchoolDaysHasAnEmptyGrid() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
 
     mockMvc
         .perform(get(schoolDaysPath(own)).with(ownerJwt()))
@@ -1274,7 +1258,7 @@ class DependentControllerTest {
 
   @Test
   void replacingAgainKeepsOnlyTheNewGrid() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
     replaceSchoolDays(own, schoolDaysBody(day("MONDAY", "MORNING"), day("TUESDAY", "MORNING")));
 
     replaceSchoolDays(own, schoolDaysBody(day("MONDAY", "AFTERNOON")));
@@ -1287,7 +1271,7 @@ class DependentControllerTest {
 
   @Test
   void anEmptyListClearsTheSchoolDays() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
     replaceSchoolDays(own, schoolDaysBody(day("MONDAY", "MORNING")));
 
     mockMvc
@@ -1302,7 +1286,7 @@ class DependentControllerTest {
 
   @Test
   void theSameWeekdayTwiceReturns400AndKeepsTheGrid() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
     replaceSchoolDays(own, schoolDaysBody(day("FRIDAY", "NIGHT")));
 
     mockMvc
@@ -1330,7 +1314,7 @@ class DependentControllerTest {
         "{\"days\":["
       })
   void anInvalidSchoolDaysBodyReturns400AndKeepsTheGrid(String body) throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
     replaceSchoolDays(own, schoolDaysBody(day("FRIDAY", "NIGHT")));
 
     mockMvc.perform(putSchoolDays(own, body).with(ownerJwt())).andExpect(status().isBadRequest());
@@ -1340,7 +1324,7 @@ class DependentControllerTest {
 
   @Test
   void anotherClientCannotReadNorReplaceTheSchoolDays() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
     replaceSchoolDays(own, schoolDaysBody(day("FRIDAY", "NIGHT")));
 
     mockMvc.perform(get(schoolDaysPath(own)).with(otherJwt())).andExpect(status().isForbidden());
@@ -1353,7 +1337,7 @@ class DependentControllerTest {
 
   @Test
   void theAdminReadsAndReplacesTheSchoolDaysOfAnyDependent() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
 
     mockMvc
         .perform(putSchoolDays(own, schoolDaysBody(day("MONDAY", "MORNING"))).with(adminJwt()))
@@ -1366,7 +1350,7 @@ class DependentControllerTest {
 
   @Test
   void theSchoolDaysRequireAuthentication() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
 
     mockMvc.perform(get(schoolDaysPath(own))).andExpect(status().isUnauthorized());
     mockMvc
@@ -1377,7 +1361,7 @@ class DependentControllerTest {
   @Test
   void readingTheSchoolDaysRequiresShowDependentAndReplacingRequiresUpdateDependent()
       throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
     JwtRequestPostProcessor withoutDependentPermissions =
         jwt()
             .jwt(token -> token.subject(OWNER_EMAIL).claim("roles", List.of("ROLE_CLIENT")))
@@ -1410,7 +1394,7 @@ class DependentControllerTest {
 
   @Test
   void theSchoolDaysOfADeletedDependentAreNotFound() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
     dependents.delete(own);
 
     mockMvc.perform(get(schoolDaysPath(own)).with(ownerJwt())).andExpect(status().isNotFound());
@@ -1421,7 +1405,7 @@ class DependentControllerTest {
 
   @Test
   void replacingTheSchoolDaysKeepsTheOtherFields() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
     own.setBirthDate(LocalDate.of(2016, 4, 2));
     own.setSchoolId(persistSchool("Escola Azul").getId());
     dependents.save(own);
@@ -1439,7 +1423,7 @@ class DependentControllerTest {
 
   @Test
   void aDeletedAndRestoredDependentKeepsItsSchoolDays() throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid", true);
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
     replaceSchoolDays(own, schoolDaysBody(day("TUESDAY", "FULLTIME")));
 
     mockMvc

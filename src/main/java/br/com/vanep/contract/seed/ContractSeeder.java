@@ -15,6 +15,7 @@ import java.math.BigDecimal;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.stream.Stream;
@@ -58,11 +59,10 @@ public class ContractSeeder {
     }
     DependentModel dependent =
         dependents.findByClientId(link.getClient().getId()).stream()
-            .filter(candidate -> candidate.isDefaultDependent())
-            .findFirst()
+            .min(Comparator.comparing(candidate -> candidate.getId()))
             .orElse(null);
     if (dependent == null) {
-      log.info("Seed: contract seed skipped; the seeded link's client has no default dependent.");
+      log.info("Seed: contract seed skipped; the seeded link's client has no dependent.");
       return;
     }
     if (dependent.getSchoolId() == null || dependent.getAddressId() == null) {

@@ -49,14 +49,12 @@ public class DependentSeeder {
               "98765432100",
               LocalDate.of(2016, 4, 2),
               Gender.MALE,
-              true,
               FULL_TIME_ON_TUESDAY_AND_THURSDAY),
           new DependentSeed(
               "Marina Souza",
               "45317828791",
               LocalDate.of(2019, 9, 15),
               Gender.FEMALE,
-              false,
               MORNINGS_ON_WEEKDAYS));
 
   private final DependentRepository dependents;
@@ -111,7 +109,6 @@ public class DependentSeeder {
     dependent.setDocument(seed.document());
     dependent.setBirthDate(seed.birthDate());
     dependent.setGender(seed.gender());
-    dependent.setDefaultDependent(seed.isDefault());
     schools
         .findFirstByName(SchoolSeeder.SEED_SCHOOL_NAME)
         .ifPresentOrElse(
@@ -147,6 +144,5 @@ public class DependentSeeder {
       String document,
       LocalDate birthDate,
       Gender gender,
-      boolean isDefault,
       Map<DayOfWeek, SchoolShift> grid) {}
 }

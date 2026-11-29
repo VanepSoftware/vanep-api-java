@@ -35,8 +35,6 @@ public class DependentCreateDTO {
 
   private Boolean isSelf;
 
-  private Boolean isDefault;
-
   private String schoolToken;
 
   @Valid private DependentAddressRequestDTO address;
