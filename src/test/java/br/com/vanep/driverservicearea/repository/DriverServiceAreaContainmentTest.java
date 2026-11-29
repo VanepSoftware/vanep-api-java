@@ -17,7 +17,6 @@ import br.com.vanep.state.repository.StateRepository;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -103,7 +102,6 @@ class DriverServiceAreaContainmentTest {
 
     DriverModel driver = new DriverModel();
     driver.setUser(user);
-    driver.setBasePrice(BigDecimal.TEN);
     driver.setApprovalStatus(DriverApprovalStatus.APPROVED);
     driver.setAvailable(true);
     return drivers.save(driver);

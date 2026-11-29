@@ -62,9 +62,6 @@ public class DriverModel {
   @Column(name = "experience_years")
   private Integer experienceYears;
 
-  @Column(name = "base_price", nullable = false, precision = 12, scale = 2)
-  private BigDecimal basePrice;
-
   @Column(name = "work_start_time")
   private LocalTime workStartTime;
 

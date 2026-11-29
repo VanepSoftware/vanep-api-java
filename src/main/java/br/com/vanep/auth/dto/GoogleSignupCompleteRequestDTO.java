@@ -6,7 +6,6 @@ import br.com.vanep.user.enums.UserType;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import lombok.Getter;
 import lombok.Setter;
@@ -38,13 +37,6 @@ public class GoogleSignupCompleteRequestDTO implements SignupCompletionFields {
   private String cnpj;
 
   private Integer experienceYears;
-
-  private BigDecimal basePrice;
-
-  @AssertTrue(message = "{auth.signup.basePrice.required}")
-  public boolean isDriverFieldsComplete() {
-    return type != UserType.DRIVER || (basePrice != null && basePrice.signum() > 0);
-  }
 
   /** Admin is a valid {@link UserType}, but it is provisioned internally, never by sign-up. */
   @AssertTrue(message = "{auth.signup.type.notSelfService}")

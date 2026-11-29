@@ -24,7 +24,6 @@ import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
-import java.math.BigDecimal;
 import java.util.Locale;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -256,7 +255,6 @@ class AssistantInviteFlowTest {
   private DriverModel createDriver(UserModel user) {
     DriverModel driver = new DriverModel();
     driver.setUser(user);
-    driver.setBasePrice(new BigDecimal("100.00"));
     return drivers.save(driver);
   }
 

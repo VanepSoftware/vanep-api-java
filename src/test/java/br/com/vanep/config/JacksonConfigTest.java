@@ -16,7 +16,6 @@ import br.com.vanep.user.enums.Gender;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
-import java.math.BigDecimal;
 import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -55,7 +54,6 @@ class JacksonConfigTest {
 
     DriverModel driver = new DriverModel();
     driver.setUser(users.findByToken(driverUid).orElseThrow());
-    driver.setBasePrice(BigDecimal.TEN);
     driver.setApprovalStatus(DriverApprovalStatus.APPROVED);
     drivers.save(driver);
   }

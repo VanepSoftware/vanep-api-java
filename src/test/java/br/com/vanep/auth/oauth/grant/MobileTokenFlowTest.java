@@ -16,7 +16,6 @@ import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import java.math.BigDecimal;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -333,7 +332,6 @@ class MobileTokenFlowTest {
 
     DriverModel driver = new DriverModel();
     driver.setUser(saved);
-    driver.setBasePrice(new BigDecimal("120.00"));
     driver.setApprovalStatus(DriverApprovalStatus.PENDING);
     drivers.save(driver);
   }

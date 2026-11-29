@@ -14,7 +14,6 @@ import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
 import jakarta.persistence.EntityManagerFactory;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.function.Supplier;
@@ -43,7 +42,6 @@ class DriverDocumentRepositoryTest {
   void setUp() {
     driver = new DriverModel();
     driver.setUser(saveUser("carlos@vanep.com", "52998224725", UserType.DRIVER));
-    driver.setBasePrice(new BigDecimal("100.00"));
     driver = drivers.save(driver);
   }
 

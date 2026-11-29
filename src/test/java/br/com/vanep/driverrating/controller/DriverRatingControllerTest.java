@@ -90,7 +90,6 @@ class DriverRatingControllerTest {
 
     DriverModel driver = new DriverModel();
     driver.setUser(driverUser);
-    driver.setBasePrice(BigDecimal.valueOf(50));
     driver.setApprovalStatus(DriverApprovalStatus.APPROVED);
     driver = drivers.save(driver);
     driverToken = driver.getToken();
@@ -506,7 +505,6 @@ class DriverRatingControllerTest {
 
     DriverModel driver = new DriverModel();
     driver.setUser(driverUser);
-    driver.setBasePrice(BigDecimal.valueOf(50));
     driver.setApprovalStatus(DriverApprovalStatus.APPROVED);
     driver = drivers.save(driver);
 
@@ -566,7 +564,6 @@ class DriverRatingControllerTest {
 
     DriverModel stranger = new DriverModel();
     stranger.setUser(strangerUser);
-    stranger.setBasePrice(BigDecimal.valueOf(50));
     stranger.setApprovalStatus(DriverApprovalStatus.APPROVED);
     stranger = drivers.save(stranger);
 

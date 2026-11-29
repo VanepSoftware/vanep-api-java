@@ -28,7 +28,6 @@ import br.com.vanep.state.repository.StateRepository;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
-import java.math.BigDecimal;
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
@@ -696,7 +695,6 @@ class ServiceRequestRepositoryTest {
   private DriverModel createDriver(String email, String document) {
     DriverModel model = new DriverModel();
     model.setUser(createUser(UserType.DRIVER, email, document));
-    model.setBasePrice(new BigDecimal("100.00"));
     return drivers.save(model);
   }
 

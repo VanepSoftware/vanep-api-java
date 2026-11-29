@@ -21,7 +21,6 @@ import br.com.vanep.user.dto.UserMeResponseDTO;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.service.UserService;
-import java.math.BigDecimal;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
@@ -65,7 +64,6 @@ class DriverServiceTest {
     DriverModel driver = new DriverModel();
     driver.setToken(token);
     driver.setUser(user);
-    driver.setBasePrice(BigDecimal.valueOf(50));
     driver.setApprovalStatus(DriverApprovalStatus.APPROVED);
     return driver;
   }
@@ -76,7 +74,7 @@ class DriverServiceTest {
     DriverResponseDTO response =
         new DriverResponseDTO(
             "abc", "Test", "t@t.com", null, null, null, null, null, null, null, null, null, null,
-            null, null, null, true, false, null, null);
+            null, null, true, false, null, null);
     when(repository.findAll(any(Pageable.class))).thenReturn(new PageImpl<>(List.of(driver)));
     when(mapper.toResponse(driver)).thenReturn(response);
 
@@ -91,7 +89,7 @@ class DriverServiceTest {
     DriverResponseDTO response =
         new DriverResponseDTO(
             "tok", "Test", "t@t.com", null, null, null, null, null, null, null, null, null, null,
-            null, null, null, true, false, null, null);
+            null, null, true, false, null, null);
     when(repository.findByToken("tok")).thenReturn(Optional.of(driver));
     when(mapper.toResponse(driver)).thenReturn(response);
 
@@ -123,7 +121,6 @@ class DriverServiceTest {
             "bio text",
             "123",
             5,
-            BigDecimal.valueOf(100),
             LocalTime.of(8, 0),
             LocalTime.of(18, 0),
             List.of("Mon"),
@@ -142,7 +139,6 @@ class DriverServiceTest {
             "bio text",
             "123",
             5,
-            BigDecimal.valueOf(100),
             LocalTime.of(8, 0),
             LocalTime.of(18, 0),
             List.of("Mon"),
@@ -154,7 +150,6 @@ class DriverServiceTest {
     assertThat(driver.getBio()).isEqualTo("bio text");
     assertThat(driver.getCnpj()).isEqualTo("123");
     assertThat(driver.getExperienceYears()).isEqualTo(5);
-    assertThat(driver.getBasePrice()).isEqualTo(BigDecimal.valueOf(100));
     assertThat(driver.getWorkStartTime()).isEqualTo(LocalTime.of(8, 0));
     assertThat(driver.getWorkEndTime()).isEqualTo(LocalTime.of(18, 0));
     assertThat(driver.getWorkDays()).containsExactly("Mon");
@@ -178,7 +173,7 @@ class DriverServiceTest {
     DriverResponseDTO response =
         new DriverResponseDTO(
             "tok", "Test", "t@t.com", null, null, null, null, null, null, null, null, null, null,
-            null, null, null, true, false, null, null);
+            null, null, true, false, null, null);
     when(repository.existsDeletedByToken("tok")).thenReturn(true);
     when(repository.findByToken("tok")).thenReturn(Optional.of(driver));
     when(mapper.toResponse(driver)).thenReturn(response);
@@ -219,7 +214,7 @@ class DriverServiceTest {
     UserMeResponseDTO me = null;
     DriverMeSummaryResponseDTO summary =
         new DriverMeSummaryResponseDTO(
-            "tok", null, null, 3, DriverApprovalStatus.APPROVED, true, true, BigDecimal.TEN, 8, me);
+            "tok", null, null, 3, DriverApprovalStatus.APPROVED, true, true, 8, me);
     when(userService.requireByTokenAndType("owner-uid", UserType.DRIVER)).thenReturn(user);
     when(repository.findByUserId(1L)).thenReturn(Optional.of(driver));
     when(repository.save(driver)).thenReturn(driver);

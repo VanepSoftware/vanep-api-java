@@ -12,7 +12,6 @@ import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,7 +45,6 @@ class DriverOccupancyControllerTest {
     UserModel user = saveUser(UserType.DRIVER, "driver@vanep.com", "66666666666");
     DriverModel driver = new DriverModel();
     driver.setUser(user);
-    driver.setBasePrice(BigDecimal.valueOf(320));
     driver.setApprovalStatus(DriverApprovalStatus.APPROVED);
     drivers.save(driver);
     driverUid = user.getToken();

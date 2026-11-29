@@ -29,7 +29,6 @@ import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
 import java.lang.reflect.Method;
-import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
@@ -77,7 +76,6 @@ class NotificationDeliveryTest {
     user.setTermsAcceptedAt(Instant.now());
     DriverModel driver = new DriverModel();
     driver.setUser(users.save(user));
-    driver.setBasePrice(new BigDecimal("100.00"));
     driver.setApprovalStatus(DriverApprovalStatus.APPROVED);
     carlos = drivers.save(driver);
   }
@@ -111,13 +109,12 @@ class NotificationDeliveryTest {
   void anUnknownRecipientDoesNotBreakTheBusinessTransaction() {
     transaction.executeWithoutResult(
         status -> {
-          carlos.setBasePrice(new BigDecimal("150.00"));
+          carlos.setExperienceYears(7);
           drivers.save(carlos);
           events.publishEvent(new DriverReviewEvent.Approved("no-such-driver"));
         });
 
-    assertThat(drivers.findById(carlos.getId()).orElseThrow().getBasePrice())
-        .isEqualByComparingTo("150.00");
+    assertThat(drivers.findById(carlos.getId()).orElseThrow().getExperienceYears()).isEqualTo(7);
     assertThat(notifications.count()).isZero();
     assertThat(jobs.count()).isZero();
   }

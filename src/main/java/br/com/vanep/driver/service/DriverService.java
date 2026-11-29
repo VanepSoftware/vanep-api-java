@@ -113,7 +113,6 @@ public class DriverService {
     driver.setBio(request.bio());
     driver.setCnpj(request.cnpj());
     driver.setExperienceYears(request.experienceYears());
-    driver.setBasePrice(request.basePrice());
     driver.setWorkStartTime(request.workStartTime());
     driver.setWorkEndTime(request.workEndTime());
     driver.setWorkDays(request.workDays());

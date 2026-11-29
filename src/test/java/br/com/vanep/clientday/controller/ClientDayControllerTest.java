@@ -237,7 +237,6 @@ class ClientDayControllerTest {
   private DriverModel createDriver() {
     DriverModel driver = new DriverModel();
     driver.setUser(createUser(UserType.DRIVER, "Carlos Souza", "driver@vanep.com", "11144477735"));
-    driver.setBasePrice(new BigDecimal("100.00"));
     return drivers.save(driver);
   }
 
