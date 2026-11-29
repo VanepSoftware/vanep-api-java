@@ -5,12 +5,16 @@ import br.com.vanep.assistant.dto.AssistantInviteResponseDTO;
 import br.com.vanep.assistant.dto.AssistantListItemResponseDTO;
 import br.com.vanep.assistant.dto.AssistantMeSummaryResponseDTO;
 import br.com.vanep.assistant.dto.AssistantPendingInviteDTO;
+import br.com.vanep.assistant.dto.AssistantStudentResponseDTO;
+import br.com.vanep.assistant.dto.AssistantVanResponseDTO;
 import br.com.vanep.assistant.service.AssistantInviteService;
 import br.com.vanep.assistant.service.AssistantLinkService;
 import br.com.vanep.assistant.service.AssistantPhotoService;
 import br.com.vanep.assistant.service.AssistantProfileService;
+import br.com.vanep.assistant.service.AssistantVansService;
 import br.com.vanep.auth.security.SecurityHelper;
 import br.com.vanep.media.web.MediaResponder;
+import br.com.vanep.shared.enums.OperationShift;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.core.io.InputStreamResource;
@@ -27,6 +31,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -41,13 +46,16 @@ public class AssistantController {
   private final AssistantProfileService profileService;
   private final AssistantPhotoService photoService;
   private final MediaResponder mediaResponder;
+  private final AssistantVansService vansService;
 
   public AssistantController(
       AssistantInviteService inviteService,
       AssistantLinkService linkService,
       AssistantProfileService profileService,
       AssistantPhotoService photoService,
-      MediaResponder mediaResponder) {
+      MediaResponder mediaResponder,
+      AssistantVansService vansService) {
+    this.vansService = vansService;
     this.photoService = photoService;
     this.mediaResponder = mediaResponder;
     this.inviteService = inviteService;
@@ -65,6 +73,22 @@ public class AssistantController {
   @PreAuthorize("isAuthenticated()")
   public AssistantPendingInviteDTO getPendingInvite(Authentication authentication) {
     return inviteService.getPendingInvite(SecurityHelper.requireCallerUid(authentication));
+  }
+
+  @GetMapping("/me/vans")
+  @PreAuthorize("isAuthenticated()")
+  public List<AssistantVanResponseDTO> myVans(Authentication authentication) {
+    return vansService.listMine(SecurityHelper.requireCallerUid(authentication));
+  }
+
+  @GetMapping("/me/vans/{vehicleToken}/students")
+  @PreAuthorize("isAuthenticated()")
+  public List<AssistantStudentResponseDTO> myStudents(
+      @PathVariable String vehicleToken,
+      @RequestParam OperationShift shift,
+      Authentication authentication) {
+    return vansService.listStudents(
+        SecurityHelper.requireCallerUid(authentication), vehicleToken, shift);
   }
 
   @PostMapping("/me/invite/accept")
@@ -144,7 +168,8 @@ public class AssistantController {
 
   @GetMapping("/{token}/photo")
   @PreAuthorize("@sec.isAssistantParty(#token, authentication)")
-  public ResponseEntity<InputStreamResource> downloadPhoto(@PathVariable String token) {
-    return mediaResponder.respond(photoService.requirePhoto(token));
+  public ResponseEntity<InputStreamResource> downloadPhoto(
+      @PathVariable String token, @RequestParam(name = "v", required = false) String version) {
+    return mediaResponder.respond(photoService.requirePhoto(token), version);
   }
 }

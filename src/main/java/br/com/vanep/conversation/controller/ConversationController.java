@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -37,11 +38,18 @@ public class ConversationController {
     return service.listMyConversations(SecurityHelper.requireCallerUid(authentication));
   }
 
-  @GetMapping("/{token}/messages")
+  @GetMapping(value = "/{token}/messages", params = "!after")
   @PreAuthorize("@sec.isConversationParty(#token, authentication)")
   public Page<ConversationMessageResponseDTO> history(
       @PathVariable String token, @PageableDefault(size = 30) Pageable pageable) {
     return service.listMessages(token, pageable);
+  }
+
+  @GetMapping(value = "/{token}/messages", params = "after")
+  @PreAuthorize("@sec.isConversationParty(#token, authentication)")
+  public List<ConversationMessageResponseDTO> historyAfter(
+      @PathVariable String token, @RequestParam String after) {
+    return service.listMessagesAfter(token, after);
   }
 
   @PostMapping("/{token}/messages")

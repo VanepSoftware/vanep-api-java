@@ -6,7 +6,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import br.com.vanep.shared.store.InMemoryCounterStore;
 import jakarta.servlet.FilterChain;
+import java.time.Clock;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -44,7 +46,7 @@ class RateLimitingFilterTest {
     MockHttpServletResponse response = new MockHttpServletResponse();
     FilterChain chain = mock(FilterChain.class);
 
-    filter.doFilter(request("POST", "/oauth2/token"), response, chain);
+    filter.doFilter(passwordGrantRequest(), response, chain);
 
     assertThat(response.getStatus()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS.value());
     verify(chain, never())
@@ -52,8 +54,23 @@ class RateLimitingFilterTest {
   }
 
   @Test
+  void limitsOnlyThePasswordGrantOnTheTokenEndpoint() {
+    RateLimitingFilter filter = new RateLimitingFilter(mock(RateLimiter.class));
+    MockHttpServletRequest refresh = request("POST", "/oauth2/token");
+    refresh.addParameter("grant_type", "refresh_token");
+    MockHttpServletRequest code = request("POST", "/oauth2/token");
+    code.addParameter("grant_type", "authorization_code");
+
+    assertThat(filter.shouldNotFilter(passwordGrantRequest())).isFalse();
+    assertThat(filter.shouldNotFilter(refresh)).isTrue();
+    assertThat(filter.shouldNotFilter(code)).isTrue();
+    assertThat(filter.shouldNotFilter(request("POST", "/oauth2/token"))).isTrue();
+  }
+
+  @Test
   void limitsThePublicAuthApiPosts() throws Exception {
-    RateLimiter limiter = new RateLimiter(true, 1, 60);
+    RateLimiter limiter =
+        new RateLimiter(new InMemoryCounterStore(Clock.systemUTC()), "auth", true, 1, 60);
     RateLimitingFilter filter = new RateLimitingFilter(limiter);
     FilterChain chain = mock(FilterChain.class);
     assertThat(filter.shouldNotFilter(request("POST", "/api/auth/password/forgot"))).isFalse();
@@ -69,7 +86,8 @@ class RateLimitingFilterTest {
 
   @Test
   void keysByRemoteAddressIgnoringForwardingHeaders() throws Exception {
-    RateLimiter limiter = new RateLimiter(true, 2, 60);
+    RateLimiter limiter =
+        new RateLimiter(new InMemoryCounterStore(Clock.systemUTC()), "auth", true, 2, 60);
     RateLimitingFilter filter = new RateLimitingFilter(limiter);
     FilterChain chain = mock(FilterChain.class);
 
@@ -84,7 +102,7 @@ class RateLimitingFilterTest {
   }
 
   private static MockHttpServletRequest spoofedRequest(String forwardedFor, String connectingIp) {
-    MockHttpServletRequest request = request("POST", "/oauth2/token");
+    MockHttpServletRequest request = passwordGrantRequest();
     if (forwardedFor != null) {
       request.addHeader("X-Forwarded-For", forwardedFor);
     }
@@ -98,6 +116,12 @@ class RateLimitingFilterTest {
     MockHttpServletRequest request = new MockHttpServletRequest(method, uri);
     request.setRequestURI(uri);
     request.setRemoteAddr("127.0.0.1");
+    return request;
+  }
+
+  private static MockHttpServletRequest passwordGrantRequest() {
+    MockHttpServletRequest request = request("POST", "/oauth2/token");
+    request.addParameter("grant_type", "urn:vanep:params:oauth:grant-type:password");
     return request;
   }
 }

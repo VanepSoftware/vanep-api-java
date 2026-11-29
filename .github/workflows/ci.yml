@@ -15,7 +15,7 @@ permissions:
 jobs:
   changes:
     name: Detecta mudanças de código
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     outputs:
       code: ${{ steps.filter.outputs.code }}
     steps:
@@ -68,7 +68,7 @@ jobs:
 
   ci:
     needs: changes
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     steps:
       - name: Docs-only PR — skip
         if: needs.changes.outputs.code != 'true'
@@ -84,6 +84,10 @@ jobs:
       - name: Numeração das migrations (sem versão repetida nem atrás da main)
         if: needs.changes.outputs.code == 'true'
         run: bash scripts/check-migrations.sh HEAD^1
+
+      - name: Retry do pull no deploy
+        if: needs.changes.outputs.code == 'true'
+        run: bash scripts/cd/pull-with-retry.test.sh
 
       - name: Set up JDK 25
         if: needs.changes.outputs.code == 'true'

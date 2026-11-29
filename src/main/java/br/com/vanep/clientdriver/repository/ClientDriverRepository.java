@@ -74,6 +74,14 @@ public interface ClientDriverRepository extends JpaRepository<ClientDriverModel,
   List<ClientDriverModel> findByDriverUserId(Long userId);
 
   @Query(
+      """
+      select count(link) from ClientDriverModel link
+      where link.driver.id = :driverId
+        and link.status = br.com.vanep.clientdriver.enums.RelationshipStatus.ACTIVE
+      """)
+  long countActiveFamilies(Long driverId);
+
+  @Query(
       value =
           """
           select link from ClientDriverModel link

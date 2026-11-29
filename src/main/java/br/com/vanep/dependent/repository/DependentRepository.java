@@ -75,8 +75,6 @@ public interface DependentRepository extends JpaRepository<DependentModel, Long>
     String getToken();
   }
 
-  long countByClientId(Long clientId);
-
   boolean existsByClientIdAndName(Long clientId, String name);
 
   boolean existsByDocument(String document);
@@ -91,17 +89,6 @@ public interface DependentRepository extends JpaRepository<DependentModel, Long>
       value = "SELECT client_id FROM dependent WHERE token = :token AND deleted_at IS NOT NULL",
       nativeQuery = true)
   Optional<Long> findClientIdOfDeletedByToken(@Param("token") String token);
-
-  @Modifying(flushAutomatically = true)
-  @Query(
-      value =
-          "UPDATE dependent SET is_default = false WHERE client_id = :clientId"
-              + " AND is_default AND deleted_at IS NULL"
-              + " AND EXISTS (SELECT 1 FROM dependent WHERE token = :token"
-              + " AND is_default AND deleted_at IS NOT NULL)",
-      nativeQuery = true)
-  int clearActiveDefaultsIfDeletedIsDefault(
-      @Param("clientId") Long clientId, @Param("token") String token);
 
   @Modifying
   @Query(value = "UPDATE dependent SET deleted_at = NULL WHERE token = :token", nativeQuery = true)
