@@ -2,6 +2,10 @@ package br.com.vanep.places.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.queryParam;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
@@ -17,7 +21,11 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.ExpectedCount;
@@ -36,7 +44,7 @@ class PlacesClientTest {
   void setUp() {
     RestClient.Builder builder = RestClient.builder().baseUrl(BASE_URL);
     server = MockRestServiceServer.bindTo(builder).build();
-    client = new PlacesClient(builder.build(), 60, 100);
+    client = new PlacesClient(builder.build(), new ConcurrentMapCacheManager());
   }
 
   private String fixture(String name) throws IOException {
@@ -230,6 +238,20 @@ class PlacesClientTest {
   }
 
   @Test
+  void keepsAnsweringFromGoogleWhenTheCacheIsDown() throws IOException {
+    RestClient.Builder builder = RestClient.builder().baseUrl(BASE_URL);
+    MockRestServiceServer google = MockRestServiceServer.bindTo(builder).build();
+    PlacesClient withoutCache = new PlacesClient(builder.build(), unreachableCacheManager());
+    google
+        .expect(ExpectedCount.twice(), requestTo(DETAILS_URL))
+        .andRespond(withSuccess(fixture("df-taguatinga-qnl5"), MediaType.APPLICATION_JSON));
+
+    assertThat(withoutCache.findPlaceDetails(PLACE_ID).id()).isNotBlank();
+    assertThat(withoutCache.findPlaceDetails(PLACE_ID).id()).isNotBlank();
+    google.verify();
+  }
+
+  @Test
   void doesNotCacheAFailedLookup() {
     server
         .expect(ExpectedCount.once(), requestTo(DETAILS_URL))
@@ -250,5 +272,15 @@ class PlacesClientTest {
   void rejectsBlankPlaceId() {
     assertThatThrownBy(() -> client.findPlaceDetails("  "))
         .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  private static CacheManager unreachableCacheManager() {
+    Cache broken = mock(Cache.class);
+    when(broken.get(any(), any(Class.class)))
+        .thenThrow(new RedisConnectionFailureException("Redis down"));
+    doThrow(new RedisConnectionFailureException("Redis down")).when(broken).put(any(), any());
+    CacheManager manager = mock(CacheManager.class);
+    when(manager.getCache(any())).thenReturn(broken);
+    return manager;
   }
 }

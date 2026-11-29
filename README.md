@@ -408,6 +408,28 @@ make redis-cli     # abre o redis-cli autenticado
 
 O acesso vem do `.env` (`REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`; em dev a senha é `redis`). O Redis não tem usuário, só senha. Para ver as chaves num cliente gráfico (TablePlus, RedisInsight), crie uma conexão do tipo Redis com host `127.0.0.1`, porta `6379`, usuário vazio e essa senha.
 
+### O que fica no Redis
+
+| Chave | Conteúdo | TTL |
+|---|---|---|
+| `vanep:cache:places-details::*` | Cache de Place Details do Google | `GOOGLE_PLACES_CACHE_TTL_MINUTES` (24h) |
+| `vanep:cache:viacep::*` | Cache de CEP do ViaCEP | `VIACEP_CACHE_TTL_MINUTES` (7 dias) |
+| `vanep:login-attempts:<email>` | Falhas de login (bloqueio contra força bruta) | `VANEP_LOGIN_LOCK_MINUTES` (15 min), renovado a cada falha |
+| `vanep:rate-limit:<auth\|places\|viacep>:*` | Contadores de rate limit | janela de cada limite |
+
+**Se o Redis cair, nada quebra.** Places e ViaCEP seguem respondendo sem cache, e os contadores de login e rate limit passam para a memória da instância (zeram no deploy, como antes do Redis). Depois de uma falha a API para de tentar o Redis por 30s, para não pagar o timeout (1s, `REDIS_TIMEOUT`/`REDIS_CONNECT_TIMEOUT`) a cada requisição; depois disso testa de novo e, se ele voltou, retoma sozinha. A queda aparece uma vez no log como `Redis unavailable`.
+
+**Dentro do Docker** a API não usa `REDIS_HOST` (lá `127.0.0.1` é o próprio container): o host vem de `REDIS_DOCKER_HOST` e, sem ele, é o serviço `redis` (dev). Nos testes o Redis não é usado (`vanep.redis.enabled=false` e `spring.cache.type=simple`).
+
+### Redis em produção (host da VPS)
+
+1. `apt install redis-server` e defina `requirepass` em `/etc/redis/redis.conf`.
+2. Faça o Redis escutar também no IP da bridge do Docker, além do loopback: `bind 127.0.0.1 -172.17.0.1` (confira o IP com `ip addr show docker0`). O `-` torna esse endereço opcional: se o Redis subir antes do Docker, ele não morre por não achar a interface (a API segue sem Redis até um `systemctl restart redis-server`).
+3. Limite a memória (VPS pequena): `maxmemory 128mb` e `maxmemory-policy allkeys-lru`.
+4. **Não** libere a porta 6379 para fora. Como o UFW bloqueia por padrão o tráfego dos containers para o host, libere só as redes do Docker: `ufw allow from 172.16.0.0/12 to any port 6379 proto tcp`.
+5. No `.env` do servidor: `REDIS_DOCKER_HOST=host.docker.internal` e `REDIS_PASSWORD=<requirepass>`. O compose já mapeia `host.docker.internal` para o host (`extra_hosts: host-gateway`).
+6. `systemctl restart redis-server` e recrie os containers.
+
 ## E-mail (verificação de conta e reset de senha)
 
 A API envia e-mails transacionais em dois fluxos: **verificação de e-mail** (no cadastro por e-mail/senha) e **reset de senha** (esqueci minha senha). O login exige e-mail verificado — sem e-mail funcional, usuários cadastrados por e-mail/senha não conseguem logar.

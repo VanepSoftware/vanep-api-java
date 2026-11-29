@@ -3,12 +3,10 @@ package br.com.vanep.places.client;
 import br.com.vanep.places.dto.PlaceDetailsResponseDTO;
 import br.com.vanep.places.exception.PlaceLookupException;
 import br.com.vanep.places.exception.PlaceNotFoundException;
-import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
-import java.time.Duration;
+import br.com.vanep.shared.cache.FailSafeCache;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cache.CacheManager;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
@@ -17,6 +15,8 @@ import org.springframework.web.client.RestClient;
 public class PlacesClient {
   private static final Logger log = LoggerFactory.getLogger(PlacesClient.class);
 
+  public static final String DETAILS_CACHE = "places-details";
+
   static final String FIELD_MASK = "id,formattedAddress,addressComponents,types";
 
   static final String FIELD_MASK_ID_ONLY = "id";
@@ -24,18 +24,11 @@ public class PlacesClient {
   static final String FIELD_MASK_WITH_NAME = FIELD_MASK + ",displayName";
 
   private final RestClient restClient;
-  private final Cache<String, PlaceDetailsResponseDTO> cache;
+  private final FailSafeCache cache;
 
-  public PlacesClient(
-      RestClient placesRestClient,
-      @Value("${vanep.google.places.cache-ttl-minutes}") long cacheTtlMinutes,
-      @Value("${vanep.google.places.cache-max-size}") long cacheMaxSize) {
+  public PlacesClient(RestClient placesRestClient, CacheManager cacheManager) {
     this.restClient = placesRestClient;
-    this.cache =
-        Caffeine.newBuilder()
-            .expireAfterWrite(Duration.ofMinutes(cacheTtlMinutes))
-            .maximumSize(cacheMaxSize)
-            .build();
+    this.cache = new FailSafeCache(cacheManager.getCache(DETAILS_CACHE));
   }
 
   public PlaceDetailsResponseDTO findPlaceDetails(String placeId, String sessionToken) {
@@ -69,7 +62,7 @@ public class PlacesClient {
       cache.put(cacheKey, fresh);
       return fresh;
     }
-    PlaceDetailsResponseDTO cached = cache.getIfPresent(cacheKey);
+    PlaceDetailsResponseDTO cached = cache.find(cacheKey, PlaceDetailsResponseDTO.class);
     if (cached != null) {
       return cached;
     }

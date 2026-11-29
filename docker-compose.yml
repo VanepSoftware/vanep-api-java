@@ -32,9 +32,17 @@ x-vanep-app: &vanep-app
     options:
       max-size: "20m"
       max-file: "5"
+  # Produção: o Redis roda no host. host-gateway faz host.docker.internal apontar para ele
+  # (REDIS_DOCKER_HOST no .env do servidor).
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
   depends_on:
     postgres:
       condition: service_healthy
+    # Só existe com o profile "redis" (dev); sem ele (produção) a dependência é ignorada.
+    redis:
+      condition: service_healthy
+      required: false
 
 x-vanep-environment: &vanep-environment
   # Dev usa o profile "docker". Produção define SPRING_PROFILES_ACTIVE=docker,prod

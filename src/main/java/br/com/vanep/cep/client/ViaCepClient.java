@@ -3,34 +3,28 @@ package br.com.vanep.cep.client;
 import br.com.vanep.cep.dto.ViaCepResponseDTO;
 import br.com.vanep.cep.exception.ViaCepLookupException;
 import br.com.vanep.cep.exception.ViaCepNotFoundException;
-import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
-import java.time.Duration;
+import br.com.vanep.shared.cache.FailSafeCache;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cache.CacheManager;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 
 @Component
 public class ViaCepClient {
+  public static final String CACHE = "viacep";
+
   private final RestClient restClient;
-  private final Cache<String, ViaCepResponseDTO> cache;
+  private final FailSafeCache cache;
 
   public ViaCepClient(
-      @Qualifier("viaCepRestClient") RestClient viaCepRestClient,
-      @Value("${vanep.viacep.cache-ttl-minutes}") long cacheTtlMinutes,
-      @Value("${vanep.viacep.cache-max-size}") long cacheMaxSize) {
+      @Qualifier("viaCepRestClient") RestClient viaCepRestClient, CacheManager cacheManager) {
     this.restClient = viaCepRestClient;
-    this.cache =
-        Caffeine.newBuilder()
-            .expireAfterWrite(Duration.ofMinutes(cacheTtlMinutes))
-            .maximumSize(cacheMaxSize)
-            .build();
+    this.cache = new FailSafeCache(cacheManager.getCache(CACHE));
   }
 
   public ViaCepResponseDTO findByCep(String cep) {
-    ViaCepResponseDTO cached = cache.getIfPresent(cep);
+    ViaCepResponseDTO cached = cache.find(cep, ViaCepResponseDTO.class);
     if (cached != null) {
       return cached;
     }
