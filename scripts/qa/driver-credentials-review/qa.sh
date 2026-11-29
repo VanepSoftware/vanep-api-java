@@ -141,7 +141,7 @@ for migration in $(ls "$MIGRATIONS"/V*__*.sql | sort -V); do
   if (( version <= 71 )); then mig_apply "$migration"; fi
 done
 
-# v72check holds the schema of V1..V71, where driver.base_price is still NOT NULL (V83 drops it).
+# v72check holds the schema of V1..V71, where driver.base_price is still NOT NULL (V86 drops it).
 mig_sql "
 insert into users (token, type, name, email, document, verified, terms_accepted_at) values
   ('u-admin', 'ADMIN', 'Admin', 'admin@qa', '11144477735', true, now()),
