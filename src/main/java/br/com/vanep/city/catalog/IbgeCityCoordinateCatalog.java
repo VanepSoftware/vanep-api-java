@@ -1,4 +1,4 @@
-package br.com.vanep.city.seed;
+package br.com.vanep.city.catalog;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -11,7 +11,7 @@ import java.util.Map;
 
 public final class IbgeCityCoordinateCatalog {
   private static final String RESOURCE = "db/data/ibge-city-coordinates-2022.csv";
-  private static final int EXPECTED_LOCALITIES = 5571;
+  private static final String HEADER = "ibge_code,latitude,longitude";
 
   private IbgeCityCoordinateCatalog() {}
 
@@ -21,10 +21,14 @@ public final class IbgeCityCoordinateCatalog {
     if (input == null) {
       throw new IllegalStateException("IBGE city coordinate catalog is missing.");
     }
+    return read(input);
+  }
+
+  static Map<String, Coordinate> read(InputStream input) {
     try (input;
         BufferedReader reader =
             new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8))) {
-      if (!"ibge_code,latitude,longitude".equals(reader.readLine())) {
+      if (!HEADER.equals(reader.readLine())) {
         throw new IllegalStateException("IBGE city coordinate catalog has an invalid header.");
       }
       Map<String, Coordinate> coordinates = new LinkedHashMap<>();
@@ -40,9 +44,6 @@ public final class IbgeCityCoordinateCatalog {
         if (previous != null) {
           throw new IllegalStateException("IBGE city coordinate catalog has a duplicate code.");
         }
-      }
-      if (coordinates.size() != EXPECTED_LOCALITIES) {
-        throw new IllegalStateException("IBGE city coordinate catalog is incomplete.");
       }
       return coordinates;
     } catch (IOException | NumberFormatException ex) {

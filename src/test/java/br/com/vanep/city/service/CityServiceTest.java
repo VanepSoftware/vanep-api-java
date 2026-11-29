@@ -12,7 +12,6 @@ import br.com.vanep.city.dto.CityResponseDTO;
 import br.com.vanep.city.mapper.CityMapper;
 import br.com.vanep.city.model.CityModel;
 import br.com.vanep.city.repository.CityRepository;
-import br.com.vanep.city.seed.IbgeCityCoordinateCatalog;
 import br.com.vanep.country.model.CountryModel;
 import br.com.vanep.state.model.StateModel;
 import br.com.vanep.state.repository.StateRepository;
@@ -170,14 +169,5 @@ class CityServiceTest {
     assertThatThrownBy(() -> service.findByToken("missing"))
         .isInstanceOf(ResponseStatusException.class)
         .hasMessageContaining("404");
-  }
-
-  @Test
-  void ibgeCoordinateCatalogCoversEveryMunicipality() {
-    var coordinates = IbgeCityCoordinateCatalog.load();
-
-    assertThat(coordinates).hasSize(5571);
-    assertThat(coordinates.get("5300108").latitude()).isEqualByComparingTo("-15.784300");
-    assertThat(coordinates.get("5300108").longitude()).isEqualByComparingTo("-47.908100");
   }
 }

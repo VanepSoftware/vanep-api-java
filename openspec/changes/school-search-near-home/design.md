@@ -32,7 +32,7 @@ Latitude and longitude are nullable so custom catalog rows remain valid. A datab
 
 ### Reuse one versioned catalog
 
-Flyway migration `V72` adds the columns and `V73` updates existing rows by `ibge_code` from SQL generated from the same CSV. `CitySeeder` reads the same CSV when it creates cities in a fresh database, because seed runs after Flyway and the city rows do not yet exist during migration.
+Flyway migration `V84` adds the columns and `V85` updates existing rows by `ibge_code` from SQL generated from the same CSV. `CitySeeder` reads the same CSV when it creates cities in a fresh database, because seed runs after Flyway and the city rows do not yet exist during migration.
 
 ### Additive response fields
 
