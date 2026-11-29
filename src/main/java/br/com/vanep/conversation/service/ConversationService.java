@@ -25,6 +25,7 @@ import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -35,6 +36,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class ConversationService {
+
+  public static final int DELTA_LIMIT = 100;
 
   public record Pair(Long clientId, Long driverId) {}
 
@@ -135,6 +138,21 @@ public class ConversationService {
         .map(mapper::toMessageResponse);
   }
 
+  @Transactional(readOnly = true)
+  public List<ConversationMessageResponseDTO> listMessagesAfter(String token, String afterToken) {
+    ConversationModel conversation = requireConversation(token);
+    ConversationMessageModel anchor =
+        messages
+            .findByTokenAndConversationId(afterToken, conversation.getId())
+            .orElseThrow(() -> notFound("conversation.message.not_found"));
+    return messages
+        .findByConversationIdAfter(
+            conversation.getId(), anchor.getSentAt(), anchor.getId(), Limit.of(DELTA_LIMIT))
+        .stream()
+        .map(mapper::toMessageResponse)
+        .toList();
+  }
+
   @Transactional
   public ConversationMessageResponseDTO sendMessage(
       String callerUid, String token, ConversationMessageCreateRequestDTO request) {
@@ -148,7 +166,12 @@ public class ConversationService {
     conversation.setLastMessageAt(sentAt);
     conversations.save(conversation);
     ConversationMessageResponseDTO sent = mapper.toMessageResponse(messages.save(message));
-    events.publishEvent(new ConversationMessageSentEvent(conversation.getToken(), sent));
+    events.publishEvent(
+        new ConversationMessageSentEvent(
+            conversation.getToken(),
+            sent,
+            conversation.getClient().getUser().getToken(),
+            conversation.getDriver().getUser().getToken()));
     return sent;
   }
 

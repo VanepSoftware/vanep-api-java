@@ -4,9 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import br.com.vanep.auth.security.SecurityEvaluator;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -40,6 +42,14 @@ class ConversationSubscriptionInterceptorTest {
   }
 
   @Test
+  void anyoneSubscribesToTheirOwnEventQueue() {
+    Message<byte[]> subscribe = frame(StompCommand.SUBSCRIBE, "/user/queue/conversation-events");
+
+    assertThat(interceptor.preSend(subscribe, channel)).isSameAs(subscribe);
+    verifyNoInteractions(sec);
+  }
+
+  @Test
   void anOutsiderCannotSubscribe() {
     when(sec.isConversationParty(eq("abc123"), any())).thenReturn(false);
 
@@ -60,6 +70,17 @@ class ConversationSubscriptionInterceptorTest {
                 interceptor.preSend(
                     frame(StompCommand.SUBSCRIBE, "/topic/conversations/abc/extra"), channel))
         .isInstanceOf(AccessDeniedException.class);
+    for (String destination :
+        List.of(
+            "/queue/conversation-events",
+            "/user/queue/other",
+            "/user/someone-else/queue/conversation-events",
+            "/user/queue/conversation-events/extra")) {
+      assertThatThrownBy(
+              () -> interceptor.preSend(frame(StompCommand.SUBSCRIBE, destination), channel))
+          .as(destination)
+          .isInstanceOf(AccessDeniedException.class);
+    }
   }
 
   @Test

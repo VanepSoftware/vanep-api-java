@@ -25,6 +25,7 @@ import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.service.UserService;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -39,6 +40,7 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.MessageSource;
+import org.springframework.data.domain.Limit;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -229,6 +231,39 @@ class ConversationServiceTest {
     verify(events).publishEvent(published.capture());
     assertThat(published.getValue().conversationToken()).isEqualTo("conversation-token");
     assertThat(published.getValue().message()).isEqualTo(sent);
+    assertThat(published.getValue().clientUid()).isEqualTo("maria-uid");
+    assertThat(published.getValue().driverUid()).isEqualTo("carlos-uid");
+  }
+
+  @Test
+  void theDeltaHoldsTheMessagesAfterTheAnchorOfThatConversation() {
+    ConversationMessageModel anchor = storedMessage("anchor-token", 7L, "2026-10-12T09:00:00Z");
+    ConversationMessageModel next = storedMessage("next-token", 8L, "2026-10-12T09:01:00Z");
+    when(messages.findByTokenAndConversationId("anchor-token", 100L))
+        .thenReturn(Optional.of(anchor));
+    when(messages.findByConversationIdAfter(
+            100L, anchor.getSentAt(), 7L, Limit.of(ConversationService.DELTA_LIMIT)))
+        .thenReturn(List.of(next));
+
+    List<ConversationMessageResponseDTO> delta =
+        service.listMessagesAfter("conversation-token", "anchor-token");
+
+    assertThat(delta)
+        .extracting(ConversationMessageResponseDTO::token)
+        .containsExactly("next-token");
+  }
+
+  @Test
+  void anAnchorOfAnotherConversationIsNotFound() {
+    when(messages.findByTokenAndConversationId("foreign-token", 100L)).thenReturn(Optional.empty());
+
+    assertThatThrownBy(() -> service.listMessagesAfter("conversation-token", "foreign-token"))
+        .isInstanceOfSatisfying(
+            ResponseStatusException.class,
+            error -> {
+              assertThat(error.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+              assertThat(error.getReason()).isEqualTo("conversation.message.not_found");
+            });
   }
 
   @Test
@@ -243,6 +278,17 @@ class ConversationServiceTest {
             ResponseStatusException.class,
             error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
     verify(events, never()).publishEvent(any());
+  }
+
+  private ConversationMessageModel storedMessage(String token, Long id, String sentAt) {
+    ConversationMessageModel message = new ConversationMessageModel();
+    message.setId(id);
+    message.setToken(token);
+    message.setConversation(conversation);
+    message.setSender(ConversationParticipant.CLIENT);
+    message.setBody("Oi");
+    message.setSentAt(Instant.parse(sentAt));
+    return message;
   }
 
   private ConversationMessageModel withToken(ConversationMessageModel message) {

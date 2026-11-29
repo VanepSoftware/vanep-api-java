@@ -15,7 +15,7 @@ permissions:
 jobs:
   changes:
     name: Detecta mudanças de código
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     outputs:
       code: ${{ steps.filter.outputs.code }}
     steps:
@@ -68,7 +68,7 @@ jobs:
 
   ci:
     needs: changes
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     steps:
       - name: Docs-only PR — skip
         if: needs.changes.outputs.code != 'true'
