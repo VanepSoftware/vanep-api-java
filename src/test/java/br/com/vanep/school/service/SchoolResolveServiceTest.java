@@ -20,6 +20,8 @@ import br.com.vanep.places.dto.PlaceDetailsResponseDTO;
 import br.com.vanep.school.dto.SchoolResolveRequestDTO;
 import br.com.vanep.school.model.SchoolModel;
 import br.com.vanep.school.repository.SchoolRepository;
+import br.com.vanep.shared.store.InMemoryCounterStore;
+import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -39,7 +41,12 @@ class SchoolResolveServiceTest {
     StaticMessageSource messages = new StaticMessageSource();
     messages.setUseCodeAsDefaultMessage(true);
     return new SchoolResolveService(
-        places, resolver, schools, addresses, new RateLimiter(true, capacity, 60), messages);
+        places,
+        resolver,
+        schools,
+        addresses,
+        new RateLimiter(new InMemoryCounterStore(Clock.systemUTC()), "places", true, capacity, 60),
+        messages);
   }
 
   private SchoolResolveRequestDTO request(String placeId) {

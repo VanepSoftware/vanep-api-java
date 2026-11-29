@@ -1,75 +1,52 @@
 package br.com.vanep.auth.security;
 
+import br.com.vanep.shared.store.CounterStore;
 import java.time.Duration;
-import java.time.Instant;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Locale;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 @Service
 public class LoginAttemptService {
 
-  private static final int MAX_TRACKED_KEYS = 50_000;
-
+  private final CounterStore counters;
   private final int maxAttempts;
   private final Duration lockDuration;
-  private final Map<String, Attempt> attempts = new ConcurrentHashMap<>();
 
   public LoginAttemptService(
+      CounterStore counters,
       @Value("${vanep.security.login.max-attempts:5}") int maxAttempts,
       @Value("${vanep.security.login.lock-minutes:15}") long lockMinutes) {
+    this.counters = counters;
     this.maxAttempts = maxAttempts;
     this.lockDuration = Duration.ofMinutes(lockMinutes);
   }
 
   public void loginFailed(String key) {
-    if (key == null || key.isBlank()) {
+    if (isBlank(key)) {
       return;
     }
-    purgeIfTooLarge();
-    String normalized = key.toLowerCase();
-    Instant now = Instant.now();
-    attempts.compute(
-        normalized,
-        (_, current) ->
-            current == null || current.isExpired(now, lockDuration)
-                ? new Attempt(1, now)
-                : new Attempt(current.count() + 1, now));
+    counters.incrementAndRefreshExpiry(counterKey(key), lockDuration);
   }
 
   public void loginSucceeded(String key) {
-    if (key != null && !key.isBlank()) {
-      attempts.remove(key.toLowerCase());
+    if (!isBlank(key)) {
+      counters.delete(counterKey(key));
     }
   }
 
   public boolean isBlocked(String key) {
-    if (key == null || key.isBlank()) {
+    if (isBlank(key)) {
       return false;
     }
-    Attempt attempt = attempts.get(key.toLowerCase());
-    if (attempt == null) {
-      return false;
-    }
-    if (attempt.isExpired(Instant.now(), lockDuration)) {
-      attempts.remove(key.toLowerCase());
-      return false;
-    }
-    return attempt.count() >= maxAttempts;
+    return counters.findCount(counterKey(key)) >= maxAttempts;
   }
 
-  private void purgeIfTooLarge() {
-    if (attempts.size() <= MAX_TRACKED_KEYS) {
-      return;
-    }
-    Instant now = Instant.now();
-    attempts.values().removeIf(attempt -> attempt.isExpired(now, lockDuration));
+  static String counterKey(String key) {
+    return "login-attempts:" + key.toLowerCase(Locale.ROOT);
   }
 
-  private record Attempt(int count, Instant lastFailure) {
-    boolean isExpired(Instant now, Duration lockDuration) {
-      return now.isAfter(lastFailure.plus(lockDuration));
-    }
+  static boolean isBlank(String key) {
+    return key == null || key.isBlank();
   }
 }
