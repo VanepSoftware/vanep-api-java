@@ -83,6 +83,28 @@ services:
       - "127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025"
       - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
 
+  # Só dev: sobe com o profile "redis" (COMPOSE_PROFILES no .env ou via Makefile).
+  # Produção NÃO usa este serviço: o Redis roda no host (apt install redis-server), e
+  # sem o profile o `docker compose up` do deploy nem baixa a imagem.
+  # Sem volume de propósito: é cache, e `make nuke` deve zerá-lo junto com o resto.
+  redis:
+    image: redis:8-alpine
+    profiles: ["redis"]
+    restart: unless-stopped
+    # Senha do .env, igual à do Postgres: dev reproduz o requirepass do servidor.
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?defina REDIS_PASSWORD no .env}"]
+    environment:
+      # Usado pelo redis-cli do healthcheck e do `make redis-cli` (não aparece no `ps`).
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    ports:
+      # Loopback pelo mesmo motivo do Postgres.
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
   vanep:
     <<: *vanep-app
     ports:
