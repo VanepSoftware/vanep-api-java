@@ -158,43 +158,6 @@ The system MUST allow `POST /api/dependent/{token}/restore` to clear `deleted_at
 - **WHEN** attempting to restore a dependent that is not soft-deleted
 - **THEN** the system returns HTTP 409 with a message in English
 
-### Requirement: Default dependent (RN12)
-
-The system MUST implement RN12 via the `is_default` field:
-
-- When creating the **first** active dependent for a `client_id`, the system MUST set `is_default = true` automatically.
-- When creating additional dependents, the system MUST set `is_default = false` by default, unless the request explicitly sets `is_default = true`.
-- When setting `is_default = true` on a dependent, the system MUST set `is_default = false` on all other active dependents of the same `client_id`.
-- Only one active dependent per `client_id` MUST have `is_default = true` at any time.
-
-#### Scenario: First dependent becomes default
-
-- **WHEN** a client with no active dependents creates the first one
-- **THEN** the created dependent has `is_default = true`
-
-#### Scenario: Setting new default unsets others
-
-- **WHEN** a client with two active dependents updates one to `is_default = true`
-- **THEN** only that dependent remains with `is_default = true`
-- **AND** the previous one is updated to `is_default = false`
-
-### Requirement: Default promotion when deleting the default dependent
-
-When soft-deleting the dependent with `is_default = true`, the system MUST apply:
-
-- If **exactly one** active dependent remains for the `client_id`, MUST promote it to `is_default = true`.
-- If **zero** or **two or more** active dependents remain, MUST leave none with `is_default = true` until the client sets one manually.
-
-#### Scenario: Delete default with one remaining
-
-- **WHEN** a client with two active dependents (one default) deletes the default
-- **THEN** the remaining dependent has `is_default = true`
-
-#### Scenario: Delete default with multiple remaining
-
-- **WHEN** a client with three active dependents deletes the default
-- **THEN** the two remaining dependents have `is_default = false`
-
 ### Requirement: Input validation via DTOs
 
 The system MUST validate requests with Bean Validation on dedicated DTOs (`@Valid` on the controller). The system MUST NOT accept direct request-body binding to a JPA entity.
@@ -206,7 +169,7 @@ The system MUST validate requests with Bean Validation on dedicated DTOs (`@Vali
 
 ### Requirement: Test dependent seeder
 
-With `vanep.seed.enabled=true`, the system MUST populate valid test dependents linked to a seed client, including a default dependent scenario.
+With `vanep.seed.enabled=true`, the system MUST populate valid test dependents linked to a seed client, including dependents with different school-day grids.
 
 #### Scenario: Idempotent seed
 
@@ -215,7 +178,7 @@ With `vanep.seed.enabled=true`, the system MUST populate valid test dependents l
 
 ### Requirement: Automated test coverage
 
-The system MUST include automated tests covering all endpoints (`create`, `read`, `update`, `delete`, `restore`), including authentication (401), authorization (403), not found (404), and RN12 scenarios. Cleanup between tests MUST use `src/test/resources/db/clean.sql` with native DELETE (including `dependent`), because `repository.deleteAll()` is soft delete under `@SoftDelete`.
+The system MUST include automated tests covering all endpoints (`create`, `read`, `update`, `delete`, `restore`), including authentication (401), authorization (403), and not found (404). Cleanup between tests MUST use `src/test/resources/db/clean.sql` with native DELETE (including `dependent`), because `repository.deleteAll()` is soft delete under `@SoftDelete`.
 
 #### Scenario: Green CI
 
