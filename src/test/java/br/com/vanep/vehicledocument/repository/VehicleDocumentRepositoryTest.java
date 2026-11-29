@@ -20,7 +20,6 @@ import br.com.vanep.vehicle.repository.VehicleRepository;
 import br.com.vanep.vehicledocument.enums.VehicleDocumentType;
 import br.com.vanep.vehicledocument.model.VehicleDocumentModel;
 import jakarta.persistence.EntityManagerFactory;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -56,7 +55,6 @@ class VehicleDocumentRepositoryTest {
     driverUser = saveUser("carlos@vanep.com", "52998224725", UserType.DRIVER);
     driver = new DriverModel();
     driver.setUser(driverUser);
-    driver.setBasePrice(new BigDecimal("100.00"));
     driver = drivers.save(driver);
     van = saveVehicle("VAN1A23");
   }

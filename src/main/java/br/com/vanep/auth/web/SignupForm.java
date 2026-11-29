@@ -7,7 +7,6 @@ import br.com.vanep.user.enums.UserType;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import lombok.Getter;
 import lombok.Setter;
@@ -39,17 +38,6 @@ public class SignupForm implements SignupCompletionFields {
   private String cnpj;
 
   private Integer experienceYears;
-
-  private BigDecimal basePrice;
-
-  /**
-   * The Thymeleaf screen does not render the driver inputs yet, so choosing driver here fails
-   * validation instead of creating an account without a driver record.
-   */
-  @AssertTrue(message = "{auth.signup.driver.fields.required}")
-  public boolean isDriverFieldsComplete() {
-    return type != UserType.DRIVER || (basePrice != null && basePrice.signum() > 0);
-  }
 
   /** Admin is a valid {@link UserType}, but it is provisioned internally, never by sign-up. */
   @AssertTrue(message = "{auth.signup.type.notSelfService}")

@@ -18,7 +18,6 @@ import br.com.vanep.vehicle.model.VehicleModel;
 import br.com.vanep.vehicle.repository.VehicleRepository;
 import com.jayway.jsonpath.JsonPath;
 import java.io.ByteArrayOutputStream;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -187,7 +186,6 @@ class VehicleMeControllerTest {
   private DriverModel saveDriver(String email, String document) {
     DriverModel model = new DriverModel();
     model.setUser(saveUser(UserType.DRIVER, email, document));
-    model.setBasePrice(new BigDecimal("100.00"));
     return drivers.save(model);
   }
 

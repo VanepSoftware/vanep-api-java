@@ -46,7 +46,6 @@ import br.com.vanep.vehicle.repository.VehicleRepository;
 import br.com.vanep.vehicledocument.enums.VehicleDocumentType;
 import br.com.vanep.vehicledocument.model.VehicleDocumentModel;
 import br.com.vanep.vehicledocument.repository.VehicleDocumentRepository;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -121,7 +120,6 @@ class DriverOnboardingServiceTest {
     driver.setToken("driver-token-20");
     driver.setUser(user);
     driver.setApprovalStatus(DriverApprovalStatus.PENDING);
-    driver.setBasePrice(BigDecimal.valueOf(150.00));
   }
 
   private DriverDocumentModel driverDocument(DriverDocumentType type, boolean withFile) {
@@ -239,7 +237,6 @@ class DriverOnboardingServiceTest {
 
   @Test
   void getOnboardingStatusReturnsIncompleteWhenNothingConfigured() {
-    driver.setBasePrice(BigDecimal.ZERO);
     when(userService.requireByTokenAndType("user-token-10", UserType.DRIVER)).thenReturn(user);
     when(driverRepository.findByUserId(10L)).thenReturn(Optional.of(driver));
     when(driverServiceAreaRepository.findByDriverId(20L)).thenReturn(List.of());
@@ -255,7 +252,7 @@ class DriverOnboardingServiceTest {
     assertThat(status.approvalStatus()).isEqualTo(DriverApprovalStatus.PENDING);
     assertThat(status.canSubmit()).isFalse();
     assertThat(status.profileStep().completed()).isFalse();
-    assertThat(status.profileStep().pendingItems()).contains("basePrice", "city");
+    assertThat(status.profileStep().pendingItems()).containsExactly("city");
     assertThat(status.vehicleStep().completed()).isFalse();
     assertThat(status.vehicleStep().pendingItems()).contains("vehicle");
     assertThat(status.cnhStep().completed()).isFalse();
@@ -944,7 +941,6 @@ class DriverOnboardingServiceTest {
             null,
             null,
             null,
-            BigDecimal.valueOf(150),
             null,
             null,
             null,
@@ -1071,7 +1067,6 @@ class DriverOnboardingServiceTest {
             null,
             null,
             null,
-            BigDecimal.valueOf(150),
             null,
             null,
             null,
@@ -1116,7 +1111,6 @@ class DriverOnboardingServiceTest {
             null,
             null,
             null,
-            BigDecimal.valueOf(100),
             null,
             null,
             null,

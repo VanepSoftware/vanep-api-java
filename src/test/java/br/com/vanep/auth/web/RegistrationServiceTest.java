@@ -29,7 +29,6 @@ import br.com.vanep.role.repository.RoleRepository;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
-import java.math.BigDecimal;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -113,7 +112,6 @@ class RegistrationServiceTest {
     request.setEmail("bruno@vanep.com");
     request.setPassword("secret1");
     request.setDocument("52998224725");
-    request.setBasePrice(new BigDecimal("120.00"));
     request.setExperienceYears(5);
     request.setAcceptTerms(true);
 
@@ -125,7 +123,7 @@ class RegistrationServiceTest {
     ArgumentCaptor<DriverModel> driver = ArgumentCaptor.forClass(DriverModel.class);
     verify(drivers).save(driver.capture());
     assertThat(driver.getValue().getApprovalStatus()).isEqualTo(DriverApprovalStatus.PENDING);
-    assertThat(driver.getValue().getBasePrice()).isEqualByComparingTo("120.00");
+    assertThat(driver.getValue().getExperienceYears()).isEqualTo(5);
     verify(emailVerification).startVerification(user);
   }
 
@@ -206,7 +204,6 @@ class RegistrationServiceTest {
     ArgumentCaptor<DriverModel> driver = ArgumentCaptor.forClass(DriverModel.class);
     verify(drivers).save(driver.capture());
     assertThat(driver.getValue().getUser()).isSameAs(user);
-    assertThat(driver.getValue().getBasePrice()).isNull();
     assertThat(driver.getValue().getApprovalStatus()).isEqualTo(DriverApprovalStatus.PENDING);
   }
 
@@ -217,7 +214,6 @@ class RegistrationServiceTest {
     DriverSignupRequestDTO request = new DriverSignupRequestDTO();
     request.setCnpj("12345678000199");
     request.setExperienceYears(3);
-    request.setBasePrice(new BigDecimal("150.00"));
 
     service.createRoleRecord(user, UserType.DRIVER, request);
 
@@ -226,7 +222,6 @@ class RegistrationServiceTest {
     assertThat(driver.getValue().getUser()).isSameAs(user);
     assertThat(driver.getValue().getCnpj()).isEqualTo("12345678000199");
     assertThat(driver.getValue().getExperienceYears()).isEqualTo(3);
-    assertThat(driver.getValue().getBasePrice()).isEqualByComparingTo("150.00");
     assertThat(driver.getValue().getApprovalStatus()).isEqualTo(DriverApprovalStatus.PENDING);
   }
 }

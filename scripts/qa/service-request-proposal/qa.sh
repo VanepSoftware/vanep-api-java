@@ -59,7 +59,7 @@ is_available() {
 
 availability_body() {
   request GET "/api/drivers/$1" "$2"
-  jq -c --argjson a "$3" '{bio, cnpj, experienceYears, basePrice, workStartTime, workEndTime,
+  jq -c --argjson a "$3" '{bio, cnpj, experienceYears, workStartTime, workEndTime,
     workDays, waitToleranceMinutes, available: $a}' <<<"$RESP_BODY"
 }
 
@@ -996,8 +996,8 @@ expect T18 "another client still cannot remove the dependent" 403
 create_qa_driver() {
   sql "insert into users (token, type, name, email, document, verified, terms_accepted_at)
          values ('qauser$1', 'DRIVER', '$2', 'qa.$1@qa.vanep.com.br', 'qa$1', true, now());
-       insert into driver (token, user_id, base_price, approval_status, is_available)
-         select 'qadriver$1', id, 150, 'APPROVED', true from users where token = 'qauser$1'" >/dev/null
+       insert into driver (token, user_id, approval_status, is_available)
+         select 'qadriver$1', id, 'APPROVED', true from users where token = 'qauser$1'" >/dev/null
   echo "qadriver$1"
 }
 

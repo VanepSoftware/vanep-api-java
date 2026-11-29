@@ -17,7 +17,6 @@ public record DriverResponseDTO(
     String bio,
     String cnpj,
     Integer experienceYears,
-    BigDecimal basePrice,
     LocalTime workStartTime,
     LocalTime workEndTime,
     List<String> workDays,

@@ -325,7 +325,6 @@ class DriverProfileControllerTest {
 
     DriverModel driver = new DriverModel();
     driver.setUser(user);
-    driver.setBasePrice(new BigDecimal("100.00"));
     driver.setBio("Levo criança há 8 anos.");
     driver.setExperienceYears(8);
     driver.setRating(new BigDecimal("4.80"));

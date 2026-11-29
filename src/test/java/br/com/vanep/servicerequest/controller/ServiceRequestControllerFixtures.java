@@ -27,7 +27,6 @@ import br.com.vanep.state.repository.StateRepository;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
-import java.math.BigDecimal;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -96,7 +95,6 @@ public class ServiceRequestControllerFixtures {
   public DriverModel createAvailableDriver(String name, String email, String document) {
     DriverModel driver = new DriverModel();
     driver.setUser(createUser(UserType.DRIVER, name, email, document));
-    driver.setBasePrice(new BigDecimal("100.00"));
     driver.setApprovalStatus(DriverApprovalStatus.APPROVED);
     driver.setAvailable(true);
     return drivers.save(driver);

@@ -36,7 +36,6 @@ import br.com.vanep.user.service.UserService;
 import br.com.vanep.vehicledocument.enums.VehicleDocumentType;
 import br.com.vanep.vehicledocument.mapper.VehicleDocumentMapper;
 import br.com.vanep.vehicledocument.model.VehicleDocumentModel;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -213,12 +212,6 @@ public class DriverOnboardingService {
 
   DriverOnboardingStepDTO evaluateProfileStep(DriverModel driver, UserModel user) {
     List<String> pending = new ArrayList<>();
-    boolean hasBasePrice =
-        driver.getBasePrice() != null && driver.getBasePrice().compareTo(BigDecimal.ZERO) > 0;
-    if (!hasBasePrice) {
-      pending.add("basePrice");
-    }
-
     boolean hasCity =
         !driverServiceAreaRepository.findByDriverId(driver.getId()).isEmpty()
             || user.getAddressId() != null;

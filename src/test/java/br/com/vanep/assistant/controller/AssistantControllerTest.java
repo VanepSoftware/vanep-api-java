@@ -22,7 +22,6 @@ import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
 import br.com.vanep.vehicle.model.VehicleModel;
 import br.com.vanep.vehicle.repository.VehicleRepository;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -582,7 +581,6 @@ class AssistantControllerTest {
   private DriverModel createDriver(UserModel user) {
     DriverModel driverModel = new DriverModel();
     driverModel.setUser(user);
-    driverModel.setBasePrice(new BigDecimal("100.00"));
     return drivers.save(driverModel);
   }
 

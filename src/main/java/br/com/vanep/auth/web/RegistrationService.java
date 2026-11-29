@@ -91,7 +91,6 @@ public class RegistrationService {
         if (driverFields != null) {
           driver.setCnpj(driverFields.getCnpj());
           driver.setExperienceYears(driverFields.getExperienceYears());
-          driver.setBasePrice(driverFields.getBasePrice());
         }
         driver.setApprovalStatus(DriverApprovalStatus.PENDING);
         drivers.save(driver);

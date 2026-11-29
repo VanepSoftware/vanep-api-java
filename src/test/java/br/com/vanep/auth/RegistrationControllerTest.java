@@ -107,7 +107,6 @@ class RegistrationControllerTest {
                 .param("email", "bruno@vanep.com")
                 .param("password", "Secret@1")
                 .param("document", VALID_CPF_BRUNO)
-                .param("basePrice", "120.00")
                 .param("acceptTerms", "true"))
         .andExpect(status().is3xxRedirection())
         .andExpect(redirectedUrl("/login?registered"));

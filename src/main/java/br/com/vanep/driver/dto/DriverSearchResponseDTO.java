@@ -8,7 +8,6 @@ public record DriverSearchResponseDTO(
     String name,
     String photo,
     BigDecimal rating,
-    BigDecimal basePrice,
     Integer experienceYears,
     boolean available,
     List<String> serviceAreas) {

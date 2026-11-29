@@ -209,7 +209,6 @@ public class DriverSearchService {
         driver.getUser().getName(),
         MediaUrl.of("/api/drivers", driver.getToken(), "photo", driver.getPhoto()),
         driver.getRating(),
-        driver.getBasePrice(),
         driver.getExperienceYears(),
         driver.isAvailable(),
         areaNamesByDriver.getOrDefault(driver.getId(), List.of()));

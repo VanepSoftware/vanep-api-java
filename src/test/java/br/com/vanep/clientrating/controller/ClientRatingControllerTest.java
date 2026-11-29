@@ -87,7 +87,6 @@ class ClientRatingControllerTest {
 
     driver = new DriverModel();
     driver.setUser(driverUser);
-    driver.setBasePrice(BigDecimal.valueOf(50));
     driver.setApprovalStatus(DriverApprovalStatus.APPROVED);
     driver = drivers.save(driver);
     driverToken = driver.getToken();

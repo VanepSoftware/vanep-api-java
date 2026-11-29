@@ -76,7 +76,6 @@ class NPlusOneRepositoryAuditTest {
     UserModel driverUser = saveUser("driver@vanep.com", UserType.DRIVER, "driver-user");
     driver = new DriverModel();
     driver.setUser(driverUser);
-    driver.setBasePrice(new BigDecimal("80.00"));
     driver = drivers.save(driver);
 
     UserModel clientUser = saveUser("client@vanep.com", UserType.CLIENT, "client-user");
@@ -375,7 +374,6 @@ class NPlusOneRepositoryAuditTest {
   private void createDocumentForNewDriver(int index) {
     DriverModel owner = new DriverModel();
     owner.setUser(saveUser("owner" + index + "@vanep.com", UserType.DRIVER, "owner-" + index));
-    owner.setBasePrice(new BigDecimal("80.00"));
     owner = drivers.save(owner);
     DriverDocumentModel document = new DriverDocumentModel();
     document.setDriver(owner);

@@ -259,7 +259,6 @@ class DependentRepositoryTest {
   private DriverModel createDriver(String email, String document) {
     DriverModel model = new DriverModel();
     model.setUser(createUser(UserType.DRIVER, email, document));
-    model.setBasePrice(new BigDecimal("100.00"));
     return drivers.save(model);
   }
 

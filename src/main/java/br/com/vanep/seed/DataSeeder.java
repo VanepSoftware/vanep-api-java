@@ -30,7 +30,6 @@ import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
 import br.com.vanep.vehicle.seed.VehicleSeeder;
 import br.com.vanep.vehicledocument.seed.VehicleDocumentSeeder;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -397,7 +396,6 @@ public class DataSeeder implements ApplicationRunner {
       DriverModel driver = new DriverModel();
       driver.setUser(user);
       driver.setCnpj(seed.cnpj());
-      driver.setBasePrice(BigDecimal.valueOf(50));
       driver.setApprovalStatus(seed.status());
       if (seed.status() == DriverApprovalStatus.UNDER_REVIEW) {
         driver.setSubmittedAt(Instant.now());
