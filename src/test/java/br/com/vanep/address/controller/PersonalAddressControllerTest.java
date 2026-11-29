@@ -1,6 +1,8 @@
 package br.com.vanep.address.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.hasKey;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
@@ -25,6 +27,7 @@ import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -79,7 +82,14 @@ class PersonalAddressControllerTest {
     countries.save(brasil);
 
     stateSeeder.seed();
-    brasiliaToken = seedIbgeCity("DF", "Brasília", "5300108").getToken();
+    brasiliaToken =
+        seedIbgeCity(
+                "DF",
+                "Brasília",
+                "5300108",
+                new BigDecimal("-15.784300"),
+                new BigDecimal("-47.908100"))
+            .getToken();
 
     UserModel user = new UserModel();
     user.setType(UserType.DRIVER);
@@ -95,11 +105,14 @@ class PersonalAddressControllerTest {
     return jwt().jwt(builder -> builder.claim("uid", callerUid).subject(callerUid));
   }
 
-  private CityModel seedIbgeCity(String uf, String name, String ibgeCode) {
+  private CityModel seedIbgeCity(
+      String uf, String name, String ibgeCode, BigDecimal latitude, BigDecimal longitude) {
     CityModel city = new CityModel();
     city.setState(states.findByUf(uf).orElseThrow());
     city.setName(name);
     city.setIbgeCode(ibgeCode);
+    city.setLatitude(latitude);
+    city.setLongitude(longitude);
     return cities.save(city);
   }
 
@@ -146,6 +159,8 @@ class PersonalAddressControllerTest {
         .andExpect(jsonPath("$.cityToken").value(brasiliaToken))
         .andExpect(jsonPath("$.cityName").value("Brasília"))
         .andExpect(jsonPath("$.stateUf").value("DF"))
+        .andExpect(jsonPath("$.cityLatitude").value(-15.784300))
+        .andExpect(jsonPath("$.cityLongitude").value(-47.908100))
         .andExpect(jsonPath("$.countryIsoCode").value("BR"))
         .andExpect(jsonPath("$.street").value(STREET))
         .andExpect(jsonPath("$.zipCode").value(ZIP))
@@ -228,7 +243,7 @@ class PersonalAddressControllerTest {
 
   @Test
   void ignoresClientSuppliedCityNameAndUf() throws Exception {
-    String campinasToken = seedIbgeCity("SP", "Campinas", "3509502").getToken();
+    String campinasToken = seedIbgeCity("SP", "Campinas", "3509502", null, null).getToken();
     long cityCount = cities.count();
 
     Map<String, Object> body = validPostal();
@@ -248,6 +263,25 @@ class PersonalAddressControllerTest {
         .andExpect(jsonPath("$.stateUf").value("SP"));
 
     assertThat(cities.count()).isEqualTo(cityCount);
+  }
+
+  @Test
+  void returnsNullCoordinatesForCityWithoutKnownPoint() throws Exception {
+    String campinasToken = seedIbgeCity("SP", "Campinas", "3509502", null, null).getToken();
+    Map<String, Object> body = validPostal();
+    body.put("cityToken", campinasToken);
+
+    mockMvc
+        .perform(
+            put("/api/user/me/address")
+                .with(caller())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json(body)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$", hasKey("cityLatitude")))
+        .andExpect(jsonPath("$", hasKey("cityLongitude")))
+        .andExpect(jsonPath("$.cityLatitude").value(nullValue()))
+        .andExpect(jsonPath("$.cityLongitude").value(nullValue()));
   }
 
   @Test

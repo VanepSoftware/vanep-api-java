@@ -81,7 +81,7 @@ class CityServiceTest {
   }
 
   private CityResponseDTO responseFor(String token) {
-    return new CityResponseDTO(token, "Campinas", "state-sp", "SP", true, null);
+    return new CityResponseDTO(token, "Campinas", "state-sp", "SP", null, null, true, null);
   }
 
   @Test
@@ -139,7 +139,8 @@ class CityServiceTest {
     city.setToken("bsb");
     city.setName("Brasília");
     city.setState(state);
-    CityResponseDTO response = new CityResponseDTO("bsb", "Brasília", "state-df", "DF", true, null);
+    CityResponseDTO response =
+        new CityResponseDTO("bsb", "Brasília", "state-df", "DF", null, null, true, null);
     when(stateRepository.findByUf("DF")).thenReturn(Optional.of(state));
     when(cityRepository.findByStateIdAndActiveTrueAndNormalizedNameContaining(
             eq(2L), eq("brasilia"), any(Pageable.class)))
