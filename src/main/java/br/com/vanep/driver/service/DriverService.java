@@ -69,10 +69,7 @@ public class DriverService {
       String uid, DriverAvailabilityRequestDTO request) {
     UserModel user = userService.requireByTokenAndType(uid, UserType.DRIVER);
     DriverModel driver = requireByUserId(user.getId());
-    if (request.available() && driver.getApprovalStatus() != DriverApprovalStatus.APPROVED) {
-      throw ApiProblemException.unprocessable("driver.availability.requires_approval");
-    }
-    driver.setAvailable(request.available());
+    applyAvailability(driver, request.available());
     return toMeSummary(driverRepository.save(driver), user);
   }
 
@@ -121,7 +118,14 @@ public class DriverService {
     driver.setWorkEndTime(request.workEndTime());
     driver.setWorkDays(request.workDays());
     driver.setWaitToleranceMinutes(request.waitToleranceMinutes());
-    driver.setAvailable(request.available());
+    applyAvailability(driver, request.available());
+  }
+
+  private void applyAvailability(DriverModel driver, boolean available) {
+    if (available && driver.getApprovalStatus() != DriverApprovalStatus.APPROVED) {
+      throw ApiProblemException.unprocessable("driver.availability.requires_approval");
+    }
+    driver.setAvailable(available);
   }
 
   private DriverModel requireByUserId(Long userId) {
