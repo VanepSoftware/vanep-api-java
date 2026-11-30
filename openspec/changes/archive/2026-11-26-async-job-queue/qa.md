@@ -4,23 +4,21 @@ Constitution rule 55. Everything runs against throwaway infrastructure, never th
 
 ## How to run
 
-```bash
-# Compose topology (isolated project van106qa, own .env and volume; tears down on exit)
-./mvnw -DskipTests package && scripts/qa/async-job-queue/compose-qa.sh
-```
+Compose topology: an isolated project (`van106qa`) with its own `.env` and volume, running the
+repository's `docker-compose.yml` with the jar built by `./mvnw -DskipTests package`, torn down at the end.
 
-The local runs below (`qa.sh` against a disposable Postgres, API and worker processes) were executed during development; those scripts were not kept in the repository.
+The local runs below (the main run against a disposable Postgres, API and worker processes) were executed during development.
 
 ## Results
 
 | Run | Passed |
 |---|---|
-| `qa.sh`, `QA_FCM_MODE=disabled` | 40 / 40 |
-| `qa.sh`, `QA_FCM_MODE=unreachable` | 46 / 46 |
-| `compose-qa.sh` | 13 / 13 |
+| the main run, `QA_FCM_MODE=disabled` | 40 / 40 |
+| the main run, `QA_FCM_MODE=unreachable` | 46 / 46 |
+| the Compose run | 13 / 13 |
 | `./mvnw verify` (final code) | 2615 tests, coverage gate met |
 
-The two `qa.sh` runs were recorded before the last two fixes (network failures with no FCM error code now retry; a missing handler now logs a warning). Those fixes are covered by unit and integration tests; `compose-qa.sh` and `verify` ran on the final code.
+The two local runs were recorded before the last two fixes (network failures with no FCM error code now retry; a missing handler now logs a warning). Those fixes are covered by unit and integration tests; the Compose run and `verify` ran on the final code.
 
 ## Scenarios
 

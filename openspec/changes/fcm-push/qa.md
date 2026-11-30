@@ -14,23 +14,30 @@ History:
 
 ## How to run
 
-The script wipes `notification`, `device_token`, `conversation` and `conversation_message`, so it must only point at a throwaway database. `local-env.sh` creates one.
+The run wipes `notification`, `device_token`, `conversation` and `conversation_message`, so it must only point at a throwaway database.
 
 ```bash
-# Push disabled
-scripts/qa/fcm-push/local-env.sh start disabled
-BASE_URL=http://localhost:8083 QA_DB_CONTAINER=vanep-van18-qa-db \
-  QA_API_LOG=$TMPDIR/vanep-van18/api.log QA_FCM_MODE=disabled scripts/qa/fcm-push/qa.sh
-scripts/qa/fcm-push/local-env.sh stop
+# 1. Throwaway Postgres (never the shared dev database)
+docker run -d --rm --name vanep-van18-qa-db -e POSTGRES_USER=vanep -e POSTGRES_PASSWORD=vanep \
+  -e POSTGRES_DB=vanep -p 127.0.0.1:5436:5432 postgres:17-alpine
 
-# Push enabled, FCM unreachable
-scripts/qa/fcm-push/local-env.sh start unreachable
-BASE_URL=http://localhost:8083 QA_DB_CONTAINER=vanep-van18-qa-db \
-  QA_API_LOG=$TMPDIR/vanep-van18/api.log QA_FCM_MODE=unreachable scripts/qa/fcm-push/qa.sh
-scripts/qa/fcm-push/local-env.sh stop
+# 2. The API from the branch, on 8083, with the seed on
+./mvnw -DskipTests package
+set -a; . ./.env; set +a
+SPRING_PROFILES_ACTIVE=local SERVER_PORT=8083 POSTGRES_PORT=5436 POSTGRES_USER=vanep \
+  POSTGRES_PASSWORD=vanep POSTGRES_DB=vanep VANEP_MAIL_ENABLED=false VANEP_SEED_ENABLED=true \
+  VANEP_OAUTH_ISSUER= MEDIA_STORAGE_ROOT=/tmp/vanep-van18-media \
+  FIREBASE_CREDENTIALS_PATH= java -jar target/vanep-0.0.1-SNAPSHOT.jar
+
+# 3. Run the scenarios below with curl and jq
+
+# 4. Clean up
+docker stop vanep-van18-qa-db
 ```
 
-`local-env.sh start` prints the exact `qa.sh` line. It needs curl, jq, docker and openssl.
+The run has two modes, each on a fresh database. **Push disabled:** `FIREBASE_CREDENTIALS_PATH` empty, and the app must still boot. **Push enabled, FCM unreachable:** `FIREBASE_CREDENTIALS_PATH` points to a generated service account whose `token_uri` is `http://localhost:1/token`, so every send fails without leaving the host.
+
+It needs curl, jq, docker and openssl.
 
 ## Scenarios
 

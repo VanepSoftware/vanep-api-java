@@ -124,7 +124,7 @@ The deploy script in `cd.yml` changes as follows:
 
 1. Merge; CD builds the image and runs `up -d`: Flyway creates the tables, `vanep` starts with the worker off, `vanep-worker` starts with it on, CD checks both.
 2. No new mandatory variable in the VPS `.env`.
-3. Verify with a real notification (QA script under `scripts/qa/async-job-queue/`).
+3. Verify with a real notification in the QA run.
 4. Rollback as above.
 
 ## Changes made during implementation

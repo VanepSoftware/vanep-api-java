@@ -19,14 +19,8 @@ application data.
 
 ## How to run
 
-Start the branch with the `local` profile and seed enabled on a throwaway PostgreSQL database, then
-run:
-
-```bash
-BASE_URL=http://localhost:8081 scripts/qa/api-validation-errors/qa.sh
-```
-
-The script requires `curl` and `jq` and stops on the first mismatch.
+Start the branch with the `local` profile and seed enabled on a throwaway PostgreSQL database, with
+the API on `http://localhost:8081`, and run the scenarios below with `curl` and `jq`.
 
 ## Results
 
