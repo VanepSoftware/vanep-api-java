@@ -71,7 +71,7 @@ check SW2 "its request is OPEN again for 72 hours instead of expiring in the sam
           where token = '$SEED_REQUEST'")"
 check SW3 "the overdue OPEN request is EXPIRED in the same round" EXPIRED "$(request_status "$FABIO_REQ")"
 check SW4 "the request still on time is untouched" OPEN "$(request_status "$HELENA_REQ")"
-request POST "/api/clients/me/proposals/$SEED_PROPOSAL/accept" "$ANA"
+request POST "/api/clients/me/proposals/$SEED_PROPOSAL/accept" "$ANA" "$CONSENT"
 expect SW5 "accepting the expired proposal" 409 '.detail == "Esta proposta não é mais a versão atual."'
 request POST "$CLIENT_SR" "$ANA" "$(sr_body "$FABIO_D")"
 expect SW6 "Ana asks Fabio again: the expired request no longer counts as open" 201 '.status == "OPEN"'

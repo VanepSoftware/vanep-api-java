@@ -7,6 +7,7 @@ import br.com.vanep.job.repository.JobRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -86,12 +87,36 @@ public class FailedJobService {
     return due.size();
   }
 
+  // Manual replay locks failed_jobs before inserting into jobs (same lock order as the rest of
+  // the queue), gives the job the full attempt cycle of its type and clears the permanent flag.
+  @Transactional
+  public Optional<JobModel> replayNow(String token) {
+    Instant now = clock.instant();
+    return failedJobs
+        .lockByToken(token)
+        .map(
+            failed -> {
+              int attempts =
+                  failed.findJobType().map(type -> type.maxAttempts()).orElse(REPLAY_MAX_ATTEMPTS);
+              JobModel queued = jobs.saveAndFlush(replayJob(failed, now, attempts));
+              failed.setPermanent(false);
+              failed.setLastTriedAt(now);
+              failed.setRetryAt(null);
+              failedJobs.save(failed);
+              return queued;
+            });
+  }
+
   JobModel replayJob(FailedJobModel failed, Instant now) {
+    return replayJob(failed, now, REPLAY_MAX_ATTEMPTS);
+  }
+
+  JobModel replayJob(FailedJobModel failed, Instant now, int maxAttempts) {
     JobModel job = new JobModel();
     job.setToken(failed.getToken());
     job.setType(failed.getType());
     job.setPayload(failed.getPayload());
-    job.setMaxAttempts(REPLAY_MAX_ATTEMPTS);
+    job.setMaxAttempts(maxAttempts);
     job.setRunAt(now);
     return job;
   }

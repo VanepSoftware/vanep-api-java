@@ -18,6 +18,10 @@ public interface FailedJobRepository extends JpaRepository<FailedJobModel, Long>
   Optional<FailedJobModel> findByToken(String token);
 
   @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("select failed from FailedJobModel failed where failed.token = :token")
+  Optional<FailedJobModel> lockByToken(String token);
+
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
   @QueryHints(
       @QueryHint(name = "jakarta.persistence.lock.timeout", value = JobRepository.SKIP_LOCKED))
   @Query(

@@ -140,7 +140,7 @@ check EM16 "one e-mail to Ana, with Fabio's name and the reason" "1 t t" \
   "$(emails_to "$ANA_MAIL" "$REQUEST_DECLINED") $(has "$ANA_MAIL" "$REQUEST_DECLINED" Fabio) $(has "$ANA_MAIL" "$REQUEST_DECLINED" "Sem vaga à tarde")"
 REQUEST=$(send_request)
 PROPOSAL=$(send_proposal "$REQUEST")
-request POST "/api/clients/me/proposals/$PROPOSAL/accept" "$ANA"
+request POST "/api/clients/me/proposals/$PROPOSAL/accept" "$ANA" "$CONSENT"
 expect EM17 "Ana accepts a proposal" 200
 check EM18 "one e-mail to Fabio, naming Lucas" "1 t" \
   "$(emails_to "$FABIO_MAIL" "$ACCEPTED") $(has "$FABIO_MAIL" "$ACCEPTED" Lucas)"

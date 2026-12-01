@@ -12,6 +12,14 @@ import br.com.vanep.clientdriver.repository.ClientDriverRepository;
 import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contract.model.ContractModel;
 import br.com.vanep.contract.repository.ContractRepository;
+import br.com.vanep.contractdocument.enums.ContractDocumentFailureCode;
+import br.com.vanep.contractdocument.enums.ContractDocumentStatus;
+import br.com.vanep.contractdocument.model.ContractDocumentModel;
+import br.com.vanep.contractdocument.model.TermsSnapshotFixtures;
+import br.com.vanep.contractdocument.repository.ContractDocumentRepository;
+import br.com.vanep.contracttemplate.model.ContractTemplateModel;
+import br.com.vanep.contracttemplate.repository.ContractTemplateRepository;
+import br.com.vanep.contracttemplate.service.PublishedContractTemplates;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.drivercnh.model.DriverCnhModel;
@@ -58,6 +66,8 @@ class NPlusOneRepositoryAuditTest {
   @Autowired private DriverCnhRepository cnhs;
   @Autowired private AssistantRepository assistants;
   @Autowired private ContractRepository contracts;
+  @Autowired private ContractDocumentRepository contractDocuments;
+  @Autowired private ContractTemplateRepository contractTemplates;
   @Autowired private ClientDriverRepository links;
   @Autowired private DriverRepository drivers;
   @Autowired private ClientRepository clients;
@@ -284,6 +294,43 @@ class NPlusOneRepositoryAuditTest {
         },
         reporter);
 
+    List<Long> documentContractIds = new ArrayList<>();
+    recordHotspot(
+        counter,
+        hotspots,
+        "ContractDocumentRepository.findByContractIdIn (touch template), one template per row",
+        () -> documentContractIds.add(createContractDocument(0)),
+        () ->
+            contractDocuments
+                .findByContractIdIn(List.copyOf(documentContractIds))
+                .forEach(document -> document.getTemplate().getVersion()),
+        () -> {
+          documentContractIds.add(createContractDocument(1));
+          documentContractIds.add(createContractDocument(2));
+          documentContractIds.add(createContractDocument(3));
+        },
+        reporter);
+
+    recordHotspot(
+        counter,
+        hotspots,
+        "ContractRepository.findPageByDocumentStatus — one link per row (page smaller than total)",
+        () -> {
+          createContractDocumentForNewLink(10);
+          createContractDocumentForNewLink(11);
+          createContractDocumentForNewLink(12);
+        },
+        () ->
+            touchContractPage(
+                contracts.findPageByDocumentStatus(
+                    ContractDocumentStatus.FAILED, PageRequest.of(0, 2))),
+        () -> {
+          createContractDocumentForNewLink(13);
+          createContractDocumentForNewLink(14);
+          createContractDocumentForNewLink(15);
+        },
+        reporter);
+
     hotspots.forEach(hotspot -> reporter.publishEntry("n-plus-one-hotspot", hotspot));
 
     assertThat(hotspots)
@@ -402,11 +449,72 @@ class NPlusOneRepositoryAuditTest {
     assistants.save(assistant);
   }
 
-  private void createContract(int index) {
-    createContractWithStatus(ContractStatus.AWAITING_SIGNATURES, index);
+  private Long createContractDocument(int index) {
+    ContractModel savedContract = createContractReturning(index + 10);
+    ContractTemplateModel template = PublishedContractTemplates.contractV1();
+    template.setVersion(index + 1);
+    ContractDocumentModel document = new ContractDocumentModel();
+    document.setContractId(savedContract.getId());
+    document.setTemplate(contractTemplates.save(template));
+    document.setTermsSnapshot(TermsSnapshotFixtures.oneDependent());
+    document.setStatus(ContractDocumentStatus.READY);
+    document.setPdfMediaId(1L);
+    document.setPdfSha256("a".repeat(64));
+    document.setRenderedAt(Instant.now());
+    document.setRenderJobToken("audit-job-" + index);
+    return contractDocuments.save(document).getContractId();
   }
 
-  private void createContractWithStatus(ContractStatus status, int dayOffset) {
+  private void createContractDocumentForNewLink(int index) {
+    DriverModel rowDriver = new DriverModel();
+    rowDriver.setUser(
+        saveUser("docdriver" + index + "@vanep.com", UserType.DRIVER, "doc-driver-" + index));
+    rowDriver = drivers.save(rowDriver);
+
+    ClientModel rowClient = new ClientModel();
+    rowClient.setUser(
+        saveUser("docclient" + index + "@vanep.com", UserType.CLIENT, "doc-client-" + index));
+    rowClient = clients.save(rowClient);
+
+    ClientDriverModel rowLink = new ClientDriverModel();
+    rowLink.setClient(rowClient);
+    rowLink.setDriver(rowDriver);
+    rowLink.setOrigin(LinkOrigin.CLIENT_SEARCH);
+    rowLink = links.save(rowLink);
+
+    LocalDate startsOn = LocalDate.now().plusDays(index);
+    ContractModel savedContract = new ContractModel();
+    savedContract.setClientDriver(rowLink);
+    savedContract.setStatus(ContractStatus.AWAITING_SIGNATURES);
+    savedContract.setStartsOn(startsOn);
+    savedContract.setEndsOn(startsOn.plusMonths(10));
+    savedContract.setTotalAmount(new BigDecimal("4200.00"));
+    savedContract.setInstallments(12);
+    savedContract.setDueDay(5);
+    savedContract = contracts.save(savedContract);
+
+    ContractTemplateModel template = PublishedContractTemplates.contractV1();
+    template.setVersion(100 + index);
+    ContractDocumentModel document = new ContractDocumentModel();
+    document.setContractId(savedContract.getId());
+    document.setTemplate(contractTemplates.save(template));
+    document.setTermsSnapshot(TermsSnapshotFixtures.oneDependent());
+    document.setStatus(ContractDocumentStatus.FAILED);
+    document.setFailureCode(ContractDocumentFailureCode.RENDER_FAILED);
+    document.setFailedAt(Instant.now());
+    document.setRenderJobToken("audit-failed-job-" + index);
+    contractDocuments.save(document);
+  }
+
+  private void createContract(int index) {
+    createContractReturning(index);
+  }
+
+  private ContractModel createContractReturning(int dayOffset) {
+    return createContractWithStatus(ContractStatus.AWAITING_SIGNATURES, dayOffset);
+  }
+
+  private ContractModel createContractWithStatus(ContractStatus status, int dayOffset) {
     LocalDate startsOn = LocalDate.now().plusDays(dayOffset);
     ContractModel contract = new ContractModel();
     contract.setClientDriver(link);
@@ -416,7 +524,7 @@ class NPlusOneRepositoryAuditTest {
     contract.setTotalAmount(new BigDecimal("4200.00"));
     contract.setInstallments(12);
     contract.setDueDay(5);
-    contracts.save(contract);
+    return contracts.save(contract);
   }
 
   private static void touchVehicles(List<VehicleModel> rows) {
@@ -465,6 +573,13 @@ class NPlusOneRepositoryAuditTest {
             assistant.getPhoto().getToken();
           }
         });
+  }
+
+  private static void touchContractPage(Page<ContractModel> page) {
+    assertThat(page.getContent()).hasSize(2);
+    assertThat(page.getTotalElements()).isGreaterThan(page.getContent().size());
+    assertThat(page.getContent()).extracting(ContractModel::getToken).doesNotHaveDuplicates();
+    touchContracts(page.getContent());
   }
 
   private static void touchContracts(List<ContractModel> rows) {

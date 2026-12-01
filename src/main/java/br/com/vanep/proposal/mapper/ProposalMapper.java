@@ -1,5 +1,6 @@
 package br.com.vanep.proposal.mapper;
 
+import br.com.vanep.proposal.dto.PendingCredentialResponseDTO;
 import br.com.vanep.proposal.dto.ProposalAdjustmentRequestDTO;
 import br.com.vanep.proposal.dto.ProposalResponseDTO;
 import br.com.vanep.proposal.dto.ProposalSummaryResponseDTO;
@@ -10,6 +11,7 @@ import br.com.vanep.proposal.model.ProposalModel;
 import br.com.vanep.proposal.repository.ProposalRepository;
 import br.com.vanep.schedule.mapper.ScheduleMapper;
 import br.com.vanep.schedule.model.ScheduleModel;
+import br.com.vanep.schooltransportcredential.dto.SchoolTransportCredentialsDTO;
 import br.com.vanep.servicerequest.mapper.ServiceRequestMapper;
 import br.com.vanep.servicerequest.model.ServiceRequestModel;
 import br.com.vanep.shared.mapper.InstallmentMapper;
@@ -71,12 +73,17 @@ public class ProposalMapper {
       ProposalModel proposal,
       ServiceRequestModel request,
       Map<Long, String> dependentTokens,
-      List<ProposalAdjustmentModel> adjustments) {
+      List<ProposalAdjustmentModel> adjustments,
+      String contractToken,
+      List<PendingCredentialResponseDTO> pendingCredentials) {
     Map<Long, String> names = requestedNamesOf(request);
     return toResponse(
         proposal,
         request,
         adjustments,
+        null,
+        contractToken,
+        !pendingCredentials.isEmpty(),
         null,
         item ->
             toItemResponse(
@@ -91,13 +98,18 @@ public class ProposalMapper {
       ServiceRequestModel request,
       Map<Long, String> dependentTokens,
       List<ProposalAdjustmentModel> adjustments,
-      String vehicleToken) {
+      String vehicleToken,
+      String contractToken,
+      List<PendingCredentialResponseDTO> pendingCredentials) {
     Map<Long, String> names = requestedNamesOf(request);
     return toResponse(
         proposal,
         request,
         adjustments,
         vehicleToken,
+        contractToken,
+        !pendingCredentials.isEmpty(),
+        pendingCredentials,
         item ->
             toItemResponse(
                 item,
@@ -111,6 +123,9 @@ public class ProposalMapper {
       ServiceRequestModel request,
       List<ProposalAdjustmentModel> adjustments,
       String vehicleToken,
+      String contractToken,
+      boolean awaitingCredentials,
+      List<PendingCredentialResponseDTO> pendingCredentials,
       Function<ProposalItemModel, ProposalResponseDTO.Item> toItem) {
     return new ProposalResponseDTO(
         proposal.getToken(),
@@ -133,6 +148,9 @@ public class ProposalMapper {
         proposal.getMessage(),
         proposal.getDeclineReason(),
         proposal.getAcceptedAt(),
+        contractToken,
+        awaitingCredentials,
+        pendingCredentials,
         proposal.getItems().stream()
             .sorted(Comparator.comparing(item -> item.getId()))
             .map(toItem)
@@ -142,7 +160,33 @@ public class ProposalMapper {
         proposal.getUpdatedAt());
   }
 
-  public ProposalSummaryResponseDTO toSummaryResponse(ProposalRepository.CurrentProposalRow row) {
+  public List<PendingCredentialResponseDTO> toPendingCredentials(
+      SchoolTransportCredentialsDTO credentials) {
+    return credentials.failed().stream()
+        .sorted()
+        .map(
+            requirement ->
+                new PendingCredentialResponseDTO(
+                    requirement, credentials.inReview().contains(requirement)))
+        .toList();
+  }
+
+  public ProposalSummaryResponseDTO toClientSummaryResponse(
+      ProposalRepository.CurrentProposalRow row,
+      List<PendingCredentialResponseDTO> pendingCredentials) {
+    return toSummaryResponse(row, !pendingCredentials.isEmpty(), null);
+  }
+
+  public ProposalSummaryResponseDTO toDriverSummaryResponse(
+      ProposalRepository.CurrentProposalRow row,
+      List<PendingCredentialResponseDTO> pendingCredentials) {
+    return toSummaryResponse(row, !pendingCredentials.isEmpty(), pendingCredentials);
+  }
+
+  ProposalSummaryResponseDTO toSummaryResponse(
+      ProposalRepository.CurrentProposalRow row,
+      boolean awaitingCredentials,
+      List<PendingCredentialResponseDTO> pendingCredentials) {
     return new ProposalSummaryResponseDTO(
         row.getToken(),
         row.getVersion(),
@@ -153,7 +197,9 @@ public class ProposalMapper {
         installmentMapper.lastAmountOf(row.getTotalAmount(), row.getInstallments()),
         row.getValidUntil(),
         row.getStartsOn(),
-        row.getHasAdjustments() && row.getStatus() == ProposalStatus.SENT);
+        row.getHasAdjustments() && row.getStatus() == ProposalStatus.SENT,
+        awaitingCredentials,
+        pendingCredentials);
   }
 
   ProposalResponseDTO.Item toItemResponse(

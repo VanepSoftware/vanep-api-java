@@ -6,4 +6,5 @@ public record ContractStudentRowDTO(
     String dependentToken,
     String schoolToken,
     String schoolName,
-    Long scheduleId) {}
+    Long scheduleId,
+    Long vehicleId) {}

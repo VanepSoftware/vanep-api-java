@@ -109,7 +109,7 @@ public class ServiceRequestSeeder {
         .orElse(null);
   }
 
-  ServiceRequestCreateRequestDTO createRequest(
+  public ServiceRequestCreateRequestDTO createRequest(
       DriverModel driver, DependentModel dependent, List<DependentSchoolDayModel> grid) {
     List<ServiceRequestDayRequestDTO> roundTripOnSchoolDays =
         grid.stream()

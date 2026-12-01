@@ -118,6 +118,89 @@ class SchoolTransportCredentialPolicyTest {
   }
 
   @Test
+  void aPendingDocumentWithItsFileFailsAsInReview() {
+    driverDocuments.get(1).getReview().setStatus(DocumentStatus.PENDING);
+
+    SchoolTransportCredentialsDTO result = evaluate();
+
+    assertThat(result.failed()).containsExactly(CredentialRequirement.CRIMINAL_RECORD);
+    assertThat(result.inReview()).containsExactly(CredentialRequirement.CRIMINAL_RECORD);
+    assertThat(result.awaitingDriver()).isEmpty();
+  }
+
+  @Test
+  void aRejectedDocumentAwaitsTheDriver() {
+    driverDocuments.get(1).getReview().setStatus(DocumentStatus.REJECTED);
+
+    SchoolTransportCredentialsDTO result = evaluate();
+
+    assertThat(result.inReview()).isEmpty();
+    assertThat(result.awaitingDriver()).containsExactly(CredentialRequirement.CRIMINAL_RECORD);
+  }
+
+  @Test
+  void aMissingDocumentAwaitsTheDriver() {
+    vehicleDocuments.remove(1);
+
+    SchoolTransportCredentialsDTO result = evaluate();
+
+    assertThat(result.inReview()).isEmpty();
+    assertThat(result.awaitingDriver()).containsExactly(CredentialRequirement.VEHICLE_INSPECTION);
+  }
+
+  @Test
+  void aPendingDocumentWithoutItsFileAwaitsTheDriver() {
+    driverDocuments.get(1).getReview().setStatus(DocumentStatus.PENDING);
+    driverDocuments.get(1).setFile(null);
+
+    assertThat(evaluate().awaitingDriver()).containsExactly(CredentialRequirement.CRIMINAL_RECORD);
+  }
+
+  @Test
+  void aPendingDocumentAlreadyExpiredAwaitsTheDriver() {
+    driverDocuments.set(
+        1, driverDocument(DriverDocumentType.CRIMINAL_RECORD, "CERT-1", DATE.minusDays(1)));
+    driverDocuments.get(1).getReview().setStatus(DocumentStatus.PENDING);
+
+    assertThat(evaluate().awaitingDriver()).containsExactly(CredentialRequirement.CRIMINAL_RECORD);
+  }
+
+  @Test
+  void anExpiredDocumentWithItsRenewalPendingIsInReview() {
+    vehicleDocuments.set(
+        1, vehicleDocument(VehicleDocumentType.VEHICLE_INSPECTION, null, DATE.minusDays(1)));
+    VehicleDocumentModel renewal =
+        vehicleDocument(VehicleDocumentType.VEHICLE_INSPECTION, null, null);
+    renewal.getReview().setStatus(DocumentStatus.PENDING);
+    vehicleDocuments.add(renewal);
+
+    SchoolTransportCredentialsDTO result = evaluate();
+
+    assertThat(result.failed()).containsExactly(CredentialRequirement.VEHICLE_INSPECTION);
+    assertThat(result.inReview()).containsExactly(CredentialRequirement.VEHICLE_INSPECTION);
+  }
+
+  @Test
+  void aCnhSentWithOnlyItsFileIsInReview() {
+    DriverCnhModel sent = new DriverCnhModel();
+    sent.setActive(true);
+    sent.setFile(new MediaFileModel());
+    cnhs.set(0, sent);
+
+    assertThat(evaluate().inReview()).containsExactly(CredentialRequirement.DRIVER_LICENSE);
+  }
+
+  @Test
+  void aPendingCnhWithoutCategoryDOrEAwaitsTheDriver() {
+    DriverCnhModel categoryB = cnh("B", LocalDate.of(2030, 1, 31), true);
+    categoryB.setFile(new MediaFileModel());
+    categoryB.getReview().setStatus(DocumentStatus.PENDING);
+    cnhs.set(0, categoryB);
+
+    assertThat(evaluate().awaitingDriver()).containsExactly(CredentialRequirement.DRIVER_LICENSE);
+  }
+
+  @Test
   void anInactiveDriverDocumentFails() {
     driverDocuments.get(0).setActive(false);
 

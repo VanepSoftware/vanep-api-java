@@ -27,7 +27,8 @@ import org.springframework.stereotype.Component;
 public class DependentSeeder {
 
   private static final Logger log = LoggerFactory.getLogger(DependentSeeder.class);
-  private static final String SEED_CLIENT_EMAIL = "ana.souza@seed.vanep.com.br";
+  private static final String ANA = "ana.souza@seed.vanep.com.br";
+  private static final String FERNANDA = "fernanda.dias@seed.vanep.com.br";
   private static final Map<DayOfWeek, SchoolShift> FULL_TIME_ON_TUESDAY_AND_THURSDAY =
       Map.of(
           DayOfWeek.MONDAY, SchoolShift.MORNING,
@@ -45,16 +46,25 @@ public class DependentSeeder {
   private static final List<DependentSeed> SEEDS =
       List.of(
           new DependentSeed(
+              ANA,
               "Lucas Souza",
               "98765432100",
               LocalDate.of(2016, 4, 2),
               Gender.MALE,
               FULL_TIME_ON_TUESDAY_AND_THURSDAY),
           new DependentSeed(
+              ANA,
               "Marina Souza",
               "45317828791",
               LocalDate.of(2019, 9, 15),
               Gender.FEMALE,
+              MORNINGS_ON_WEEKDAYS),
+          new DependentSeed(
+              FERNANDA,
+              "Pedro Dias",
+              "25814736909",
+              LocalDate.of(2017, 8, 21),
+              Gender.MALE,
               MORNINGS_ON_WEEKDAYS));
 
   private final DependentRepository dependents;
@@ -83,17 +93,21 @@ public class DependentSeeder {
   }
 
   public void seed() {
-    Optional<Long> clientId = resolveSeedClientId();
-    if (clientId.isEmpty()) {
-      log.info("Seed: dependent seed skipped; seed client not found ({}).", SEED_CLIENT_EMAIL);
-      return;
-    }
-    SEEDS.forEach(seed -> createIfMissing(clientId.get(), seed));
+    SEEDS.forEach(
+        seed ->
+            resolveSeedClientId(seed.clientEmail())
+                .ifPresentOrElse(
+                    clientId -> createIfMissing(clientId, seed),
+                    () ->
+                        log.info(
+                            "Seed: dependent {} skipped; client not found ({}).",
+                            seed.name(),
+                            seed.clientEmail())));
   }
 
-  private Optional<Long> resolveSeedClientId() {
+  private Optional<Long> resolveSeedClientId(String email) {
     return users
-        .findByEmail(SEED_CLIENT_EMAIL)
+        .findByEmail(email)
         .flatMap(user -> clients.findByUserId(user.getId()))
         .map(client -> client.getId());
   }
@@ -140,6 +154,7 @@ public class DependentSeeder {
   }
 
   private record DependentSeed(
+      String clientEmail,
       String name,
       String document,
       LocalDate birthDate,
