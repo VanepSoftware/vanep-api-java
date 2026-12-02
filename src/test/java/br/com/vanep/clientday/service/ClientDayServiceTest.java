@@ -43,7 +43,10 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneOffset;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -79,6 +82,7 @@ class ClientDayServiceTest {
   private ClientDayService service;
   private DriverModel carlos;
   private DriverModel rita;
+  private final Map<Long, String> dependentTokens = new HashMap<>();
 
   @BeforeEach
   void setUp() {
@@ -108,6 +112,12 @@ class ClientDayServiceTest {
     when(vehicles.findByDriverIdInAndActiveTrueOrderByCreatedAtAscIdAsc(List.of(8L)))
         .thenReturn(List.of());
     when(passengers.findPassengers(any(), eq(MONDAY), any())).thenReturn(List.of());
+    when(dependentRepository.findTokensByIdIn(any()))
+        .thenAnswer(
+            invocation ->
+                invocation.<Collection<Long>>getArgument(0).stream()
+                    .map(id -> idAndToken(id, dependentTokens.get(id)))
+                    .toList());
   }
 
   @Test
@@ -348,11 +358,27 @@ class ClientDayServiceTest {
     return driver;
   }
 
-  private static DependentModel dependent(String token, String name) {
+  private DependentModel dependent(String token, String name) {
     DependentModel dependent = new DependentModel();
+    dependent.setId(dependentTokens.size() + 1L);
+    dependentTokens.put(dependent.getId(), token);
     dependent.setToken(token);
     dependent.setName(name);
     return dependent;
+  }
+
+  private static DependentRepository.IdAndToken idAndToken(Long id, String token) {
+    return new DependentRepository.IdAndToken() {
+      @Override
+      public Long getId() {
+        return id;
+      }
+
+      @Override
+      public String getToken() {
+        return token;
+      }
+    };
   }
 
   private static VehicleModel vehicle(String model, String plate) {
@@ -376,7 +402,13 @@ class ClientDayServiceTest {
     }
     ContractItemModel item = new ContractItemModel();
     item.setContract(contract);
-    item.setDependent(dependent);
+    item.setDependentId(dependent.getId());
+    item.setSnapshot(
+        new ContractItemModel.Snapshot(
+            ContractItemModel.Snapshot.CURRENT_VERSION,
+            new ContractItemModel.Snapshot.Dependent(dependent.getName(), null),
+            null,
+            null));
     item.setSchedule(schedule);
     return item;
   }

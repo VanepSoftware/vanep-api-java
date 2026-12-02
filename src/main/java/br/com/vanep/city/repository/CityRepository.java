@@ -1,6 +1,7 @@
 package br.com.vanep.city.repository;
 
 import br.com.vanep.city.model.CityModel;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -40,4 +41,14 @@ public interface CityRepository extends JpaRepository<CityModel, Long> {
       value = "SELECT count(*) > 0 FROM city WHERE token = :token AND deleted_at IS NOT NULL",
       nativeQuery = true)
   boolean existsDeletedByToken(@Param("token") String token);
+
+  // Native, so it also finds removed cities: the contracts that name them outlive them.
+  @Query(value = "SELECT id, token FROM city WHERE id IN (:ids)", nativeQuery = true)
+  List<IdAndToken> findTokensByIdIn(@Param("ids") Collection<Long> ids);
+
+  interface IdAndToken {
+    Long getId();
+
+    String getToken();
+  }
 }

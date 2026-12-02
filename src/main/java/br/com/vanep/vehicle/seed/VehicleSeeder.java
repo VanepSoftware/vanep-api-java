@@ -6,6 +6,7 @@ import br.com.vanep.seed.DriverUnderReviewSeeder;
 import br.com.vanep.user.repository.UserRepository;
 import br.com.vanep.vehicle.model.VehicleModel;
 import br.com.vanep.vehicle.repository.VehicleRepository;
+import br.com.vanep.vehicledocument.seed.VehicleDocumentSeeder;
 import java.util.List;
 import java.util.Optional;
 import org.slf4j.Logger;
@@ -44,6 +45,14 @@ public class VehicleSeeder {
               2020,
               "Prata",
               16),
+          new VehicleSeed(
+              "gustavo.santos@seed.vanep.com.br",
+              VehicleDocumentSeeder.INSPECTION_IN_REVIEW_PLATE,
+              "Iveco",
+              "Daily Minibus",
+              2023,
+              "Branca",
+              18),
           new VehicleSeed(
               "helena.costa@seed.vanep.com.br",
               "VAN3C45",

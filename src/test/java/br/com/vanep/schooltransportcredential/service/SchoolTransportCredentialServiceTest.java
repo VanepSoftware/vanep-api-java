@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.driverdocument.enums.DriverDocumentType;
 import br.com.vanep.schooltransportcredential.SchoolTransportCredentialFixtures;
+import br.com.vanep.schooltransportcredential.dto.DriverVehicleDTO;
+import br.com.vanep.schooltransportcredential.dto.SchoolTransportCredentialsDTO;
 import br.com.vanep.schooltransportcredential.enums.CredentialRequirement;
 import br.com.vanep.shared.SqlStatementCounter;
 import br.com.vanep.shared.document.enums.DocumentStatus;
@@ -15,6 +17,9 @@ import br.com.vanep.vehicledocument.repository.VehicleDocumentRepository;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -74,6 +79,50 @@ class SchoolTransportCredentialServiceTest {
 
     assertThat(withFew).isEqualTo(3);
     assertThat(withMany).isEqualTo(3);
+  }
+
+  @Test
+  void aBatchAnswersEveryDriverAndVanInTheSameThreeStatements() {
+    VehicleModel vanWithoutDocuments = fixtures.createVehicle(driver, "XYZ9K87");
+    DriverModel other = fixtures.createDriver("outro@vanep.com", "15350946056");
+    VehicleModel otherVan = fixtures.createVehicle(other, "QWE4R56");
+    fixtures.approveTheDriversDocuments(other, "09876543210");
+    fixtures.approveTheVansDocuments(otherVan);
+    DriverVehicleDTO qualified = new DriverVehicleDTO(driver.getId(), van.getId());
+    DriverVehicleDTO undocumented =
+        new DriverVehicleDTO(driver.getId(), vanWithoutDocuments.getId());
+    DriverVehicleDTO otherQualified = new DriverVehicleDTO(other.getId(), otherVan.getId());
+    DriverVehicleDTO notTheirs = new DriverVehicleDTO(other.getId(), van.getId());
+    SqlStatementCounter counter = new SqlStatementCounter(entityManagerFactory);
+    Map<DriverVehicleDTO, SchoolTransportCredentialsDTO> found = new HashMap<>();
+
+    long statements =
+        counter.countStatements(
+            () ->
+                found.putAll(
+                    service.findCredentials(
+                        List.of(qualified, undocumented, otherQualified, notTheirs), TODAY)));
+
+    assertThat(statements).isEqualTo(3);
+    assertThat(found.get(qualified).satisfied()).isTrue();
+    assertThat(found.get(otherQualified).satisfied()).isTrue();
+    assertThat(found.get(undocumented).failed())
+        .containsExactlyInAnyOrder(
+            CredentialRequirement.VEHICLE_REGISTRATION,
+            CredentialRequirement.VEHICLE_INSPECTION,
+            CredentialRequirement.SCHOOL_VEHICLE_AUTHORIZATION);
+    assertThat(found.get(notTheirs).failed())
+        .containsExactlyInAnyOrder(
+            CredentialRequirement.VEHICLE_REGISTRATION,
+            CredentialRequirement.VEHICLE_INSPECTION,
+            CredentialRequirement.SCHOOL_VEHICLE_AUTHORIZATION);
+  }
+
+  @Test
+  void anEmptyBatchReadsNothing() {
+    SqlStatementCounter counter = new SqlStatementCounter(entityManagerFactory);
+
+    assertThat(counter.countStatements(() -> service.findCredentials(List.of(), TODAY))).isZero();
   }
 
   @Test

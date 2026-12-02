@@ -50,7 +50,7 @@ public interface UnlinkedPassengerRepository extends JpaRepository<UnlinkedPasse
           passenger.dependentId is null
           or not exists (
             select item.id from ContractItemModel item
-            where item.dependent.id = passenger.dependentId
+            where item.dependentId = passenger.dependentId
               and item.contract.clientDriver.driver.id = passenger.driver.id
               and item.contract.status = br.com.vanep.contract.enums.ContractStatus.ACTIVE
               and item.contract.startsOn <= :today
@@ -126,7 +126,7 @@ public interface UnlinkedPassengerRepository extends JpaRepository<UnlinkedPasse
           passenger.dependentId is null
           or not exists (
             select item.id from ContractItemModel item
-            where item.dependent.id = passenger.dependentId
+            where item.dependentId = passenger.dependentId
               and item.contract.clientDriver.driver.id = passenger.driver.id
               and item.contract.status = br.com.vanep.contract.enums.ContractStatus.ACTIVE
               and item.contract.startsOn <= :serviceDate
@@ -154,7 +154,7 @@ public interface UnlinkedPassengerRepository extends JpaRepository<UnlinkedPasse
           passenger.dependentId is null
           or not exists (
             select item.id from ContractItemModel item
-            where item.dependent.id = passenger.dependentId
+            where item.dependentId = passenger.dependentId
               and item.contract.clientDriver.driver.id = passenger.driver.id
               and item.contract.status = br.com.vanep.contract.enums.ContractStatus.ACTIVE
               and item.contract.startsOn <= :today
@@ -178,7 +178,7 @@ public interface UnlinkedPassengerRepository extends JpaRepository<UnlinkedPasse
           passenger.dependentId is null
           or not exists (
             select item.id from ContractItemModel item
-            where item.dependent.id = passenger.dependentId
+            where item.dependentId = passenger.dependentId
               and item.contract.clientDriver.driver.id = passenger.driver.id
               and item.contract.status = br.com.vanep.contract.enums.ContractStatus.ACTIVE
               and item.contract.startsOn <= :today
@@ -199,7 +199,7 @@ public interface UnlinkedPassengerRepository extends JpaRepository<UnlinkedPasse
             where vehicle.id = passenger.vehicleId and vehicle.active = true))
         and not exists (
           select item.id from ContractItemModel item
-          where item.dependent.id = passenger.dependentId
+          where item.dependentId = passenger.dependentId
             and item.contract.clientDriver.driver.id = passenger.driver.id
             and item.contract.status = br.com.vanep.contract.enums.ContractStatus.ACTIVE
             and item.contract.startsOn <= :today

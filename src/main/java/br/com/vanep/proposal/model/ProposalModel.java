@@ -1,10 +1,10 @@
 package br.com.vanep.proposal.model;
 
 import br.com.vanep.clientdriver.model.ClientDriverModel;
-import br.com.vanep.proposal.enums.ProposalAdjustmentPolicy;
-import br.com.vanep.proposal.enums.ProposalCancellationPolicy;
 import br.com.vanep.proposal.enums.ProposalStatus;
 import br.com.vanep.servicerequest.model.ServiceRequestModel;
+import br.com.vanep.shared.enums.AdjustmentPolicy;
+import br.com.vanep.shared.enums.CancellationPolicy;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
@@ -86,11 +86,11 @@ public class ProposalModel {
 
   @Enumerated(EnumType.STRING)
   @Column(name = "adjustment_policy", nullable = false, length = 32, updatable = false)
-  private ProposalAdjustmentPolicy adjustmentPolicy;
+  private AdjustmentPolicy adjustmentPolicy;
 
   @Enumerated(EnumType.STRING)
   @Column(name = "cancellation_policy", nullable = false, length = 32, updatable = false)
-  private ProposalCancellationPolicy cancellationPolicy;
+  private CancellationPolicy cancellationPolicy;
 
   // Plain ids, not associations: Hibernate hides a soft-deleted row in every join, and the driver
   // can edit, remove and restore the vehicle. The screens read the vehicle from the snapshot.

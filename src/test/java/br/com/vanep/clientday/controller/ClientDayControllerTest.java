@@ -209,9 +209,15 @@ class ClientDayControllerTest {
       schedule.addSlot(slot(weekday, RouteLeg.RETURN, LocalTime.of(12, 30)));
     }
     ContractItemModel item = new ContractItemModel();
-    item.setDependent(dependent);
-    item.setSchool(school);
-    item.setPickupCity(city);
+    item.setDependentId(dependent.getId());
+    item.setSchoolId(school.getId());
+    item.setPickupCityId(city.getId());
+    item.setSnapshot(
+        new ContractItemModel.Snapshot(
+            ContractItemModel.Snapshot.CURRENT_VERSION,
+            new ContractItemModel.Snapshot.Dependent(dependent.getName(), null),
+            new ContractItemModel.Snapshot.School(school.getName()),
+            new ContractItemModel.Snapshot.Pickup(city.getName(), "SP")));
     item.setPickupZipCode("13015904");
     item.setPickupStreet("Rua A");
     item.setPickupNumber("10");

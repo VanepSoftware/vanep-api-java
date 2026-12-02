@@ -1,7 +1,11 @@
 package br.com.vanep.notification.listener;
 
 import br.com.vanep.clientdriver.repository.ClientDriverRepository;
+import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contract.event.ContractCreatedEvent;
+import br.com.vanep.contract.repository.ContractRepository;
+import br.com.vanep.contractdocument.event.ContractDocumentEvent;
+import br.com.vanep.contractdocument.repository.ContractDocumentRepository;
 import br.com.vanep.conversation.enums.ConversationParticipant;
 import br.com.vanep.conversation.event.ConversationMessageSentEvent;
 import br.com.vanep.conversation.repository.ConversationRepository;
@@ -36,6 +40,8 @@ public class NotificationEventListener {
   private final ConversationRepository conversations;
   private final ClientDriverRepository links;
   private final DriverRepository drivers;
+  private final ContractRepository contracts;
+  private final ContractDocumentRepository contractDocuments;
   private final MessageSource messages;
 
   public NotificationEventListener(
@@ -44,12 +50,16 @@ public class NotificationEventListener {
       ConversationRepository conversations,
       ClientDriverRepository links,
       DriverRepository drivers,
+      ContractRepository contracts,
+      ContractDocumentRepository contractDocuments,
       MessageSource messages) {
     this.notifications = notifications;
     this.users = users;
     this.conversations = conversations;
     this.links = links;
     this.drivers = drivers;
+    this.contracts = contracts;
+    this.contractDocuments = contractDocuments;
     this.messages = messages;
   }
 
@@ -84,7 +94,10 @@ public class NotificationEventListener {
 
   @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
   public void notifyProposalAccepted(ProposalEvent.Accepted event) {
-    send(event.driverUid(), NotificationType.PROPOSAL_ACCEPTED, proposalData(event));
+    send(
+        event.driverUid(),
+        NotificationType.PROPOSAL_ACCEPTED,
+        Map.of("proposalToken", event.proposalToken(), "contractToken", event.contractToken()));
   }
 
   @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
@@ -103,6 +116,31 @@ public class NotificationEventListener {
               send(link.getDriver().getUser(), NotificationType.CONTRACT_CREATED, data);
             },
             () -> logSkipped("client-driver link", event.clientDriverToken()));
+  }
+
+  // Only notify when printing took longer than usual or recovered from a failure: in the normal
+  // 1-2 s path the client is still on the contract screen.
+  @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+  public void notifyContractDocumentReady(ContractDocumentEvent.Ready event) {
+    if (!event.recoveredFromFailure() && !event.late()) {
+      return;
+    }
+    contracts
+        .findByToken(event.contractToken())
+        .filter(contract -> contract.getStatus() == ContractStatus.AWAITING_SIGNATURES)
+        .ifPresentOrElse(
+            contract ->
+                contractDocuments
+                    .findByContractId(contract.getId())
+                    .ifPresentOrElse(
+                        document ->
+                            sendWithBodyArgs(
+                                contract.getClientDriver().getClient().getUser(),
+                                NotificationType.CONTRACT_DOCUMENT_READY,
+                                Map.of("contractToken", event.contractToken()),
+                                document.getTermsSnapshot().driver().name()),
+                        () -> logSkipped("contract document", event.contractToken())),
+            () -> logSkipped("contract", event.contractToken()));
   }
 
   @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
@@ -137,6 +175,16 @@ public class NotificationEventListener {
         type,
         messages.getMessage(type.titleKey(), titleArgs, PT_BR),
         messages.getMessage(type.bodyKey(), null, PT_BR),
+        data);
+  }
+
+  void sendWithBodyArgs(
+      UserModel recipient, NotificationType type, Map<String, String> data, Object... bodyArgs) {
+    notifications.notifyUser(
+        recipient.getId(),
+        type,
+        messages.getMessage(type.titleKey(), null, PT_BR),
+        messages.getMessage(type.bodyKey(), bodyArgs, PT_BR),
         data);
   }
 

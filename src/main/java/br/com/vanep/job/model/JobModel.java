@@ -12,7 +12,6 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import java.time.Instant;
-import java.util.Arrays;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -32,7 +31,7 @@ public class JobModel {
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;
 
-  @Column(nullable = false, length = 32)
+  @Column(nullable = false, length = 32, unique = true)
   private String token;
 
   // Text, not an enum mapping: a row whose type was removed from the code must still load, or it
@@ -79,9 +78,7 @@ public class JobModel {
   }
 
   public Optional<JobType> findJobType() {
-    return Arrays.stream(JobType.values())
-        .filter(jobType -> jobType.name().equals(type))
-        .findFirst();
+    return JobType.fromName(type);
   }
 
   @PrePersist

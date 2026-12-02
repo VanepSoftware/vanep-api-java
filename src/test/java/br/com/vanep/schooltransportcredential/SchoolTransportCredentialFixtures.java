@@ -7,6 +7,8 @@ import br.com.vanep.drivercnh.repository.DriverCnhRepository;
 import br.com.vanep.driverdocument.enums.DriverDocumentType;
 import br.com.vanep.driverdocument.model.DriverDocumentModel;
 import br.com.vanep.driverdocument.repository.DriverDocumentRepository;
+import br.com.vanep.media.enums.MediaSlot;
+import br.com.vanep.media.service.MediaFileService;
 import br.com.vanep.shared.document.enums.DocumentStatus;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
@@ -16,11 +18,15 @@ import br.com.vanep.vehicle.repository.VehicleRepository;
 import br.com.vanep.vehicledocument.enums.VehicleDocumentType;
 import br.com.vanep.vehicledocument.model.VehicleDocumentModel;
 import br.com.vanep.vehicledocument.repository.VehicleDocumentRepository;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import org.springframework.context.ApplicationContext;
 
 public class SchoolTransportCredentialFixtures {
+
+  private static final byte[] PDF = "%PDF-1.4\n%%EOF\n".getBytes(StandardCharsets.US_ASCII);
 
   public static final LocalDate VALID_UNTIL = LocalDate.now().plusYears(1);
 
@@ -30,6 +36,7 @@ public class SchoolTransportCredentialFixtures {
   private final DriverCnhRepository cnhs;
   private final DriverDocumentRepository driverDocuments;
   private final VehicleDocumentRepository vehicleDocuments;
+  private final MediaFileService media;
 
   public SchoolTransportCredentialFixtures(ApplicationContext context) {
     users = context.getBean(UserRepository.class);
@@ -38,6 +45,7 @@ public class SchoolTransportCredentialFixtures {
     cnhs = context.getBean(DriverCnhRepository.class);
     driverDocuments = context.getBean(DriverDocumentRepository.class);
     vehicleDocuments = context.getBean(VehicleDocumentRepository.class);
+    media = context.getBean(MediaFileService.class);
   }
 
   public DriverModel createDriver(String email, String cpf) {
@@ -116,5 +124,19 @@ public class SchoolTransportCredentialFixtures {
         VehicleDocumentType.SCHOOL_VEHICLE_AUTHORIZATION,
         "AUT-118",
         DocumentStatus.APPROVED);
+  }
+
+  // A renewal sent with its file and not reviewed yet, replacing the van's approved document.
+  public void sendForReview(VehicleModel vehicle, VehicleDocumentType type) {
+    vehicleDocuments.findUnsupersededByVehicleIdIn(List.of(vehicle.getId())).stream()
+        .filter(document -> document.getDocumentType() == type)
+        .forEach(
+            document -> {
+              document.getReview().setStatus(DocumentStatus.PENDING);
+              document.setFile(
+                  media.store(
+                      MediaSlot.VEHICLE_DOCUMENT_FILE, vehicle.getToken(), PDF, "document.pdf"));
+              vehicleDocuments.save(document);
+            });
   }
 }

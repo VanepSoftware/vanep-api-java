@@ -43,7 +43,7 @@ class DriverOccupancyServiceTest {
 
   @Test
   void addsContractedAndUnlinkedPassengersPerShiftInEnumOrder() {
-    when(contractItems.countActivePassengersByShift(7L, TODAY))
+    when(contractItems.countActivePassengersByShift(7L, null, TODAY))
         .thenReturn(
             List.of(
                 new ShiftOccupancyDTO(OperationShift.AFTERNOON, 9L),
@@ -53,7 +53,7 @@ class DriverOccupancyServiceTest {
             List.of(
                 new ShiftOccupancyDTO(OperationShift.MORNING, 2L),
                 new ShiftOccupancyDTO(OperationShift.AFTERNOON, 3L)));
-    when(contractItems.countActiveDependents(7L, TODAY)).thenReturn(24L);
+    when(contractItems.countActiveDependents(7L, null, TODAY)).thenReturn(24L);
     when(unlinkedPassengers.countStudents(7L, null, TODAY)).thenReturn(4L);
 
     DriverOccupancyResponseDTO occupancy = service.findOccupancy(driver, null, TODAY);
@@ -70,7 +70,7 @@ class DriverOccupancyServiceTest {
 
   @Test
   void answersEveryShiftWithZeroWhenTheDriverHasNoPassengers() {
-    when(contractItems.countActivePassengersByShift(7L, TODAY)).thenReturn(List.of());
+    when(contractItems.countActivePassengersByShift(7L, null, TODAY)).thenReturn(List.of());
     when(unlinkedPassengers.countPassengersByShift(7L, null, TODAY)).thenReturn(List.of());
 
     DriverOccupancyResponseDTO occupancy = service.findOccupancy(driver, null, TODAY);
@@ -96,7 +96,7 @@ class DriverOccupancyServiceTest {
 
   @Test
   void aMergedUnlinkedPassengerCountsAsAStudentWithFamily() {
-    when(contractItems.countActiveDependents(7L, TODAY)).thenReturn(24L);
+    when(contractItems.countActiveDependents(7L, null, TODAY)).thenReturn(24L);
     when(unlinkedPassengers.countStudents(7L, null, TODAY)).thenReturn(4L);
     when(unlinkedPassengers.countMergedStudents(7L, null, TODAY)).thenReturn(1L);
 

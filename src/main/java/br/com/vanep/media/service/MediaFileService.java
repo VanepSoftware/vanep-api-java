@@ -2,6 +2,7 @@ package br.com.vanep.media.service;
 
 import br.com.vanep.media.enums.MediaSlot;
 import br.com.vanep.media.event.MediaDiscardedEvent;
+import br.com.vanep.media.event.MediaStoredEvent;
 import br.com.vanep.media.model.MediaFileModel;
 import br.com.vanep.media.repository.MediaFileRepository;
 import br.com.vanep.media.storage.StorageService;
@@ -100,8 +101,16 @@ public class MediaFileService {
 
     storage.upload(
         media.getObjectKey(), new ByteArrayInputStream(content), mimeType, content.length);
+    events.publishEvent(new MediaStoredEvent(media.getObjectKey()));
 
     return repository.save(media);
+  }
+
+  @Transactional(readOnly = true)
+  public MediaFileModel requireById(Long id) {
+    return repository
+        .findById(id)
+        .orElseThrow(() -> new IllegalStateException("Media file " + id + " is gone"));
   }
 
   @Transactional
@@ -116,6 +125,11 @@ public class MediaFileService {
   @Transactional(readOnly = true)
   public InputStream openContent(MediaFileModel media) {
     return storage.open(media.getObjectKey());
+  }
+
+  // The name the user sent never leaves the API: the download is named by the token.
+  public String downloadNameOf(MediaFileModel media) {
+    return media.getToken() + "." + extensionFor(media.getMimeType());
   }
 
   private String objectKey(MediaSlot slot, String ownerToken, String mediaToken, String mimeType) {

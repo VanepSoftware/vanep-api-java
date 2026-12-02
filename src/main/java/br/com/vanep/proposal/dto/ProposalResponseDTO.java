@@ -1,15 +1,17 @@
 package br.com.vanep.proposal.dto;
 
 import br.com.vanep.proposal.enums.ProposalAdjustmentField;
-import br.com.vanep.proposal.enums.ProposalAdjustmentPolicy;
-import br.com.vanep.proposal.enums.ProposalCancellationPolicy;
 import br.com.vanep.proposal.enums.ProposalStatus;
 import br.com.vanep.schedule.dto.ScheduleSlotResponseDTO;
+import br.com.vanep.shared.enums.AdjustmentPolicy;
+import br.com.vanep.shared.enums.CancellationPolicy;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
+// pendingCredentials is null for the client, who only learns through awaitingCredentials that the
+// accept waits for the driver's credentials.
 public record ProposalResponseDTO(
     String token,
     String serviceRequestToken,
@@ -25,12 +27,15 @@ public record ProposalResponseDTO(
     BigDecimal lastInstallmentAmount,
     Integer dueDay,
     BigDecimal enrollmentFee,
-    ProposalAdjustmentPolicy adjustmentPolicy,
-    ProposalCancellationPolicy cancellationPolicy,
+    AdjustmentPolicy adjustmentPolicy,
+    CancellationPolicy cancellationPolicy,
     Vehicle vehicle,
     String message,
     String declineReason,
     Instant acceptedAt,
+    String contractToken,
+    boolean awaitingCredentials,
+    List<PendingCredentialResponseDTO> pendingCredentials,
     List<Item> items,
     List<Adjustment> adjustments,
     Instant createdAt,
