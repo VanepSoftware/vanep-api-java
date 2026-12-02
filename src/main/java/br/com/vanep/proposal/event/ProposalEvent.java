@@ -8,7 +8,8 @@ public sealed interface ProposalEvent {
 
   record AdjustmentRequested(String proposalToken, String driverUid) implements ProposalEvent {}
 
-  record Accepted(String proposalToken, String driverUid) implements ProposalEvent {}
+  record Accepted(String proposalToken, String driverUid, String contractToken)
+      implements ProposalEvent {}
 
   record Declined(String proposalToken, String driverUid) implements ProposalEvent {}
 }

@@ -67,22 +67,6 @@ public interface VehicleDocumentRepository extends JpaRepository<VehicleDocument
   List<VehicleDocumentModel> findUnsupersededByVehicleIdIn(
       @Param("vehicleIds") Collection<Long> vehicleIds);
 
-  @Query(
-      """
-      select document from VehicleDocumentModel document
-      join fetch document.vehicle vehicle
-      join fetch vehicle.driver vehicleDriver
-      join fetch vehicleDriver.user
-      left join fetch vehicle.photoFront
-      left join fetch vehicle.photoSide
-      left join fetch document.file
-      left join fetch document.review.reviewedBy
-      where vehicle.id = :vehicleId and vehicleDriver.id = :driverId and vehicle.active = true
-        and document.supersededAt is null
-      """)
-  List<VehicleDocumentModel> findUnsupersededOfActiveVehicle(
-      @Param("driverId") Long driverId, @Param("vehicleId") Long vehicleId);
-
   @EntityGraph(attributePaths = {"vehicle", "review.reviewedBy"})
   List<VehicleDocumentModel> findByVehicleIdInAndSupersededAtIsNotNull(Collection<Long> vehicleIds);
 

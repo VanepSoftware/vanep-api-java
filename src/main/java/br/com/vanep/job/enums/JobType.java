@@ -1,6 +1,7 @@
 package br.com.vanep.job.enums;
 
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
@@ -21,7 +22,15 @@ public enum JobType {
       1,
       Duration.ZERO,
       Duration.ZERO,
-      List.of(Duration.ofMinutes(15), Duration.ofHours(1), Duration.ofHours(6)));
+      List.of(Duration.ofMinutes(15), Duration.ofHours(1), Duration.ofHours(6))),
+  // Quick in-queue retries cover a brief storage hiccup; after that, failed_jobs replays up to a
+  // day while marking the contract document FAILED.
+  GENERATE_CONTRACT_PDF(
+      3,
+      Duration.ofSeconds(5),
+      Duration.ofMinutes(1),
+      List.of(
+          Duration.ofMinutes(10), Duration.ofHours(1), Duration.ofHours(6), Duration.ofHours(24)));
 
   private static final int MAX_DOUBLINGS = 30;
 
@@ -54,5 +63,9 @@ public enum JobType {
       return Optional.empty();
     }
     return Optional.of(replayDelays.get(failedReplays));
+  }
+
+  public static Optional<JobType> fromName(String name) {
+    return Arrays.stream(values()).filter(jobType -> jobType.name().equals(name)).findFirst();
   }
 }

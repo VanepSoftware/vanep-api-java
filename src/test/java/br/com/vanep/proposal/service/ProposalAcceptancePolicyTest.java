@@ -14,6 +14,7 @@ import br.com.vanep.servicerequest.model.ServiceRequestDayModel;
 import br.com.vanep.servicerequest.model.ServiceRequestItemModel;
 import br.com.vanep.servicerequest.model.ServiceRequestModel;
 import br.com.vanep.shared.enums.SchoolShift;
+import br.com.vanep.user.model.UserModel;
 import br.com.vanep.vehicle.model.VehicleModel;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -68,8 +69,11 @@ class ProposalAcceptancePolicyTest {
     grid.add(gridDay(DayOfWeek.THURSDAY, SchoolShift.FULLTIME));
     grid.add(gridDay(DayOfWeek.FRIDAY, SchoolShift.MORNING));
 
+    UserModel carlosUser = new UserModel();
+    carlosUser.setAddressId(80L);
     carlos = new DriverModel();
     carlos.setId(20L);
+    carlos.setUser(carlosUser);
     carlos.setApprovalStatus(DriverApprovalStatus.APPROVED);
     van = new VehicleModel();
     van.setId(60L);
@@ -230,6 +234,13 @@ class ProposalAcceptancePolicyTest {
             ProposalAcceptanceChange.PICKUP_CHANGED,
             ProposalAcceptanceChange.SCHOOL_DAY_CHANGED,
             ProposalAcceptanceChange.VEHICLE_CHANGED);
+  }
+
+  @Test
+  void aDriverWhoClearedTheirPersonalAddress() {
+    carlos.getUser().setAddressId(null);
+
+    assertThat(findChanges()).containsExactly(ProposalAcceptanceChange.DRIVER_ADDRESS_MISSING);
   }
 
   private List<ProposalAcceptanceChange> findChanges() {

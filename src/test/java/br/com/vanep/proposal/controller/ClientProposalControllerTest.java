@@ -14,11 +14,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import br.com.vanep.client.model.ClientModel;
 import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.schooltransportcredential.SchoolTransportCredentialFixtures;
+import br.com.vanep.schooltransportcredential.service.SchoolTransportCredentialService;
 import br.com.vanep.servicerequest.controller.ServiceRequestControllerFixtures;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.vehicle.model.VehicleModel;
+import br.com.vanep.vehicledocument.enums.VehicleDocumentType;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
@@ -41,6 +46,8 @@ import org.springframework.web.context.WebApplicationContext;
 @ActiveProfiles("test")
 @Sql(scripts = "/db/clean.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 class ClientProposalControllerTest {
+
+  private static final Map<String, Object> CONSENT = Map.of("childDataConsent", true);
 
   private static final String REQUESTS = "/api/clients/me/service-requests";
   private static final String PROPOSALS = "/api/clients/me/proposals";
@@ -74,13 +81,144 @@ class ClientProposalControllerTest {
     van = proposalFixtures.createVehicle(carlos, "VAN1A23");
     requestToken = fixtures.sendRequest(ana, carlos, lucas);
     proposalToken = proposalFixtures.sendProposal(carlos, requestToken, van, lucas);
+    proposalFixtures.publishContractTemplate();
+  }
+
+  @Test
+  void acceptingRequiresTheParentalConsent() throws Exception {
+    for (String body :
+        List.of("{}", "{\"childDataConsent\": false}", "{\"childDataConsent\": null}")) {
+      mockMvc
+          .perform(
+              post(proposal() + "/accept")
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content(body)
+                  .with(as(anaUser)))
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.detail").value(message("proposal.accept.consent_required")))
+          .andExpect(jsonPath("$.field").value("childDataConsent"));
+    }
+    mockMvc
+        .perform(post(proposal() + "/accept").with(as(anaUser)))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("proposal.accept.consent_required"))
+        .andExpect(jsonPath("$.detail").value(message("proposal.accept.consent_required")));
+    mockMvc
+        .perform(
+            post(proposal() + "/accept")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"childDataConsent\": \"sim\"}")
+                .with(as(anaUser)))
+        .andExpect(status().isBadRequest());
+    assertThat(proposalStatuses()).containsExactly("SENT");
+    assertThat(requestStatus()).isEqualTo("ANSWERED");
+    assertThat(jdbc.queryForObject("select count(*) from contract", Integer.class)).isZero();
+  }
+
+  @Test
+  void acceptingRequiresTheClientsPersonalAddressAfterTheConsent() throws Exception {
+    jdbc.update("update users set address_id = null where id = ?", anaUser.getId());
+
+    mockMvc
+        .perform(post(proposal() + "/accept").with(as(anaUser)))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("proposal.accept.consent_required"));
+    mockMvc
+        .perform(postJson(proposal() + "/accept", CONSENT).with(as(anaUser)))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("proposal.accept.client_address_required"))
+        .andExpect(jsonPath("$.detail").value(message("proposal.accept.client_address_required")));
+    assertThat(proposalStatuses()).containsExactly("SENT");
+    assertThat(requestStatus()).isEqualTo("ANSWERED");
+    assertThat(jdbc.queryForObject("select count(*) from contract", Integer.class)).isZero();
+  }
+
+  @Test
+  void acceptingAfterTheVansInspectionExpiredWaitsForTheDriver() throws Exception {
+    jdbc.update(
+        "update vehicle_document set expires_at = ? where vehicle_id = ? and document_type ="
+            + " 'VEHICLE_INSPECTION'",
+        SchoolTransportCredentialService.today().minusDays(1),
+        van.getId());
+
+    mockMvc
+        .perform(postJson(proposal() + "/accept", CONSENT).with(as(anaUser)))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("proposal.accept.driver_pending"))
+        .andExpect(jsonPath("$.detail").value(message("proposal.accept.driver_pending")));
+    assertThat(proposalStatuses()).containsExactly("SENT");
+    assertThat(requestStatus()).isEqualTo("ANSWERED");
+  }
+
+  @Test
+  void theClientSeesTheAcceptHeldBackWithoutWhichCredential() throws Exception {
+    new SchoolTransportCredentialFixtures(context)
+        .sendForReview(van, VehicleDocumentType.VEHICLE_INSPECTION);
+
+    mockMvc
+        .perform(get(proposal()).with(as(anaUser)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.awaitingCredentials").value(true))
+        .andExpect(jsonPath("$.pendingCredentials").doesNotExist());
+    mockMvc
+        .perform(get(REQUESTS).with(as(anaUser)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.content[0].currentProposal.awaitingCredentials").value(true))
+        .andExpect(jsonPath("$.content[0].currentProposal.pendingCredentials").doesNotExist());
+  }
+
+  @Test
+  void theAcceptGoesThroughOnceTheReviewApprovesTheInspection() throws Exception {
+    SchoolTransportCredentialFixtures credentials = new SchoolTransportCredentialFixtures(context);
+    credentials.sendForReview(van, VehicleDocumentType.VEHICLE_INSPECTION);
+    mockMvc
+        .perform(postJson(proposal() + "/accept", CONSENT).with(as(anaUser)))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("proposal.accept.driver_pending"));
+
+    jdbc.update(
+        "update vehicle_document set status = 'APPROVED' where vehicle_id = ? and document_type ="
+            + " 'VEHICLE_INSPECTION'",
+        van.getId());
+
+    mockMvc
+        .perform(postJson(proposal() + "/accept", CONSENT).with(as(anaUser)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("ACCEPTED"));
+  }
+
+  @Test
+  void acceptingAfterTheDriverClearedTheirAddressIsStale() throws Exception {
+    jdbc.update("update users set address_id = null where id = ?", carlos.getUser().getId());
+
+    mockMvc
+        .perform(postJson(proposal() + "/accept", CONSENT).with(as(anaUser)))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("proposal.accept.stale"))
+        .andExpect(jsonPath("$.detail").value(message("proposal.accept.stale")));
+    assertThat(proposalStatuses()).containsExactly("SENT");
+    assertThat(requestStatus()).isEqualTo("ANSWERED");
+  }
+
+  @Test
+  void acceptingAfterTheValidityIsRefusedWithItsCode() throws Exception {
+    jdbc.update(
+        "update proposal set valid_until = ?", Timestamp.from(Instant.now().minusSeconds(60)));
+
+    mockMvc
+        .perform(postJson(proposal() + "/accept", CONSENT).with(as(anaUser)))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("proposal.expired"))
+        .andExpect(jsonPath("$.detail").value(message("proposal.expired")));
+    assertThat(proposalStatuses()).containsExactly("SENT");
+    assertThat(requestStatus()).isEqualTo("ANSWERED");
   }
 
   @Test
   void requiresAuthentication() throws Exception {
     mockMvc.perform(get(chainOf(requestToken))).andExpect(status().isUnauthorized());
     mockMvc.perform(get(proposal())).andExpect(status().isUnauthorized());
-    mockMvc.perform(post(proposal() + "/accept")).andExpect(status().isUnauthorized());
+    mockMvc.perform(postJson(proposal() + "/accept", CONSENT)).andExpect(status().isUnauthorized());
     mockMvc.perform(post(proposal() + "/decline")).andExpect(status().isUnauthorized());
     mockMvc
         .perform(postJson(proposal() + "/adjustments", priceAdjustment()))
@@ -98,7 +236,7 @@ class ClientProposalControllerTest {
         .andExpect(jsonPath("$.detail").value(message("user.type.forbidden")));
     mockMvc.perform(get(proposal()).with(as(driver))).andExpect(status().isForbidden());
     mockMvc
-        .perform(post(proposal() + "/accept").with(as(driver)))
+        .perform(postJson(proposal() + "/accept", CONSENT).with(as(driver)))
         .andExpect(status().isForbidden());
     mockMvc
         .perform(post(proposal() + "/decline").with(as(driver)))
@@ -123,7 +261,9 @@ class ClientProposalControllerTest {
         .perform(get(proposal()).with(as(bruno)))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.detail").value(message("proposal.not_found")));
-    mockMvc.perform(post(proposal() + "/accept").with(as(bruno))).andExpect(status().isNotFound());
+    mockMvc
+        .perform(postJson(proposal() + "/accept", CONSENT).with(as(bruno)))
+        .andExpect(status().isNotFound());
     mockMvc.perform(post(proposal() + "/decline").with(as(bruno))).andExpect(status().isNotFound());
     mockMvc
         .perform(postJson(proposal() + "/adjustments", priceAdjustment()).with(as(bruno)))
@@ -164,7 +304,7 @@ class ClientProposalControllerTest {
         .andExpect(jsonPath("$[1].token").value(second))
         .andExpect(jsonPath("$[1].status").value("SENT"));
     mockMvc
-        .perform(post(proposal() + "/accept").with(as(anaUser)))
+        .perform(postJson(proposal() + "/accept", CONSENT).with(as(anaUser)))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.detail").value(message("proposal.not_current")));
     assertThat(proposalStatuses()).containsExactly("SUPERSEDED", "SENT");
@@ -208,7 +348,7 @@ class ClientProposalControllerTest {
         .andExpect(jsonPath("$.currentProposal.hasPendingAdjustment").value(false));
 
     mockMvc
-        .perform(post(PROPOSALS + "/" + second + "/accept").with(as(anaUser)))
+        .perform(postJson(PROPOSALS + "/" + second + "/accept", CONSENT).with(as(anaUser)))
         .andExpect(status().isOk());
     mockMvc
         .perform(get(REQUESTS).param("status", "CONVERTED").with(as(anaUser)))
@@ -231,7 +371,7 @@ class ClientProposalControllerTest {
   }
 
   @Test
-  void acceptsTheCurrentVersionWithoutCreatingAContract() throws Exception {
+  void acceptsTheCurrentVersionAndGeneratesTheContractAwaitingSignatures() throws Exception {
     String sent =
         mockMvc
             .perform(get(proposal()).with(as(anaUser)))
@@ -240,13 +380,30 @@ class ClientProposalControllerTest {
             .getContentAsString();
 
     mockMvc
-        .perform(post(proposal() + "/accept").with(as(anaUser)))
+        .perform(postJson(proposal() + "/accept", CONSENT).with(as(anaUser)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("ACCEPTED"))
-        .andExpect(jsonPath("$.acceptedAt").isNotEmpty());
+        .andExpect(jsonPath("$.acceptedAt").isNotEmpty())
+        .andExpect(jsonPath("$.contractToken").isNotEmpty());
 
     assertThat(requestStatus()).isEqualTo("CONVERTED");
-    assertThat(jdbc.queryForObject("select count(*) from contract", Integer.class)).isZero();
+    assertThat(
+            jdbc.queryForObject(
+                "select status || '|' || (vehicle_id = ?) from contract",
+                String.class,
+                van.getId()))
+        .isEqualTo("AWAITING_SIGNATURES|TRUE");
+    assertThat(jdbc.queryForObject("select count(*) from contract_item", Integer.class))
+        .isEqualTo(1);
+    assertThat(jdbc.queryForObject("select count(*) from contract_document", Integer.class))
+        .isEqualTo(1);
+    assertThat(
+            jdbc.queryForObject(
+                "select count(*) from proposal where resulting_contract_id is not null",
+                Integer.class))
+        .isEqualTo(1);
+    assertThat(jdbc.queryForObject("select status from client_driver", String.class))
+        .isEqualTo("PENDING");
     String accepted =
         mockMvc
             .perform(get(proposal()).with(as(anaUser)))
@@ -255,7 +412,7 @@ class ClientProposalControllerTest {
             .getContentAsString();
     assertThat(termsOf(accepted)).isEqualTo(termsOf(sent));
     mockMvc
-        .perform(post(proposal() + "/accept").with(as(anaUser)))
+        .perform(postJson(proposal() + "/accept", CONSENT).with(as(anaUser)))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.detail").value(message("proposal.not_current")));
   }
@@ -343,7 +500,7 @@ class ClientProposalControllerTest {
     mockMvc.perform(post(proposal() + "/decline").with(as(anaUser))).andExpect(status().isOk());
 
     mockMvc
-        .perform(post(proposal() + "/accept").with(as(anaUser)))
+        .perform(postJson(proposal() + "/accept", CONSENT).with(as(anaUser)))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.detail").value(message("proposal.not_current")));
     mockMvc
@@ -381,7 +538,7 @@ class ClientProposalControllerTest {
 
   private Map<String, Object> termsOf(String json) throws Exception {
     Map<String, Object> proposal = objectMapper.readValue(json, new TypeReference<>() {});
-    proposal.keySet().removeAll(List.of("status", "acceptedAt", "updatedAt"));
+    proposal.keySet().removeAll(List.of("status", "acceptedAt", "contractToken", "updatedAt"));
     return proposal;
   }
 

@@ -2,6 +2,7 @@ package br.com.vanep.notification.listener;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -9,7 +10,14 @@ import static org.mockito.Mockito.when;
 import br.com.vanep.client.model.ClientModel;
 import br.com.vanep.clientdriver.model.ClientDriverModel;
 import br.com.vanep.clientdriver.repository.ClientDriverRepository;
+import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contract.event.ContractCreatedEvent;
+import br.com.vanep.contract.model.ContractModel;
+import br.com.vanep.contract.repository.ContractRepository;
+import br.com.vanep.contractdocument.event.ContractDocumentEvent;
+import br.com.vanep.contractdocument.model.ContractDocumentModel;
+import br.com.vanep.contractdocument.model.TermsSnapshotFixtures;
+import br.com.vanep.contractdocument.repository.ContractDocumentRepository;
 import br.com.vanep.conversation.dto.ConversationMessageResponseDTO;
 import br.com.vanep.conversation.enums.ConversationParticipant;
 import br.com.vanep.conversation.event.ConversationMessageSentEvent;
@@ -41,6 +49,8 @@ class NotificationEventListenerTest {
   @Mock private ConversationRepository conversations;
   @Mock private ClientDriverRepository links;
   @Mock private DriverRepository drivers;
+  @Mock private ContractRepository contracts;
+  @Mock private ContractDocumentRepository contractDocuments;
 
   private NotificationEventListener listener;
   private UserModel maria;
@@ -56,7 +66,14 @@ class NotificationEventListenerTest {
     messages.setFallbackToSystemLocale(false);
     listener =
         new NotificationEventListener(
-            notifications, users, conversations, links, drivers, messages);
+            notifications,
+            users,
+            conversations,
+            links,
+            drivers,
+            contracts,
+            contractDocuments,
+            messages);
 
     maria = user(1L, "maria-uid", "Maria");
     carlos = user(2L, "carlos-uid", "Carlos");
@@ -124,15 +141,16 @@ class NotificationEventListenerTest {
   void anAcceptedProposalNotifiesTheDriver() {
     when(users.findByToken("carlos-uid")).thenReturn(Optional.of(carlos));
 
-    listener.notifyProposalAccepted(new ProposalEvent.Accepted("prop-1", "carlos-uid"));
+    listener.notifyProposalAccepted(
+        new ProposalEvent.Accepted("prop-1", "carlos-uid", "contract-1"));
 
     verify(notifications)
         .notifyUser(
             2L,
             NotificationType.PROPOSAL_ACCEPTED,
-            "Proposta aceita",
-            "O responsável aceitou a sua proposta.",
-            Map.of("proposalToken", "prop-1"));
+            "Proposta aceita, contrato gerado",
+            "O responsável aceitou a sua proposta e o contrato foi gerado. Ele aguarda as assinaturas.",
+            Map.of("proposalToken", "prop-1", "contractToken", "contract-1"));
   }
 
   @Test
@@ -222,6 +240,84 @@ class NotificationEventListenerTest {
     listener.notifyDriverReviewed(new DriverReviewEvent.Approved("driver-1"));
 
     verify(notifications, never()).notifyUser(anyLong(), any(), any(), any(), any());
+  }
+
+  @Test
+  void aDocumentReadyAfterFailureNotifiesOnlyTheClientWithDriverNameFromSnapshot() {
+    stubContractWithDocument("contract-1");
+
+    listener.notifyContractDocumentReady(
+        new ContractDocumentEvent.Ready("contract-1", true, false));
+
+    verify(notifications)
+        .notifyUser(
+            1L,
+            NotificationType.CONTRACT_DOCUMENT_READY,
+            "Seu contrato está pronto",
+            "Revise e assine o contrato com Carlos Ribeiro.",
+            Map.of("contractToken", "contract-1"));
+    verify(notifications, never()).notifyUser(eq(2L), any(), any(), any(), any());
+  }
+
+  @Test
+  void aDocumentReadyAfterSixtySecondsNotifiesOnlyTheClient() {
+    stubContractWithDocument("contract-1");
+
+    listener.notifyContractDocumentReady(
+        new ContractDocumentEvent.Ready("contract-1", false, true));
+
+    verify(notifications)
+        .notifyUser(
+            1L,
+            NotificationType.CONTRACT_DOCUMENT_READY,
+            "Seu contrato está pronto",
+            "Revise e assine o contrato com Carlos Ribeiro.",
+            Map.of("contractToken", "contract-1"));
+    verify(notifications, never()).notifyUser(eq(2L), any(), any(), any(), any());
+  }
+
+  @Test
+  void aFastDocumentReadyNotifiesNobody() {
+    listener.notifyContractDocumentReady(
+        new ContractDocumentEvent.Ready("contract-1", false, false));
+
+    verify(notifications, never()).notifyUser(anyLong(), any(), any(), any(), any());
+    verify(contracts, never()).findByToken(any());
+  }
+
+  @Test
+  void aReadyDocumentOfACancelledContractNotifiesNobody() {
+    ContractModel cancelled = new ContractModel();
+    cancelled.setId(99L);
+    cancelled.setToken("contract-1");
+    cancelled.setStatus(ContractStatus.CANCELLED);
+    when(contracts.findByToken("contract-1")).thenReturn(Optional.of(cancelled));
+
+    listener.notifyContractDocumentReady(
+        new ContractDocumentEvent.Ready("contract-1", true, false));
+
+    verify(notifications, never()).notifyUser(anyLong(), any(), any(), any(), any());
+    verify(contractDocuments, never()).findByContractId(anyLong());
+  }
+
+  private void stubContractWithDocument(String contractToken) {
+    stubContractWithDocument(contractToken, ContractStatus.AWAITING_SIGNATURES);
+  }
+
+  private void stubContractWithDocument(String contractToken, ContractStatus status) {
+    ClientDriverModel link = new ClientDriverModel();
+    link.setClient(mariaClient);
+    link.setDriver(carlosDriver);
+    ContractModel contract = new ContractModel();
+    contract.setId(99L);
+    contract.setToken(contractToken);
+    contract.setStatus(status);
+    contract.setClientDriver(link);
+    ContractDocumentModel document = new ContractDocumentModel();
+    document.setContractId(99L);
+    document.setTermsSnapshot(TermsSnapshotFixtures.oneDependent());
+    when(contracts.findByToken(contractToken)).thenReturn(Optional.of(contract));
+    when(contractDocuments.findByContractId(99L)).thenReturn(Optional.of(document));
   }
 
   private ConversationModel conversation() {

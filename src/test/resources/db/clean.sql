@@ -19,6 +19,8 @@ delete from proposal;
 delete from service_request_day;
 delete from service_request_item;
 delete from service_request;
+delete from contract_document;
+delete from contract_template;
 delete from contract_item;
 delete from contract;
 delete from family_match;

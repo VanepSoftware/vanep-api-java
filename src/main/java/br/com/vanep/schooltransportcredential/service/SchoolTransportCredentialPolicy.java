@@ -74,22 +74,34 @@ public class SchoolTransportCredentialPolicy {
       LocalDate date) {
     List<CredentialDTO> credentials = new ArrayList<>();
     Set<CredentialRequirement> failed = EnumSet.noneOf(CredentialRequirement.class);
+    Set<CredentialRequirement> inReview = EnumSet.noneOf(CredentialRequirement.class);
     for (CredentialRequirement requirement : CredentialRequirement.values()) {
-      Optional<DocumentSubmission> satisfying =
-          findSatisfying(
-              requirement,
-              submissionsOf(requirement, cnhs, driverDocuments, vehicleDocuments),
-              date);
+      List<DocumentSubmission> submissions =
+          submissionsOf(requirement, cnhs, driverDocuments, vehicleDocuments);
+      Optional<DocumentSubmission> satisfying = findSatisfying(requirement, submissions, date);
       satisfying.ifPresent(
           submission ->
               credentials.add(
                   new CredentialDTO(requirement, submission.number(), submission.expiresOn())));
       if (satisfying.isEmpty() && !requirement.isOptional()) {
         failed.add(requirement);
+        if (submissions.stream().anyMatch(submission -> awaitsReview(submission, date))) {
+          inReview.add(requirement);
+        }
       }
     }
     return new SchoolTransportCredentialsDTO(
-        List.copyOf(credentials), Collections.unmodifiableSet(failed));
+        List.copyOf(credentials),
+        Collections.unmodifiableSet(failed),
+        Collections.unmodifiableSet(inReview));
+  }
+
+  // Approval alone would make it valid; a blank expiry is the reviewer's to fill in.
+  static boolean awaitsReview(DocumentSubmission submission, LocalDate date) {
+    return submission.getReview().getStatus() == DocumentStatus.PENDING
+        && submission.getReviewedFile() != null
+        && (submission.expiresOn() == null || isValidOn(submission.expiresOn(), date))
+        && !lacksSchoolTransportCategory(submission);
   }
 
   public Optional<DocumentSubmission> findSatisfying(

@@ -1,6 +1,7 @@
 package br.com.vanep.proposal.controller;
 
 import br.com.vanep.auth.security.SecurityHelper;
+import br.com.vanep.proposal.dto.ProposalAcceptRequestDTO;
 import br.com.vanep.proposal.dto.ProposalAdjustmentRequestDTO;
 import br.com.vanep.proposal.dto.ProposalDeclineRequestDTO;
 import br.com.vanep.proposal.dto.ProposalResponseDTO;
@@ -44,8 +45,11 @@ public class ClientProposalController {
 
   @PostMapping("/proposals/{token}/accept")
   @PreAuthorize("isAuthenticated()")
-  public ProposalResponseDTO accept(Authentication authentication, @PathVariable String token) {
-    return service.accept(SecurityHelper.requireCallerUid(authentication), token);
+  public ProposalResponseDTO accept(
+      Authentication authentication,
+      @PathVariable String token,
+      @Valid @RequestBody(required = false) ProposalAcceptRequestDTO request) {
+    return service.accept(SecurityHelper.requireCallerUid(authentication), token, request);
   }
 
   @PostMapping("/proposals/{token}/decline")

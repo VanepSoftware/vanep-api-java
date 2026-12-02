@@ -62,6 +62,7 @@ public interface ProposalRepository extends JpaRepository<ProposalModel, Long> {
   @Query(
       """
       select proposal.serviceRequest.id as serviceRequestId, proposal.token as token,
+        proposal.clientDriver.driver.id as driverId, proposal.vehicleId as vehicleId,
         proposal.version as version, proposal.status as status,
         proposal.totalAmount as totalAmount, proposal.installments as installments,
         proposal.validUntil as validUntil, proposal.startsOn as startsOn,
@@ -79,6 +80,10 @@ public interface ProposalRepository extends JpaRepository<ProposalModel, Long> {
     Long getServiceRequestId();
 
     String getToken();
+
+    Long getDriverId();
+
+    Long getVehicleId();
 
     Integer getVersion();
 
@@ -131,6 +136,17 @@ public interface ProposalRepository extends JpaRepository<ProposalModel, Long> {
         and proposal.validUntil > :now
       """)
   int accept(Long id, Instant now);
+
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(
+      """
+      update ProposalModel proposal
+      set proposal.resultingContractId = :contractId, proposal.updatedAt = instant
+      where proposal.id = :id
+        and proposal.status = br.com.vanep.proposal.enums.ProposalStatus.ACCEPTED
+        and proposal.resultingContractId is null
+      """)
+  int recordResultingContract(Long id, Long contractId);
 
   @Modifying(flushAutomatically = true, clearAutomatically = true)
   @Query(

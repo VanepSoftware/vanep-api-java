@@ -68,6 +68,9 @@ public class ContractModel {
   @Column(name = "supersedes_contract_id")
   private Long supersedesContractId;
 
+  @Column(name = "vehicle_id", updatable = false)
+  private Long vehicleId;
+
   // A Set, not a List: Hibernate can fetch it together with each item's slot list.
   @OneToMany(mappedBy = "contract", cascade = CascadeType.ALL)
   private Set<ContractItemModel> items = new LinkedHashSet<>();

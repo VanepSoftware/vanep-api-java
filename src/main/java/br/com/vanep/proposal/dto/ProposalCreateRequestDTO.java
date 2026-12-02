@@ -1,7 +1,7 @@
 package br.com.vanep.proposal.dto;
 
-import br.com.vanep.proposal.enums.ProposalAdjustmentPolicy;
-import br.com.vanep.proposal.enums.ProposalCancellationPolicy;
+import br.com.vanep.shared.enums.AdjustmentPolicy;
+import br.com.vanep.shared.enums.CancellationPolicy;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
@@ -34,8 +34,8 @@ public record ProposalCreateRequestDTO(
     @DecimalMin(value = "0", message = "{proposal.enrollment_fee.invalid}")
         @Digits(integer = 10, fraction = 2, message = "{proposal.amount.scale}")
         BigDecimal enrollmentFee,
-    @NotNull ProposalAdjustmentPolicy adjustmentPolicy,
-    @NotNull ProposalCancellationPolicy cancellationPolicy,
+    @NotNull AdjustmentPolicy adjustmentPolicy,
+    @NotNull CancellationPolicy cancellationPolicy,
     @NotBlank String vehicleToken,
     @Min(value = 1, message = "{proposal.valid_days.invalid}")
         @Max(value = 7, message = "{proposal.valid_days.invalid}")

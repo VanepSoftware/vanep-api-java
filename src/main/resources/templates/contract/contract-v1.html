@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="pt-BR">
+<head>
+  <meta charset="UTF-8"/>
+  <title>Contrato de prestação de serviço de transporte escolar</title>
+  <style>
+    @page {
+      size: A4;
+      margin: 2cm 2cm 2.4cm 2cm;
+      @bottom-left {
+        content: "Modelo provisório, pendente de revisão jurídica";
+        font-family: 'Noto Sans';
+        font-size: 12pt;
+        color: #555555;
+      }
+      @bottom-right {
+        content: "Página " counter(page) " de " counter(pages);
+        font-family: 'Noto Sans';
+        font-size: 12pt;
+        color: #555555;
+      }
+    }
+    body { font-family: 'Noto Sans'; font-size: 12pt; line-height: 1.45; color: #1A1A1A; }
+    h1 { font-size: 17pt; text-align: center; margin: 0 0 4pt 0; letter-spacing: 0.3pt; }
+    h2 { font-size: 13pt; margin: 18pt 0 6pt 0; padding-bottom: 3pt; border-bottom: 1px solid #9AA3AD; page-break-after: avoid; }
+    h3 { font-size: 12pt; margin: 12pt 0 3pt 0; page-break-after: avoid; }
+    p { margin: 3pt 0; text-align: justify; }
+    .header { text-align: center; margin-bottom: 14pt; }
+    .header p { text-align: center; margin: 1pt 0; }
+    .muted { color: #555555; }
+    .nowrap { white-space: nowrap; }
+    .item { display: table; width: 100%; margin: 3pt 0; page-break-inside: avoid; }
+    .item .n { display: table-cell; width: 32pt; font-weight: bold; vertical-align: top; }
+    .item .t { display: table-cell; text-align: justify; vertical-align: top; }
+    table { border-collapse: collapse; width: 100%; margin: 4pt 0; }
+    th, td { border: 1px solid #C9CED4; padding: 4pt 6pt; text-align: left; vertical-align: top; font-size: 12pt; }
+    th { background-color: #EEF1F4; }
+    .summary th { width: 32%; }
+    .form { margin-bottom: 8pt; }
+    .form th { width: 38%; }
+    .schedule th, .schedule td { text-align: center; }
+    .schedule th:first-child, .schedule td:first-child { text-align: left; width: 40%; }
+    .student { page-break-inside: avoid; margin: 8pt 0 12pt 0; }
+    .signatures { page-break-inside: avoid; margin-top: 18pt; }
+    .annex { page-break-before: always; }
+  </style>
+</head>
+<body th:with="terms=${contract.terms}">
+
+<div class="header">
+  <h1>CONTRATO DE PRESTAÇÃO DE SERVIÇO DE TRANSPORTE ESCOLAR</h1>
+  <p><strong>Contrato nº <th:block th:text="${contract.contractToken}">token</th:block></strong></p>
+  <p class="muted">
+    Gerado em <th:block th:text="${#temporals.format(contract.generatedAt.atZone(zone), 'dd/MM/yyyy HH:mm')}">01/01/2027 10:00</th:block>
+    pela plataforma Vanep, a partir da proposta <th:block th:text="${contract.proposal.token}">token</th:block>,
+    versão <th:block th:text="${contract.proposal.version}">1</th:block>, aceita em
+    <th:block th:text="${#temporals.format(contract.proposal.acceptedAt.atZone(zone), 'dd/MM/yyyy HH:mm')}">01/01/2027 10:00</th:block>.
+  </p>
+</div>
+
+<h2>Quadro-resumo</h2>
+<table class="summary">
+  <tr><th>Contratante</th><td><th:block th:text="${contract.client.name}">nome</th:block>, CPF <th:block th:replace="~{::cpf(${contract.client.cpf})}">cpf</th:block></td></tr>
+  <tr><th>Contratado</th><td><th:block th:text="${contract.driver.name}">nome</th:block>, CPF <th:block th:replace="~{::cpf(${contract.driver.cpf})}">cpf</th:block></td></tr>
+  <tr><th>Veículo</th><td><th:block th:text="${contract.vehicle.brand + ' ' + contract.vehicle.model}">marca modelo</th:block>, placa <th:block th:text="${contract.vehicle.plate}">ABC1D23</th:block></td></tr>
+  <tr><th>Alunos</th><td th:text="${#strings.listJoin(contract.items.![dependentName], ', ')}">alunos</td></tr>
+  <tr><th>Período</th><td><th:block th:text="${#temporals.format(terms.startsOn, 'dd/MM/yyyy')}">01/02/2027</th:block> a <th:block th:text="${#temporals.format(terms.endsOn, 'dd/MM/yyyy')}">15/12/2027</th:block></td></tr>
+  <tr><th>Valor total</th><td>R$ <th:block th:text="${#numbers.formatDecimal(terms.totalAmount, 1, 'POINT', 2, 'COMMA')}">4.200,00</th:block></td></tr>
+  <tr><th>Parcelas</th><td><th:block th:text="${terms.installments}">12</th:block> de R$ <th:block th:text="${#numbers.formatDecimal(terms.installmentAmount, 1, 'POINT', 2, 'COMMA')}">350,00</th:block><th:block th:if="${terms.lastInstallmentAmount != null and terms.lastInstallmentAmount.compareTo(terms.installmentAmount) != 0}">, a última de R$ <th:block th:text="${#numbers.formatDecimal(terms.lastInstallmentAmount, 1, 'POINT', 2, 'COMMA')}">350,00</th:block></th:block>, com vencimento no dia <th:block th:text="${terms.dueDay}">5</th:block></td></tr>
+  <tr th:if="${terms.enrollmentFee != null and terms.enrollmentFee.signum() > 0}"><th>Taxa de reserva</th><td>R$ <th:block th:text="${#numbers.formatDecimal(terms.enrollmentFee, 1, 'POINT', 2, 'COMMA')}">100,00</th:block></td></tr>
+  <tr><th>Reajuste</th><td th:switch="${terms.adjustmentPolicy.name()}"><span th:case="'NONE'">Preço fixo, sem reajuste</span><span th:case="'IPCA_AT_RENEWAL'">Preço fixo; IPCA só na renovação</span></td></tr>
+  <tr><th>Rescisão</th><td th:switch="${terms.cancellationPolicy.name()}"><span th:case="'NOTICE_30_DAYS'">Aviso prévio de 30 dias, sem multa</span><span th:case="'NOTICE_30_DAYS_WITH_FEE'">Aviso prévio de 30 dias; multa de 10% do saldo, limitada a uma parcela, se o contratante rescindir</span></td></tr>
+</table>
+
+<h2>Cláusulas gerais</h2>
+
+<h3>1. Das partes</h3>
+<!--/* The PDF renderer writes the text of an inline element apart from the bare text around it, so a value in a span ends up out of order for copy, search and screen readers. Values go as plain text (th:block); where a span is needed, all the text of the item goes in sibling spans. */-->
+<div class="item"><span class="n">1.1</span><div class="t"><strong>CONTRATANTE:</strong><span> <th:block th:text="${contract.client.name}">nome</th:block>,
+  CPF <th:block th:replace="~{::cpf(${contract.client.cpf})}">cpf</th:block>,
+  e-mail </span><span class="nowrap" th:text="${contract.client.email}">e-mail</span><span><th:block th:if="${contract.client.phone != null and !contract.client.phone.isBlank()}">,
+  telefone <th:block th:replace="~{::phone(${contract.client.phone})}">telefone</th:block></th:block>,
+  residente e domiciliado em <th:block th:replace="~{::address(${contract.client.address})}">endereço</th:block>,
+  responsável legal pelos alunos do Anexo I.</span></div></div>
+<div class="item"><span class="n">1.2</span><div class="t"><strong>CONTRATADO:</strong> <th:block th:text="${contract.driver.name}">nome</th:block>,
+  CPF <th:block th:replace="~{::cpf(${contract.driver.cpf})}">cpf</th:block><th:block th:if="${contract.driver.cnpj != null and !contract.driver.cnpj.isBlank()}">,
+  inscrito no CNPJ sob nº <th:block th:replace="~{::cnpj(${contract.driver.cnpj})}">cnpj</th:block></th:block>,
+  Carteira Nacional de Habilitação de categoria <th:block th:text="${contract.driver.cnhCategory}">D</th:block>,
+  residente e domiciliado em <th:block th:replace="~{::address(${contract.driver.address})}">endereço</th:block>.</div></div>
+<div class="item"><span class="n">1.3</span><div class="t"><strong>VEÍCULO:</strong> <th:block th:text="${contract.vehicle.brand}">marca</th:block>
+  <th:block th:text="${contract.vehicle.model}">modelo</th:block>,
+  ano <th:block th:text="${contract.vehicle.manufactureYear}">2022</th:block>,
+  cor <th:block th:text="${contract.vehicle.color}">branca</th:block>,
+  placa <th:block th:text="${contract.vehicle.plate}">ABC1D23</th:block>,
+  capacidade de <th:block th:text="${contract.vehicle.capacity}">15</th:block> passageiros.</div></div>
+<div class="item"><span class="n">1.4</span><div class="t">As credenciais de transporte escolar do CONTRATADO e do veículo, conferidas no aceite (Código de Trânsito Brasileiro, arts. 136 e 138), estão no Anexo II.</div></div>
+
+<h3>2. Do objeto</h3>
+<div class="item"><span class="n">2.1</span><div class="t">O CONTRATADO prestará ao CONTRATANTE o serviço de transporte escolar dos alunos do Anexo I, entre o endereço de embarque e a escola, nos dias e trechos indicados nele.</div></div>
+<div class="item"><span class="n">2.2</span><div class="t">Os horários de embarque do Anexo I são os previstos no aceite. O CONTRATADO pode ajustá-los conforme a rota, informando o CONTRATANTE pelo aplicativo, garantindo a chegada à escola antes do início do turno e a saída após o término.</div></div>
+
+<h3>3. Do prazo</h3>
+<div class="item"><span class="n">3.1</span><div class="t">O serviço será prestado de <th:block th:text="${#temporals.format(terms.startsOn, 'dd/MM/yyyy')}">01/02/2027</th:block>
+  a <th:block th:text="${#temporals.format(terms.endsOn, 'dd/MM/yyyy')}">15/12/2027</th:block>, nos dias letivos da escola de cada aluno.</div></div>
+
+<h3>4. Do preço e do pagamento</h3>
+<div class="item"><span class="n">4.1</span><div class="t">Pelo serviço de todo o período, o CONTRATANTE pagará o total de
+  R$ <th:block th:text="${#numbers.formatDecimal(terms.totalAmount, 1, 'POINT', 2, 'COMMA')}">4.200,00</th:block>,
+  em <th:block th:text="${terms.installments}">12</th:block> parcelas mensais de
+  R$ <th:block th:text="${#numbers.formatDecimal(terms.installmentAmount, 1, 'POINT', 2, 'COMMA')}">350,00</th:block><th:block th:if="${terms.lastInstallmentAmount != null and terms.lastInstallmentAmount.compareTo(terms.installmentAmount) != 0}">,
+  sendo a última de R$ <th:block th:text="${#numbers.formatDecimal(terms.lastInstallmentAmount, 1, 'POINT', 2, 'COMMA')}">350,00</th:block></th:block>,
+  com vencimento no dia <th:block th:text="${terms.dueDay}">5</th:block> de cada mês.</div></div>
+<div class="item"><span class="n">4.2</span><div class="t">As parcelas são o preço de todo o período dividido em partes: são devidas também nos meses de férias escolares e não têm desconto pelas faltas do aluno.</div></div>
+<div class="item" th:if="${terms.enrollmentFee != null and terms.enrollmentFee.signum() > 0}"><span class="n">4.3</span><div class="t">O CONTRATANTE paga uma taxa de reserva de
+  R$ <th:block th:text="${#numbers.formatDecimal(terms.enrollmentFee, 1, 'POINT', 2, 'COMMA')}">100,00</th:block>,
+  que garante a vaga dos alunos no período. A taxa é devolvida integralmente se o CONTRATANTE exercer o direito de arrependimento da Cláusula 8.</div></div>
+
+<h3>5. Do atraso no pagamento</h3>
+<div class="item"><span class="n">5.1</span><div class="t">A parcela paga depois do vencimento terá multa de 2% (dois por cento) do valor da parcela e juros de mora de 1% (um por cento) ao mês, proporcionais aos dias de atraso (Código de Defesa do Consumidor, art. 52, § 1º).</div></div>
+
+<h3>6. Do reajuste</h3>
+<div class="item"><span class="n">6.1</span><div class="t" th:switch="${terms.adjustmentPolicy.name()}"><span th:case="'NONE'">O preço é fixo durante todo o período deste contrato e não será reajustado.</span><span th:case="'IPCA_AT_RENEWAL'">O preço é fixo durante todo o período deste contrato. Em caso de renovação, o novo valor poderá ser corrigido pela variação acumulada do IPCA desde o início deste contrato, mediante novo aceite do CONTRATANTE.</span></div></div>
+<div class="item"><span class="n">6.2</span><div class="t">Nenhuma das partes pode alterar o preço sozinha durante o período (Código de Defesa do Consumidor, art. 51, X).</div></div>
+
+<h3>7. Da rescisão</h3>
+<div class="item"><span class="n">7.1</span><div class="t" th:switch="${terms.cancellationPolicy.name()}"><span th:case="'NOTICE_30_DAYS'">Qualquer das partes pode rescindir este contrato com aviso prévio de 30 (trinta) dias. O CONTRATANTE paga apenas o serviço prestado até o fim do aviso, sem multa.</span><span th:case="'NOTICE_30_DAYS_WITH_FEE'">Qualquer das partes pode rescindir este contrato com aviso prévio de 30 (trinta) dias. Na rescisão pelo CONTRATANTE, além do serviço prestado até o fim do aviso, é devida multa de 10% (dez por cento) do saldo restante do contrato, limitada ao valor de uma parcela.</span></div></div>
+<div class="item"><span class="n">7.2</span><div class="t">Não há multa para o CONTRATANTE quando a rescisão decorrer de falha do CONTRATADO na prestação do serviço ou de credencial de transporte escolar vencida, suspensa ou cassada.</div></div>
+<div class="item"><span class="n">7.3</span><div class="t">O atraso de pagamento por mais de 30 (trinta) dias é justa causa: o CONTRATADO pode rescindir este contrato com aviso de 10 (dez) dias e cobrar as parcelas vencidas e o serviço prestado até a rescisão.</div></div>
+
+<h3>8. Do direito de arrependimento</h3>
+<div class="item"><span class="n">8.1</span><div class="t">O CONTRATANTE pode desistir deste contrato em até 7 (sete) dias contados da assinatura, sem qualquer multa, pagando apenas os dias de serviço já prestados e recebendo de volta a taxa de reserva, se houver (Código de Defesa do Consumidor, art. 49).</div></div>
+
+<h3>9. Da regulamentação local</h3>
+<div class="item"><span class="n">9.1</span><div class="t">O CONTRATADO declara cumprir a regulamentação de transporte escolar do município onde presta o serviço, inclusive a autorização municipal que ela exigir, e manter válidas, durante todo o contrato, as credenciais do Anexo II.</div></div>
+<div class="item" th:each="credential : ${contract.credentials}" th:if="${credential.requirement.name() == 'MUNICIPAL_AUTHORIZATION' and credential.number != null and !credential.number.isBlank()}"><span class="n">9.2</span><div class="t">Autorização municipal nº <th:block th:text="${credential.number}">número</th:block><th:block th:if="${credential.validUntil != null}">,
+  válida até <th:block th:text="${#temporals.format(credential.validUntil, 'dd/MM/yyyy')}">31/12/2027</th:block></th:block>.</div></div>
+
+<h3>10. Da substituição do veículo ou do condutor</h3>
+<div class="item"><span class="n">10.1</span><div class="t">Em caso de defeito, manutenção ou impedimento eventual, o CONTRATADO pode prestar o serviço temporariamente com outro veículo ou outro condutor, desde que tenham as credenciais de transporte escolar válidas, avisando o CONTRATANTE antes do transporte.</div></div>
+<div class="item"><span class="n">10.2</span><div class="t">A substituição definitiva depende de aditivo a este contrato.</div></div>
+
+<h3>11. Da responsabilidade pelo transporte</h3>
+<div class="item"><span class="n">11.1</span><div class="t">O CONTRATADO responde pelos danos sofridos pelos alunos durante o transporte, do embarque ao desembarque (Código Civil, art. 734).</div></div>
+
+<h3>12. Dos dados pessoais dos alunos</h3>
+<div class="item"><span class="n">12.1</span><div class="t">O CONTRATANTE, como responsável legal, consentiu em
+  <th:block th:text="${#temporals.format(contract.consent.childDataConsentAt.atZone(zone), 'dd/MM/yyyy HH:mm')}">01/01/2027 10:00</th:block>
+  com o compartilhamento dos dados dos alunos com o CONTRATADO (Lei Geral de Proteção de Dados, art. 14).</div></div>
+<div class="item"><span class="n">12.2</span><div class="t">São compartilhados apenas os dados necessários ao transporte: nome, data de nascimento, escola, endereço de embarque, dias, trechos e horários.</div></div>
+<div class="item"><span class="n">12.3</span><div class="t">O CONTRATADO usa esses dados somente para prestar o serviço deste contrato e os apaga ao fim dele, salvo os que a lei o obrigue a guardar.</div></div>
+
+<h3>13. Das alterações</h3>
+<div class="item"><span class="n">13.1</span><div class="t">A mudança da escola, do endereço de embarque, dos dias ou dos trechos dos alunos só vale por aditivo a este contrato, aceito pelas duas partes.</div></div>
+<div class="item"><span class="n">13.2</span><div class="t">A mudança dos horários de embarque segue o item 2.2 e não depende de aditivo.</div></div>
+
+<h3>14. Da assinatura eletrônica</h3>
+<div class="item"><span class="n">14.1</span><div class="t">As partes admitem como válida a assinatura deste contrato por meio eletrônico, nos termos da Medida Provisória nº 2.200-2/2001, art. 10, § 2º.</div></div>
+
+<h3>15. Da plataforma Vanep</h3>
+<div class="item"><span class="n">15.1</span><div class="t">A Vanep fornece a plataforma em que as partes se encontraram e firmaram este contrato e não presta o serviço de transporte. As regras de uso da plataforma estão nos Termos de Uso da Vanep.</div></div>
+
+<h3>16. Do foro</h3>
+<div class="item"><span class="n">16.1</span><div class="t">Fica eleito o foro do domicílio do CONTRATANTE para resolver qualquer questão deste contrato.</div></div>
+
+<div class="signatures">
+  <p><th:block th:text="${contract.client.address.cityName}">cidade</th:block>/<th:block th:text="${contract.client.address.stateUf}">UF</th:block>,
+    <th:block th:text="${#temporals.format(contract.generatedAt.atZone(zone), 'dd/MM/yyyy')}">01/01/2027</th:block>.</p>
+  <p><strong>CONTRATANTE:</strong> <th:block th:text="${contract.client.name}">nome</th:block>, CPF <th:block th:replace="~{::cpf(${contract.client.cpf})}">cpf</th:block></p>
+  <p><strong>CONTRATADO:</strong> <th:block th:text="${contract.driver.name}">nome</th:block>, CPF <th:block th:replace="~{::cpf(${contract.driver.cpf})}">cpf</th:block></p>
+  <p>As partes assinam este contrato eletronicamente pela plataforma Vanep, nos termos do art. 10, §2º, da MP 2.200-2/2001. A data, a hora e a identificação de cada assinatura ficam registradas na plataforma, junto do código de verificação deste documento.</p>
+</div>
+
+<div class="annex">
+  <h2>Anexo I — Alunos e serviço</h2>
+  <div class="student" th:each="item : ${contract.items}">
+    <h3 th:text="${'Aluno ' + itemStat.count}">Aluno 1</h3>
+    <table class="form">
+      <tr><th>Nome</th><td th:text="${item.dependentName}">aluno</td></tr>
+      <tr th:if="${item.dependentBirthDate != null}"><th>Data de nascimento</th><td th:text="${#temporals.format(item.dependentBirthDate, 'dd/MM/yyyy')}">01/01/2018</td></tr>
+      <tr><th>Escola</th><td th:text="${item.schoolName}">escola</td></tr>
+      <tr><th>Embarque e desembarque</th><td><th:block th:replace="~{::address(${item.pickup})}">endereço</th:block></td></tr>
+    </table>
+    <table class="schedule">
+      <tr><th>Dia</th><th>Ida</th><th>Volta</th></tr>
+      <th:block th:each="day : ${ {'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'} }"
+          th:with="outbound=${item.slots.?[weekday.name() == '__${day}__' and leg.name() == 'OUTBOUND']}, inbound=${item.slots.?[weekday.name() == '__${day}__' and leg.name() == 'RETURN']}">
+      <tr th:if="${!outbound.isEmpty() or !inbound.isEmpty()}">
+        <td th:switch="${day}">
+          <span th:case="'MONDAY'">Segunda-feira</span>
+          <span th:case="'TUESDAY'">Terça-feira</span>
+          <span th:case="'WEDNESDAY'">Quarta-feira</span>
+          <span th:case="'THURSDAY'">Quinta-feira</span>
+          <span th:case="'FRIDAY'">Sexta-feira</span>
+          <span th:case="'SATURDAY'">Sábado</span>
+          <span th:case="'SUNDAY'">Domingo</span>
+        </td>
+        <td><th:block th:replace="~{::leg(${outbound})}">turno</th:block></td>
+        <td><th:block th:replace="~{::leg(${inbound})}">turno</th:block></td>
+      </tr>
+      </th:block>
+    </table>
+  </div>
+
+  <h2>Anexo II — Credenciais conferidas no aceite</h2>
+  <table>
+    <tr><th>Credencial</th><th>Número</th><th>Validade</th></tr>
+    <tr th:each="credential : ${contract.credentials}">
+      <td th:switch="${credential.requirement.name()}">
+        <span th:case="'DRIVER_LICENSE'">Carteira Nacional de Habilitação</span>
+        <span th:case="'SCHOOL_DRIVER_COURSE'">Curso de condutor de transporte escolar</span>
+        <span th:case="'CRIMINAL_RECORD'">Certidão negativa criminal</span>
+        <span th:case="'VEHICLE_REGISTRATION'">Certificado de registro e licenciamento do veículo</span>
+        <span th:case="'VEHICLE_INSPECTION'">Vistoria do veículo</span>
+        <span th:case="'SCHOOL_VEHICLE_AUTHORIZATION'">Autorização do veículo para transporte escolar</span>
+        <span th:case="'MUNICIPAL_AUTHORIZATION'">Autorização municipal</span>
+        <span th:case="*" th:text="${credential.requirement.name()}">credencial</span>
+      </td>
+      <td th:text="${credential.number != null and !credential.number.isBlank() ? credential.number : '—'}">número</td>
+      <td th:text="${credential.validUntil != null ? #temporals.format(credential.validUntil, 'dd/MM/yyyy') : 'sem validade'}">validade</td>
+    </tr>
+  </table>
+</div>
+
+<th:block th:if="${false}">
+<th:block th:fragment="cpf(value)"><th:block th:text="${value.matches('\d{11}') ? value.substring(0, 3) + '.' + value.substring(3, 6) + '.' + value.substring(6, 9) + '-' + value.substring(9) : value}">cpf</th:block></th:block>
+<th:block th:fragment="phone(value)"><th:block th:text="${value.matches('\d{11}') ? '(' + value.substring(0, 2) + ') ' + value.substring(2, 7) + '-' + value.substring(7) : (value.matches('\d{10}') ? '(' + value.substring(0, 2) + ') ' + value.substring(2, 6) + '-' + value.substring(6) : value)}">telefone</th:block></th:block>
+<th:block th:fragment="cnpj(value)"><th:block th:text="${value.matches('\d{14}') ? value.substring(0, 2) + '.' + value.substring(2, 5) + '.' + value.substring(5, 8) + '/' + value.substring(8, 12) + '-' + value.substring(12) : value}">cnpj</th:block></th:block>
+<th:block th:fragment="address(address)"><th:block th:text="${address.street}">rua</th:block><th:block th:if="${address.number != null and !address.number.isBlank()}">, <th:block th:text="${address.number}">número</th:block></th:block><th:block th:if="${address.complement != null and !address.complement.isBlank()}">, <th:block th:text="${address.complement}">complemento</th:block></th:block><th:block th:if="${address.neighborhood != null and !address.neighborhood.isBlank()}">, <th:block th:text="${address.neighborhood}">bairro</th:block></th:block>, <th:block th:text="${address.cityName}">cidade</th:block>/<th:block th:text="${address.stateUf}">UF</th:block><th:block th:if="${address.zipCode != null and !address.zipCode.isBlank()}">, CEP <th:block th:text="${address.zipCode.matches('\d{8}') ? address.zipCode.substring(0, 5) + '-' + address.zipCode.substring(5) : address.zipCode}">CEP</th:block></th:block></th:block>
+<th:block th:fragment="leg(slots)"><th:block th:text="${slots.isEmpty() or slots[0].pickupTime == null ? '—' : #temporals.format(slots[0].pickupTime, 'HH:mm')}">07:00</th:block></th:block>
+</th:block>
+
+</body>
+</html>

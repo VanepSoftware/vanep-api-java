@@ -156,6 +156,7 @@ public class DataSeeder implements ApplicationRunner {
     contractSeeder.seed();
     serviceRequestSeeder.seed();
     proposalSeeder.seed();
+    proposalSeeder.seedAcceptedProposal();
     driverRatingSeeder.seed();
     clientRatingSeeder.seed();
     tripSeeder.seed();
@@ -325,7 +326,9 @@ public class DataSeeder implements ApplicationRunner {
             new ClientSeed("Bruno Lima", "bruno.lima@seed.vanep.com.br", "52998224725", null),
             new ClientSeed("Carla Nunes", "carla.nunes@seed.vanep.com.br", "11144477735", null),
             new ClientSeed("Diego Alves", "diego.alves@seed.vanep.com.br", "12345678909", null),
-            new ClientSeed("Elena Rocha", "elena.rocha@seed.vanep.com.br", "86288366757", null));
+            new ClientSeed("Elena Rocha", "elena.rocha@seed.vanep.com.br", "86288366757", null),
+            new ClientSeed(
+                "Fernanda Dias", "fernanda.dias@seed.vanep.com.br", "74185296355", "61987650002"));
 
     RoleModel clientRole = roles.findByRoleName(RoleName.CLIENT).orElseThrow();
     for (ClientSeed seed : seeds) {
