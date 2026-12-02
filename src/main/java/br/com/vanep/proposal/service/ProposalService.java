@@ -60,16 +60,12 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.context.MessageSource;
-import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Limit;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class ProposalService {
@@ -99,7 +95,6 @@ public class ProposalService {
   private final ProposalMapper mapper;
   private final TransactionTemplate transactions;
   private final ApplicationEventPublisher events;
-  private final MessageSource messages;
 
   public ProposalService(
       ProposalRepository proposals,
@@ -122,8 +117,7 @@ public class ProposalService {
       ProposalSlotsPolicy slotsPolicy,
       ProposalMapper mapper,
       TransactionTemplate transactions,
-      ApplicationEventPublisher events,
-      MessageSource messages) {
+      ApplicationEventPublisher events) {
     this.proposals = proposals;
     this.adjustments = adjustments;
     this.requests = requests;
@@ -145,7 +139,6 @@ public class ProposalService {
     this.mapper = mapper;
     this.transactions = transactions;
     this.events = events;
-    this.messages = messages;
   }
 
   @Transactional
@@ -199,7 +192,7 @@ public class ProposalService {
     ServiceRequestModel request =
         requests
             .findByTokenAndClientId(requestToken, client.getId())
-            .orElseThrow(() -> notFound("service_request.not_found"));
+            .orElseThrow(() -> ApiProblemException.notFound("service_request.not_found"));
     List<ProposalModel> chain = proposals.findChainByServiceRequestId(request.getId());
     Related related = relatedTo(request, chain);
     return chain.stream()
@@ -292,7 +285,7 @@ public class ProposalService {
     ClientModel client = requireCallerClient(callerUid);
     ProposalModel proposal = requireOfClient(client, token);
     if (!StringUtils.hasText(body.suggestedValue()) && !StringUtils.hasText(body.note())) {
-      throw unprocessableContent("proposal.adjustment.empty");
+      throw ApiProblemException.unprocessable("proposal.adjustment.empty");
     }
     ensureCurrent(proposal);
 
@@ -329,7 +322,7 @@ public class ProposalService {
               closeAndReopenRequest(
                   proposals.findById(id).orElseThrow(), ProposalStatus.EXPIRED, now));
       return true;
-    } catch (ResponseStatusException changedMeanwhile) {
+    } catch (ApiProblemException changedMeanwhile) {
       log.debug("Proposal {} changed before it expired; skipped.", id);
       return false;
     } catch (RuntimeException unexpected) {
@@ -378,7 +371,7 @@ public class ProposalService {
     boolean overdue =
         request.getStatus() == ServiceRequestStatus.OPEN && !request.getExpiresAt().isAfter(now);
     if (!open || overdue) {
-      throw conflict("proposal.request.not_open");
+      throw ApiProblemException.conflict("proposal.request.not_open");
     }
   }
 
@@ -387,7 +380,7 @@ public class ProposalService {
         .validate(body.startsOn(), body.endsOn(), body.totalAmount(), body.installments())
         .ifPresent(
             violation -> {
-              throw unprocessableContent(messageKey(violation));
+              throw ApiProblemException.unprocessable(messageKey(violation));
             });
   }
 
@@ -411,10 +404,10 @@ public class ProposalService {
     boolean sameDependents =
         offered.size() == idsByToken.size() && Set.copyOf(offered).equals(idsByToken.keySet());
     if (!sameDependents) {
-      throw unprocessableContent("proposal.items.mismatch");
+      throw ApiProblemException.unprocessable("proposal.items.mismatch");
     }
     if (dependents.findAllById(requestedIds).size() < requestedIds.size()) {
-      throw unprocessableContent("proposal.item.dependent_unavailable");
+      throw ApiProblemException.unprocessable("proposal.item.dependent_unavailable");
     }
     return idsByToken;
   }
@@ -424,7 +417,7 @@ public class ProposalService {
       Map<String, Long> requestedIds,
       List<ProposalItemRequestDTO> items) {
     if (!slotsPolicy.offersOnlyRequestedLegs(request, requestedIds, items)) {
-      throw unprocessableContent("proposal.slots.not_requested");
+      throw ApiProblemException.unprocessable("proposal.slots.not_requested");
     }
   }
 
@@ -433,7 +426,7 @@ public class ProposalService {
         .findByToken(vehicleToken)
         .filter(vehicle -> vehicle.isActive())
         .filter(vehicle -> vehicle.getDriver().getId().equals(driver.getId()))
-        .orElseThrow(() -> notFound("proposal.vehicle.not_found"));
+        .orElseThrow(() -> ApiProblemException.notFound("proposal.vehicle.not_found"));
   }
 
   ProposalModel newProposal(
@@ -476,7 +469,7 @@ public class ProposalService {
     try {
       return write.get();
     } catch (DataIntegrityViolationException concurrentVersion) {
-      throw conflict("proposal.sent_conflict");
+      throw ApiProblemException.conflict("proposal.sent_conflict");
     }
   }
 
@@ -575,13 +568,13 @@ public class ProposalService {
 
   void ensureCurrent(ProposalModel proposal) {
     if (proposal.getStatus() != ProposalStatus.SENT) {
-      throw conflict("proposal.not_current");
+      throw ApiProblemException.conflict("proposal.not_current");
     }
   }
 
   void ensureChanged(int changedRows, String key) {
     if (changedRows == 0) {
-      throw conflict(key);
+      throw ApiProblemException.conflict(key);
     }
   }
 
@@ -671,7 +664,7 @@ public class ProposalService {
   ServiceRequestModel requireRequestWithItems(ProposalModel proposal) {
     return requests.findWithItemsByIdIn(List.of(proposal.getServiceRequest().getId())).stream()
         .findFirst()
-        .orElseThrow(() -> notFound("service_request.not_found"));
+        .orElseThrow(() -> ApiProblemException.notFound("service_request.not_found"));
   }
 
   <K, V> Map<K, V> indexBy(Collection<V> values, Function<V, K> key) {
@@ -682,48 +675,32 @@ public class ProposalService {
     UserModel caller = users.requireByTokenAndType(callerUid, UserType.CLIENT);
     return clients
         .findByUserId(caller.getId())
-        .orElseThrow(() -> notFound("client.profile.not_found"));
+        .orElseThrow(() -> ApiProblemException.notFound("client.profile.not_found"));
   }
 
   DriverModel requireCallerDriver(String callerUid) {
     UserModel caller = users.requireByTokenAndType(callerUid, UserType.DRIVER);
     return drivers
         .findByUserId(caller.getId())
-        .orElseThrow(() -> notFound("user.driver_profile.not_found"));
+        .orElseThrow(() -> ApiProblemException.notFound("user.driver_profile.not_found"));
   }
 
   ServiceRequestModel requireRequestOfDriver(DriverModel driver, String requestToken) {
     return requests
         .findByTokenAndDriverId(requestToken, driver.getId())
-        .orElseThrow(() -> notFound("service_request.not_found"));
+        .orElseThrow(() -> ApiProblemException.notFound("service_request.not_found"));
   }
 
   ProposalModel requireOfClient(ClientModel client, String token) {
     return proposals
         .findByTokenAndClientId(token, client.getId())
-        .orElseThrow(() -> notFound("proposal.not_found"));
+        .orElseThrow(() -> ApiProblemException.notFound("proposal.not_found"));
   }
 
   ProposalModel requireOfDriver(DriverModel driver, String token) {
     return proposals
         .findByTokenAndDriverId(token, driver.getId())
-        .orElseThrow(() -> notFound("proposal.not_found"));
-  }
-
-  ResponseStatusException notFound(String key) {
-    return new ResponseStatusException(HttpStatus.NOT_FOUND, message(key));
-  }
-
-  ResponseStatusException conflict(String key) {
-    return new ResponseStatusException(HttpStatus.CONFLICT, message(key));
-  }
-
-  ResponseStatusException unprocessableContent(String key) {
-    return new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, message(key));
-  }
-
-  String message(String key) {
-    return messages.getMessage(key, null, LocaleContextHolder.getLocale());
+        .orElseThrow(() -> ApiProblemException.notFound("proposal.not_found"));
   }
 
   record Related(
