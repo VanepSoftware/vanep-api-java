@@ -58,6 +58,9 @@ public class SecurityConfig {
 
   public static final String API_PATH_PATTERN = "/api/**";
 
+  public static final RequestMatcher API_REQUEST_MATCHER =
+      PathPatternRequestMatcher.withDefaults().matcher(API_PATH_PATTERN);
+
   @Bean
   public JwtAuthenticationConverter jwtAuthenticationConverter() {
     JwtGrantedAuthoritiesConverter scopes = new JwtGrantedAuthoritiesConverter();

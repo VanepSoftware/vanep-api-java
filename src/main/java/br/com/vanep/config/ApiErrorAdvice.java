@@ -21,8 +21,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
-import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.util.ClassUtils;
 import org.springframework.web.HttpMediaTypeNotAcceptableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
@@ -48,9 +46,6 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 public class ApiErrorAdvice extends ResponseEntityExceptionHandler {
 
   private static final Logger log = LoggerFactory.getLogger(ApiErrorAdvice.class);
-
-  private static final RequestMatcher API_REQUEST_MATCHER =
-      PathPatternRequestMatcher.withDefaults().matcher(SecurityConfig.API_PATH_PATTERN);
 
   private final ValidationProblemDetailsFactory validationProblems;
 
@@ -123,7 +118,7 @@ public class ApiErrorAdvice extends ResponseEntityExceptionHandler {
   }
 
   private static boolean isApiRequest(HttpServletRequest request) {
-    return request != null && API_REQUEST_MATCHER.matches(request);
+    return request != null && SecurityConfig.API_REQUEST_MATCHER.matches(request);
   }
 
   @Override

@@ -1,5 +1,6 @@
 package br.com.vanep.auth.security;
 
+import br.com.vanep.auth.config.SecurityConfig;
 import br.com.vanep.auth.oauth.grant.MobileAuthorizationGrantTypes;
 import br.com.vanep.shared.error.ApiProblemResponseWriter;
 import jakarta.servlet.FilterChain;
@@ -78,7 +79,7 @@ public class RateLimitingFilter extends OncePerRequestFilter {
     // proxy configured in server.tomcat.remoteip may rewrite getRemoteAddr().
     String key = request.getRemoteAddr() + "|" + request.getRequestURI();
     if (!rateLimiter.tryAcquire(key)) {
-      if (request.getRequestURI().startsWith("/api/")) {
+      if (SecurityConfig.API_REQUEST_MATCHER.matches(request)) {
         problemWriter.write(
             request, response, HttpStatus.TOO_MANY_REQUESTS, "request.rate_limited");
         return;

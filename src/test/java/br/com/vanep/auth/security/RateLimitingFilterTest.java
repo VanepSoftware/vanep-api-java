@@ -64,6 +64,7 @@ class RateLimitingFilterTest {
     filter.doFilter(passwordGrantRequest(), response, chain);
 
     assertThat(response.getStatus()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS.value());
+    assertThat(response.getContentType()).startsWith(MediaType.TEXT_PLAIN_VALUE);
     verify(chain, never())
         .doFilter(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
   }
