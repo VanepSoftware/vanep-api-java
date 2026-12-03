@@ -116,10 +116,10 @@ public class RegistrationService {
     user.setType(type);
     roles.findByRoleName(roleName).ifPresent(role -> user.setRoleId(role.getId()));
     user.setName(request.getName());
-    user.setEmail(request.getEmail());
+    user.setEmail(normalizeEmail(request.getEmail()));
     userPasswords.assignEncodedPassword(user, request.getPassword());
     user.setDocument(document);
-    user.setPhone(request.getPhone());
+    user.setPhone(normalizePhone(request.getPhone()));
     user.setBirthDate(request.getBirthDate());
     user.setGender(request.getGender());
     user.setVerified(false);
@@ -130,7 +130,10 @@ public class RegistrationService {
   /** Checks every field before failing, so the answer lists all duplicates instead of the first. */
   public void rejectDuplicates(String email, String document, String phone) {
     List<DuplicateField> duplicates = new ArrayList<>();
-    if (email != null && !email.isBlank() && users.existsByEmail(email.trim())) {
+    String normalizedEmail = normalizeEmail(email);
+    if (normalizedEmail != null
+        && !normalizedEmail.isBlank()
+        && users.existsByEmail(normalizedEmail)) {
       duplicates.add(
           new DuplicateField(
               "email", "auth.signup.email.duplicate", AuthErrorCode.EMAIL_DUPLICATE));
@@ -141,8 +144,8 @@ public class RegistrationService {
           new DuplicateField(
               "document", "auth.signup.document.duplicate", AuthErrorCode.DOCUMENT_DUPLICATE));
     }
-    String phoneDigits = digitsOf(phone);
-    if (!phoneDigits.isEmpty() && users.existsByPhone(phoneDigits)) {
+    String phoneDigits = normalizePhone(phone);
+    if (phoneDigits != null && !phoneDigits.isEmpty() && users.existsByPhone(phoneDigits)) {
       duplicates.add(
           new DuplicateField(
               "phone", "auth.signup.phone.duplicate", AuthErrorCode.PHONE_DUPLICATE));
@@ -152,7 +155,12 @@ public class RegistrationService {
     }
   }
 
-  private static String digitsOf(String raw) {
-    return raw == null ? "" : raw.replaceAll("\\D", "");
+  /** Same form used to check and to store, so a masked number still matches the stored one. */
+  public static String normalizePhone(String raw) {
+    return raw == null ? null : raw.replaceAll("\\D", "");
+  }
+
+  public static String normalizeEmail(String raw) {
+    return raw == null ? null : raw.trim();
   }
 }

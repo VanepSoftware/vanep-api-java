@@ -1,10 +1,10 @@
 package br.com.vanep.auth.web;
 
+import br.com.vanep.auth.exception.SignupDuplicateException;
 import br.com.vanep.auth.oauth.OAuthAccountService;
 import br.com.vanep.shared.validation.CpfValidator;
 import br.com.vanep.user.enums.AuthProvider;
 import br.com.vanep.user.model.UserModel;
-import br.com.vanep.user.repository.UserRepository;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -34,16 +34,18 @@ import org.springframework.web.bind.annotation.PostMapping;
 public class SignupController {
 
   private final OAuthAccountService accounts;
-  private final UserRepository users;
+  private final RegistrationService registrationService;
   private final MessageSource messages;
   private final SecurityContextRepository securityContextRepository =
       new HttpSessionSecurityContextRepository();
   private final RequestCache requestCache = new HttpSessionRequestCache();
 
   public SignupController(
-      OAuthAccountService accounts, UserRepository users, MessageSource messages) {
+      OAuthAccountService accounts,
+      RegistrationService registrationService,
+      MessageSource messages) {
     this.accounts = accounts;
-    this.users = users;
+    this.registrationService = registrationService;
     this.messages = messages;
   }
 
@@ -72,7 +74,7 @@ public class SignupController {
     if (principal == null) {
       return "redirect:/login";
     }
-    rejectDuplicateDocument(form, bindingResult);
+    rejectDuplicates(principal.getEmail(), form, bindingResult);
     if (bindingResult.hasErrors()) {
       model.addAttribute("email", principal.getEmail());
       model.addAttribute("name", principal.getFullName());
@@ -80,6 +82,7 @@ public class SignupController {
     }
 
     form.setDocument(CpfValidator.normalize(form.getDocument()));
+    form.setPhone(RegistrationService.normalizePhone(form.getPhone()));
 
     UserModel user =
         accounts.completeRegistration(
@@ -95,17 +98,18 @@ public class SignupController {
     return "redirect:" + (saved != null ? saved.getRedirectUrl() : "/");
   }
 
-  private void rejectDuplicateDocument(SignupForm form, BindingResult bindingResult) {
-    if (bindingResult.hasFieldErrors("document")) {
-      return;
-    }
-    String document = CpfValidator.normalize(form.getDocument());
-    if (!document.isEmpty() && users.existsByDocument(document)) {
-      bindingResult.rejectValue(
-          "document",
-          "duplicate",
-          messages.getMessage(
-              "auth.signup.document.duplicate", null, LocaleContextHolder.getLocale()));
+  private void rejectDuplicates(String email, SignupForm form, BindingResult bindingResult) {
+    try {
+      registrationService.rejectDuplicates(email, form.getDocument(), form.getPhone());
+    } catch (SignupDuplicateException duplicate) {
+      for (SignupDuplicateException.DuplicateField field : duplicate.getDuplicates()) {
+        if (!bindingResult.hasFieldErrors(field.field())) {
+          bindingResult.rejectValue(
+              field.field(),
+              "duplicate",
+              messages.getMessage(field.messageKey(), null, LocaleContextHolder.getLocale()));
+        }
+      }
     }
   }
 

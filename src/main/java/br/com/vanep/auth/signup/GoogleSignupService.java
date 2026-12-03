@@ -35,6 +35,7 @@ public class GoogleSignupService {
             .orElseThrow(InvalidSignupTicketException::new);
 
     request.setDocument(CpfValidator.normalize(request.getDocument()));
+    request.setPhone(RegistrationService.normalizePhone(request.getPhone()));
     registrationService.rejectDuplicates(
         ticket.getEmail(), request.getDocument(), request.getPhone());
 

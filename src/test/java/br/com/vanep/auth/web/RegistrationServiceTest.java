@@ -171,6 +171,21 @@ class RegistrationServiceTest {
   }
 
   @Test
+  void registerStoresPhoneDigitsAndTrimmedEmail() {
+    RegistrationService service = serviceThatSaves();
+    when(roles.findByRoleName(RoleName.CLIENT))
+        .thenReturn(Optional.of(roleTaggedAs(RoleName.CLIENT, 2L)));
+    ClientSignupRequestDTO request = clientRequest();
+    request.setPhone("(11) 98765-4321");
+    request.setEmail("  ana@example.com ");
+
+    UserModel user = service.registerClient(request);
+
+    assertThat(user.getPhone()).isEqualTo("11987654321");
+    assertThat(user.getEmail()).isEqualTo("ana@example.com");
+  }
+
+  @Test
   void registerRejectsDuplicateEmail() {
     RegistrationService service = service();
     when(users.existsByEmail("ana@vanep.com")).thenReturn(true);
