@@ -213,6 +213,8 @@ jobs:
           *Versão:* \`$versao\` · *Por:* $ACTOR
           <$RUN_URL|Ver execução no GitHub>"
           # Um aviso que não chega não deve deixar o deploy vermelho.
-          jq -n --arg text "$texto" '{text: $text}' \
+          # <!here> is Slack's @here. Any result other than success mentions the channel.
+          jq -n --arg text "$texto" --arg resultado "$RESULTADO" \
+            '{text: (if $resultado == "success" then $text else "<!here> " + $text end)}' \
             | curl -fsS -X POST -H 'Content-Type: application/json' --data @- "$SLACK_WEBHOOK_URL" \
             || echo "::warning title=Aviso no Slack falhou::Não foi possível enviar a notificação para o Slack."
