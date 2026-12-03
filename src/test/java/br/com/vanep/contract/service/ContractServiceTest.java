@@ -77,12 +77,11 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.openapitools.jackson.nullable.JsonNullable;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.context.MessageSource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -100,7 +99,6 @@ class ContractServiceTest {
   @Mock private VehicleRepository vehicles;
   @Mock private AddressRepository addresses;
   @Mock private ScheduleRepository scheduleRepository;
-  @Mock private MessageSource messages;
   @Mock private UnlinkedPassengerService unlinkedPassengers;
   @Mock private ContractDocumentService documents;
   @Mock private ApplicationEventPublisher events;
@@ -115,7 +113,6 @@ class ContractServiceTest {
 
   @BeforeEach
   void setUp() {
-    when(messages.getMessage(anyString(), any(), any())).thenAnswer(call -> call.getArgument(0));
     when(contracts.save(any())).thenAnswer(call -> call.getArgument(0));
     when(contracts.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
     when(links.updateStatusUnlessBlocked(anyLong(), anyString())).thenReturn(1);
@@ -125,7 +122,7 @@ class ContractServiceTest {
     when(items.findByContractIdIn(any())).thenReturn(List.of());
 
     ScheduleService scheduleService =
-        new ScheduleService(scheduleRepository, new ScheduleSlotPolicy(), messages);
+        new ScheduleService(scheduleRepository, new ScheduleSlotPolicy());
     service =
         new ContractService(
             contracts,
@@ -143,8 +140,7 @@ class ContractServiceTest {
             new ContractMapper(new ScheduleMapper(), new InstallmentMapper()),
             unlinkedPassengers,
             documents,
-            events,
-            messages);
+            events);
 
     StateModel saoPaulo = new StateModel();
     saoPaulo.setUf("SP");
@@ -343,7 +339,7 @@ class ContractServiceTest {
         .thenReturn(Optional.of(new ContractModel()));
 
     assertThatThrownBy(() -> service.create(createRequest(item("lucas", outbound()))))
-        .isInstanceOf(ResponseStatusException.class);
+        .isInstanceOf(ApiProblemException.class);
 
     verify(events, never()).publishEvent(any());
   }
@@ -747,9 +743,13 @@ class ContractServiceTest {
 
   private void assertRefused(Runnable call, String status, String messageKey) {
     assertThatThrownBy(() -> call.run())
-        .isInstanceOf(ResponseStatusException.class)
-        .hasMessageContaining(status)
-        .hasMessageContaining(messageKey);
+        .isInstanceOfSatisfying(
+            ApiProblemException.class,
+            error -> {
+              assertThat(error.getStatusCode())
+                  .isEqualTo(HttpStatus.valueOf(Integer.parseInt(status)));
+              assertThat(error.getCode()).isEqualTo(messageKey);
+            });
   }
 
   @Test

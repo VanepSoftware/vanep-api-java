@@ -99,8 +99,11 @@ public class PlacesClient {
               .onStatus(
                   status -> status.isError(),
                   (_, clientResponse) -> {
-                    throw new PlaceLookupException(
-                        "Google Places respondeu " + clientResponse.getStatusCode() + ".");
+                    log.warn(
+                        "Places responded {} for placeId={}",
+                        clientResponse.getStatusCode(),
+                        placeId);
+                    throw new PlaceLookupException();
                   })
               .toEntity(PlaceDetailsResponseDTO.class)
               .getBody();
@@ -113,10 +116,10 @@ public class PlacesClient {
       throw ex;
     } catch (ResourceAccessException ex) {
       log.warn("Places request failed for placeId={}: {}", placeId, ex.getMessage());
-      throw new PlaceLookupException("Falha de comunicação com o Google Places.", ex);
+      throw new PlaceLookupException(ex);
     } catch (RuntimeException ex) {
       log.warn("Unexpected Places failure for placeId={}", placeId, ex);
-      throw new PlaceLookupException("Resposta inesperada do Google Places.", ex);
+      throw new PlaceLookupException(ex);
     }
   }
 }

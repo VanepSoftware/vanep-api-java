@@ -20,6 +20,7 @@ import br.com.vanep.routepassenger.enums.PassengerSource;
 import br.com.vanep.routepassenger.service.RoutePassengerQueryService;
 import br.com.vanep.shared.enums.OperationShift;
 import br.com.vanep.shared.enums.RouteLeg;
+import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.trip.enums.TripStatus;
 import br.com.vanep.trip.model.TripModel;
 import br.com.vanep.trip.repository.TripRepository;
@@ -40,8 +41,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.context.MessageSource;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 
 @ExtendWith(MockitoExtension.class)
 class AssistantVansServiceTest {
@@ -60,7 +60,6 @@ class AssistantVansServiceTest {
   @Mock private DriverOccupancyService occupancy;
   @Mock private RoutePassengerQueryService passengers;
   @Mock private TripRepository trips;
-  @Mock private MessageSource messages;
 
   private AssistantVansService service;
   private AssistantModel assistant;
@@ -70,8 +69,7 @@ class AssistantVansServiceTest {
   @BeforeEach
   void setUp() {
     service =
-        new AssistantVansService(
-            assistants, users, vehicles, occupancy, passengers, trips, messages, CLOCK);
+        new AssistantVansService(assistants, users, vehicles, occupancy, passengers, trips, CLOCK);
 
     UserModel assistantUser = new UserModel();
     assistantUser.setId(1L);
@@ -299,8 +297,12 @@ class AssistantVansServiceTest {
     givenVehicleOf(other, true);
 
     assertThatThrownBy(() -> service.listStudents(CALLER, "van-sprinter", OperationShift.MORNING))
-        .isInstanceOf(ResponseStatusException.class)
-        .hasMessageContaining("404");
+        .isInstanceOfSatisfying(
+            ApiProblemException.class,
+            error -> {
+              assertThat(error.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+              assertThat(error.getCode()).isEqualTo("vehicle.not_found");
+            });
     verifyNoInteractions(passengers);
   }
 
@@ -309,7 +311,12 @@ class AssistantVansServiceTest {
     givenVehicleOf(driver, false);
 
     assertThatThrownBy(() -> service.listStudents(CALLER, "van-sprinter", OperationShift.MORNING))
-        .isInstanceOf(ResponseStatusException.class);
+        .isInstanceOfSatisfying(
+            ApiProblemException.class,
+            error -> {
+              assertThat(error.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+              assertThat(error.getCode()).isEqualTo("vehicle.not_found");
+            });
   }
 
   @Test
@@ -317,7 +324,12 @@ class AssistantVansServiceTest {
     assistant.setStatus(AssistantStatus.INACTIVE);
 
     assertThatThrownBy(() -> service.listStudents(CALLER, "van-sprinter", OperationShift.MORNING))
-        .isInstanceOf(ResponseStatusException.class);
+        .isInstanceOfSatisfying(
+            ApiProblemException.class,
+            error -> {
+              assertThat(error.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+              assertThat(error.getCode()).isEqualTo("vehicle.not_found");
+            });
     verifyNoInteractions(vehicles, passengers);
   }
 

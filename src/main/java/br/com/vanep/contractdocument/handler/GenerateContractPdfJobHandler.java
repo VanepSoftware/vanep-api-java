@@ -24,7 +24,6 @@ import java.time.Duration;
 import java.time.Instant;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
 
 @Component
 public class GenerateContractPdfJobHandler
@@ -125,7 +124,7 @@ public class GenerateContractPdfJobHandler
           ContractDocumentFailureCode.STORAGE_FAILED,
           "Could not store PDF for contract " + contractToken,
           failure);
-    } catch (ApiProblemException | ResponseStatusException rejected) {
+    } catch (ApiProblemException rejected) {
       throw permanent(ContractDocumentFailureCode.RENDER_FAILED, rejected);
     }
   }

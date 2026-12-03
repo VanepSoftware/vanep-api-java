@@ -20,6 +20,7 @@ import br.com.vanep.schedule.model.ScheduleSlotModel;
 import br.com.vanep.shared.document.enums.DocumentStatus;
 import br.com.vanep.shared.enums.OperationShift;
 import br.com.vanep.shared.enums.RouteLeg;
+import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.trip.service.TripService;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
@@ -42,12 +43,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
-import org.springframework.context.MessageSource;
-import org.springframework.context.i18n.LocaleContextHolder;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 /**
  * The client's day with the vans: one entry per driver and shift in which at least one of the
@@ -67,7 +64,6 @@ public class ClientDayService {
   private final VehicleRepository vehicleRepository;
   private final VehicleDocumentRepository vehicleDocuments;
   private final RoutePassengerQueryService passengerService;
-  private final MessageSource messages;
   private final Clock clock;
 
   public ClientDayService(
@@ -78,7 +74,6 @@ public class ClientDayService {
       VehicleRepository vehicleRepository,
       VehicleDocumentRepository vehicleDocuments,
       RoutePassengerQueryService passengerService,
-      MessageSource messages,
       Clock clock) {
     this.userService = userService;
     this.clientRepository = clientRepository;
@@ -87,7 +82,6 @@ public class ClientDayService {
     this.vehicleRepository = vehicleRepository;
     this.vehicleDocuments = vehicleDocuments;
     this.passengerService = passengerService;
-    this.messages = messages;
     this.clock = clock;
   }
 
@@ -335,12 +329,7 @@ public class ClientDayService {
     UserModel user = userService.requireByTokenAndType(callerUid, UserType.CLIENT);
     return clientRepository
         .findByUserId(user.getId())
-        .orElseThrow(
-            () ->
-                new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    messages.getMessage(
-                        "client.profile.not_found", null, LocaleContextHolder.getLocale())));
+        .orElseThrow(() -> ApiProblemException.notFound("client.profile.not_found"));
   }
 
   /** Drivers are compared by id: the same driver may come from several contracts. */
