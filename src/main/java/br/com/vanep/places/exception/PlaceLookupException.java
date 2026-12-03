@@ -8,11 +8,13 @@ public class PlaceLookupException extends ApiProblemException {
 
   @Serial private static final long serialVersionUID = 1L;
 
-  public PlaceLookupException(String message, Throwable cause) {
-    super(HttpStatus.SERVICE_UNAVAILABLE, "location.place.lookup_failed", cause);
+  private static final String KEY = "location.place.lookup_failed";
+
+  public PlaceLookupException() {
+    super(HttpStatus.SERVICE_UNAVAILABLE, KEY);
   }
 
-  public PlaceLookupException(String message) {
-    super(HttpStatus.SERVICE_UNAVAILABLE, "location.place.lookup_failed");
+  public PlaceLookupException(Throwable cause) {
+    super(HttpStatus.SERVICE_UNAVAILABLE, KEY, cause);
   }
 }

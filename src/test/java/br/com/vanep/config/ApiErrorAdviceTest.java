@@ -362,7 +362,7 @@ class ApiErrorAdviceTest {
 
     @GetMapping("/__test/validation/place-unavailable")
     void placeUnavailable() {
-      throw new PlaceLookupException("timeout");
+      throw new PlaceLookupException();
     }
   }
 
