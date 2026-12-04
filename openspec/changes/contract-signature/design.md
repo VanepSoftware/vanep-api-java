@@ -142,13 +142,14 @@ Um `ContractSignatureDispatchListener` ouve `ContractDocumentEvent.Ready` com `@
 
 **Cuidados da listagem**, todos confirmados no E3 (D13) antes de escrever o adaptador:
 - documentos de sandbox só aparecem com `showSandbox` ou `onlySandbox`;
-- a ordem da lista não é documentada: sem garantia do mais novo primeiro, a busca lê todas as páginas;
-- a primeira nova tentativa espera mais do que o documento novo leva para aparecer na lista.
+- a busca pede a ordem `created_at` do mais novo para o mais antigo, 60 por página, e lê as páginas até passar do horário em que o PDF do contrato ficou pronto, com 1 h de folga. Antes disso não pode existir documento deste contrato;
+- a busca não usa os filtros `name` e `search`, que não são documentados: um filtro que mudasse em silêncio faria a API criar um segundo documento;
+- a primeira nova tentativa espera 30 s, e o documento novo leva até 4 s para aparecer na lista.
 
 **Rejeitado:** criar de novo e deixar o primeiro órfão até vencer. O e-mail da Autentique leva o signatário ao documento órfão.
 
 **`JobType.SEND_CONTRACT_FOR_SIGNATURE`:**
-- 5 tentativas na fila (backoff de 10 s até 2 min), o que respeita o limite de 10 requisições por minuto do plano gratuito;
+- 5 tentativas na fila (backoff de 30 s até 2 min), o que respeita o limite de 10 requisições por minuto do plano gratuito;
 - depois, replay em 15 min, 1 h e 6 h;
 - quando a fila desiste, o contrato continua `AWAITING_SIGNATURES` sem link, e o log `ERROR contract_signature_send_failed` registra;
 - o prazo da família só começa no envio (S20), então ela não perde tempo por falha nossa;
@@ -221,7 +222,7 @@ O payload inteiro **não** é guardado: ele traz CPF, IP e geolocalização de q
 - replay em 15 min, 1 h e 6 h;
 - a consulta custa R$ 0,001.
 
-**Arquivos (S16):** dois slots novos, `CONTRACT_SIGNED_PDF` (`contract/signed`) e `CONTRACT_PADES_PDF` (`contract/pades`), `Kind.PDF`, privados. Como os arquivos são baixados (link com o token, ou consulta do arquivo) e o que é o `certificado.pdf`, o experimento responde (D13). O `certificado.pdf` não é guardado.
+**Arquivos (S16):** dois slots novos, `CONTRACT_SIGNED_PDF` (`contract/signed`) e `CONTRACT_PADES_PDF` (`contract/pades`), `Kind.PDF`, privados. O `SIGNED_PDF` vem do `assinado.pdf`. O `PADES` vem do `certificado.pdf`, que é o arquivo com a assinatura digital embutida: o `pades.pdf` dá 404 neste tipo de documento (D13).
 
 **Quem abre o contrato assinado** (decidido em 04/12/2026): `GET /api/contracts/{token}/document/signed`, com a mesma regra do PDF de hoje (`show_contract` ou `@sec.isContractParty`), serve o `CONTRACT_SIGNED_PDF` pelo `MediaResponder`. É o arquivo que o app mostra em "Contrato assinado (PDF)", com as duas assinaturas e o registro de autenticidade.
 - **Versão:** o bloco `signature` traz `signedPdfSha256`, nulo enquanto não há arquivo assinado. O app o manda em `?v=` e o usa como chave do cache, como faz com o `pdfSha256`.
@@ -420,17 +421,21 @@ O PR para e o João decide antes de seguir.
 
 #### Respostas do experimento
 
-Parte respondida em 04/12/2026, no sandbox:
+Respondido em 04/12/2026, no sandbox da conta gratuita:
 
 | Pergunta | Resposta |
 |---|---|
 | O `create` traz o link para signatário por e-mail? | Não, vem nulo. `createLinkToSignature` gera o link, e o e-mail continua sendo enviado (D4) |
 | O `deadline_at` no horário atual bloqueia a assinatura? | Sim, mesmo com a tela de assinar já aberta e depois de o responsável ter assinado |
-| A busca contra duplicado funciona? | `documents(showSandbox: true)` trouxe o documento com e-mails e links, e o mais novo primeiro em 2 documentos. Falta medir o limite por página e o tempo até aparecer |
+| A busca contra duplicado funciona? | Sim. O documento novo apareceu na lista em menos de 4 s. `documents` aceita até 60 por página, exige `showSandbox` no sandbox, ordena por `created_at` e traz os e-mails e os links (D4) |
+| O sandbox dispara webhook? | Sim, os três eventos da assinatura completa, com HMAC válido, um segredo por endpoint. O `document.finished` chegou antes do último `signature.accepted`. Os eventos de assinatura não trazem o `sandbox` (D6) |
+| `configs.cpf` e `scrolling_required` no plano gratuito? | Aceitos sem erro e ignorados. As duas flags continuam desligadas |
+| Como os arquivos são baixados? | `assinado.pdf` e `certificado.pdf` baixam pelo link, com ou sem a chave. O `pades.pdf` dá 404 |
+| O arquivo é ICP-Brasil? | O `certificado.pdf` tem assinatura digital válida no padrão PAdES, com o certificado ICP-Brasil da Autentique, e não o das partes. O `assinado.pdf` não tem assinatura digital. Conferido com `openssl`, sem enviar o arquivo ao validar.iti.gov.br |
 | O que volta para um documento apagado? | `document_not_found`, igual ao de um id que nunca existiu. Chave errada dá 401 |
-| O que o signatário precisa fazer? | Na primeira vez, confirmar um código do e-mail e criar a conta com senha, CPF e nascimento. Depois, entrar com a senha |
+| O que o signatário precisa fazer? | Na primeira vez, confirmar um código do e-mail e criar a conta com senha, CPF e nascimento. Depois, entrar com a senha. A tela de assinar não ofereceu login Google |
 
-Faltam: o webhook no sandbox, `configs.cpf` e `scrolling_required`, o login Google, o acesso aos arquivos finais, a validação do PAdES e as opções `ignore_cpf` e `ignore_birthdate`. Hoje a página mostra o CPF e o nascimento de quem assinou ao outro signatário.
+Não testado: a assinatura num celular de verdade e o evento `signature.delivery_failed`.
 
 ## Desvios do texto do spike
 

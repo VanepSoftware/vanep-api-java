@@ -47,17 +47,7 @@
 > Order: experimento → test → config → adapter
 
 - [ ] 2.1 Criar branch `VAN-32/2-autentique-adapter` de dentro da branch do PR 1
-- [ ] 2.2 **Experimento E3 (D13)**, contra o sandbox, com o Altair e o celular:
-    - criar um documento com dois signatários por e-mail e conferir se a resposta traz o `short_link`;
-    - cancelar um documento pendente mudando o `deadline_at` para agora e confirmar que o link não deixa mais assinar;
-    - testar `configs.cpf` e `scrolling_required` no plano gratuito;
-    - cadastrar os dois endpoints do webhook (túnel local) com os quatro eventos e conferir se o sandbox dispara webhook (a autenticação já está respondida no D6);
-    - assinar os dois lados pelo navegador do sistema, com login Google;
-    - baixar `assinado.pdf`, `pades.pdf` e `certificado.pdf`, anotando como cada um é acessado;
-    - validar o `pades.pdf` no validar.iti.gov.br;
-    - provar a busca contra documento duplicado (D13, item 7). Se não for confiável, parar e falar com o João.
-
-    Escrever as respostas na seção "Respostas do experimento" do `design.md` e no spike de assinatura. **Se alguma muda uma decisão, parar e falar com o João antes do 2.3**
+- [x] 2.2 **Experimento E3 (D13)**, contra o sandbox, feito em 04/12/2026. Respostas na seção "Respostas do experimento" do `design.md`
 - [ ] 2.3 Testes do adaptador com `MockRestServiceServer`:
     - **`create`:** monta o multipart (`operations`, `map`, arquivo) com o responsável primeiro, o motorista depois, só e-mail, `sortable`, `refusable: false`, `qualified: false`, `sandbox` e `deadline_at`; `configs.cpf` e `scrolling_required` só com as flags; lê o id, os ids das assinaturas e os links;
     - **`findByReference`:** lê todas as páginas necessárias, inclui sandbox quando ligado, compara o token completo e falha como transitória se uma página falhar;

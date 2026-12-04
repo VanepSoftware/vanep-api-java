@@ -23,7 +23,7 @@ As 26 decisões da integração (S1 a S26) estão no **Spike — Assinatura de C
 - **Webhook (S11, S12):** `POST /api/webhooks/autentique`, público, fora do filtro de token, com o HMAC SHA-256 do corpo conferido no cabeçalho `x-autentique-signature`. A rota grava o evento uma vez (`event.id` único), responde 200 na hora e enfileira `RECONCILE_CONTRACT_SIGNATURE`. Ignora evento de sandbox quando o sandbox está desligado, e o contrário.
 - **Reconciliação, um caminho só (S11, S13, S14):** o job lê o estado atual do documento na Autentique e anda a máquina de estados a partir dele, sem depender da ordem dos eventos:
   - grava quando cada parte assinou;
-  - com as duas assinaturas, baixa o `assinado.pdf` e o `pades.pdf` (S16) e move o contrato para `SIGNED`;
+  - com as duas assinaturas, baixa o `assinado.pdf` e o `certificado.pdf`, que tem a assinatura digital (S16, D13), e move o contrato para `SIGNED`;
   - se outro contrato do mesmo dependente assinou antes, cancela com o motivo "vaga já preenchida" (S15).
 
   A varredura de prazos usa a mesma reconciliação para o contrato sem notícia há mais de 6 h. É a consulta de reserva caso o webhook se perca.
