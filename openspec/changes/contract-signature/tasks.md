@@ -96,8 +96,8 @@
 > Depends on: PR 3 | Parallel with: —
 > Order: test → security → service → handler → controller
 
-- [ ] 4.1 Criar branch `VAN-32/4-webhook-and-reconciliation` de dentro da branch do PR 3
-- [ ] 4.2 Testes do webhook (spec `contract-signature-webhook`):
+- [x] 4.1 Criar branch `VAN-32/4-webhook-and-reconciliation` de dentro da branch do PR 3
+- [x] 4.2 Testes do webhook (spec `contract-signature-webhook`):
     - **HMAC:** com dois segredos configurados, evento assinado com qualquer um passa; certo passa e errado ou ausente dá 401 sem gravar; sem segredo (fora de `prod`), o evento sem cabeçalho é aceito e só dispara a reconciliação;
     - **token:** um `Authorization` vencido não atrapalha;
     - **produção sem segredo:** 401 sem gravar, mesmo com a assinatura desligada;
@@ -105,7 +105,7 @@
     - **ignorados:** tipo fora da lista e sandbox trocado;
     - **`delivery_failed`:** grava a data;
     - **LGPD:** o payload não é guardado.
-- [ ] 4.3 Testes da reconciliação (spec `contract-signature-reconciliation`):
+- [x] 4.3 Testes da reconciliação (spec `contract-signature-reconciliation`):
     - **assinaturas:** a do responsável é gravada e avisa uma vez; a do motorista é gravada;
     - **conclusão:** término baixa os dois arquivos e leva a `SIGNED`, com o vínculo `ACTIVE`;
     - **vaga tomada:** dois contratos do mesmo dependente, o segundo a terminar cai com `SLOT_TAKEN` e guarda os arquivos;
@@ -115,12 +115,12 @@
     - **documento reaproveitado no envio (D4):** enfileira a reconciliação, porque alguém pode já ter assinado;
     - **idempotência:** rodar duas vezes não baixa de novo;
     - **PDF assinado:** o responsável, o motorista e o admin abrem; outra pessoa recebe 403; antes das duas assinaturas, 409 `contract.signature.not_signed`; o PDF original continua igual; nenhuma rota entrega o PAdES.
-- [ ] 4.4 `SecurityConfig`: cadeia própria para `POST /api/webhooks/autentique` antes da `/api/**`, pública, sem CSRF e sem resource server; teste de segurança
-- [ ] 4.5 `SignatureWebhookService` (HMAC em tempo constante, leitura mínima, filtro, `insertIfAbsent`, enfileiramento) e `AutentiqueWebhookController` fino
-- [ ] 4.6 `JobType.RECONCILE_CONTRACT_SIGNATURE`, `ReconcileContractSignatureJobHandler`, `ContractSignatureReconciler`; `ContractService.markSignedBySignature` (pública, sem rota, com as regras da `changeStatus`, devolvendo `SIGNED` ou `SLOT_TAKEN`); cancelamento por vaga tomada na mesma transação; `ContractSignatureEvent` (`ClientSigned`, `Signed`, `Cancelled`) publicado, ainda sem ouvinte de aviso. Testes 4.2 e 4.3 verdes
-- [ ] 4.7 `GET /api/contracts/{token}/document/signed` e `signature.signedPdfSha256` (D7)
-- [ ] 4.8 `make lint` + `./mvnw verify -B` + `make audit-n-plus-one-suite`
-- [ ] 4.9 QA da regra 55, contra o sandbox real:
+- [x] 4.4 `SecurityConfig`: cadeia própria para `POST /api/webhooks/autentique` antes da `/api/**`, pública, sem CSRF e sem resource server; teste de segurança
+- [x] 4.5 `SignatureWebhookService` (HMAC em tempo constante, leitura mínima, filtro, `insertIfAbsent`, enfileiramento) e `AutentiqueWebhookController` fino
+- [x] 4.6 `JobType.RECONCILE_CONTRACT_SIGNATURE`, `ReconcileContractSignatureJobHandler`, `ContractSignatureReconciler`; `ContractService.markSignedBySignature` (pública, sem rota, com as regras da `changeStatus`, devolvendo `SIGNED` ou `SLOT_TAKEN`); cancelamento por vaga tomada na mesma transação; `ContractSignatureEvent` (`ClientSigned`, `Signed`, `Cancelled`) publicado, ainda sem ouvinte de aviso. Testes 4.2 e 4.3 verdes
+- [x] 4.7 `GET /api/contracts/{token}/document/signed` e `signature.signedPdfSha256` (D7)
+- [x] 4.8 `make lint` + `./mvnw verify -B` + `make audit-n-plus-one-suite`
+- [x] 4.9 QA da regra 55, contra o sandbox real:
     - **com túnel e webhook cadastrado:** assinar os dois lados pelo navegador, e o contrato fica `SIGNED` com os arquivos no slot;
     - **webhook falso e repetido:** evento com HMAC errado dá 401; o mesmo evento reenviado não duplica;
     - **vaga tomada:** com dois contratos do mesmo filho;

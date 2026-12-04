@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -82,6 +83,16 @@ public interface ContractDocumentRepository extends JpaRepository<ContractDocume
   int markPending(Long id, String renderJobToken);
 
   Optional<ContractDocumentModel> findBySignatureProviderDocumentId(String providerDocumentId);
+
+  @Query(
+      value =
+          """
+          SELECT * FROM contract_document
+          WHERE signature_provider_document_id = :providerDocumentId
+          FOR UPDATE
+          """,
+      nativeQuery = true)
+  Optional<ContractDocumentModel> lockBySignatureProviderDocumentId(String providerDocumentId);
 
   // Overdue turns and contracts without recent news share one limit, oldest news first, because
   // each one costs a call to the provider.
@@ -213,8 +224,8 @@ public interface ContractDocumentRepository extends JpaRepository<ContractDocume
   int markCancelled(
       Long id,
       ContractCancelReason cancelReason,
-      ContractRefusalReason refusalReason,
-      String refusalNote,
+      @Nullable ContractRefusalReason refusalReason,
+      @Nullable String refusalNote,
       Instant cancelledAt);
 
   @Modifying(flushAutomatically = true, clearAutomatically = true)
@@ -239,4 +250,22 @@ public interface ContractDocumentRepository extends JpaRepository<ContractDocume
         and document.signatureDeliveryFailedAt is null
       """)
   int markDeliveryFailed(Long id, Instant failedAt);
+
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(
+      """
+      update ContractDocumentModel document
+      set document.signatureDocumentMissingAt = :missingAt
+      where document.id = :id
+      """)
+  int markDocumentMissing(Long id, Instant missingAt);
+
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(
+      """
+      update ContractDocumentModel document
+      set document.signatureDocumentMissingAt = null
+      where document.id = :id and document.signatureDocumentMissingAt is not null
+      """)
+  int markDocumentFound(Long id);
 }

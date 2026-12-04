@@ -72,6 +72,7 @@ class SendContractForSignatureJobHandlerTest extends SignatureFlowTestBase {
         .isCloseTo(Instant.now(), within(1, ChronoUnit.MINUTES));
     assertThat(document.getSignatureClientUrl()).endsWith("ana.new@vanep.com");
     assertThat(document.getSignatureDriverUrl()).endsWith(CARLOS_EMAIL);
+    assertThat(findJobs(JobType.RECONCILE_CONTRACT_SIGNATURE)).isEmpty();
   }
 
   @Test
@@ -80,7 +81,7 @@ class SendContractForSignatureJobHandlerTest extends SignatureFlowTestBase {
     ContractDocumentModel sent = findDocument();
 
     enqueueSending();
-    runSendJob();
+    runDueJobs();
 
     assertThat(gateway.createdRequests()).hasSize(1);
     assertThat(findDocument())
@@ -97,7 +98,7 @@ class SendContractForSignatureJobHandlerTest extends SignatureFlowTestBase {
     assertThat(sendJobs()).isEmpty();
 
     enqueueSending();
-    runSendJob();
+    runDueJobs();
 
     assertThat(gateway.createdRequests()).isEmpty();
     assertThat(sendJobs()).isEmpty();
@@ -129,7 +130,7 @@ class SendContractForSignatureJobHandlerTest extends SignatureFlowTestBase {
         .satisfies(
             job -> assertThat(job.getRunAt()).isAfter(Instant.now().plus(Duration.ofSeconds(20))));
 
-    runSendJob();
+    runDueJobs();
 
     assertThat(gateway.createdRequests()).hasSize(1);
     assertThat(findDocument().getSignatureProviderDocumentId()).isEqualTo("fake-document-1");
@@ -154,7 +155,7 @@ class SendContractForSignatureJobHandlerTest extends SignatureFlowTestBase {
     assertThat(gateway.createdRequests()).hasSize(1);
     assertThat(findDocument().getSignatureSentAt()).isNull();
 
-    runSendJob();
+    runDueJobs();
 
     assertThat(gateway.createdRequests()).hasSize(1);
     assertThat(findDocument().getSignatureProviderDocumentId()).isEqualTo("fake-document-1");
@@ -185,6 +186,7 @@ class SendContractForSignatureJobHandlerTest extends SignatureFlowTestBase {
 
     assertThat(findDocument().getSignatureProviderDocumentId()).isEqualTo(id);
     assertThat(gateway.createdRequests()).hasSize(1);
+    assertThat(findJobs(JobType.RECONCILE_CONTRACT_SIGNATURE)).hasSize(1);
   }
 
   @Test
@@ -246,7 +248,7 @@ class SendContractForSignatureJobHandlerTest extends SignatureFlowTestBase {
     assertThat(sendJobs()).hasSize(1);
 
     gateway.recover();
-    runSendJob();
+    runDueJobs();
     assertThat(findDocument().getSignatureSentAt()).isNotNull();
   }
 
@@ -297,7 +299,7 @@ class SendContractForSignatureJobHandlerTest extends SignatureFlowTestBase {
 
     for (int attempt = 0; attempt < JobType.SEND_CONTRACT_FOR_SIGNATURE.maxAttempts(); attempt++) {
       jdbc.update("update jobs set run_at = current_timestamp");
-      runSendJob();
+      runDueJobs();
     }
 
     ContractDocumentModel failed = findDocument();
@@ -314,7 +316,7 @@ class SendContractForSignatureJobHandlerTest extends SignatureFlowTestBase {
     gateway.recover();
     jdbc.update("update failed_jobs set retry_at = current_timestamp");
     assertThat(failedJobService.replayFailedJobs(10)).isEqualTo(1);
-    runSendJob();
+    runDueJobs();
 
     ContractDocumentModel recovered = findDocument();
     assertThat(recovered.getSignatureSentAt()).isNotNull();

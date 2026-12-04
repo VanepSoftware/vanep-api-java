@@ -37,7 +37,11 @@ import org.springframework.test.context.jdbc.Sql;
 import org.springframework.transaction.support.TransactionTemplate;
 
 // A contract accepted by Ana and driven by Carlos, with signing on and a fake provider.
-@SpringBootTest(properties = "vanep.signature.enabled=true")
+@SpringBootTest(
+    properties = {
+      "vanep.signature.enabled=true",
+      "vanep.signature.autentique.webhook-secrets=first-secret, second-secret"
+    })
 @ActiveProfiles("test")
 @Sql(scripts = "/db/clean.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 @Import(SignatureFlowTestBase.FakeGatewayConfig.class)
@@ -102,25 +106,35 @@ public abstract class SignatureFlowTestBase {
     worker.runCycle();
   }
 
-  protected void runSendJob() {
+  protected void runDueJobs() {
     jdbc.update("update jobs set run_at = created_at");
     worker.runCycle();
   }
 
   protected void sendContract() {
     printDocument();
-    runSendJob();
+    runDueJobs();
   }
 
   protected List<JobModel> sendJobs() {
-    return jobs.findAll().stream()
-        .filter(job -> job.getType().equals(JobType.SEND_CONTRACT_FOR_SIGNATURE.name()))
-        .toList();
+    return findJobs(JobType.SEND_CONTRACT_FOR_SIGNATURE);
+  }
+
+  protected List<JobModel> findJobs(JobType type) {
+    return jobs.findAll().stream().filter(job -> job.getType().equals(type.name())).toList();
   }
 
   protected ContractDocumentModel findDocument() {
-    ContractModel contract = contracts.findByToken(contractToken).orElseThrow();
+    return findDocument(contractToken);
+  }
+
+  protected ContractDocumentModel findDocument(String token) {
+    ContractModel contract = contracts.findByToken(token).orElseThrow();
     return documents.findByContractId(contract.getId()).orElseThrow();
+  }
+
+  protected ContractStatus findStatus(String token) {
+    return contracts.findByToken(token).orElseThrow().getStatus();
   }
 
   protected void moveContractTo(ContractStatus status) {

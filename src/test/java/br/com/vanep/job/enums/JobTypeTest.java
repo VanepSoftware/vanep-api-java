@@ -47,6 +47,17 @@ class JobTypeTest {
     assertThat(JobType.SEND_PUSH.maxAttempts()).isEqualTo(5);
   }
 
+  @Test
+  void theSignatureReconciliationStartsRetryingAfterTenSeconds() {
+    assertThat(JobType.RECONCILE_CONTRACT_SIGNATURE.maxAttempts()).isEqualTo(5);
+    assertThat(JobType.RECONCILE_CONTRACT_SIGNATURE.backoffAfter(1))
+        .isEqualTo(Duration.ofSeconds(10));
+    assertThat(JobType.RECONCILE_CONTRACT_SIGNATURE.backoffAfter(5))
+        .isEqualTo(Duration.ofMinutes(2));
+    assertThat(JobType.RECONCILE_CONTRACT_SIGNATURE.replayDelayAfter(2))
+        .contains(Duration.ofHours(6));
+  }
+
   // A provider document takes a few seconds to show up in the search that avoids a second one.
   @Test
   void theSignatureSendingWaitsThirtySecondsBeforeTheFirstRetry() {

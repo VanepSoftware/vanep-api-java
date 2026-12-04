@@ -208,7 +208,7 @@ class ContractSignatureControllerTest extends SignatureFlowTestBase {
     expectConflict(findLink(as(anaUser)), "contract.signature.not_sent");
     expectConflict(retry(admin("update_contract")), "contract.signature.send_in_progress");
 
-    runSendJob();
+    runDueJobs();
     assertThat(gateway.createdRequests()).hasSize(1);
     expectConflict(retry(admin("update_contract")), "contract.signature.already_sent");
   }
@@ -240,12 +240,12 @@ class ContractSignatureControllerTest extends SignatureFlowTestBase {
     printDocument();
     jdbc.update("delete from jobs");
     jdbc.update("update contract_document set signature_send_job_token = null");
-    runSendJob();
+    runDueJobs();
     assertThat(gateway.createdRequests()).isEmpty();
 
     retry(admin("update_contract")).andExpect(status().isAccepted());
     expectConflict(retry(admin("update_contract")), "contract.signature.send_in_progress");
-    runSendJob();
+    runDueJobs();
 
     assertThat(findDocument().getSignatureSentAt()).isNotNull();
   }

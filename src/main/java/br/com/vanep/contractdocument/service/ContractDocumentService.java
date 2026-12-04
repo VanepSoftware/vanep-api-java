@@ -120,6 +120,17 @@ public class ContractDocumentService {
         pdfFileNameOf(document.getTermsSnapshot()));
   }
 
+  @Transactional(readOnly = true)
+  public ContractPdfDTO findSignedPdf(String contractToken) {
+    ContractDocumentModel document = requireDocument(contractToken);
+    if (document.getSignedPdfMediaId() == null) {
+      throw ApiProblemException.conflict("contract.signature.not_signed");
+    }
+    return new ContractPdfDTO(
+        mediaFiles.requireById(document.getSignedPdfMediaId()),
+        pdfFileNameOf(document.getTermsSnapshot()).replace(".pdf", "-assinado.pdf"));
+  }
+
   // A name the family recognizes and any phone opens: contrato-maria-silva-carlos-ribeiro-2027.pdf
   static String pdfFileNameOf(TermsSnapshot snapshot) {
     return "contrato-%s-%s-%d.pdf"

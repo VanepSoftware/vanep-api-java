@@ -11,6 +11,7 @@ import br.com.vanep.contractdocument.model.ContractDocumentModel;
 import br.com.vanep.contractdocument.model.ContractDocumentModel.TermsSnapshot;
 import br.com.vanep.contractdocument.repository.ContractDocumentRepository;
 import br.com.vanep.contractdocument.service.SignatureDeadlinePolicy;
+import br.com.vanep.contractsignature.handler.ReconcileContractSignatureJobHandler;
 import br.com.vanep.contractsignature.handler.SendContractForSignatureJobHandler;
 import br.com.vanep.job.enums.JobType;
 import br.com.vanep.job.handler.PermanentJobFailureException;
@@ -184,7 +185,15 @@ public class ContractSignatureService {
           SignatureSendFailureCode.DUPLICATE_DOCUMENT,
           "Unexpected provider documents for contract " + request.reference() + ": " + ids);
     }
+    enqueueReconciliation(existing.getFirst().providerDocumentId());
     return existing.getFirst();
+  }
+
+  // Someone may have signed the reused document before Vanep knew it, and that news is gone.
+  void enqueueReconciliation(String providerDocumentId) {
+    jobs.enqueue(
+        JobType.RECONCILE_CONTRACT_SIGNATURE,
+        new ReconcileContractSignatureJobHandler.Payload(providerDocumentId));
   }
 
   boolean matches(SignatureEnvelope envelope, SignatureRequest request) {

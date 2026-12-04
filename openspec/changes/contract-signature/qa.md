@@ -1,6 +1,6 @@
 # QA — contract-signature (constitution rule 55)
 
-Run from `VAN-32/3-send-and-link`. Run date: 2026-12-04. Result: **28/28 passed** in the `sending-*` steps of PR 3. The `qa.sh` run (**38/38**), `signature-smoke` (**8/8**) and the regression below ran on PRs 1 and 2.
+Run from `VAN-32/4-webhook-and-reconciliation`. Run date: 2026-12-04. Result: **14/14 passed** in the webhook checks of `signing.sh`, against the real sandbox. **The checks that follow a real signature (F, C and S) are pending:** they need a person to sign. The earlier results below ran on PRs 1 to 3.
 
 ## How to run
 
@@ -33,11 +33,21 @@ PR 3 runs in five steps, with the API restarted between them, and sends one docu
 scripts/qa/contract-signature/qa.sh sending-off   # then -down, -up, -forgotten and -recovered
 ```
 
+PR 4 needs a person to sign one contract as both parties. The script builds its own throwaway environment, sends one document to the real sandbox, prints the two signing links, waits up to 20 minutes, checks what follows and removes everything, the Autentique document included:
+
+```bash
+./mvnw -DskipTests package
+QA_CLIENT_EMAIL=... QA_DRIVER_EMAIL=... QA_TUNNEL_DOMAIN=... scripts/qa/contract-signature/signing.sh
+```
+
+`QA_TUNNEL_DOMAIN` is the ngrok domain registered in both Autentique webhook endpoints. The contract becomes `SIGNED` about a minute after the last signature. The script also downloads the final files right after that signature and again five minutes later (`QA_COMPARE_AFTER_SECONDS`), and fails if the stored ones are not the same as the later ones.
+
 ## Regression and PostgreSQL checks
 
 | Check | Result |
 |---|---|
-| `scripts/qa/contract-generation/qa.sh`, on the same database after V90 (seeded from V86) | 173/173 |
+| `scripts/qa/contract-generation/qa.sh`, on the same database after V90 (seeded from V86) | 173/173, again on PR 4 |
+| `scripts/qa/service-request-proposal/qa.sh`, on PR 4 | 563/563 |
 | API startup on an empty PostgreSQL 17 | V1 to V90 applied |
 | `ContractDocumentRepositoryTest` and `SignatureWebhookEventRepositoryTest` on PostgreSQL 17 instead of H2 | 22/22 |
 
@@ -156,3 +166,44 @@ scripts/qa/contract-signature/qa.sh sending-off   # then -down, -up, -forgotten 
 | R3 | the failure was cleared | 0 | PASS |
 | R4 | Autentique has exactly one document of the contract | the same document id | PASS |
 | R5 | the QA document was deleted | true | PASS |
+
+### PR 4 — the webhook only trusts Autentique
+| id | scenario | expected | result |
+|---|---|---|---|
+| W1 | a wrong signature is refused | 401 | PASS |
+| W2 | a missing signature is refused | 401 | PASS |
+| W3 | nothing was recorded nor queued | 0/0 | PASS |
+| W4 | the first secret is accepted, even with a stale app token | 200 | PASS |
+| W5 | the same event again is accepted | 200 | PASS |
+| W6 | the repeated event was recorded once | 1 | PASS |
+| W7 | the last secret is accepted | 200 | PASS |
+| W8 | a production event is answered | 200 | PASS |
+| W9 | an event of another type is answered | 200 | PASS |
+| W10 | neither was recorded | 2 | PASS |
+| W11 | an unknown document changes nothing | AWAITING_SIGNATURES | PASS |
+| W12 | an event of a signature nobody made changes nothing | AWAITING_SIGNATURES/ | PASS |
+| W13 | there is no signed PDF yet | 409 | PASS |
+| W14 | the tunnel reaches the webhook | 401 | PASS |
+
+### PR 4 — after a real signature
+Run on 2026-12-04 in the real sandbox, signed by both parties in the browser: 33/33 with the webhook table above. Both final files were already complete right after the last signature.
+
+| id | scenario | expected | result |
+|---|---|---|---|
+| F1 | the link is ACTIVE | ACTIVE | PASS |
+| F2 | Autentique sent an event per signature and one at the end | document.finished 1, signature.accepted 2 | PASS |
+| F3 | both files are stored | 2 | PASS |
+| F4 | the signed PDF on disk has the recorded hash | same hash | PASS |
+| F5 | the PAdES file has an embedded digital signature | yes | PASS |
+| F6 | the client sees the contract signed | 200 | PASS |
+| F7 | the client, the driver and the admin open the signed PDF | 200, same hash | PASS |
+| F8 | another client is refused | 403 | PASS |
+| F9 | no token is refused | 401 | PASS |
+| F10 | no route serves the PAdES file | 404 | PASS |
+| F11 | the original PDF is the same | same hash | PASS |
+| F12 | what the webhooks carry about the signers is not in the log | 0 | PASS |
+| F13 | a late event stores nothing again | 2/SIGNED | PASS |
+| C1 | the stored signed PDF is the one Autentique serves 5 min later | same hash | PASS |
+| C2 | the stored PAdES file is the one Autentique serves 5 min later | same hash | PASS |
+| S1 | the second contract is cancelled for the taken slot | 200 | PASS |
+| S2 | its signed PDF is kept and opens | 200, same hash | PASS |

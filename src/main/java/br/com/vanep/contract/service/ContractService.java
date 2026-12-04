@@ -13,6 +13,7 @@ import br.com.vanep.contract.dto.ContractTokensDTO;
 import br.com.vanep.contract.dto.ContractUpdateRequestDTO;
 import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contract.enums.ContractTermsViolation;
+import br.com.vanep.contract.enums.SignatureOutcome;
 import br.com.vanep.contract.mapper.ContractMapper;
 import br.com.vanep.contract.model.ContractItemModel;
 import br.com.vanep.contract.model.ContractModel;
@@ -47,6 +48,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -172,6 +174,22 @@ public class ContractService {
     return toResponse(contract, restoredItems);
   }
 
+  // No route calls it: only both signatures at the provider make a contract signed this way.
+  @Transactional(propagation = Propagation.MANDATORY)
+  public SignatureOutcome markSignedBySignature(ContractModel contract) {
+    links.lockByToken(contract.getClientDriver().getToken());
+    if (!lockAndCheckSlots(items.findByContractIdIn(List.of(contract.getId())))) {
+      return SignatureOutcome.SLOT_TAKEN;
+    }
+    changeStatus(contract, ContractStatus.SIGNED);
+    return SignatureOutcome.SIGNED;
+  }
+
+  @Transactional(propagation = Propagation.MANDATORY)
+  public void cancelBySignature(ContractModel contract) {
+    changeStatus(contract, ContractStatus.CANCELLED);
+  }
+
   void changeStatus(ContractModel contract, ContractStatus target) {
     if (target == null) {
       throw ApiProblemException.badRequest("contract.status.required");
@@ -211,11 +229,17 @@ public class ContractService {
     documents.ensureReadyForSigning(contract.getId());
   }
 
+  void ensureSlotsFree(List<ContractItemModel> contractItems) {
+    if (!lockAndCheckSlots(contractItems)) {
+      throw ApiProblemException.conflict("contract.item.slot_conflict");
+    }
+  }
+
   // A signed contract reserves the slot, so two contracts of the same dependent can never both get
   // there by signing or restoring at once: the lock makes the second one see the first.
-  void ensureSlotsFree(List<ContractItemModel> contractItems) {
+  boolean lockAndCheckSlots(List<ContractItemModel> contractItems) {
     dependents.lockByIdIn(contractItems.stream().map(item -> item.getDependentId()).toList());
-    contractItems.forEach(item -> ensureNoSlotConflict(item));
+    return contractItems.stream().noneMatch(item -> collidesWithSignedContract(item));
   }
 
   boolean inForce(ContractModel contract) {

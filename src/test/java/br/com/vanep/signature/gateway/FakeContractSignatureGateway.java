@@ -15,11 +15,14 @@ import java.util.Map;
 public class FakeContractSignatureGateway implements ContractSignatureGateway {
 
   private final Map<String, FakeDocument> documents = new LinkedHashMap<>();
+  private final Map<String, FakeDocument> deleted = new LinkedHashMap<>();
   private final List<SignatureRequest> requests = new ArrayList<>();
   private final List<String> issuedLinks = new ArrayList<>();
   private SignatureProviderException failure;
   private boolean sandbox = true;
   private boolean answerLost;
+  private SignedFileKind missingFile;
+  private int reads;
 
   @Override
   public SignatureEnvelope create(SignatureRequest request) {
@@ -57,6 +60,7 @@ public class FakeContractSignatureGateway implements ContractSignatureGateway {
   @Override
   public SignatureEnvelopeState find(String providerDocumentId) {
     failIfProgrammed();
+    reads++;
     FakeDocument document = documents.get(providerDocumentId);
     return document == null ? SignatureEnvelopeState.ofDeleted() : document.toState();
   }
@@ -74,6 +78,9 @@ public class FakeContractSignatureGateway implements ContractSignatureGateway {
   public byte[] download(String providerDocumentId, SignedFileKind kind) {
     failIfProgrammed();
     FakeDocument document = documents.get(providerDocumentId);
+    if (kind == missingFile) {
+      throw SignatureProviderException.ofTransient(kind + " is not available yet", null);
+    }
     if (document == null || !document.isFinished()) {
       throw SignatureProviderException.ofPermanent("No final file for " + providerDocumentId, null);
     }
@@ -90,11 +97,22 @@ public class FakeContractSignatureGateway implements ContractSignatureGateway {
 
   public void reset() {
     documents.clear();
+    deleted.clear();
     requests.clear();
     issuedLinks.clear();
     failure = null;
     sandbox = true;
     answerLost = false;
+    missingFile = null;
+    reads = 0;
+  }
+
+  public int reads() {
+    return reads;
+  }
+
+  public void withholdFile(SignedFileKind kind) {
+    missingFile = kind;
   }
 
   public void loseNextCreateAnswer() {
@@ -114,7 +132,11 @@ public class FakeContractSignatureGateway implements ContractSignatureGateway {
   }
 
   public void delete(String providerDocumentId) {
-    documents.remove(providerDocumentId);
+    deleted.put(providerDocumentId, documents.remove(providerDocumentId));
+  }
+
+  public void restore(String providerDocumentId) {
+    documents.put(providerDocumentId, deleted.remove(providerDocumentId));
   }
 
   public void failWith(SignatureProviderException exception) {
