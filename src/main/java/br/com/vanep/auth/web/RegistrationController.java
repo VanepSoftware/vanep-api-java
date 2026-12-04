@@ -1,5 +1,6 @@
 package br.com.vanep.auth.web;
 
+import br.com.vanep.auth.exception.SignupDuplicateException;
 import br.com.vanep.auth.mapper.SignupFormMapper;
 import br.com.vanep.shared.error.ApiProblemException;
 import jakarta.validation.Valid;
@@ -99,15 +100,23 @@ public class RegistrationController {
   String saveRegistration(Runnable registration, BindingResult bindingResult, String formView) {
     try {
       registration.run();
-    } catch (ApiProblemException duplicate) {
-      Object field = duplicate.getBody().getProperties().get("field");
+    } catch (SignupDuplicateException duplicate) {
+      for (SignupDuplicateException.DuplicateField field : duplicate.getDuplicates()) {
+        bindingResult.rejectValue(
+            field.field(),
+            "duplicate",
+            messages.getMessage(field.messageKey(), null, LocaleContextHolder.getLocale()));
+      }
+      return formView;
+    } catch (ApiProblemException problem) {
+      Object field = problem.getBody().getProperties().get("field");
       if (!(field instanceof String fieldName)) {
-        throw duplicate;
+        throw problem;
       }
       bindingResult.rejectValue(
           fieldName,
           "duplicate",
-          messages.getMessage(duplicate.getCode(), null, LocaleContextHolder.getLocale()));
+          messages.getMessage(problem.getCode(), null, LocaleContextHolder.getLocale()));
       return formView;
     }
     return "redirect:/login?registered";

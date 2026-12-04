@@ -89,7 +89,7 @@ public class OAuthAccountService {
     user.setName(name);
     user.setEmail(email);
     user.setDocument(form.getDocument());
-    user.setPhone(form.getPhone());
+    user.setPhone(RegistrationService.normalizePhone(form.getPhone()));
     user.setBirthDate(form.getBirthDate());
     user.setGender(form.getGender());
     user.setVerified(true);

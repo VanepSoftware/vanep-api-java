@@ -56,6 +56,11 @@
           <div class="field">
             <label for="phone">Telefone</label>
             <input id="phone" type="text" th:field="*{phone}" placeholder="(00) 00000-0000" />
+            <div
+              class="form-error"
+              th:if="${#fields.hasErrors('phone')}"
+              th:errors="*{phone}"
+            ></div>
           </div>
 
           <div class="field">
