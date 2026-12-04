@@ -18,8 +18,8 @@ import br.com.vanep.contract.model.ContractItemModel;
 import br.com.vanep.contract.model.ContractModel;
 import br.com.vanep.contract.repository.ContractItemRepository;
 import br.com.vanep.contract.repository.ContractRepository;
-import br.com.vanep.contractdocument.dto.ContractDocumentResponseDTO;
 import br.com.vanep.contractdocument.enums.ContractDocumentStatus;
+import br.com.vanep.contractdocument.model.ContractDocumentModel;
 import br.com.vanep.contractdocument.service.ContractDocumentService;
 import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.dependent.repository.DependentRepository;
@@ -102,8 +102,10 @@ public class ContractService {
   }
 
   @Transactional(readOnly = true)
-  public ContractResponseDTO findByToken(String token) {
-    return toResponse(requireContract(token));
+  public ContractResponseDTO findByToken(String token, boolean showRefusalNote) {
+    ContractModel contract = requireContract(token);
+    return toResponse(
+        contract, items.findByContractIdIn(List.of(contract.getId())), showRefusalNote);
   }
 
   @Transactional(readOnly = true)
@@ -126,7 +128,7 @@ public class ContractService {
             : contracts.findPageByDocumentStatus(documentStatus, pageable);
     Map<Long, List<ContractItemModel>> itemsByContract = findItemsByContract(page.getContent());
     ContractTokensDTO tokens = findTokens(page.getContent(), itemsByContract);
-    Map<Long, ContractDocumentResponseDTO> documentsByContract = findDocuments(page.getContent());
+    Map<Long, ContractDocumentModel> documentsByContract = findDocuments(page.getContent());
     return page.map(contract -> toResponse(contract, itemsByContract, tokens, documentsByContract));
   }
 
@@ -358,17 +360,25 @@ public class ContractService {
 
   ContractResponseDTO toResponse(
       ContractModel contract, Collection<ContractItemModel> contractItems) {
+    return toResponse(contract, contractItems, false);
+  }
+
+  ContractResponseDTO toResponse(
+      ContractModel contract,
+      Collection<ContractItemModel> contractItems,
+      boolean showRefusalNote) {
     return mapper.toResponse(
         contract,
         contractItems,
         findTokens(List.of(contract), List.copyOf(contractItems)),
-        findDocuments(List.of(contract)).get(contract.getId()));
+        findDocuments(List.of(contract)).get(contract.getId()),
+        showRefusalNote);
   }
 
   List<ContractResponseDTO> toResponses(List<ContractModel> contractList) {
     Map<Long, List<ContractItemModel>> itemsByContract = findItemsByContract(contractList);
     ContractTokensDTO tokens = findTokens(contractList, itemsByContract);
-    Map<Long, ContractDocumentResponseDTO> documentsByContract = findDocuments(contractList);
+    Map<Long, ContractDocumentModel> documentsByContract = findDocuments(contractList);
     return contractList.stream()
         .map(contract -> toResponse(contract, itemsByContract, tokens, documentsByContract))
         .toList();
@@ -378,16 +388,17 @@ public class ContractService {
       ContractModel contract,
       Map<Long, List<ContractItemModel>> itemsByContract,
       ContractTokensDTO tokens,
-      Map<Long, ContractDocumentResponseDTO> documentsByContract) {
+      Map<Long, ContractDocumentModel> documentsByContract) {
     return mapper.toResponse(
         contract,
         itemsByContract.getOrDefault(contract.getId(), List.of()),
         tokens,
-        documentsByContract.get(contract.getId()));
+        documentsByContract.get(contract.getId()),
+        false);
   }
 
-  Map<Long, ContractDocumentResponseDTO> findDocuments(List<ContractModel> contractList) {
-    return documents.findResponsesByContractIdIn(
+  Map<Long, ContractDocumentModel> findDocuments(List<ContractModel> contractList) {
+    return documents.findByContractIdIn(
         contractList.stream().map(contract -> contract.getId()).toList());
   }
 

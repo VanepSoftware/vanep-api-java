@@ -192,24 +192,12 @@ public class ContractDocumentService {
   }
 
   @Transactional(readOnly = true)
-  public Map<Long, ContractDocumentResponseDTO> findResponsesByContractIdIn(
-      Collection<Long> contractIds) {
+  public Map<Long, ContractDocumentModel> findByContractIdIn(Collection<Long> contractIds) {
     if (contractIds.isEmpty()) {
       return Map.of();
     }
     return documents.findByContractIdIn(contractIds).stream()
-        .collect(
-            Collectors.toMap(
-                document -> document.getContractId(), document -> toResponse(document)));
-  }
-
-  ContractDocumentResponseDTO toResponse(ContractDocumentModel document) {
-    return new ContractDocumentResponseDTO(
-        document.getStatus(),
-        document.getTemplate().getContractType(),
-        document.getTemplate().getVersion(),
-        document.getStatus() == ContractDocumentStatus.READY ? document.getPdfSha256() : null,
-        document.getTermsSnapshot().generatedAt());
+        .collect(Collectors.toMap(document -> document.getContractId(), document -> document));
   }
 
   JobModel replayOrEnqueue(String renderJobToken, String contractToken) {

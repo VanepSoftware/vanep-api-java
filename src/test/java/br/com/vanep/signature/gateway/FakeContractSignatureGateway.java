@@ -16,14 +16,21 @@ public class FakeContractSignatureGateway implements ContractSignatureGateway {
 
   private final Map<String, FakeDocument> documents = new LinkedHashMap<>();
   private final List<SignatureRequest> requests = new ArrayList<>();
+  private final List<String> issuedLinks = new ArrayList<>();
   private SignatureProviderException failure;
+  private boolean sandbox = true;
+  private boolean answerLost;
 
   @Override
   public SignatureEnvelope create(SignatureRequest request) {
     failIfProgrammed();
     requests.add(request);
     String id = "fake-document-" + requests.size();
-    documents.put(id, new FakeDocument(id, request));
+    documents.put(id, new FakeDocument(id, request, sandbox));
+    if (answerLost) {
+      answerLost = false;
+      throw SignatureProviderException.ofTransient("The answer never arrived", null);
+    }
     return documents.get(id).toEnvelope();
   }
 
@@ -43,6 +50,7 @@ public class FakeContractSignatureGateway implements ContractSignatureGateway {
     if (document == null || !document.hasSignature(signatureId)) {
       throw SignatureProviderException.ofPermanent("No signature " + signatureId, null);
     }
+    issuedLinks.add(signatureId);
     return document.signUrls.computeIfAbsent(signatureId, id -> "https://sign.example.com/" + id);
   }
 
@@ -76,6 +84,27 @@ public class FakeContractSignatureGateway implements ContractSignatureGateway {
     return List.copyOf(requests);
   }
 
+  public List<String> issuedLinks() {
+    return List.copyOf(issuedLinks);
+  }
+
+  public void reset() {
+    documents.clear();
+    requests.clear();
+    issuedLinks.clear();
+    failure = null;
+    sandbox = true;
+    answerLost = false;
+  }
+
+  public void loseNextCreateAnswer() {
+    answerLost = true;
+  }
+
+  public void createOutsideSandbox() {
+    sandbox = false;
+  }
+
   public void sign(String providerDocumentId, String email, Instant signedAt) {
     documents.get(providerDocumentId).signedAt.put(email, signedAt);
   }
@@ -105,14 +134,16 @@ public class FakeContractSignatureGateway implements ContractSignatureGateway {
   private static class FakeDocument {
     private final String id;
     private final SignatureRequest request;
+    private final boolean sandbox;
     private final Map<String, Instant> signedAt = new LinkedHashMap<>();
     private final Map<String, Instant> rejectedAt = new LinkedHashMap<>();
     private final Map<String, String> signUrls = new LinkedHashMap<>();
     private boolean cancelled;
 
-    FakeDocument(String id, SignatureRequest request) {
+    FakeDocument(String id, SignatureRequest request, boolean sandbox) {
       this.id = id;
       this.request = request;
+      this.sandbox = sandbox;
     }
 
     boolean hasSignature(String signatureId) {
@@ -129,7 +160,7 @@ public class FakeContractSignatureGateway implements ContractSignatureGateway {
       return new SignatureEnvelope(
           SignatureProvider.AUTENTIQUE,
           id,
-          true,
+          sandbox,
           !cancelled && !isFinished(),
           request.signersInOrder().stream()
               .map(

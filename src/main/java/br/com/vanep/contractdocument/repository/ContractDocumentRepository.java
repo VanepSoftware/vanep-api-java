@@ -117,6 +117,17 @@ public interface ContractDocumentRepository extends JpaRepository<ContractDocume
   @Query(
       """
       update ContractDocumentModel document
+      set document.signatureSendJobToken = :sendJobToken,
+        document.signatureSendFailureCode = null,
+        document.signatureSendFailedAt = null
+      where document.id = :id and document.signatureProviderDocumentId is null
+      """)
+  int markSendRequested(Long id, String sendJobToken);
+
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(
+      """
+      update ContractDocumentModel document
       set document.signatureProvider = :provider,
         document.signatureProviderDocumentId = :providerDocumentId,
         document.signatureSandbox = :sandbox,

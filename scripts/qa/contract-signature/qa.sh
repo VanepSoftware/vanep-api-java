@@ -8,6 +8,8 @@
 #
 #   qa.sh signature-smoke <jar>   one real document in the Autentique sandbox, without API or database.
 #     Needs AUTENTIQUE_API_TOKEN, QA_CLIENT_EMAIL and QA_DRIVER_EMAIL. It e-mails the first signer.
+#
+#   qa.sh sending-<step>   the sending and the link against the real sandbox; see sending.sh
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -41,6 +43,12 @@ if [[ ${1-} == signature-smoke ]]; then
   smoke A8 "a deleted document reads as missing" deleted true
   echo
   echo "PASSED: $PASSED"
+  exit 0
+fi
+
+if [[ ${1-} == sending-* ]]; then
+  # shellcheck source=sending.sh
+  source "$SCRIPT_DIR/sending.sh"
   exit 0
 fi
 

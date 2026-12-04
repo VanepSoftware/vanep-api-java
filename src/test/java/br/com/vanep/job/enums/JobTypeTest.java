@@ -46,4 +46,16 @@ class JobTypeTest {
   void thePushGetsFiveAttempts() {
     assertThat(JobType.SEND_PUSH.maxAttempts()).isEqualTo(5);
   }
+
+  // A provider document takes a few seconds to show up in the search that avoids a second one.
+  @Test
+  void theSignatureSendingWaitsThirtySecondsBeforeTheFirstRetry() {
+    assertThat(JobType.SEND_CONTRACT_FOR_SIGNATURE.maxAttempts()).isEqualTo(5);
+    assertThat(JobType.SEND_CONTRACT_FOR_SIGNATURE.backoffAfter(1))
+        .isEqualTo(Duration.ofSeconds(30));
+    assertThat(JobType.SEND_CONTRACT_FOR_SIGNATURE.backoffAfter(4))
+        .isEqualTo(Duration.ofMinutes(2));
+    assertThat(JobType.SEND_CONTRACT_FOR_SIGNATURE.replayDelayAfter(0))
+        .contains(Duration.ofMinutes(15));
+  }
 }

@@ -1,5 +1,6 @@
 package br.com.vanep.contractdocument.enums;
 
+import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contractdocument.model.ContractDocumentModel;
 
 public enum SignatureStatus {
@@ -10,11 +11,12 @@ public enum SignatureStatus {
   SIGNED,
   CANCELLED;
 
-  public static SignatureStatus deriveFrom(ContractDocumentModel document) {
-    if (document.getCancelReason() != null) {
+  public static SignatureStatus deriveFrom(
+      ContractDocumentModel document, ContractStatus contractStatus) {
+    if (contractStatus == ContractStatus.CANCELLED) {
       return CANCELLED;
     }
-    if (document.getSignatureFinishedAt() != null) {
+    if (contractStatus != ContractStatus.AWAITING_SIGNATURES) {
       return SIGNED;
     }
     if (document.getSignatureSentAt() == null) {

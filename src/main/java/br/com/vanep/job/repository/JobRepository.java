@@ -16,6 +16,8 @@ public interface JobRepository extends JpaRepository<JobModel, Long> {
   // A lock timeout of -2 is Hibernate's SKIP LOCKED: rows another worker holds are left out.
   String SKIP_LOCKED = "-2";
 
+  boolean existsByToken(String token);
+
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = SKIP_LOCKED))
   @Query(

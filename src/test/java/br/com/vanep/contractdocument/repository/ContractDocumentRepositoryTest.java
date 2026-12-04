@@ -310,6 +310,23 @@ class ContractDocumentRepositoryTest {
   }
 
   @Test
+  void markSendRequestedClearsAPreviousSendFailureAndUpdatesJobToken() {
+    ContractDocumentModel document =
+        newPendingDocument(10L, TermsSnapshotFixtures.oneDependent(), "jobtoken10");
+    document.setSignatureSendJobToken("oldjobtoken");
+    document.setSignatureSendFailureCode(SignatureSendFailureCode.INVALID_SIGNER_EMAIL);
+    document.setSignatureSendFailedAt(FAILED_AT);
+    Long id = documents.save(document).getId();
+
+    assertThat(update(repository -> repository.markSendRequested(id, "newjobtoken"))).isEqualTo(1);
+
+    ContractDocumentModel retried = documents.findById(id).orElseThrow();
+    assertThat(retried.getSignatureSendJobToken()).isEqualTo("newjobtoken");
+    assertThat(retried.getSignatureSendFailureCode()).isNull();
+    assertThat(retried.getSignatureSendFailedAt()).isNull();
+  }
+
+  @Test
   void markClientSignedNeedsASentDocumentAndKeepsTheFirstSignature() {
     Long id = savePendingDocument(10L);
     assertThat(update(repository -> repository.markClientSigned(id, CLIENT_SIGNED_AT))).isZero();

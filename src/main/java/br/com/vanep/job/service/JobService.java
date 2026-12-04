@@ -64,6 +64,11 @@ public class JobService {
     return jobs.save(job);
   }
 
+  @Transactional(readOnly = true)
+  public boolean isQueued(String token) {
+    return jobs.existsByToken(token);
+  }
+
   Map<String, Object> toPayloadMap(Object payload) {
     return jsonMapper.convertValue(payload, PAYLOAD_MAP);
   }

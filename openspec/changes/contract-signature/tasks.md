@@ -67,8 +67,8 @@
 > Depends on: PR 2 | Parallel with: —
 > Order: test → service → handler → controller → DTO
 
-- [ ] 3.1 Criar branch `VAN-32/3-send-and-link` de dentro da branch do PR 2
-- [ ] 3.2 Testes do envio (spec `contract-signature-request`):
+- [x] 3.1 Criar branch `VAN-32/3-send-and-link` de dentro da branch do PR 2
+- [x] 3.2 Testes do envio (spec `contract-signature-request`):
     - o `Ready` do documento enfileira `SEND_CONTRACT_FOR_SIGNATURE` com a assinatura ligada, e não enfileira desligada nem com o contrato cancelado;
     - o handler cria pelo fake e grava tudo uma vez, e rodar duas vezes não cria outro;
     - os e-mails enviados são os das contas das duas partes;
@@ -76,16 +76,16 @@
     - falha permanente e transitória pela classificação do PR 2, marcando `signature_send_failed_at` e `signature_send_failure_code` no `GaveUp` (via savepoint) e limpando no retry/envio;
     - o retry do admin reenfileira o envio que falhou e cria um envio para o contrato nunca enviado; responde 409 `already_sent`, `send_in_progress`, `disabled`, `not_awaiting` e `contract.document.not_ready`;
     - ligar a assinatura não envia sozinha os contratos com PDF já pronto.
-- [ ] 3.3 Testes do link:
+- [x] 3.3 Testes do link:
     - **a vez certa:** responsável antes de assinar; motorista só depois, com o prazo certo de cada um;
     - **erros 409:** `not_your_turn`, `not_sent`, `send_failed`, `not_awaiting` e `disabled`;
     - **acesso:** 403 para quem não é parte;
     - **na resposta do contrato:** nunca sai o link, e o bloco `signature` tem cada estado (incluindo `SEND_FAILED` e `sendFailureCode` filtrado por papel), com `refusalNote` só para o admin, lido em lote (`SqlStatementCounter`).
-- [ ] 3.4 `JobType.SEND_CONTRACT_FOR_SIGNATURE` (D4), `ContractSignatureDispatchListener`, `SendContractForSignatureJobHandler`, `ContractSignatureService.send`
-- [ ] 3.5 `ContractSignatureController`: `GET /api/contracts/{token}/signature-link` (`@sec.isContractParty`, ajustado de `show_contract` no 7.6) e `POST /api/contracts/{token}/signature/retry` (`update_contract`); `SignatureLinkResponseDTO`
-- [ ] 3.6 `ContractSignatureResponseDTO` no `ContractResponseDTO`, montado do documento já lido em lote; mensagens novas em `messages*.properties`. Testes 3.2 e 3.3 verdes
-- [ ] 3.7 `make lint` + `./mvnw verify -B` + `make audit-n-plus-one-suite`
-- [ ] 3.8 QA da regra 55, contra o sandbox real:
+- [x] 3.4 `JobType.SEND_CONTRACT_FOR_SIGNATURE` (D4), `ContractSignatureDispatchListener`, `SendContractForSignatureJobHandler`, `ContractSignatureService.send`
+- [x] 3.5 `ContractSignatureController`: `GET /api/contracts/{token}/signature-link` (`@sec.isContractParty`, ajustado de `show_contract` no 7.6) e `POST /api/contracts/{token}/signature/retry` (`update_contract`); `SignatureLinkResponseDTO`
+- [x] 3.6 `ContractSignatureResponseDTO` no `ContractResponseDTO`, montado do documento já lido em lote; mensagens novas em `messages*.properties`. Testes 3.2 e 3.3 verdes
+- [x] 3.7 `make lint` + `./mvnw verify -B` + `make audit-n-plus-one-suite`
+- [x] 3.8 QA da regra 55, contra o sandbox real:
     - **envio:** o seed da Fernanda é enviado sozinho, e o link responde certo para cada parte e para estranhos;
     - **liga-desliga:** desligado, nada é enviado e o `PATCH` do admin continua funcionando;
     - **retry:** reenvio depois de derrubar a rede do worker. Sem prints, por decisão do João.

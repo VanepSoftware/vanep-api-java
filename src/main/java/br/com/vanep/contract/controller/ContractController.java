@@ -1,5 +1,6 @@
 package br.com.vanep.contract.controller;
 
+import br.com.vanep.auth.security.SecurityHelper;
 import br.com.vanep.contract.dto.ContractResponseDTO;
 import br.com.vanep.contract.dto.ContractUpdateRequestDTO;
 import br.com.vanep.contract.service.ContractService;
@@ -10,6 +11,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -41,8 +43,8 @@ public class ContractController {
 
   @GetMapping("/{token}")
   @PreAuthorize("hasAuthority('show_contract') or @sec.isContractParty(#token, authentication)")
-  public ContractResponseDTO get(@PathVariable String token) {
-    return service.findByToken(token);
+  public ContractResponseDTO get(@PathVariable String token, Authentication authentication) {
+    return service.findByToken(token, SecurityHelper.hasAuthority(authentication, "show_contract"));
   }
 
   @PatchMapping("/{token}")

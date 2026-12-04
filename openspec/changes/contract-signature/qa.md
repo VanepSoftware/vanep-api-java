@@ -1,6 +1,6 @@
 # QA — contract-signature (constitution rule 55)
 
-Run from `VAN-32/2-autentique-adapter`. Run date: 2026-12-04. Result: **38/38 passed** in `qa.sh` and **8/8** in `qa.sh signature-smoke`, plus the regression below, which ran on PR 1.
+Run from `VAN-32/3-send-and-link`. Run date: 2026-12-04. Result: **28/28 passed** in the `sending-*` steps of PR 3. The `qa.sh` run (**38/38**), `signature-smoke` (**8/8**) and the regression below ran on PRs 1 and 2.
 
 ## How to run
 
@@ -26,6 +26,12 @@ AUTENTIQUE_API_TOKEN=... QA_CLIENT_EMAIL=... QA_DRIVER_EMAIL=... \
 ```
 
 It creates one sandbox document, which e-mails the first signer, and deletes it at the end. It takes about a minute, because Autentique accepts 10 requests per minute.
+
+PR 3 runs in five steps, with the API restarted between them, and sends one document to the real sandbox. The settings of each step are at the top of `scripts/qa/contract-signature/sending.sh`:
+
+```bash
+scripts/qa/contract-signature/qa.sh sending-off   # then -down, -up, -forgotten and -recovered
+```
 
 ## Regression and PostgreSQL checks
 
@@ -102,3 +108,51 @@ It creates one sandbox document, which e-mails the first signer, and deletes it 
 | A6 | the document is found by its reference, only once | 1 | PASS |
 | A7 | a cancelled document can no longer be signed | true | PASS |
 | A8 | a deleted document reads as missing | true | PASS |
+
+### PR 3 — signing off keeps the phase 3 behaviour
+| id | scenario | expected | result |
+|---|---|---|---|
+| O1 | the printed contract asked for no sending | 0/ | PASS |
+| O2 | the link is disabled | 409 | PASS |
+| O3 | the retry is disabled | 409 | PASS |
+| O4 | the admin still moves the contract to SIGNED | 200 | PASS |
+
+### PR 3 — the provider is unreachable
+| id | scenario | expected | result |
+|---|---|---|---|
+| D1 | the seeded contract asked for its own sending, which waits in the queue | 1 | PASS |
+| D2 | the contract shows it was not sent | 200 | PASS |
+| D3 | there is no link yet | 409 | PASS |
+| D4 | the admin cannot send it twice | 409 | PASS |
+
+### PR 3 — the network is back
+| id | scenario | expected | result |
+|---|---|---|---|
+| U1 | the contract was sent without anyone acting, in the sandbox | AUTENTIQUE/t/0 | PASS |
+| U2 | the contract awaits the client and shows no link | 200 | PASS |
+| U3 | the client gets their link, with 48 h to sign | 200 | PASS |
+| U4 | the driver waits | 409 | PASS |
+| U5 | the admin sees the link of the turn | 200 | PASS |
+| U6 | another client is refused | 403 | PASS |
+| U7 | no token is refused | 401 | PASS |
+| U8 | an invalid token is refused | 401 | PASS |
+| U9 | an unknown contract is not found | 404 | PASS |
+| U10 | a sent contract is not sent again | 409 | PASS |
+| U11 | a party cannot retry | 403 | PASS |
+| U12 | the driver gets their own link after the client signs | 200 | PASS |
+| U13 | the client's turn is over | 409 | PASS |
+
+### PR 3 — Vanep forgets the document and the network drops again
+| id | scenario | expected | result |
+|---|---|---|---|
+| F1 | the admin asks for the sending | 202 | PASS |
+| F2 | the queue gave up and the contract is still unsent | 1/ | PASS |
+
+### PR 3 — the retry finds the document instead of creating another
+| id | scenario | expected | result |
+|---|---|---|---|
+| R1 | the admin retries the failed sending | 202 | PASS |
+| R2 | the same provider document was recorded again | the same document id | PASS |
+| R3 | the failure was cleared | 0 | PASS |
+| R4 | Autentique has exactly one document of the contract | the same document id | PASS |
+| R5 | the QA document was deleted | true | PASS |

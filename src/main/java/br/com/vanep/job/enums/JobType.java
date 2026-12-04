@@ -30,7 +30,14 @@ public enum JobType {
       Duration.ofSeconds(5),
       Duration.ofMinutes(1),
       List.of(
-          Duration.ofMinutes(10), Duration.ofHours(1), Duration.ofHours(6), Duration.ofHours(24)));
+          Duration.ofMinutes(10), Duration.ofHours(1), Duration.ofHours(6), Duration.ofHours(24))),
+  // The first retry waits for a document whose creation answer was lost to show up in the
+  // provider's list, so it is found instead of created twice.
+  SEND_CONTRACT_FOR_SIGNATURE(
+      5,
+      Duration.ofSeconds(30),
+      Duration.ofMinutes(2),
+      List.of(Duration.ofMinutes(15), Duration.ofHours(1), Duration.ofHours(6)));
 
   private static final int MAX_DOUBLINGS = 30;
 

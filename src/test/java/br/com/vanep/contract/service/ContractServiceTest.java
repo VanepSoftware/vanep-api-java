@@ -33,7 +33,9 @@ import br.com.vanep.contract.model.ContractModel;
 import br.com.vanep.contract.repository.ContractItemRepository;
 import br.com.vanep.contract.repository.ContractRepository;
 import br.com.vanep.contractdocument.enums.ContractDocumentStatus;
+import br.com.vanep.contractdocument.mapper.ContractDocumentMapper;
 import br.com.vanep.contractdocument.service.ContractDocumentService;
+import br.com.vanep.contractdocument.service.SignatureDeadlinePolicy;
 import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.dependent.repository.DependentRepository;
 import br.com.vanep.driver.DriverApprovalStatus;
@@ -58,6 +60,7 @@ import br.com.vanep.user.model.UserModel;
 import br.com.vanep.vehicle.repository.VehicleRepository;
 import java.math.BigDecimal;
 import java.time.DayOfWeek;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
@@ -128,7 +131,10 @@ class ContractServiceTest {
             new ContractTermsPolicy(),
             new ContractTransitionPolicy(),
             new LinkStatusPolicy(),
-            new ContractMapper(new ScheduleMapper(), new InstallmentMapper()),
+            new ContractMapper(
+                new ScheduleMapper(),
+                new InstallmentMapper(),
+                new ContractDocumentMapper(new SignatureDeadlinePolicy(Duration.ofHours(48)))),
             unlinkedPassengers,
             documents);
 
@@ -196,7 +202,7 @@ class ContractServiceTest {
     when(cities.findTokensByIdIn(List.of(9L))).thenReturn(List.of(new CityToken(9L, "campinas")));
     when(vehicles.findTokensByIdIn(List.of(60L))).thenReturn(List.of(new VehicleToken(60L, "van")));
 
-    ContractResponseDTO response = service.findByToken("contract");
+    ContractResponseDTO response = service.findByToken("contract", false);
 
     assertThat(response.vehicleToken()).isEqualTo("van");
     assertThat(response.items())
@@ -221,7 +227,7 @@ class ContractServiceTest {
   void aContractWithoutAVanHasNoVehicleTokenAndLooksNoVanUp() {
     contract(ContractStatus.ACTIVE);
 
-    ContractResponseDTO response = service.findByToken("contract");
+    ContractResponseDTO response = service.findByToken("contract", false);
 
     assertThat(response.vehicleToken()).isNull();
     verify(vehicles, never()).findTokensByIdIn(any());
@@ -608,7 +614,7 @@ class ContractServiceTest {
   void anUnknownContractIsNotFound() {
     when(contracts.findByToken("missing")).thenReturn(Optional.empty());
 
-    assertRefused(() -> service.findByToken("missing"), "404", "contract.not_found");
+    assertRefused(() -> service.findByToken("missing", false), "404", "contract.not_found");
   }
 
   private void assertRefused(Runnable call, String status, String messageKey) {
