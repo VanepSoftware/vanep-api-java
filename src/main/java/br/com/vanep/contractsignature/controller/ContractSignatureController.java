@@ -36,8 +36,9 @@ public class ContractSignatureController {
     this.refusals = refusals;
   }
 
+  // Only the parties: support never forwards a signing link (S5).
   @GetMapping("/signature-link")
-  @PreAuthorize("hasAuthority('show_contract') or @sec.isContractParty(#token, authentication)")
+  @PreAuthorize("@sec.isContractParty(#token, authentication)")
   public SignatureLinkResponseDTO findLink(
       @PathVariable String token, Authentication authentication) {
     return links.findLink(token, SecurityHelper.getCallerUid(authentication).orElse(null));

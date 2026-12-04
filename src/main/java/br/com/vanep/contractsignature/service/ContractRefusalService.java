@@ -49,9 +49,6 @@ public class ContractRefusalService {
   // Not one transaction: what the provider tells stays recorded even when the refusal is denied.
   public ContractResponseDTO refuse(
       String contractToken, @Nullable String callerUid, ContractRefusalRequestDTO request) {
-    if (!enabled) {
-      throw ApiProblemException.conflict("contract.signature.disabled");
-    }
     ContractModel contract = requireContract(contractToken);
     UserType role = findRole(contract, callerUid);
     ensureValidReason(request, role);
@@ -60,6 +57,10 @@ public class ContractRefusalService {
         documents
             .findByContractId(contract.getId())
             .orElseThrow(() -> ApiProblemException.notFound("contract.document.not_found"));
+    // Turning signing off stops new sendings only: a contract already sent can still be refused.
+    if (!enabled && document.getSignatureSentAt() == null) {
+      throw ApiProblemException.conflict("contract.signature.disabled");
+    }
     ensureNotSigned(document, role);
     reconcile(contractToken, document);
 

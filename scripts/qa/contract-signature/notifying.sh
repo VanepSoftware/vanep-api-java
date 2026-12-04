@@ -59,7 +59,16 @@ check_both() {
   check_email "$1.3" "$QA_CLIENT_EMAIL" "$3" "O contrato com $DRIVER_NAME $4"
   check_email "$1.4" "$QA_DRIVER_EMAIL" "$3" "O contrato com $CLIENT_NAME $4"
 }
-check_cancelled() { check_both "$1" CONTRACT_CANCELLED "Contrato cancelado" "foi cancelado: $2."; }
+check_cancelled() { check_both "$1" CONTRACT_CANCELLED "Contrato cancelado" "foi cancelado. Motivo: $2."; }
+
+# check_only <id> <email of who is told> <name of who refused> <what follows that name>
+# A refusal is told to the other party only: whoever refused did it in the app.
+check_only() {
+  check_push "$1.1" "$2" CONTRACT_CANCELLED "Contrato cancelado" "O contrato com $3 $4"
+  check_email "$1.2" "$2" "Contrato cancelado" "O contrato com $3 $4"
+  sleep 5
+  check "$1.3" "and whoever refused is told nothing" 1/1 "$(count_notices)"
+}
 
 count_notices() { echo "$(count notification)/$(curl -s "$MAILPIT/messages" | jq .total)"; }
 
@@ -74,7 +83,7 @@ refuse() { request POST "/api/contracts/$CONTRACT/refuse" "$1" "$2"; }
 docker run -d --rm --name "$MAIL_CONTAINER" -p 127.0.0.1:1036:1025 -p 127.0.0.1:8036:8025 axllent/mailpit:v1.27 >/dev/null
 "$SCRIPT_DIR/../fcm-push/fake-service-account.sh" >"$WORK/firebase.json"
 send_contract VANEP_MAIL_ENABLED=true MAIL_HOST=localhost MAIL_PORT=1036 FIREBASE_CREDENTIALS_PATH="$WORK/firebase.json" \
-  EXPIRY_SWEEP_ENABLED=true EXPIRY_SWEEP_INTERVAL=PT15S VANEP_SIGNATURE_RECONCILE_AFTER="$([[ $MODE == signed ]] && echo PT1M || echo PT6H)"
+  EXPIRY_SWEEP_ENABLED=true EXPIRY_SWEEP_INTERVAL=PT15S VANEP_SIGNATURE_SWEEP_INTERVAL=PT15S VANEP_SIGNATURE_RECONCILE_AFTER="$([[ $MODE == signed ]] && echo PT1M || echo PT6H)"
 CLIENT_NAME=$(column "terms_snapshot -> 'client' ->> 'name'")
 DRIVER_NAME=$(column "terms_snapshot -> 'driver' ->> 'name'")
 for party in CLIENT DRIVER; do
@@ -84,20 +93,20 @@ done
 forget_notices
 
 if [[ $MODE == cancelled ]]; then
-  table "PR 6 — both parties learn that the contract fell, and why"
+  table "PR 6 and 7 — the parties learn that the contract fell, and why"
   refuse "$CLIENT" "{\"reason\": \"OTHER\", \"note\": \"$NOTE\"}"
   expect C1 "the client refuses with a note" 200
-  check_cancelled C1 "recusado por $CLIENT_NAME: outro motivo"
+  check_only C1 "$QA_DRIVER_EMAIL" "$CLIENT_NAME" "foi cancelado."
   refuse "$DRIVER" '{"reason": "NO_SEATS"}'
   expect C2 "a second refusal is denied" 409
   sleep 5
-  check C2.1 "and tells nobody again" 2/2 "$(count_notices)"
+  check C2.1 "and tells nobody again" 1/1 "$(count_notices)"
   wait_for_rate_limit
   forget_notices
   reopen
   refuse "$DRIVER" '{"reason": "NO_SEATS"}'
   expect C3 "the driver refuses" 200
-  check_cancelled C3 "recusado por $DRIVER_NAME: não há mais vaga na van"
+  check_only C3 "$QA_CLIENT_EMAIL" "$DRIVER_NAME" "foi cancelado. Motivo: não há mais vaga na van."
   wait_for_rate_limit
   forget_notices
   reopen "49 hours"
@@ -114,7 +123,7 @@ if [[ $MODE == cancelled ]]; then
   for party in CLIENT DRIVER; do
     email=QA_${party}_EMAIL other=$([[ $party == CLIENT ]] && echo "$DRIVER_NAME" || echo "$CLIENT_NAME")
     check_push "E2.$party" "${!email}" CONTRACT_CANCELLED "Contrato cancelado" \
-      "O contrato com $other foi cancelado: cancelado pela equipe Vanep."
+      "O contrato com $other foi cancelado. Motivo: decisão da equipe Vanep."
   done
   wait_until "the failed e-mails" 60 "select count(*) = 2 from failed_jobs where type = 'SEND_EMAIL'"
   check E3 "both e-mails wait for a new attempt" 2 "$(sql "select count(*) from failed_jobs where type = 'SEND_EMAIL' and not permanent")"

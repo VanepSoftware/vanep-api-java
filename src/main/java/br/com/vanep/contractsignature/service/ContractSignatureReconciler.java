@@ -29,12 +29,15 @@ import br.com.vanep.signature.gateway.SignatureEnvelopeState.SignerState;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
@@ -46,6 +49,16 @@ public class ContractSignatureReconciler {
   // only fetched a while after it.
   private static final Duration FINAL_FILES_DELAY = Duration.ofMinutes(1);
 
+  // What the locked step decided: the result, and the last signature when the files can be fetched.
+  record Applied(ReconciliationResult result, @Nullable Instant finishableSince) {
+
+    static Applied of(ReconciliationResult result) {
+      return new Applied(result, null);
+    }
+  }
+
+  record FinalFiles(byte[] signedPdf, byte[] pades) {}
+
   private final ContractRepository contracts;
   private final ContractService contractService;
   private final ContractCancellationService cancellations;
@@ -56,7 +69,7 @@ public class ContractSignatureReconciler {
   private final MediaFileService mediaFiles;
   private final JobService jobs;
   private final ApplicationEventPublisher events;
-  private final TransactionTemplate transactions;
+  private final TransactionTemplate ownTransaction;
   private final Clock clock;
 
   public ContractSignatureReconciler(
@@ -70,7 +83,7 @@ public class ContractSignatureReconciler {
       MediaFileService mediaFiles,
       JobService jobs,
       ApplicationEventPublisher events,
-      TransactionTemplate transactions,
+      PlatformTransactionManager transactionManager,
       Clock clock) {
     this.contracts = contracts;
     this.contractService = contractService;
@@ -82,24 +95,45 @@ public class ContractSignatureReconciler {
     this.mediaFiles = mediaFiles;
     this.jobs = jobs;
     this.events = events;
-    this.transactions = transactions;
+    // The job worker already holds a transaction around each job: the document is locked only in
+    // these short transactions of its own, never while the provider is asked.
+    this.ownTransaction = new TransactionTemplate(transactionManager);
+    this.ownTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     this.clock = clock;
   }
 
-  @Transactional
   public void recordDeliveryFailure(String providerDocumentId, Instant failedAt) {
-    documents
-        .findBySignatureProviderDocumentId(providerDocumentId)
-        .ifPresent(document -> documents.markDeliveryFailed(document.getId(), failedAt));
+    ownTransaction.executeWithoutResult(
+        status ->
+            documents
+                .findBySignatureProviderDocumentId(providerDocumentId)
+                .ifPresent(document -> documents.markDeliveryFailed(document.getId(), failedAt)));
   }
 
+  // The provider is asked without any lock held; each write happens in a short locked transaction
+  // that checks the document again, so news read meanwhile by another run is never applied twice.
   public ReconciliationResult reconcile(String providerDocumentId) {
-    return transactions.execute(status -> lockAndReconcile(providerDocumentId));
+    if (!isAwaitingSignatures(providerDocumentId)) {
+      log.info("contract_signature_news_ignored document={}", providerDocumentId);
+      ownTransaction.executeWithoutResult(status -> markEventsProcessed(providerDocumentId));
+      return ReconciliationResult.UP_TO_DATE;
+    }
+    SignatureEnvelopeState state = gateway.find(providerDocumentId);
+    Applied applied =
+        Objects.requireNonNull(
+            ownTransaction.execute(status -> applyState(providerDocumentId, state)));
+    Instant finishableSince = applied.finishableSince();
+    if (finishableSince != null) {
+      FinalFiles files = downloadFinalFiles(providerDocumentId);
+      ownTransaction.executeWithoutResult(
+          status -> finish(providerDocumentId, files, finishableSince));
+    }
+    return applied.result();
   }
 
   public boolean cancelIfStillOverdue(String providerDocumentId, Instant checkedAt) {
     return Boolean.TRUE.equals(
-        transactions.execute(
+        ownTransaction.execute(
             status -> {
               ContractDocumentModel document =
                   documents.lockBySignatureProviderDocumentId(providerDocumentId).orElse(null);
@@ -144,43 +178,63 @@ public class ContractSignatureReconciler {
         .anyMatch(envelope -> gateway.find(envelope.providerDocumentId()).finished());
   }
 
-  // The lock lasts through the calls to the provider, so two events of the same contract never
-  // store the files or sign it twice.
-  ReconciliationResult lockAndReconcile(String providerDocumentId) {
-    ReconciliationResult result =
-        documents
-            .lockBySignatureProviderDocumentId(providerDocumentId)
-            .map(document -> reconcile(document))
-            .orElse(ReconciliationResult.UP_TO_DATE);
-    webhookEvents.markProcessedByProviderDocumentId(providerDocumentId, clock.instant());
-    return result;
+  // Read without a lock only to spare the provider a call; applyState checks it again.
+  boolean isAwaitingSignatures(String providerDocumentId) {
+    return documents
+        .findBySignatureProviderDocumentId(providerDocumentId)
+        .flatMap(document -> contracts.findById(document.getContractId()))
+        .filter(contract -> contract.getStatus() == ContractStatus.AWAITING_SIGNATURES)
+        .isPresent();
   }
 
-  ReconciliationResult reconcile(ContractDocumentModel document) {
-    String providerDocumentId = document.getSignatureProviderDocumentId();
-    ContractModel contract = contracts.findById(document.getContractId()).orElse(null);
-    if (contract == null || contract.getStatus() != ContractStatus.AWAITING_SIGNATURES) {
+  void markEventsProcessed(String providerDocumentId) {
+    webhookEvents.markProcessedByProviderDocumentId(providerDocumentId, clock.instant());
+  }
+
+  Applied applyState(String providerDocumentId, SignatureEnvelopeState state) {
+    markEventsProcessed(providerDocumentId);
+    ContractDocumentModel document =
+        documents.lockBySignatureProviderDocumentId(providerDocumentId).orElse(null);
+    ContractModel contract =
+        document == null ? null : contracts.findById(document.getContractId()).orElse(null);
+    if (document == null
+        || contract == null
+        || contract.getStatus() != ContractStatus.AWAITING_SIGNATURES) {
       log.info("contract_signature_news_ignored document={}", providerDocumentId);
-      return ReconciliationResult.UP_TO_DATE;
+      return Applied.of(ReconciliationResult.UP_TO_DATE);
     }
-    SignatureEnvelopeState state = gateway.find(providerDocumentId);
     if (state.deleted()) {
       log.warn("contract_signature_document_missing document={}", providerDocumentId);
       documents.markDocumentMissing(document.getId(), clock.instant());
-      return ReconciliationResult.DOCUMENT_MISSING;
+      return Applied.of(ReconciliationResult.DOCUMENT_MISSING);
     }
     documents.markDocumentFound(document.getId());
     SignerState client = findSigner(state, document.getSignatureClientSignatureId());
     SignerState driver = findSigner(state, document.getSignatureDriverSignatureId());
-    boolean driverJustSigned = recordSignatures(document, contract.getToken(), client, driver);
+    recordSignatures(document, contract.getToken(), client, driver);
     if (client.rejectedAt() != null) {
       cancelRejected(document, ContractCancelReason.CLIENT_REFUSED);
     } else if (driver.rejectedAt() != null) {
       cancelRejected(document, ContractCancelReason.DRIVER_REFUSED);
     } else if (state.finished() && client.signedAt() != null && driver.signedAt() != null) {
-      finish(document, contract.getToken(), driver.signedAt(), driverJustSigned);
+      return new Applied(
+          ReconciliationResult.UP_TO_DATE, findFinishableSince(document, driver.signedAt()));
     }
-    return ReconciliationResult.UP_TO_DATE;
+    return Applied.of(ReconciliationResult.UP_TO_DATE);
+  }
+
+  // Null while the files may still lack the last signature: a job comes back for them then.
+  @Nullable Instant findFinishableSince(ContractDocumentModel document, Instant driverSignedAt) {
+    Instant filesReadyAt = driverSignedAt.plus(FINAL_FILES_DELAY);
+    if (filesReadyAt.isAfter(clock.instant())) {
+      jobs.enqueue(
+          JobType.RECONCILE_CONTRACT_SIGNATURE,
+          new ReconcileContractSignatureJobHandler.Payload(
+              document.getSignatureProviderDocumentId()),
+          filesReadyAt);
+      return null;
+    }
+    return driverSignedAt;
   }
 
   void cancelRejected(ContractDocumentModel document, ContractCancelReason reason) {
@@ -195,7 +249,7 @@ public class ContractSignatureReconciler {
   }
 
   // The driver is told it is their turn, so not when they have already signed.
-  boolean recordSignatures(
+  void recordSignatures(
       ContractDocumentModel document,
       String contractToken,
       SignerState client,
@@ -205,49 +259,48 @@ public class ContractSignatureReconciler {
         && driver.signedAt() == null) {
       events.publishEvent(new ContractSignatureEvent.ClientSigned(contractToken));
     }
-    return driver.signedAt() != null
-        && documents.markDriverSigned(document.getId(), driver.signedAt()) > 0;
+    if (driver.signedAt() != null) {
+      documents.markDriverSigned(document.getId(), driver.signedAt());
+    }
   }
 
-  // The files come in a job after the one that recorded the signatures, so a failed download never
-  // undoes them.
-  void finish(
-      ContractDocumentModel document,
-      String contractToken,
-      Instant lastSignedAt,
-      boolean justRecorded) {
-    Instant filesReadyAt = lastSignedAt.plus(FINAL_FILES_DELAY);
-    if (justRecorded || filesReadyAt.isAfter(clock.instant())) {
-      jobs.enqueue(
-          JobType.RECONCILE_CONTRACT_SIGNATURE,
-          new ReconcileContractSignatureJobHandler.Payload(
-              document.getSignatureProviderDocumentId()),
-          filesReadyAt);
+  // Both files are downloaded before either is stored.
+  FinalFiles downloadFinalFiles(String providerDocumentId) {
+    return new FinalFiles(
+        gateway.download(providerDocumentId, SignedFileKind.SIGNED_PDF),
+        gateway.download(providerDocumentId, SignedFileKind.PADES));
+  }
+
+  // Another run may have finished the contract while the files were downloaded.
+  void finish(String providerDocumentId, FinalFiles files, Instant finishedAt) {
+    ContractDocumentModel document =
+        documents.lockBySignatureProviderDocumentId(providerDocumentId).orElseThrow();
+    ContractModel contract = requireContract(document);
+    if (contract.getStatus() != ContractStatus.AWAITING_SIGNATURES
+        || document.getSignatureFinishedAt() != null) {
       return;
     }
-    storeFinalFiles(document, contractToken, lastSignedAt);
-    ContractModel contract = requireContract(document);
-    if (contractService.markSignedBySignature(contract) == SignatureOutcome.SLOT_TAKEN) {
+    storeFinalFiles(document, contract.getToken(), files, finishedAt);
+    if (contractService.markSignedBySignature(requireContract(document))
+        == SignatureOutcome.SLOT_TAKEN) {
       cancellations.cancel(document, ContractCancelReason.SLOT_TAKEN, null, null);
       return;
     }
     events.publishEvent(new ContractSignatureEvent.Signed(contract.getToken()));
   }
 
-  // Both files are downloaded before either is stored, and a rollback removes what was stored.
-  void storeFinalFiles(ContractDocumentModel document, String contractToken, Instant finishedAt) {
-    String providerDocumentId = document.getSignatureProviderDocumentId();
-    byte[] signedPdf = gateway.download(providerDocumentId, SignedFileKind.SIGNED_PDF);
-    byte[] pades = gateway.download(providerDocumentId, SignedFileKind.PADES);
+  // A rollback removes what was stored.
+  void storeFinalFiles(
+      ContractDocumentModel document, String contractToken, FinalFiles files, Instant finishedAt) {
     MediaFileModel signedPdfFile =
-        mediaFiles.store(MediaSlot.CONTRACT_SIGNED_PDF, contractToken, signedPdf, null);
+        mediaFiles.store(MediaSlot.CONTRACT_SIGNED_PDF, contractToken, files.signedPdf(), null);
     MediaFileModel padesFile =
-        mediaFiles.store(MediaSlot.CONTRACT_PADES_PDF, contractToken, pades, null);
+        mediaFiles.store(MediaSlot.CONTRACT_PADES_PDF, contractToken, files.pades(), null);
     int updated =
         documents.markFinished(
             document.getId(),
             signedPdfFile.getId(),
-            Sha256.hexOf(signedPdf),
+            Sha256.hexOf(files.signedPdf()),
             padesFile.getId(),
             finishedAt);
     if (updated == 0) {

@@ -23,7 +23,7 @@ public class SignatureDeadlinePolicy {
     return switch (status) {
       case AWAITING_CLIENT -> document.getSignatureSentAt().plus(deadline);
       case AWAITING_DRIVER -> document.getSignatureClientSignedAt().plus(deadline);
-      case NOT_SENT, SEND_FAILED, SIGNED, CANCELLED -> null;
+      case NOT_SENT, SEND_FAILED, FINISHING, SIGNED, CANCELLED -> null;
     };
   }
 

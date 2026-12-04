@@ -4,6 +4,7 @@ import br.com.vanep.clientdriver.model.ClientDriverModel;
 import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contract.model.ContractModel;
 import br.com.vanep.contract.repository.ContractRepository;
+import br.com.vanep.contractdocument.enums.ContractRefusalReason;
 import br.com.vanep.contractdocument.enums.SignatureStatus;
 import br.com.vanep.contractdocument.model.ContractDocumentModel;
 import br.com.vanep.contractdocument.model.ContractDocumentModel.TermsSnapshot;
@@ -18,6 +19,7 @@ import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.MessageSource;
@@ -31,6 +33,8 @@ public class ContractNoticeService {
   public record Notice(UserModel recipient, NotificationType type, String title, String body) {}
 
   private static final Logger log = LoggerFactory.getLogger(ContractNoticeService.class);
+  private static final String CANCELLED_WITHOUT_REASON =
+      "notification.contract_cancelled.body_without_reason";
   private static final Locale PT_BR = Locale.forLanguageTag("pt-BR");
   private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
   private static final DateTimeFormatter DAY_AND_TIME =
@@ -69,12 +73,7 @@ public class ContractNoticeService {
               terms,
               NotificationType.CONTRACT_SIGNED,
               DATE.format(terms.terms().startsOn()));
-      case ContractSignatureEvent.Cancelled cancelled ->
-          writeToBoth(
-              contract,
-              terms,
-              NotificationType.CONTRACT_CANCELLED,
-              describeReason(cancelled, terms));
+      case ContractSignatureEvent.Cancelled cancelled -> writeCancelled(contract, terms, cancelled);
     };
   }
 
@@ -109,27 +108,50 @@ public class ContractNoticeService {
         write(link.getDriver().getUser(), type, terms.client().name(), detail));
   }
 
+  // Whoever refused did it in the app and is not told again.
+  List<Notice> writeCancelled(
+      ContractModel contract, TermsSnapshot terms, ContractSignatureEvent.Cancelled event) {
+    ClientDriverModel link = contract.getClientDriver();
+    String reason = describeReason(event);
+    Notice toClient = writeCancelled(link.getClient().getUser(), terms.driver().name(), reason);
+    Notice toDriver = writeCancelled(link.getDriver().getUser(), terms.client().name(), reason);
+    return switch (event.reason()) {
+      case CLIENT_REFUSED -> List.of(toDriver);
+      case DRIVER_REFUSED -> List.of(toClient);
+      case SIGNATURE_EXPIRED, SLOT_TAKEN, ADMIN_CANCELLED -> List.of(toClient, toDriver);
+    };
+  }
+
+  Notice writeCancelled(UserModel recipient, String otherParty, @Nullable String reason) {
+    return reason == null
+        ? writeWithBody(
+            recipient, NotificationType.CONTRACT_CANCELLED, CANCELLED_WITHOUT_REASON, otherParty)
+        : write(recipient, NotificationType.CONTRACT_CANCELLED, otherParty, reason);
+  }
+
   Notice write(UserModel recipient, NotificationType type, Object... bodyArgs) {
+    return writeWithBody(recipient, type, type.bodyKey(), bodyArgs);
+  }
+
+  Notice writeWithBody(
+      UserModel recipient, NotificationType type, String bodyKey, Object... bodyArgs) {
     return new Notice(
         recipient,
         type,
         messages.getMessage(type.titleKey(), null, PT_BR),
-        messages.getMessage(type.bodyKey(), bodyArgs, PT_BR));
+        messages.getMessage(bodyKey, bodyArgs, PT_BR));
   }
 
-  String describeReason(ContractSignatureEvent.Cancelled event, TermsSnapshot terms) {
+  // Null for "Outro": its note is never shared, and "outro motivo" tells nothing.
+  @Nullable String describeReason(ContractSignatureEvent.Cancelled event) {
     return switch (event.reason()) {
-      case CLIENT_REFUSED -> describeRefusal(event, terms.client().name());
-      case DRIVER_REFUSED -> describeRefusal(event, terms.driver().name());
+      case CLIENT_REFUSED, DRIVER_REFUSED ->
+          event.refusalReason() == null || event.refusalReason() == ContractRefusalReason.OTHER
+              ? null
+              : messages.getMessage(
+                  "contract.refusal.reason." + event.refusalReason(), null, PT_BR);
       case SIGNATURE_EXPIRED, SLOT_TAKEN, ADMIN_CANCELLED ->
           messages.getMessage("contract.cancel.reason." + event.reason(), null, PT_BR);
     };
-  }
-
-  String describeRefusal(ContractSignatureEvent.Cancelled event, String refusedBy) {
-    String reason =
-        messages.getMessage("contract.refusal.reason." + event.refusalReason(), null, PT_BR);
-    return messages.getMessage(
-        "contract.cancel.reason.REFUSED", new Object[] {refusedBy, reason}, PT_BR);
   }
 }

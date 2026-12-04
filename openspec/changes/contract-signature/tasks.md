@@ -194,16 +194,16 @@
 > Depends on: PR 6 | Parallel with: —
 > Order: test → código → spec → QA
 
-- [ ] 7.1 Criar branch `VAN-32/7-signature-review-adjustments` de dentro da branch do PR 6
-- [ ] 7.2 **`FINISHING` (D12):** `SignatureStatus.FINISHING` quando o motorista já assinou e o contrato ainda está `AWAITING_SIGNATURES`; sem prazo no `SignatureDeadlinePolicy`; o link responde 409 `contract.signature.already_signed`. Testes no `SignatureStatusTest` e no `ContractSignatureControllerTest`
-- [ ] 7.3 **Trava curta na reconciliação (D7):** a Autentique é consultada sem trava; as assinaturas gravam numa transação própria, e os arquivos finais, a conclusão e a vaga em outra, que confere de novo o contrato; o `delivery_failed` grava na sua. Os testes da reconciliação continuam verdes, inclusive as duas reconciliações ao mesmo tempo
-- [ ] 7.4 **Varredura própria (D9):** `SignatureSweepScheduler` com `VANEP_SIGNATURE_SWEEP_INTERVAL` (propriedade e `.env.example`), ligado por `vanep.expiry-sweep.enabled`; o `ExpirySweepService` sem a assinatura; `SchedulingConfig.POOL_SIZE = 4`. Testes no `SchedulingConfigTest`, `ExpirySweepServiceTest` e `SignatureSweepSchedulerTest`
-- [ ] 7.5 **Aviso de recusa (D11):** só a outra parte recebe; "O contrato com {quem recusou} foi cancelado. Motivo: {motivo da lista}."; sem motivo no "Outro"; sai a chave `contract.cancel.reason.REFUSED`. Testes no `ContractNoticeServiceTest` e no `ContractSignatureNotificationTest`
-- [ ] 7.6 **Link só para as partes (D5):** sai o `show_contract` da rota do link
-- [ ] 7.7 **Interruptor só para envios novos (D3):** link e recusa de contrato já enviado funcionam com a assinatura desligada; a varredura roda sempre; o `PATCH` para `SIGNED` é recusado em contrato enviado. Testes no `SigningDisabledTest`
-- [ ] 7.8 Scripts de QA: `sending.sh` (U5 e U9), `signing.sh` (F0, `FINISHING`), `notifying.sh` (C1 a C3, E2, só a outra parte na recusa), `closing.sh` (bloco "signing off"); `VANEP_SIGNATURE_SWEEP_INTERVAL=PT15S` onde a varredura é acelerada
-- [ ] 7.9 Testes inteiros verdes e `spotless:check`
-- [ ] 7.10 QA da regra 55 no sandbox: `signing.sh` (F0), `notifying.sh cancelled`, `sending.sh` e `closing.sh`
+- [x] 7.1 Criar branch `VAN-32/7-signature-review-adjustments` de dentro da branch do PR 6
+- [x] 7.2 **`FINISHING` (D12):** `SignatureStatus.FINISHING` quando o motorista já assinou e o contrato ainda está `AWAITING_SIGNATURES`; sem prazo no `SignatureDeadlinePolicy`; o link responde 409 `contract.signature.already_signed`. Testes no `SignatureStatusTest` e no `ContractSignatureControllerTest`
+- [x] 7.3 **Trava curta na reconciliação (D7):** a Autentique é consultada sem trava; as assinaturas gravam numa transação própria, e os arquivos finais, a conclusão e a vaga em outra, que confere de novo o contrato; o `delivery_failed` grava na sua. Os testes da reconciliação continuam verdes, inclusive as duas reconciliações ao mesmo tempo
+- [x] 7.4 **Varredura própria (D9):** `SignatureSweepScheduler` com `VANEP_SIGNATURE_SWEEP_INTERVAL` (propriedade e `.env.example`), ligado por `vanep.expiry-sweep.enabled`; o `ExpirySweepService` sem a assinatura; `SchedulingConfig.POOL_SIZE = 4`. Testes no `SchedulingConfigTest`, `ExpirySweepServiceTest` e `SignatureSweepSchedulerTest`
+- [x] 7.5 **Aviso de recusa (D11):** só a outra parte recebe; "O contrato com {quem recusou} foi cancelado. Motivo: {motivo da lista}."; sem motivo no "Outro"; sai a chave `contract.cancel.reason.REFUSED`. Testes no `ContractNoticeServiceTest` e no `ContractSignatureNotificationTest`
+- [x] 7.6 **Link só para as partes (D5):** sai o `show_contract` da rota do link
+- [x] 7.7 **Interruptor só para envios novos (D3):** link e recusa de contrato já enviado funcionam com a assinatura desligada; a varredura roda sempre; o `PATCH` para `SIGNED` é recusado em contrato enviado. Testes no `SigningDisabledTest`
+- [x] 7.8 Scripts de QA: `sending.sh` (U5 e U9), `signing.sh` (F0, `FINISHING`), `notifying.sh` (C1 a C3, E2, só a outra parte na recusa), `closing.sh` (bloco "signing off"); `VANEP_SIGNATURE_SWEEP_INTERVAL=PT15S` onde a varredura é acelerada
+- [x] 7.9 Testes inteiros verdes e `spotless:check` (04/12/2026)
+- [x] 7.10 QA da regra 55 no sandbox: `signing.sh` (F0), `notifying.sh cancelled`, `sending.sh` e `closing.sh` (04/12/2026; também `signing.sh sweep`, `refusing.sh` e `notifying.sh signed`, porque a reconciliação e os avisos mudaram)
 - [ ] 7.11 App (vanep-mobile): tratar `FINISHING` como no estudo "Finalizando" do canvas, tratar `SEND_FAILED` (+ `sendFailureCode` `INVALID_CLIENT_EMAIL` / `INVALID_DRIVER_EMAIL` / `INVALID_SIGNER_EMAIL`), e não pedir mais o link como admin
 
 ## Depois do merge

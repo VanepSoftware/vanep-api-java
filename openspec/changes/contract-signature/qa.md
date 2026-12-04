@@ -1,6 +1,18 @@
 # QA — contract-signature (constitution rule 55)
 
-Run from `VAN-32/6-notifications`. Run date: 2026-12-04. Result: **20/20 passed** in `notifying.sh cancelled` and **11/11** in `notifying.sh signed`, signed by both parties in the browser, against the real sandbox, with every e-mail in Mailpit and every push stopped before leaving the host. Delivery to a device was not tested. The earlier results below ran on PRs 1 to 5; what needs no signature ran again on PR 6.
+Run from `VAN-32/7-signature-review-adjustments`. Run date: 2026-12-04. These scripts ran again on PR 7 against the real sandbox, with the signatures made in the browser:
+
+| Script | Result |
+|---|---|
+| `closing.sh` | 68/68 |
+| `qa.sh sending-*` | 28/28 |
+| `signing.sh webhook` | 34/34 |
+| `signing.sh sweep` | 20/20 |
+| `refusing.sh` | 8/8 |
+| `notifying.sh cancelled` | 18/18 |
+| `notifying.sh signed` | 11/11 |
+
+Every e-mail went to Mailpit and every push stopped before leaving the host, so delivery to a device was not tested. The tables of PRs 1 and 2 and the regression scripts below did not run again on PR 7.
 
 ## How to run
 
@@ -66,8 +78,8 @@ scripts/qa/contract-signature/notifying.sh signed      # a person signs as the c
 | `scripts/qa/service-request-proposal/qa.sh`, on PRs 4 and 6 | 563/563 |
 | `scripts/qa/fcm-push/qa.sh`, on PR 6, with push disabled and with FCM unreachable | 61/61 and 62/62 |
 | `qa.sh`, on PR 6 | 38/38 |
-| `qa.sh sending-*`, on PR 6, against the real sandbox | 28/28 |
-| `closing.sh`, on PR 6 after the review corrections, against the real sandbox | 65/65 |
+| `qa.sh sending-*`, on PRs 6 and 7, against the real sandbox | 28/28 |
+| `closing.sh`, on PR 7, against the real sandbox | 68/68 |
 | API startup on an empty PostgreSQL 17 | V1 to V91 applied |
 | `ContractDocumentRepositoryTest` and `SignatureWebhookEventRepositoryTest` on PostgreSQL 17 instead of H2 | 22/22 |
 
@@ -155,18 +167,18 @@ scripts/qa/contract-signature/notifying.sh signed      # a person signs as the c
 | D3 | there is no link yet | 409 | PASS |
 | D4 | the admin cannot send it twice | 409 | PASS |
 
-### PR 3 — the network is back
+### PR 3 and 7 — the network is back
 | id | scenario | expected | result |
 |---|---|---|---|
 | U1 | the contract was sent without anyone acting, in the sandbox | AUTENTIQUE/t/0 | PASS |
 | U2 | the contract awaits the client and shows no link | 200 | PASS |
 | U3 | the client gets their link, with 48 h to sign | 200 | PASS |
 | U4 | the driver waits | 409 | PASS |
-| U5 | the admin sees the link of the turn | 200 | PASS |
+| U5 | the admin never gets a signing link (S5) | 403 | PASS |
 | U6 | another client is refused | 403 | PASS |
 | U7 | no token is refused | 401 | PASS |
 | U8 | an invalid token is refused | 401 | PASS |
-| U9 | an unknown contract is not found | 404 | PASS |
+| U9 | an unknown contract is refused | 403 | PASS |
 | U10 | a sent contract is not sent again | 409 | PASS |
 | U11 | a party cannot retry | 403 | PASS |
 | U12 | the driver gets their own link after the client signs | 200 | PASS |
@@ -206,10 +218,11 @@ scripts/qa/contract-signature/notifying.sh signed      # a person signs as the c
 | W14 | the tunnel reaches the webhook | 401 | PASS |
 
 ### PR 4 — after a real signature
-Run on 2026-12-04 in the real sandbox, signed by both parties in the browser: 33/33 with the webhook table above. Both final files were already complete right after the last signature.
+Run on 2026-12-04 in the real sandbox, signed by both parties in the browser: 34/34 with the webhook table above, again on PR 7. Both final files were already complete right after the last signature.
 
 | id | scenario | expected | result |
 |---|---|---|---|
+| F0 | right after both signatures, the contract is finishing (PR 7) | AWAITING_SIGNATURES/FINISHING | PASS |
 | F1 | the link is ACTIVE | ACTIVE | PASS |
 | F2 | Autentique sent an event per signature and one at the end | document.finished 1, signature.accepted 2 | PASS |
 | F3 | both files are stored | 2 | PASS |
@@ -310,18 +323,21 @@ Run on 2026-12-04 in the real sandbox, signed by both parties in the browser: 33
 | G6 | the admin cancels it | 200 | PASS |
 | G7 | the cancellation reached Autentique | 0 | PASS |
 
-### PR 5 — signing off
+### PR 7 — signing off stops new sendings only; what was sent goes on
 | id | scenario | expected | result |
 |---|---|---|---|
-| O1 | nobody refuses in the app | 409 | PASS |
-| O2 | no deadline runs | AWAITING_SIGNATURES/ | PASS |
+| O1 | a contract sent before keeps its link | 200 | PASS |
 | O3 | a contract sent before is not deleted | 409 | PASS |
-| O4 | the admin still signs | 200 | PASS |
+| O4 | the admin does not sign a contract sent before | 409 | PASS |
 | O5 | the admin cancels a contract sent before | 200 | PASS |
 | O6 | the cancellation reached Autentique | 0 | PASS |
 | O7 | Autentique blocked the document again | yes | PASS |
+| O2 | a contract sent before still expires | CANCELLED/SIGNATURE_EXPIRED | PASS |
+| O10 | the cancellation reached Autentique | 0 | PASS |
+| O11 | a contract sent before can still be refused | 200 | PASS |
+| O12 | the cancellation reached Autentique | 0 | PASS |
 | O8 | the admin cancels a contract never sent | 200 | PASS |
-| O9 | nobody is told and nothing is cancelled at Autentique | 21/0 | PASS |
+| O9 | nobody is told and nothing is cancelled at Autentique | 22/0 | PASS |
 
 ### PR 4 — production with signing off and no webhook secret
 | id | scenario | expected | result |
@@ -330,10 +346,11 @@ Run on 2026-12-04 in the real sandbox, signed by both parties in the browser: 33
 | P2 | nothing is recorded | 0 | PASS |
 
 ### PR 5 — with a real signature: only the sweep tells Vanep
-Signed by both parties in the browser, with no webhook: 19/19 in `signing.sh sweep`.
+Signed by both parties in the browser, with no webhook: 20/20 in `signing.sh sweep`, again on PR 7.
 
 | id | scenario | expected | result |
 |---|---|---|---|
+| F0 | right after both signatures, the contract is finishing (PR 7) | AWAITING_SIGNATURES/FINISHING | PASS |
 | F1 | the link is ACTIVE | ACTIVE | PASS |
 | F2 | no webhook arrived: the sweep found the signatures | 0 | PASS |
 | F3 | both files are stored | 2 | PASS |
@@ -368,32 +385,30 @@ Signed only as the client: 8/8 in `refusing.sh`. After the refusal, the driver's
 | L2 | late news is accepted | 200 | PASS |
 | L3 | the contract is still refused, without the driver's signature | CANCELLED/DRIVER_REFUSED/ | PASS |
 
-### PR 6 — both parties learn that the contract fell, and why
+### PR 7 — the parties learn that the contract fell, and why
 | id | scenario | expected | result |
 |---|---|---|---|
 | C1 | the client refuses with a note | 200 | PASS |
-| C1.1 | the client gets one push: Contrato cancelado | O contrato com Helena Costa foi cancelado: recusado por Fernanda Dias: outro motivo. | PASS |
-| C1.2 | the driver gets one push: Contrato cancelado | O contrato com Fernanda Dias foi cancelado: recusado por Fernanda Dias: outro motivo. | PASS |
-| C1.3 | the client gets one e-mail: Contrato cancelado | O contrato com Helena Costa foi cancelado: recusado por Fernanda Dias: outro motivo. | PASS |
-| C1.4 | the driver gets one e-mail: Contrato cancelado | O contrato com Fernanda Dias foi cancelado: recusado por Fernanda Dias: outro motivo. | PASS |
+| C1.1 | the driver gets one push: Contrato cancelado | O contrato com Fernanda Dias foi cancelado. | PASS |
+| C1.2 | the driver gets one e-mail: Contrato cancelado | O contrato com Fernanda Dias foi cancelado. | PASS |
+| C1.3 | and whoever refused is told nothing | 1/1 | PASS |
 | C2 | a second refusal is denied | 409 | PASS |
-| C2.1 | and tells nobody again | 2/2 | PASS |
+| C2.1 | and tells nobody again | 1/1 | PASS |
 | C3 | the driver refuses | 200 | PASS |
-| C3.1 | the client gets one push: Contrato cancelado | O contrato com Helena Costa foi cancelado: recusado por Helena Costa: não há mais vaga na van. | PASS |
-| C3.2 | the driver gets one push: Contrato cancelado | O contrato com Fernanda Dias foi cancelado: recusado por Helena Costa: não há mais vaga na van. | PASS |
-| C3.3 | the client gets one e-mail: Contrato cancelado | O contrato com Helena Costa foi cancelado: recusado por Helena Costa: não há mais vaga na van. | PASS |
-| C3.4 | the driver gets one e-mail: Contrato cancelado | O contrato com Fernanda Dias foi cancelado: recusado por Helena Costa: não há mais vaga na van. | PASS |
-| C4.1 | the client gets one push: Contrato cancelado | O contrato com Helena Costa foi cancelado: o prazo para assinar terminou. | PASS |
-| C4.2 | the driver gets one push: Contrato cancelado | O contrato com Fernanda Dias foi cancelado: o prazo para assinar terminou. | PASS |
-| C4.3 | the client gets one e-mail: Contrato cancelado | O contrato com Helena Costa foi cancelado: o prazo para assinar terminou. | PASS |
-| C4.4 | the driver gets one e-mail: Contrato cancelado | O contrato com Fernanda Dias foi cancelado: o prazo para assinar terminou. | PASS |
+| C3.1 | the client gets one push: Contrato cancelado | O contrato com Helena Costa foi cancelado. Motivo: não há mais vaga na van. | PASS |
+| C3.2 | the client gets one e-mail: Contrato cancelado | O contrato com Helena Costa foi cancelado. Motivo: não há mais vaga na van. | PASS |
+| C3.3 | and whoever refused is told nothing | 1/1 | PASS |
+| C4.1 | the client gets one push: Contrato cancelado | O contrato com Helena Costa foi cancelado. Motivo: o prazo para assinar terminou. | PASS |
+| C4.2 | the driver gets one push: Contrato cancelado | O contrato com Fernanda Dias foi cancelado. Motivo: o prazo para assinar terminou. | PASS |
+| C4.3 | the client gets one e-mail: Contrato cancelado | O contrato com Helena Costa foi cancelado. Motivo: o prazo para assinar terminou. | PASS |
+| C4.4 | the driver gets one e-mail: Contrato cancelado | O contrato com Fernanda Dias foi cancelado. Motivo: o prazo para assinar terminou. | PASS |
 
 ### PR 6 — a notice that fails never holds the contract
 | id | scenario | expected | result |
 |---|---|---|---|
 | E1 | the admin cancels while no e-mail can be sent | 200 | PASS |
-| E2.CLIENT | the client gets one push: Contrato cancelado | O contrato com Helena Costa foi cancelado: cancelado pela equipe Vanep. | PASS |
-| E2.DRIVER | the driver gets one push: Contrato cancelado | O contrato com Fernanda Dias foi cancelado: cancelado pela equipe Vanep. | PASS |
+| E2.CLIENT | the client gets one push: Contrato cancelado | O contrato com Helena Costa foi cancelado. Motivo: decisão da equipe Vanep. | PASS |
+| E2.DRIVER | the driver gets one push: Contrato cancelado | O contrato com Fernanda Dias foi cancelado. Motivo: decisão da equipe Vanep. | PASS |
 | E3 | both e-mails wait for a new attempt | 2 | PASS |
 
 ### PR 6 — with a real signature: the driver learns that it is their turn
@@ -416,7 +431,7 @@ Signed by both parties in the browser: 11/11 in `notifying.sh signed`, with the 
 ### PR 6 — with a real signature: the slot was taken by another contract
 | id | scenario | expected | result |
 |---|---|---|---|
-| L1.1 | the client gets one push: Contrato cancelado | O contrato com Helena Costa foi cancelado: a vaga já foi preenchida por outro contrato. | PASS |
-| L1.2 | the driver gets one push: Contrato cancelado | O contrato com Fernanda Dias foi cancelado: a vaga já foi preenchida por outro contrato. | PASS |
-| L1.3 | the client gets one e-mail: Contrato cancelado | O contrato com Helena Costa foi cancelado: a vaga já foi preenchida por outro contrato. | PASS |
-| L1.4 | the driver gets one e-mail: Contrato cancelado | O contrato com Fernanda Dias foi cancelado: a vaga já foi preenchida por outro contrato. | PASS |
+| L1.1 | the client gets one push: Contrato cancelado | O contrato com Helena Costa foi cancelado. Motivo: a vaga já foi preenchida por outro contrato. | PASS |
+| L1.2 | the driver gets one push: Contrato cancelado | O contrato com Fernanda Dias foi cancelado. Motivo: a vaga já foi preenchida por outro contrato. | PASS |
+| L1.3 | the client gets one e-mail: Contrato cancelado | O contrato com Helena Costa foi cancelado. Motivo: a vaga já foi preenchida por outro contrato. | PASS |
+| L1.4 | the driver gets one e-mail: Contrato cancelado | O contrato com Fernanda Dias foi cancelado. Motivo: a vaga já foi preenchida por outro contrato. | PASS |

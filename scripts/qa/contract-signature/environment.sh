@@ -75,6 +75,7 @@ wait_until() {
 }
 
 # start_api [VARIABLE=value...]: the last value of a variable wins
+# The logins last the whole script: closing.sh alone takes more than the default 15 min.
 start_api() {
   (cd "$WORK" && exec env -i PATH="$PATH" HOME="$HOME" SPRING_PROFILES_ACTIVE=local SERVER_PORT=8080 \
     POSTGRES_HOST=localhost POSTGRES_PORT=5439 POSTGRES_DB=vanep POSTGRES_USER=vanep POSTGRES_PASSWORD=vanep \
@@ -84,6 +85,7 @@ start_api() {
     VIACEP_BASE_URL=http://localhost:1 VANEP_OAUTH_CLIENT_SECRET=qa GOOGLE_CLIENT_ID=qa GOOGLE_CLIENT_SECRET=qa \
     VANEP_SIGNATURE_ENABLED=true AUTENTIQUE_SANDBOX=true AUTENTIQUE_API_TOKEN="$AUTENTIQUE_API_TOKEN" \
     AUTENTIQUE_WEBHOOK_SECRETS="$AUTENTIQUE_WEBHOOK_SECRETS" VANEP_SEED_ENABLED=false \
+    VANEP_OAUTH_ACCESS_TOKEN_TTL_MINUTES=60 \
     AUTENTIQUE_API_URL="$AUTENTIQUE_URL" "$@" \
     "${JAVA_HOME:+$JAVA_HOME/bin/}java" -jar "$JAR") >>"$WORK/api.log" 2>&1 &
   API_PID=$!

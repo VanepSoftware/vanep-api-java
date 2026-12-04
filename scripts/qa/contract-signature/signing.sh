@@ -42,7 +42,7 @@ if [[ $MODE == webhook ]]; then
   ngrok http --url="$QA_TUNNEL_DOMAIN" 8080 --log=stdout >"$WORK/tunnel.log" 2>&1 &
   TUNNEL_PID=$!
 else
-  send_contract EXPIRY_SWEEP_ENABLED=true EXPIRY_SWEEP_INTERVAL=PT15S VANEP_SIGNATURE_RECONCILE_AFTER=PT1M
+  send_contract EXPIRY_SWEEP_ENABLED=true EXPIRY_SWEEP_INTERVAL=PT15S VANEP_SIGNATURE_SWEEP_INTERVAL=PT15S VANEP_SIGNATURE_RECONCILE_AFTER=PT1M
 fi
 SECRET="${AUTENTIQUE_WEBHOOK_SECRETS%%,*}"
 
@@ -97,17 +97,22 @@ echo "The client signed."
 wait_until "the driver's signature" $((DEADLINE - SECONDS)) \
   "select signature_driver_signed_at is not null from contract_document where signature_provider_document_id = '$PROVIDER_ID'"
 echo "The driver signed. The API waits a minute before it stores the final files; meanwhile, right now:"
+request GET "/api/contracts/$CONTRACT" "$CLIENT"
+FINISHING_SEEN=$(jq -r '"\(.status)/\(.signature.status)"' <<<"$RESP_BODY")
 download now
 wait_until "the signed contract" 240 "select status = 'SIGNED' from contract where token = '$CONTRACT'"
 
 table "PR 4 — both signatures make the contract SIGNED"
+check F0 "right after both signatures, the contract is finishing (PR 7)" "AWAITING_SIGNATURES/FINISHING" "$FINISHING_SEEN"
 wait_until "every event processed" 120 "select count(*) = count(processed_at) from signature_webhook_event"
 check F1 "the link is ACTIVE" ACTIVE \
   "$(sql "select l.status from client_driver l join contract c on c.client_driver_id = l.id where c.token = '$CONTRACT'")"
 if [[ $MODE == webhook ]]; then
+  # Autentique repeats the events of earlier runs that it could not deliver, so only this document counts.
   check F2 "Autentique sent an event per signature and one at the end" "document.finished 1, signature.accepted 2" \
     "$(sql "select string_agg(event_type || ' ' || total, ', ' order by event_type) from (select event_type, count(*) total
-      from signature_webhook_event where event_id not like 'qa-%' group by event_type) t")"
+      from signature_webhook_event where event_id not like 'qa-%' and provider_document_id = '$PROVIDER_ID'
+      group by event_type) t")"
 else
   check F2 "no webhook arrived: the sweep found the signatures" 0 "$(count signature_webhook_event)"
 fi

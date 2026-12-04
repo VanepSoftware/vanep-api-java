@@ -129,34 +129,59 @@ class ContractNoticeServiceTest {
       delimiter = '|',
       textBlock =
           """
-          CLIENT_REFUSED    | FOUND_ANOTHER_TRANSPORT | recusado por Maria Conceição: encontrou outro transporte
-          CLIENT_REFUSED    | NO_LONGER_NEEDED        | recusado por Maria Conceição: não precisa mais do transporte
-          CLIENT_REFUSED    | DISAGREE_WITH_TERMS     | recusado por Maria Conceição: não concorda com os termos
-          CLIENT_REFUSED    | OTHER                   | recusado por Maria Conceição: outro motivo
-          DRIVER_REFUSED    | NO_SEATS                | recusado por Carlos Ribeiro: não há mais vaga na van
-          DRIVER_REFUSED    | CANNOT_SERVE_ROUTE      | recusado por Carlos Ribeiro: não consegue atender o trajeto
-          DRIVER_REFUSED    | WRONG_CONTRACT_DATA     | recusado por Carlos Ribeiro: os dados do contrato estão errados
-          SIGNATURE_EXPIRED |                         | o prazo para assinar terminou
-          SLOT_TAKEN        |                         | a vaga já foi preenchida por outro contrato
-          ADMIN_CANCELLED   |                         | cancelado pela equipe Vanep
+          SIGNATURE_EXPIRED | o prazo para assinar terminou
+          SLOT_TAKEN        | a vaga já foi preenchida por outro contrato
+          ADMIN_CANCELLED   | decisão da equipe Vanep
           """)
-  void eachPartyReadsWhyTheContractWasCancelled(
-      ContractCancelReason reason, ContractRefusalReason refusalReason, String text) {
+  void bothPartiesReadWhyTheContractWasCancelled(ContractCancelReason reason, String text) {
     stubContract();
-    document.setRefusalNote("A private note");
+
+    assertThat(notices.write(new ContractSignatureEvent.Cancelled(TOKEN, reason, null)))
+        .containsExactly(
+            cancelled(maria, "O contrato com Carlos Ribeiro foi cancelado. Motivo: " + text + "."),
+            cancelled(
+                carlos, "O contrato com Maria Conceição foi cancelado. Motivo: " + text + "."));
+  }
+
+  // Whoever refused did it in the app; only the other party is told, with the reason of the list.
+  @ParameterizedTest
+  @CsvSource(
+      delimiter = '|',
+      textBlock =
+          """
+          CLIENT_REFUSED | FOUND_ANOTHER_TRANSPORT | DRIVER | Maria Conceição | encontrou outro transporte
+          CLIENT_REFUSED | NO_LONGER_NEEDED        | DRIVER | Maria Conceição | não precisa mais do transporte
+          CLIENT_REFUSED | DISAGREE_WITH_TERMS     | DRIVER | Maria Conceição | não concorda com os termos
+          DRIVER_REFUSED | NO_SEATS                | CLIENT | Carlos Ribeiro  | não há mais vaga na van
+          DRIVER_REFUSED | CANNOT_SERVE_ROUTE      | CLIENT | Carlos Ribeiro  | não consegue atender o trajeto
+          DRIVER_REFUSED | WRONG_CONTRACT_DATA     | CLIENT | Carlos Ribeiro  | os dados do contrato estão errados
+          """)
+  void onlyTheOtherPartyReadsARefusal(
+      ContractCancelReason reason,
+      ContractRefusalReason refusalReason,
+      String recipient,
+      String refusedBy,
+      String text) {
+    stubContract();
+    UserModel other = recipient.equals("CLIENT") ? maria : carlos;
 
     assertThat(notices.write(new ContractSignatureEvent.Cancelled(TOKEN, reason, refusalReason)))
         .containsExactly(
-            new Notice(
-                maria,
-                NotificationType.CONTRACT_CANCELLED,
-                "Contrato cancelado",
-                "O contrato com Carlos Ribeiro foi cancelado: " + text + "."),
-            new Notice(
-                carlos,
-                NotificationType.CONTRACT_CANCELLED,
-                "Contrato cancelado",
-                "O contrato com Maria Conceição foi cancelado: " + text + "."));
+            cancelled(
+                other, "O contrato com " + refusedBy + " foi cancelado. Motivo: " + text + "."));
+  }
+
+  // The note of "Outro" is never shared, and "outro motivo" tells nothing.
+  @Test
+  void aRefusalForAnotherReasonIsToldWithoutAReason() {
+    stubContract();
+    document.setRefusalNote("A private note");
+
+    assertThat(
+            notices.write(
+                new ContractSignatureEvent.Cancelled(
+                    TOKEN, ContractCancelReason.DRIVER_REFUSED, ContractRefusalReason.OTHER)))
+        .containsExactly(cancelled(maria, "O contrato com Carlos Ribeiro foi cancelado."));
   }
 
   @Test
@@ -164,6 +189,10 @@ class ContractNoticeServiceTest {
     when(contracts.findByToken(TOKEN)).thenReturn(Optional.empty());
 
     assertThat(notices.write(new ContractSignatureEvent.Signed(TOKEN))).isEmpty();
+  }
+
+  private Notice cancelled(UserModel recipient, String body) {
+    return new Notice(recipient, NotificationType.CONTRACT_CANCELLED, "Contrato cancelado", body);
   }
 
   private void stubContract() {

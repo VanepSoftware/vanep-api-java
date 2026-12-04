@@ -8,6 +8,8 @@ public enum SignatureStatus {
   SEND_FAILED,
   AWAITING_CLIENT,
   AWAITING_DRIVER,
+  // Both parties signed; the final files and the slot are checked before the contract is SIGNED.
+  FINISHING,
   SIGNED,
   CANCELLED;
 
@@ -23,6 +25,9 @@ public enum SignatureStatus {
   private static SignatureStatus deriveAwaiting(ContractDocumentModel document) {
     if (!document.isSent()) {
       return document.getSignatureSendFailedAt() != null ? SEND_FAILED : NOT_SENT;
+    }
+    if (document.getSignatureDriverSignedAt() != null) {
+      return FINISHING;
     }
     return document.getSignatureClientSignedAt() == null ? AWAITING_CLIENT : AWAITING_DRIVER;
   }

@@ -85,7 +85,7 @@ case $1 in
     request GET "$LINK" "$DRIVER"
     expect U4 "the driver waits" 409 '.code == "contract.signature.not_your_turn"'
     request GET "$LINK" "$ADMIN"
-    expect U5 "the admin sees the link of the turn" 200 '.url != null'
+    expect U5 "the admin never gets a signing link (S5)" 403
     stranger=$(sql "select u.email from client p join users u on u.id = p.user_id
       where u.email like '%@seed.vanep.com.br' and u.email <> '$CLIENT_EMAIL' order by u.id limit 1")
     request GET "$LINK" "$(login "$stranger")"
@@ -94,8 +94,8 @@ case $1 in
     expect U7 "no token is refused" 401
     request GET "$LINK" "invalid"
     expect U8 "an invalid token is refused" 401
-    request GET "/api/contracts/unknown/signature-link" "$ADMIN"
-    expect U9 "an unknown contract is not found" 404 '.code == "contract.not_found"'
+    request GET "/api/contracts/unknown/signature-link" "$CLIENT"
+    expect U9 "an unknown contract is refused" 403
     request POST "$RETRY" "$ADMIN"
     expect U10 "a sent contract is not sent again" 409 '.code == "contract.signature.already_sent"'
     request POST "$RETRY" "$CLIENT"

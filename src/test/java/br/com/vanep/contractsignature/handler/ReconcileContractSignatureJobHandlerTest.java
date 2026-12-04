@@ -30,6 +30,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -185,16 +186,17 @@ class ReconcileContractSignatureJobHandlerTest extends SignatureFlowTestBase {
     assertThat(countSignedFiles()).isZero();
   }
 
+  // The second one finishes the contract while the first still downloads the files.
   @Test
   void twoReconciliationsAtOnceFinishTheContractOnce() throws IOException {
     signBoth(providerId());
     String id = providerId();
+    gateway.runDuringNextDownload(
+        () -> reconcileInBackground(id).orTimeout(10, TimeUnit.SECONDS).join());
+
     reconcileInBackground(id).join();
 
-    Stream.of(reconcileInBackground(id), reconcileInBackground(id))
-        .toList()
-        .forEach(CompletableFuture::join);
-
+    assertThat(gateway.reads()).containsExactly(id, id);
     assertThat(findStatus(contractToken)).isEqualTo(ContractStatus.SIGNED);
     assertThat(countSignedFiles()).isEqualTo(2);
     assertThat(findDocument().getSignatureFinishedAt()).isNotNull();

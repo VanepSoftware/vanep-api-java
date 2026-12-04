@@ -150,12 +150,16 @@ class ContractAdminStatusTest extends SignatureFlowTestBase {
   @Test
   void aContractBothPartiesJustSignedIsNotCancelled() throws Exception {
     sendContract();
-    signAsClient(signedAt);
-    signAsDriver(signedAt);
+    // Signed just now: the final files are fetched a minute later.
+    Instant justNow = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+    signAsClient(justNow);
+    signAsDriver(justNow);
 
     expectProblem(changeTo("CANCELLED"), 409, "contract.signature.already_signed");
     // Again while the final files are on their way.
     expectProblem(changeTo("CANCELLED"), 409, "contract.signature.already_signed");
+    // An older signature stands for the minute that passes before the files are fetched.
+    signAsDriver(signedAt);
     runDueJobs();
 
     assertThat(findStatus(contractToken)).isEqualTo(ContractStatus.SIGNED);

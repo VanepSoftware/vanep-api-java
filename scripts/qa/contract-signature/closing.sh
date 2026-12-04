@@ -126,7 +126,7 @@ check L3 "the document was found at Autentique and blocked again" yes "$(blocked
 
 table "PR 5 — each party has its own deadline (2 min here)"
 wait_for_rate_limit
-restart_api EXPIRY_SWEEP_ENABLED=true EXPIRY_SWEEP_INTERVAL=PT15S VANEP_SIGNATURE_DEADLINE=PT2M
+restart_api EXPIRY_SWEEP_ENABLED=true EXPIRY_SWEEP_INTERVAL=PT15S VANEP_SIGNATURE_SWEEP_INTERVAL=PT15S VANEP_SIGNATURE_DEADLINE=PT2M
 reopen
 sleep 60
 check D1 "in time, the contract waits for the client" "AWAITING_SIGNATURES/" "$(outcome)"
@@ -141,7 +141,7 @@ check D5 "the driver's deadline cancels it" "CANCELLED/SIGNATURE_EXPIRED" "$(out
 wait_for_provider_cancellation D6
 
 table "PR 5 — Autentique does not answer"
-restart_api EXPIRY_SWEEP_ENABLED=true EXPIRY_SWEEP_INTERVAL=PT15S AUTENTIQUE_API_URL=http://localhost:1
+restart_api EXPIRY_SWEEP_ENABLED=true EXPIRY_SWEEP_INTERVAL=PT15S VANEP_SIGNATURE_SWEEP_INTERVAL=PT15S AUTENTIQUE_API_URL=http://localhost:1
 reopen
 refuse "$CLIENT" '{"reason": "NO_LONGER_NEEDED"}'
 expect N1 "nobody refuses" 503 '.code == "contract.signature.provider_unavailable"'
@@ -151,27 +151,35 @@ reopen "49 hours"
 wait_until "two sweeps" 60 "select signature_last_reconciled_at > signature_sent_at + interval '49 hours 20 seconds' from contract_document"
 check N3 "an overdue contract is kept and tried again" "AWAITING_SIGNATURES/" "$(outcome)"
 wait_for_rate_limit
-restart_api EXPIRY_SWEEP_ENABLED=true EXPIRY_SWEEP_INTERVAL=PT15S
+restart_api EXPIRY_SWEEP_ENABLED=true EXPIRY_SWEEP_INTERVAL=PT15S VANEP_SIGNATURE_SWEEP_INTERVAL=PT15S
 wait_until "the next sweep" 60 "select status = 'CANCELLED' from contract where token = '$CONTRACT'"
 check N4 "the sweep cancels it once Autentique answers" "CANCELLED/SIGNATURE_EXPIRED" "$(outcome)"
 wait_for_provider_cancellation N5
 
-table "PR 5 — signing off"
-restart_api VANEP_SIGNATURE_ENABLED=false EXPIRY_SWEEP_ENABLED=true EXPIRY_SWEEP_INTERVAL=PT15S
-reopen "49 hours"
-refuse "$CLIENT" '{"reason": "NO_LONGER_NEEDED"}'
-expect O1 "nobody refuses in the app" 409 '.code == "contract.signature.disabled"'
-sleep 35
-check O2 "no deadline runs" "AWAITING_SIGNATURES/" "$(outcome)"
+table "PR 5 and 7 — signing off stops new sendings only; what was sent goes on"
+restart_api VANEP_SIGNATURE_ENABLED=false EXPIRY_SWEEP_ENABLED=true EXPIRY_SWEEP_INTERVAL=PT15S VANEP_SIGNATURE_SWEEP_INTERVAL=PT15S
+reopen
+request GET "/api/contracts/$CONTRACT/signature-link" "$CLIENT"
+expect O1 "a contract sent before keeps its link" 200 '.url != null'
 admin_deletes
 expect O3 "a contract sent before is not deleted" 409 '.code == "contract.signature.cancel_first"'
 admin_moves_to SIGNED
-expect O4 "the admin still signs" 200 '.status == "SIGNED"'
+expect O4 "the admin does not sign a contract sent before" 409 '.code == "contract.signature.required"'
 LAST_BLOCK=$(provider_document | jq -r .deadline_at)
 admin_moves_to CANCELLED
 expect O5 "the admin cancels a contract sent before" 200 '.signature.cancelReason == "ADMIN_CANCELLED"'
 wait_for_provider_cancellation O6
 check O7 "Autentique blocked the document again" yes "$(blocked_again)"
+wait_for_rate_limit
+reopen "49 hours"
+wait_until "the sweep" 60 "select status = 'CANCELLED' from contract where token = '$CONTRACT'"
+check O2 "a contract sent before still expires" "CANCELLED/SIGNATURE_EXPIRED" "$(outcome)"
+wait_for_provider_cancellation O10
+wait_for_rate_limit
+reopen
+refuse "$CLIENT" '{"reason": "NO_LONGER_NEEDED"}'
+expect O11 "a contract sent before can still be refused" 200 '.signature.cancelReason == "CLIENT_REFUSED"'
+wait_for_provider_cancellation O12
 reopen
 sql "update contract_document set ($SENDING) = (null, null, null, null, null, null, null, null), signature_send_job_token = null"
 NOTICES=$(count_notices)
@@ -183,7 +191,7 @@ sql "update contract_document set ($SENDING) = (select $SENDING from qa_sending)
 
 table "PR 5 — the document is gone from Autentique"
 wait_for_rate_limit
-restart_api EXPIRY_SWEEP_ENABLED=true EXPIRY_SWEEP_INTERVAL=PT15S
+restart_api EXPIRY_SWEEP_ENABLED=true EXPIRY_SWEEP_INTERVAL=PT15S VANEP_SIGNATURE_SWEEP_INTERVAL=PT15S
 check G1 "the document is deleted there" true \
   "$(autentique "{\"query\": \"mutation { deleteDocument(id: \\\"$PROVIDER_ID\\\") }\"}" | jq -r .data.deleteDocument)"
 reopen "49 hours"

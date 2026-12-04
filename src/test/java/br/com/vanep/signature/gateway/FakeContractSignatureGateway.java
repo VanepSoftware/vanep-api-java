@@ -27,6 +27,8 @@ public class FakeContractSignatureGateway implements ContractSignatureGateway {
   private final List<String> reads = new ArrayList<>();
   private final Set<String> unreadable = new HashSet<>();
   private Runnable duringCreate = () -> {};
+  private Runnable duringNextFind = () -> {};
+  private Runnable duringNextDownload = () -> {};
 
   @Override
   public SignatureEnvelope create(SignatureRequest request) {
@@ -66,6 +68,14 @@ public class FakeContractSignatureGateway implements ContractSignatureGateway {
   public SignatureEnvelopeState find(String providerDocumentId) {
     failIfProgrammed();
     reads.add(providerDocumentId);
+    SignatureEnvelopeState state = readState(providerDocumentId);
+    Runnable action = duringNextFind;
+    duringNextFind = () -> {};
+    action.run();
+    return state;
+  }
+
+  private SignatureEnvelopeState readState(String providerDocumentId) {
     if (unreadable.contains(providerDocumentId)) {
       throw SignatureProviderException.ofTransient("No answer for " + providerDocumentId, null);
     }
@@ -92,6 +102,9 @@ public class FakeContractSignatureGateway implements ContractSignatureGateway {
     if (document == null || !document.isFinished()) {
       throw SignatureProviderException.ofPermanent("No final file for " + providerDocumentId, null);
     }
+    Runnable action = duringNextDownload;
+    duringNextDownload = () -> {};
+    action.run();
     return ("%PDF-1.7 " + kind + " " + providerDocumentId).getBytes(StandardCharsets.UTF_8);
   }
 
@@ -115,6 +128,8 @@ public class FakeContractSignatureGateway implements ContractSignatureGateway {
     reads.clear();
     unreadable.clear();
     duringCreate = () -> {};
+    duringNextFind = () -> {};
+    duringNextDownload = () -> {};
   }
 
   public List<String> reads() {
@@ -127,6 +142,15 @@ public class FakeContractSignatureGateway implements ContractSignatureGateway {
 
   public void runDuringCreate(Runnable action) {
     duringCreate = action;
+  }
+
+  // Answers with the state read before the action, as a slow provider does.
+  public void runDuringNextFind(Runnable action) {
+    duringNextFind = action;
+  }
+
+  public void runDuringNextDownload(Runnable action) {
+    duringNextDownload = action;
   }
 
   public boolean isCancelled(String providerDocumentId) {

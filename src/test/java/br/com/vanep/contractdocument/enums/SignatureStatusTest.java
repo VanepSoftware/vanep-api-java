@@ -23,6 +23,9 @@ class SignatureStatusTest {
 
     document.setSignatureClientSignedAt(NOW);
     assertThat(awaiting(document)).isEqualTo(SignatureStatus.AWAITING_DRIVER);
+
+    document.setSignatureDriverSignedAt(NOW);
+    assertThat(awaiting(document)).isEqualTo(SignatureStatus.FINISHING);
   }
 
   @Test

@@ -35,12 +35,10 @@ public class SignatureLinkService {
     this.enabled = enabled;
   }
 
-  // The caller is a party or an admin; only the other party has to wait.
+  // The caller is a party; only the other one has to wait. A contract sent before signing was
+  // turned off keeps its link.
   @Transactional(readOnly = true)
   public SignatureLinkResponseDTO findLink(String contractToken, @Nullable String callerUid) {
-    if (!enabled) {
-      throw ApiProblemException.conflict("contract.signature.disabled");
-    }
     ContractModel contract =
         contracts
             .findByToken(contractToken)
@@ -51,23 +49,31 @@ public class SignatureLinkService {
     ContractDocumentModel document =
         documents
             .findByContractId(contract.getId())
-            .orElseThrow(() -> ApiProblemException.conflict("contract.signature.not_sent"));
+            .orElseThrow(() -> ApiProblemException.conflict(notSentCode(null)));
     if (!document.isSent()) {
-      throw ApiProblemException.conflict(
-          document.getSignatureSendFailedAt() != null
-              ? "contract.signature.send_failed"
-              : "contract.signature.not_sent");
+      throw ApiProblemException.conflict(notSentCode(document));
     }
 
     SignatureStatus status = SignatureStatus.deriveFrom(document, contract.getStatus());
+    if (status == SignatureStatus.FINISHING) {
+      throw ApiProblemException.conflict("contract.signature.already_signed");
+    }
     boolean clientTurn = status == SignatureStatus.AWAITING_CLIENT;
-    if (document.getSignatureDriverSignedAt() != null
-        || findWaitingUid(contract.getClientDriver(), clientTurn).equals(callerUid)) {
+    if (findWaitingUid(contract.getClientDriver(), clientTurn).equals(callerUid)) {
       throw ApiProblemException.conflict("contract.signature.not_your_turn");
     }
     return new SignatureLinkResponseDTO(
         clientTurn ? document.getSignatureClientUrl() : document.getSignatureDriverUrl(),
         Objects.requireNonNull(deadlines.findTurnDeadline(document, status)));
+  }
+
+  String notSentCode(@Nullable ContractDocumentModel document) {
+    if (!enabled) {
+      return "contract.signature.disabled";
+    }
+    return document != null && document.getSignatureSendFailedAt() != null
+        ? "contract.signature.send_failed"
+        : "contract.signature.not_sent";
   }
 
   String findWaitingUid(ClientDriverModel link, boolean clientTurn) {

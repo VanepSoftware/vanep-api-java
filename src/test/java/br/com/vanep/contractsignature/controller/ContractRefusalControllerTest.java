@@ -14,6 +14,7 @@ import br.com.vanep.contractdocument.enums.ContractRefusalReason;
 import br.com.vanep.contractdocument.model.ContractDocumentModel;
 import br.com.vanep.contractsignature.SignatureFlowTestBase;
 import br.com.vanep.contractsignature.event.ContractSignatureEvent;
+import br.com.vanep.contractsignature.handler.ReconcileContractSignatureJobHandler;
 import br.com.vanep.job.enums.JobType;
 import br.com.vanep.signature.exception.SignatureProviderException;
 import br.com.vanep.user.enums.UserType;
@@ -151,6 +152,27 @@ class ContractRefusalControllerTest extends SignatureFlowTestBase {
     assertThat(findStatus(contractToken)).isEqualTo(ContractStatus.CANCELLED);
     runDueJobs();
     assertThat(gateway.isCancelled(findProviderId(contractToken))).isTrue();
+  }
+
+  @Test
+  void aRefusalDoesNotWaitForASlowReading() throws Exception {
+    sendContract();
+    gateway.runDuringNextFind(
+        () ->
+            CompletableFuture.runAsync(this::refuseAsClient)
+                .orTimeout(10, TimeUnit.SECONDS)
+                .join());
+    transaction.executeWithoutResult(
+        status ->
+            jobService.enqueue(
+                JobType.RECONCILE_CONTRACT_SIGNATURE,
+                new ReconcileContractSignatureJobHandler.Payload(findProviderId(contractToken))));
+
+    runDueJobs();
+
+    assertThat(findStatus(contractToken)).isEqualTo(ContractStatus.CANCELLED);
+    assertThat(findDocument().getCancelReason()).isEqualTo(ContractCancelReason.CLIENT_REFUSED);
+    assertThat(findJobs(JobType.RECONCILE_CONTRACT_SIGNATURE)).isEmpty();
   }
 
   @Test

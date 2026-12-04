@@ -68,9 +68,8 @@ class ContractSignatureControllerTest extends SignatureFlowTestBase {
         .andExpect(jsonPath("$.url").value(sent.getSignatureClientUrl()))
         .andExpect(jsonPath("$.deadlineAt").value(clientDeadline));
     expectConflict(findLink(as(carlosUser)), "contract.signature.not_your_turn");
-    findLink(admin("show_contract"))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.url").value(sent.getSignatureClientUrl()));
+    // Support never forwards a signing link (S5).
+    findLink(admin("show_contract")).andExpect(status().isForbidden());
 
     signAsClient();
 
@@ -82,8 +81,8 @@ class ContractSignatureControllerTest extends SignatureFlowTestBase {
 
     transaction.executeWithoutResult(
         status -> documents.markDriverSigned(findDocument().getId(), SIGNED_AT));
-    expectConflict(findLink(as(carlosUser)), "contract.signature.not_your_turn");
-    expectConflict(findLink(admin("show_contract")), "contract.signature.not_your_turn");
+    expectConflict(findLink(as(carlosUser)), "contract.signature.already_signed");
+    expectConflict(findLink(as(anaUser)), "contract.signature.already_signed");
   }
 
   @Test
@@ -99,17 +98,16 @@ class ContractSignatureControllerTest extends SignatureFlowTestBase {
   }
 
   @Test
-  void onlyThePartiesAndTheAdminReachTheLink() throws Exception {
+  void onlyThePartiesReachTheLink() throws Exception {
     sendContract();
     UserModel bruno = createClient("Bruno Lima", "bruno@vanep.com", "12345678909").getUser();
 
     findLink(as(bruno)).andExpect(status().isForbidden());
-    findLink(admin("list_contracts")).andExpect(status().isForbidden());
+    findLink(admin("show_contract")).andExpect(status().isForbidden());
     mockMvc.perform(get(path("/signature-link"))).andExpect(status().isUnauthorized());
     mockMvc
-        .perform(get("/api/contracts/unknown/signature-link").with(admin("show_contract")))
-        .andExpect(status().isNotFound())
-        .andExpect(jsonPath("$.code").value("contract.not_found"));
+        .perform(get("/api/contracts/unknown/signature-link").with(as(anaUser)))
+        .andExpect(status().isForbidden());
   }
 
   @Test

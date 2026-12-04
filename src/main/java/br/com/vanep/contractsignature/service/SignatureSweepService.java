@@ -25,27 +25,23 @@ public class SignatureSweepService {
   private final JobService jobs;
   private final TransactionTemplate transactions;
   private final Duration reconcileAfter;
-  private final boolean enabled;
 
   public SignatureSweepService(
       ContractDocumentRepository documents,
       SignatureDeadlinePolicy deadlines,
       JobService jobs,
       TransactionTemplate transactions,
-      @Value("${vanep.signature.reconcile-after}") Duration reconcileAfter,
-      @Value("${vanep.signature.enabled}") boolean enabled) {
+      @Value("${vanep.signature.reconcile-after}") Duration reconcileAfter) {
     this.documents = documents;
     this.deadlines = deadlines;
     this.jobs = jobs;
     this.transactions = transactions;
     this.reconcileAfter = reconcileAfter;
-    this.enabled = enabled;
   }
 
+  // Runs with signing off too: contracts sent before keep their deadlines. Without any, it is one
+  // query on a partial index.
   public int sweepAwaiting(Instant now, int limit) {
-    if (!enabled) {
-      return 0;
-    }
     int queued = 0;
     for (ContractDocumentModel document :
         documents.findDueForSignatureSweep(

@@ -3,6 +3,7 @@ package br.com.vanep.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import br.com.vanep.contractsignature.service.SignatureSweepScheduler;
 import br.com.vanep.contractsignature.service.SignatureSweepService;
 import br.com.vanep.proposal.service.ProposalService;
 import br.com.vanep.servicerequest.service.ServiceRequestService;
@@ -25,7 +26,8 @@ class SchedulingConfigTest {
                   started
                       .getBeanFactory()
                       .setConversionService(ApplicationConversionService.getSharedInstance()))
-          .withUserConfiguration(SchedulingConfig.class, ExpirySweepService.class)
+          .withUserConfiguration(
+              SchedulingConfig.class, ExpirySweepService.class, SignatureSweepScheduler.class)
           .withBean(Clock.class, Clock::systemUTC)
           .withBean(ProposalService.class, () -> mock(ProposalService.class))
           .withBean(ServiceRequestService.class, () -> mock(ServiceRequestService.class))
@@ -33,7 +35,8 @@ class SchedulingConfigTest {
           .withPropertyValues(
               "vanep.expiry-sweep.interval=PT1M",
               "vanep.expiry-sweep.batch-size=200",
-              "vanep.signature.sweep-limit=5");
+              "vanep.signature.sweep-limit=5",
+              "vanep.signature.sweep-interval=PT1M");
 
   @Test
   void schedulingStaysOnWhenTheExpirySweepIsOff() {
@@ -43,6 +46,7 @@ class SchedulingConfigTest {
             started -> {
               assertThat(started).hasSingleBean(ThreadPoolTaskScheduler.class);
               assertThat(started).doesNotHaveBean(ExpirySweepService.class);
+              assertThat(started).doesNotHaveBean(SignatureSweepScheduler.class);
             });
   }
 
@@ -50,11 +54,15 @@ class SchedulingConfigTest {
   void theExpirySweepRunsOnlyWhenItsOwnSwitchIsOn() {
     context
         .withPropertyValues("vanep.expiry-sweep.enabled=true")
-        .run(started -> assertThat(started).hasSingleBean(ExpirySweepService.class));
+        .run(
+            started -> {
+              assertThat(started).hasSingleBean(ExpirySweepService.class);
+              assertThat(started).hasSingleBean(SignatureSweepScheduler.class);
+            });
   }
 
   @Test
-  void theSchedulerHasTwoThreads() {
+  void theSchedulerHasThreeThreads() {
     context
         .withPropertyValues("vanep.expiry-sweep.enabled=false")
         .run(
@@ -64,7 +72,7 @@ class SchedulingConfigTest {
                             .getBean(ThreadPoolTaskScheduler.class)
                             .getScheduledThreadPoolExecutor()
                             .getCorePoolSize())
-                    .isEqualTo(2));
+                    .isEqualTo(3));
   }
 
   @Test

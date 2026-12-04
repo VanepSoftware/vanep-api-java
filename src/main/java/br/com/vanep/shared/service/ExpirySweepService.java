@@ -1,6 +1,5 @@
 package br.com.vanep.shared.service;
 
-import br.com.vanep.contractsignature.service.SignatureSweepService;
 import br.com.vanep.proposal.service.ProposalService;
 import br.com.vanep.servicerequest.service.ServiceRequestService;
 import java.time.Clock;
@@ -21,23 +20,17 @@ public class ExpirySweepService {
   private final Clock clock;
   private final ProposalService proposals;
   private final ServiceRequestService requests;
-  private final SignatureSweepService signatures;
   private final int batchSize;
-  private final int signatureLimit;
 
   public ExpirySweepService(
       Clock clock,
       ProposalService proposals,
       ServiceRequestService requests,
-      SignatureSweepService signatures,
-      @Value("${vanep.expiry-sweep.batch-size}") int batchSize,
-      @Value("${vanep.signature.sweep-limit}") int signatureLimit) {
+      @Value("${vanep.expiry-sweep.batch-size}") int batchSize) {
     this.clock = clock;
     this.proposals = proposals;
     this.requests = requests;
-    this.signatures = signatures;
     this.batchSize = batchSize;
-    this.signatureLimit = signatureLimit;
   }
 
   // Proposals first: an expired proposal reopens its request with a new deadline instead of
@@ -52,10 +45,6 @@ public class ExpirySweepService {
           "Expiry sweep: {} proposals and {} service requests expired.",
           expiredProposals,
           expiredRequests);
-    }
-    int expiredContracts = signatures.sweepAwaiting(now, signatureLimit);
-    if (expiredContracts > 0) {
-      log.info("Expiry sweep: {} contracts expired without a signature.", expiredContracts);
     }
   }
 }

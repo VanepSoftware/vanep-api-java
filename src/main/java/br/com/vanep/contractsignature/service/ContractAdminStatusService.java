@@ -48,16 +48,13 @@ public class ContractAdminStatusService {
 
   public ContractResponseDTO update(String contractToken, ContractUpdateRequestDTO request) {
     ContractStatus target = request.status().orElse(null);
-    if (target == ContractStatus.SIGNED && enabled && findDocument(contractToken).isPresent()) {
+    Optional<ContractDocumentModel> document = findSignatureDocument(contractToken);
+    if (target == ContractStatus.SIGNED && document.isPresent()) {
       throw ApiProblemException.conflict("contract.signature.required");
     }
-    if (target == ContractStatus.CANCELLED) {
-      Optional<ContractDocumentModel> document =
-          findDocument(contractToken).filter(found -> enabled || found.isSendingRequested());
-      if (document.isPresent()) {
-        cancel(contractToken, document.get());
-        return contractService.findByToken(contractToken, false);
-      }
+    if (target == ContractStatus.CANCELLED && document.isPresent()) {
+      cancel(contractToken, document.get());
+      return contractService.findByToken(contractToken, false);
     }
     return contractService.update(contractToken, request);
   }
@@ -81,7 +78,7 @@ public class ContractAdminStatusService {
   void cancel(String contractToken, ContractDocumentModel document) {
     boolean awaitingSignatures = isAwaitingSignatures(contractToken);
     ReconciliationResult result =
-        awaitingSignatures && enabled
+        awaitingSignatures
             ? reconciler.reconcileForRequest(contractToken, document)
             : ReconciliationResult.UP_TO_DATE;
     if (result == ReconciliationResult.LOST_DOCUMENT_SIGNED) {
@@ -106,10 +103,13 @@ public class ContractAdminStatusService {
         .isPresent();
   }
 
-  Optional<ContractDocumentModel> findDocument(String contractToken) {
+  // A contract answers to its signatures when signing is on, or when it was sent before signing was
+  // turned off: the switch stops new sendings only.
+  Optional<ContractDocumentModel> findSignatureDocument(String contractToken) {
     return contracts
         .findByToken(contractToken)
         .map(ContractModel::getId)
-        .flatMap(contractId -> documents.findByContractId(contractId));
+        .flatMap(contractId -> documents.findByContractId(contractId))
+        .filter(document -> enabled || document.isSendingRequested());
   }
 }

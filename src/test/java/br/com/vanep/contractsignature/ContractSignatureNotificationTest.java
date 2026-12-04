@@ -75,16 +75,37 @@ class ContractSignatureNotificationTest extends SignatureFlowTestBase {
         NotificationType.CONTRACT_SIGNED, "Contrato assinado", "email/contract-signed");
   }
 
+  // Whoever refused did it in the app: only the other party is told, and never the note.
   @Test
-  void bothPartiesGetOnePushAndOneEmailWithoutTheNoteWhenTheContractFalls() {
-    cancelWithNote();
+  void onlyTheDriverIsToldOfTheClientsRefusalAndNeverTheNote() {
+    cancel(ContractCancelReason.CLIENT_REFUSED, ContractRefusalReason.OTHER, "A private note");
+
+    reconcileTwice();
+
+    assertThat(findNotifications(NotificationType.CONTRACT_CANCELLED))
+        .singleElement()
+        .satisfies(
+            notification -> {
+              assertThat(notification.getUserId()).isEqualTo(carlos.getUser().getId());
+              assertThat(notification.getBody())
+                  .isEqualTo("O contrato com Ana Souza foi cancelado.");
+              assertThat(countPushJobs(notification)).isOne();
+            });
+    assertThat(findEmails())
+        .extracting(email -> email.get("to"))
+        .containsExactly("carlos@vanep.com");
+    assertThat(findEmails().toString() + findNotifications(NotificationType.CONTRACT_CANCELLED))
+        .doesNotContain("A private note");
+  }
+
+  @Test
+  void bothPartiesGetOnePushAndOneEmailWhenTheDeadlinePasses() {
+    cancel(ContractCancelReason.SIGNATURE_EXPIRED, null, null);
 
     reconcileTwice();
 
     assertBothPartiesWereTold(
         NotificationType.CONTRACT_CANCELLED, "Contrato cancelado", "email/contract-cancelled");
-    assertThat(findEmails().toString() + findNotifications(NotificationType.CONTRACT_CANCELLED))
-        .doesNotContain("A private note");
   }
 
   @Test
@@ -157,14 +178,15 @@ class ContractSignatureNotificationTest extends SignatureFlowTestBase {
     reconciler.reconcile(findProviderId(contractToken));
   }
 
-  private void cancelWithNote() {
+  private void cancel(
+      ContractCancelReason reason, ContractRefusalReason refusalReason, String note) {
     transaction.executeWithoutResult(
         status ->
             cancellations.cancel(
                 documents.lockByContractToken(contractToken).orElseThrow(),
-                ContractCancelReason.CLIENT_REFUSED,
-                ContractRefusalReason.OTHER,
-                "A private note"));
+                reason,
+                refusalReason,
+                note));
   }
 
   private List<NotificationModel> findNotifications(NotificationType type) {
