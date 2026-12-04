@@ -1,0 +1,200 @@
+> **Fase 4 do spike "Propostas e Contratos" (V2).** Esta change é dividida em 6 PRs pelas regras 36 a 43, **em sequência** sobre a branch `VAN-32/spec-contract-signature`, que só traz esta change do openspec: cada branch nasce da anterior e cada PR aponta a anterior como `--base`. Ver o grafo no fim do `design.md`. A task no Genwork é a **VAN-32**: a chave vai no título e na branch de cada PR (regra 47).
+>
+> ```
+> main ─ spec ─ PR 1 ─ PR 2 ─ PR 3 ─ PR 4 ─ PR 5 ─ PR 6
+> ```
+
+> [!IMPORTANT]
+> **As decisões S1 a S26 estão no Spike — Assinatura de Contratos**, seção "Integração com a Autentique (fase 4)", fechadas em 03/12/2026. **O PR 2 começa pelo experimento E3 (D13)** e para se uma resposta mudar uma decisão.
+
+> [!WARNING]
+> **Produção sobe com `VANEP_SIGNATURE_ENABLED=false`** até ter a conta da Autentique, o Profissional Anual e a VAN-98 (D3). O PDF assinado fica no volume local da VPS até a VAN-98 (R5).
+
+> [!NOTE]
+> **Nenhum teste chama a Autentique (regra 50).** Os testes usam o `FakeContractSignatureGateway` ou o `MockRestServiceServer`; o QA da regra 55 usa o sandbox real com a chave do `.env`.
+
+## Preparação
+
+- [ ] Ler `constitution.md` inteiro antes de qualquer trabalho (`openspec/rules.md` regra 1)
+- [ ] Revisar `proposal.md`, `design.md` e os sete specs (`contract-signature-gateway`, `contract-signature-request`, `contract-signature-webhook`, `contract-signature-reconciliation`, `contract-refusal`, `contract-signature-deadline`, `contract-signature-notifications`)
+- [ ] Atualizar a `main` local (`git pull`): ela precisa da VAN-89 (#358) e da `contract-generation` (#369)
+- [ ] **Confirmar o número de Flyway** na `main` e nas branches remotas (`git ls-tree`) e com `make check-migrations`. Esta change usa `V89`, com a `main` em `V88`. **Reconfirmar antes do merge do PR 1** (R10)
+- [ ] Pôr no `.env` local `AUTENTIQUE_API_TOKEN` (a chave de sandbox de 03/12), `AUTENTIQUE_WEBHOOK_SECRETS` (os segredos dos dois endpoints, separados por vírgula), `AUTENTIQUE_SANDBOX=true`, `VANEP_SIGNATURE_ENABLED=true` e `VANEP_SIGNATURE_RECONCILE_AFTER=PT1M`; nunca no Git (regra 4)
+- [ ] Atualizar a descrição da VAN-32 no Genwork com o escopo desta change, o liga-desliga e as decisões S1 a S26
+- [ ] Branch `VAN-32/spec-contract-signature` a partir da `main`, só com `openspec/changes/contract-signature/`. É a base da pilha
+
+## 1. PR 1 — Schema da assinatura e a interface do provedor
+
+> Goal: o documento sabe guardar tudo da assinatura, os eventos do webhook têm onde ficar, e o resto do código conversa com uma interface que não cita a Autentique.
+> Depends on: `VAN-32/spec-contract-signature` | Parallel with: —
+> Order: test → migration → model → repository → interface → fake
+
+- [ ] 1.1 Criar branch `VAN-32/1-signature-schema-and-gateway` a partir da `VAN-32/spec-contract-signature`
+- [ ] 1.2 Testes do repositório do documento: cada escrita condicional (`markSent`, `markClientSigned`, `markDriverSigned`, `markFinished`, `markCancelled`, `markReconciled`, `markDeliveryFailed`) muda a linha só a partir do estado de origem e devolve 0 na segunda vez; `findBySignatureProviderDocumentId`; a busca da varredura (enviados, sem desfecho, contrato `AWAITING_SIGNATURES`, da notícia mais antiga para a mais nova) sem N+1
+- [ ] 1.3 Testes do `SignatureWebhookEventRepository`: `insertIfAbsent` devolve 1 e depois 0 para o mesmo `(provider, event_id)`; `markProcessedByProviderDocumentId`
+- [ ] 1.4 Migration `V89__contract_document_signature.sql`: colunas do D12 em `contract_document`, com os `CHECK`s e os índices; tabela `signature_webhook_event` com o único `(provider, event_id)` e o índice dos não processados; comments. Conferir que sobe contra um PostgreSQL limpo e sobre um banco com documentos da fase 3
+- [ ] 1.5 `ContractDocumentModel` com as colunas novas (fora de `updatable = false`); enums `SignatureProvider`, `ContractCancelReason`, `ContractRefusalReason` (com o papel de cada motivo) e `SignatureStatus` (derivado: `NOT_SENT`, `AWAITING_CLIENT`, `AWAITING_DRIVER`, `SIGNED`, `CANCELLED`); `SignatureWebhookEventModel`
+- [ ] 1.6 `ContractDocumentRepository` com as escritas condicionais e `SignatureWebhookEventRepository`. Testes 1.2 e 1.3 verdes
+- [ ] 1.7 Pacote `signature`: `ContractSignatureGateway` e os records (`SignatureRequest`, `Signer`, `SignatureEnvelope`, `SignatureEnvelopeState`, `SignedFileKind`), `SignatureProviderException` (transitória ou permanente); `FakeContractSignatureGateway` em `src/test` com estado programável
+- [ ] 1.8 `MediaSlot.CONTRACT_SIGNED_PDF` (`contract/signed`) e `CONTRACT_PADES_PDF` (`contract/pades`), `Kind.PDF`, privados; teste do slot
+- [ ] 1.9 `make lint` + `./mvnw verify -B` + `make audit-n-plus-one-suite`
+- [ ] 1.10 QA da regra 55 (`scripts/qa/contract-signature/qa.sh`, resultado no `qa.md`): `V89` sobre um banco com contratos da fase 3; cada `CHECK` recusa a combinação proibida (envio pela metade, motorista assinado sem o responsável, nota sem `OTHER`, `cancel_reason` sem `cancelled_at`); o único do webhook recusa o evento repetido; regressão do QA da `contract-generation`
+
+## 2. PR 2 — Experimento E3 e o adaptador da Autentique
+
+> Goal: as perguntas abertas estão respondidas, e a Autentique está atrás da interface, com sandbox por ambiente e sem segredo no código.
+> Depends on: PR 1 | Parallel with: —
+> Order: experimento → test → config → adapter
+
+- [ ] 2.1 Criar branch `VAN-32/2-autentique-adapter` de dentro da branch do PR 1
+- [ ] 2.2 **Experimento E3 (D13)**, contra o sandbox, com o Altair e o celular:
+    - criar um documento com dois signatários por e-mail e conferir se a resposta traz o `short_link`;
+    - cancelar um documento pendente mudando o `deadline_at` para agora e confirmar que o link não deixa mais assinar;
+    - testar `configs.cpf` e `scrolling_required` no plano gratuito;
+    - cadastrar os dois endpoints do webhook (túnel local) com os quatro eventos e conferir se o sandbox dispara webhook (a autenticação já está respondida no D6);
+    - assinar os dois lados pelo navegador do sistema, com login Google;
+    - baixar `assinado.pdf`, `pades.pdf` e `certificado.pdf`, anotando como cada um é acessado;
+    - validar o `pades.pdf` no validar.iti.gov.br;
+    - provar a busca contra documento duplicado (D13, item 7). Se não for confiável, parar e falar com o João.
+
+    Escrever as respostas na seção "Respostas do experimento" do `design.md` e no spike de assinatura. **Se alguma muda uma decisão, parar e falar com o João antes do 2.3**
+- [ ] 2.3 Testes do adaptador com `MockRestServiceServer`:
+    - **`create`:** monta o multipart (`operations`, `map`, arquivo) com o responsável primeiro, o motorista depois, só e-mail, `sortable`, `refusable: false`, `qualified: false`, `sandbox` e `deadline_at`; `configs.cpf` e `scrolling_required` só com as flags; lê o id, os ids das assinaturas e os links;
+    - **`findByReference`:** lê todas as páginas necessárias, inclui sandbox quando ligado, compara o token completo e falha como transitória se uma página falhar;
+    - **`find`:** lê as assinaturas e o término;
+    - **`cancel` e `download`:** pelo que o experimento mostrar;
+    - **classificação dos erros:** 401/403 e erro GraphQL são permanentes; 429 e 5xx são transitórios; `document_not_found` volta como "não existe";
+    - **links:** `createLinkToSignature` para cada signatário, e só para os que faltam num documento reaproveitado; a assinatura sem ação do dono da conta é ignorada.
+- [ ] 2.4 Testes do `AutentiqueConfigGuard`: `prod` com sandbox ligado não sobe; assinatura ligada sem token não sobe; `prod` sem segredo do webhook não sobe; fora de `prod`, sem segredo, sobe; assinatura desligada sobe sem nada
+- [ ] 2.5 Propriedades `vanep.signature.*` e `vanep.signature.autentique.*` no `application.properties` (do ambiente, regra 1); `application-prod.properties` com `sandbox=false`; `.env.example` com as variáveis vazias e um comentário de onde achar cada uma
+- [ ] 2.6 `AutentiqueRestClientConfig`, `AutentiqueSignatureGateway` e `AutentiqueConfigGuard`. Testes 2.3 e 2.4 verdes
+- [ ] 2.7 `make lint` + `./mvnw verify -B`
+- [ ] 2.8 QA da regra 55: com a chave do `.env`, um teste manual guiado pelo `qa.sh` (`signature-smoke`) cria um documento real no sandbox pelo adaptador, lê o estado e cancela; o mesmo com a chave errada falha como permanente
+
+## 3. PR 3 — Envio para assinatura e o link no app
+
+> Goal: o documento pronto vai para a Autentique sozinho, e cada parte consegue o link na vez dela.
+> Depends on: PR 2 | Parallel with: —
+> Order: test → service → handler → controller → DTO
+
+- [ ] 3.1 Criar branch `VAN-32/3-send-and-link` de dentro da branch do PR 2
+- [ ] 3.2 Testes do envio (spec `contract-signature-request`):
+    - o `Ready` do documento enfileira `SEND_CONTRACT_FOR_SIGNATURE` com a assinatura ligada, e não enfileira desligada nem com o contrato cancelado;
+    - o handler cria pelo fake e grava tudo uma vez, e rodar duas vezes não cria outro;
+    - os e-mails enviados são os das contas das duas partes;
+    - **documento duplicado (D4):** a resposta do `create` se perde e a nova tentativa usa o documento existente, sem criar outro, e enfileira a reconciliação; e-mail, ordem ou sandbox diferente, ou dois documentos, falham como permanentes sem criar; listagem com erro falha como transitória sem criar; documento de outro contrato nunca é usado;
+    - falha permanente e transitória pela classificação do PR 2;
+    - o retry do admin reenfileira o envio que falhou e cria um envio para o contrato nunca enviado; responde 409 `already_sent`, `send_in_progress`, `disabled`, `not_awaiting` e `contract.document.not_ready`;
+    - ligar a assinatura não envia sozinha os contratos com PDF já pronto.
+- [ ] 3.3 Testes do link:
+    - **a vez certa:** responsável antes de assinar; motorista só depois, com o prazo certo de cada um;
+    - **erros 409:** `not_your_turn`, `not_sent`, `not_awaiting` e `disabled`;
+    - **acesso:** 403 para quem não é parte;
+    - **na resposta do contrato:** nunca sai o link, e o bloco `signature` tem cada estado, com `refusalNote` só para o admin, lido em lote (`SqlStatementCounter`).
+- [ ] 3.4 `JobType.SEND_CONTRACT_FOR_SIGNATURE` (D4), `ContractSignatureDispatchListener`, `SendContractForSignatureJobHandler`, `ContractSignatureService.send`
+- [ ] 3.5 `ContractSignatureController`: `GET /api/contracts/{token}/signature-link` (`@sec.isContractParty` ou `show_contract`) e `POST /api/contracts/{token}/signature/retry` (`update_contract`); `SignatureLinkResponseDTO`
+- [ ] 3.6 `ContractSignatureResponseDTO` no `ContractResponseDTO`, montado do documento já lido em lote; mensagens novas em `messages*.properties`. Testes 3.2 e 3.3 verdes
+- [ ] 3.7 `make lint` + `./mvnw verify -B` + `make audit-n-plus-one-suite`
+- [ ] 3.8 QA da regra 55, contra o sandbox real:
+    - **envio:** o seed da Fernanda é enviado sozinho, e o link responde certo para cada parte e para estranhos;
+    - **liga-desliga:** desligado, nada é enviado e o `PATCH` do admin continua funcionando;
+    - **retry:** reenvio depois de derrubar a rede do worker;
+    - **evidências:** prints e vídeo da regra 56 em `pr-assets/van-32/`.
+
+## 4. PR 4 — Webhook e reconciliação
+
+> Goal: o que acontece na Autentique chega ao contrato por um caminho só, sem depender da ordem nem da entrega dos eventos, e as duas assinaturas levam o contrato a `SIGNED`.
+> Depends on: PR 3 | Parallel with: —
+> Order: test → security → service → handler → controller
+
+- [ ] 4.1 Criar branch `VAN-32/4-webhook-and-reconciliation` de dentro da branch do PR 3
+- [ ] 4.2 Testes do webhook (spec `contract-signature-webhook`):
+    - **HMAC:** com dois segredos configurados, evento assinado com qualquer um passa; certo passa e errado ou ausente dá 401 sem gravar; sem segredo (fora de `prod`), o evento sem cabeçalho é aceito e só dispara a reconciliação;
+    - **token:** um `Authorization` vencido não atrapalha;
+    - **duplicado:** o mesmo evento duas vezes dá um registro e um job;
+    - **ignorados:** tipo fora da lista e sandbox trocado;
+    - **`delivery_failed`:** grava a data;
+    - **LGPD:** o payload não é guardado.
+- [ ] 4.3 Testes da reconciliação (spec `contract-signature-reconciliation`):
+    - **assinaturas:** a do responsável é gravada e avisa uma vez; a do motorista é gravada;
+    - **conclusão:** término baixa os dois arquivos e leva a `SIGNED`, com o vínculo `ACTIVE`;
+    - **vaga tomada:** dois contratos do mesmo dependente, o segundo a terminar cai com `SLOT_TAKEN` e guarda os arquivos;
+    - **contrato fechado ou desconhecido:** não muda nada;
+    - **ordem trocada:** `finished` antes do `accepted` dá o mesmo resultado;
+    - **idempotência:** rodar duas vezes não baixa de novo;
+    - **PDF assinado:** o responsável, o motorista e o admin abrem; outra pessoa recebe 403; antes das duas assinaturas, 409 `contract.signature.not_signed`; o PDF original continua igual; nenhuma rota entrega o PAdES.
+- [ ] 4.4 `SecurityConfig`: cadeia própria para `POST /api/webhooks/autentique` antes da `/api/**`, pública, sem CSRF e sem resource server; teste de segurança
+- [ ] 4.5 `SignatureWebhookService` (HMAC em tempo constante, leitura mínima, filtro, `insertIfAbsent`, enfileiramento) e `AutentiqueWebhookController` fino
+- [ ] 4.6 `JobType.RECONCILE_CONTRACT_SIGNATURE`, `ReconcileContractSignatureJobHandler`, `ContractSignatureReconciler`; `ContractService.markSignedBySignature` (pública, sem rota, com as regras da `changeStatus`, devolvendo `SIGNED` ou `SLOT_TAKEN`); cancelamento por vaga tomada na mesma transação; `ContractSignatureEvent` (`ClientSigned`, `Signed`, `Cancelled`) publicado, ainda sem ouvinte de aviso. Testes 4.2 e 4.3 verdes
+- [ ] 4.7 `GET /api/contracts/{token}/document/signed` e `signature.signedPdfSha256` (D7)
+- [ ] 4.8 `make lint` + `./mvnw verify -B` + `make audit-n-plus-one-suite`
+- [ ] 4.9 QA da regra 55, contra o sandbox real, nos dois modos:
+    - **com túnel e webhook cadastrado:** assinar os dois lados pelo celular, e o contrato fica `SIGNED` com os arquivos no slot;
+    - **sem túnel, com `VANEP_SIGNATURE_RECONCILE_AFTER=PT1M`:** o mesmo resultado pela varredura;
+    - **webhook falso e repetido:** evento com HMAC errado dá 401; o mesmo evento reenviado pelo painel não duplica;
+    - **vaga tomada:** com dois contratos do mesmo filho;
+    - **regressões:** QA da `contract-generation` e da `service-request-proposal`.
+
+## 5. PR 5 — Recusa, prazos e admin
+
+> Goal: qualquer parte recusa pelo app antes de assinar, o prazo de 48 h por parte é cumprido, e o admin não assina mais por ninguém.
+> Depends on: PR 4 | Parallel with: —
+> Order: test → request DTO → service → handler → controller
+
+- [ ] 5.1 Criar branch `VAN-32/5-refusal-deadline-admin` de dentro da branch do PR 4
+- [ ] 5.2 Testes da recusa (spec `contract-refusal`):
+    - **cada papel:** cada motivo do papel passa, e motivo do outro papel dá 422;
+    - **"Outro":** sem nota dá 422; nota acima de 280 dá 400;
+    - **o motorista** recusa antes do responsável assinar;
+    - **quem já assinou** recebe 409, mesmo quando o aviso da Autentique ainda não chegou, e a assinatura fica gravada;
+    - **as duas partes já assinaram** sem o aviso chegar: o contrato vira `SIGNED` e a recusa dá 409;
+    - **Autentique fora do ar:** 503 e nada muda;
+    - **fora de `AWAITING_SIGNATURES`:** 409;
+    - **com a assinatura desligada:** 409 `disabled`;
+    - **efeito:** cancela, enfileira o cancelamento no provedor e publica `Cancelled`;
+    - **depois:** a solicitação fica `CONVERTED` e uma nova solicitação ao mesmo motorista passa.
+- [ ] 5.3 Testes dos prazos (spec `contract-signature-deadline`):
+    - o responsável vence 48 h depois do envio;
+    - o motorista vence 48 h depois da assinatura do responsável, e não às 48 h do envio;
+    - a reconciliação antes de cancelar salva a assinatura perdida;
+    - com a Autentique fora do ar, o contrato vencido não é cancelado e a varredura seguinte tenta de novo;
+    - contrato não enviado não vence;
+    - consulta de reserva no máximo uma por intervalo;
+    - com mais contratos que `VANEP_SIGNATURE_SWEEP_LIMIT`, a rodada consulta só o limite, somando vencidos e sem notícia, da notícia mais antiga para a mais nova, e a seguinte pega os outros;
+    - contratos que a Autentique não responde não travam os outros;
+    - propostas e solicitações seguem com o `batch-size` de hoje.
+- [ ] 5.4 Testes do admin: `PATCH` para `SIGNED` com documento dá 409 `contract.signature.required` com a assinatura ligada e passa desligada; `CANCELLED` grava `ADMIN_CANCELLED`, enfileira o cancelamento e avisa; com as duas assinaturas já feitas, vira `SIGNED` e dá 409; com a Autentique fora do ar, 503 e nada muda; com o documento apagado na Autentique, o admin cancela, a varredura não cancela e a recusa dá 503; contrato do admin sem documento segue igual
+- [ ] 5.5 `ContractRefusalRequestDTO`, `ContractSignatureService.refuse`, `POST /api/contracts/{token}/refuse`; rótulos dos motivos no `MessageSource`
+- [ ] 5.6 `JobType.CANCEL_SIGNATURE_DOCUMENT` e handler (bloqueia a assinatura pelo `deadline_at`; documento inexistente ou já concluído conta como sucesso)
+- [ ] 5.7 `ContractSignatureService.sweepAwaiting` chamado pelo `ExpirySweepService`, com `VANEP_SIGNATURE_SWEEP_LIMIT` (na propriedade e no `.env.example`)
+- [ ] 5.8 `ContractService.changeStatus` recusa `SIGNED` de contrato com documento quando a assinatura está ligada, e o cancelamento do admin passa pelo desfecho da assinatura. Testes 5.2 a 5.4 verdes
+- [ ] 5.9 `make lint` + `./mvnw verify -B`
+- [ ] 5.10 QA da regra 55, contra o sandbox real:
+    - recusa pelo responsável e pelo motorista, com cada erro de uso;
+    - prazo com `VANEP_SIGNATURE_DEADLINE=PT2M`;
+    - assinatura feita depois do cancelamento não muda nada;
+    - `PATCH` do admin com a assinatura ligada e desligada;
+    - nova solicitação depois da recusa.
+
+## 6. PR 6 — Avisos
+
+> Goal: cada parte fica sabendo da vez de assinar, do contrato assinado e do contrato cancelado, com o motivo e sem o texto livre.
+> Depends on: PR 5 | Parallel with: —
+> Order: test → enums → listener → mensagens → e-mail
+
+- [ ] 6.1 Criar branch `VAN-32/6-notifications` de dentro da branch do PR 5
+- [ ] 6.2 Testes (spec `contract-signature-notifications`):
+    - **`ClientSigned`:** um push ao motorista com o prazo no fuso de São Paulo e os primeiros nomes dos alunos ("Ana" e "Ana e Pedro"), e nenhum e-mail;
+    - **`Signed`:** push e e-mail às duas partes, com a data de início;
+    - **`Cancelled`:** push e e-mail às duas partes, com o texto de cada motivo; nunca a nota do "Outro";
+    - **dados:** `contractToken` em todos.
+- [ ] 6.3 `NotificationType.CONTRACT_AWAITING_DRIVER_SIGNATURE`, `CONTRACT_SIGNED` e `CONTRACT_CANCELLED`; títulos e textos do D11 em `messages*.properties`; métodos no `NotificationEventListener`
+- [ ] 6.4 E-mails `contract-signed.html` e `contract-cancelled.html` no padrão dos e-mails da proposta. Testes 6.2 verdes
+- [ ] 6.5 `make lint` + `./mvnw verify -B`
+- [ ] 6.6 QA da regra 55: o fluxo inteiro no sandbox com o app de teste e o Mailpit, conferindo cada push e cada e-mail; regressão do QA da `fcm-push`
+
+## Depois do merge
+
+- [ ] Arquivar `contract-generation` e esta change no `openspec/specs` quando as duas estiverem na `main`
+- [ ] Atualizar o spike de Propostas e Contratos (Andamento: fase 4 entregue) e o spike de assinatura (respostas do experimento)
+- [ ] Antes do primeiro contrato real: conta de produção da Autentique e Profissional Anual (S8, S25), VAN-98 (S26), revisão jurídica, chave nova em produção (S9) e `VANEP_SIGNATURE_ENABLED=true` em produção
