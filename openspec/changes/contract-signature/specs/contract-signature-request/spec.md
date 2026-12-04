@@ -44,7 +44,7 @@ Switching signing on MUST NOT send contracts whose document was already `READY`.
 
 ### Requirement: A contract never has two provider documents
 
-Before creating a provider document, the job MUST look for one already created for the same contract, matched by the full contract token. It MUST reuse a document only when it is the single match and its sandbox flag and its signers' e-mails and order are the expected ones, and then enqueue its reconciliation. With more than one match, or a match that differs, it MUST fail permanently without creating or choosing a document. When the lookup fails or is incomplete, it MUST fail transiently without creating one.
+Before creating a provider document, the job MUST look for one already created for the same contract, matched by the full contract token. It MUST reuse a document only when it is the single match and its sandbox flag and its signers' e-mails and order are the expected ones, and then enqueue its reconciliation. With more than one match, or a match that differs, it MUST fail permanently without creating or choosing a document. When the lookup fails or is incomplete, it MUST fail transiently without creating one; when the provider refuses the credentials, it MUST fail permanently, also without creating one.
 
 #### Scenario: The provider's answer was lost
 

@@ -89,7 +89,7 @@ Os nomes exatos dos campos e da resposta são conferidos no schema (Altair) no P
 **Erros:**
 - 401/403 da Autentique viram `PermanentJobFailureException`: a chave está errada e tentar de novo não resolve;
 - 429 e 5xx viram falha transitória, que volta à fila;
-- um erro GraphQL no corpo (`errors` com 200) é permanente, salvo os de limite de requisições;
+- um erro GraphQL no corpo (`errors` com 200) é permanente, salvo os de limite de requisições e o `Internal server error`, que a Autentique manda com HTTP 200 e é passageiro;
 - `document_not_found` volta como um resultado próprio, "não existe", separado de erro e de "fora do ar" (D10).
 
 **Rejeitado: cliente GraphQL (Spring GraphQL client, Apollo).** Três operações não pagam uma dependência, e o upload multipart não é padrão nesses clientes.
@@ -137,7 +137,7 @@ Um `ContractSignatureDispatchListener` ouve `ContractDocumentEvent.Ready` com `@
 | Nenhum documento | Cria |
 | Um documento que confere em tudo | Usa esse: grava os ids e os links dele e enfileira `RECONCILE_CONTRACT_SIGNATURE`, porque alguém pode já ter assinado |
 | Um documento que não confere, ou mais de um | Não cria nem escolhe: falha permanente, com log `ERROR contract_signature_duplicate_found`, para alguém olhar no painel da Autentique |
-| A listagem falhou ou veio incompleta | Não cria: falha transitória, e a fila tenta de novo |
+| A listagem falhou ou veio incompleta | Não cria: falha transitória, e a fila tenta de novo. Com a chave recusada (401/403), a falha é permanente |
 
 **"Confere em tudo"** é: o token completo no nome, o mesmo `sandbox` do ambiente, os dois e-mails esperados na ordem certa, e o documento ainda pode ser assinado ou já foi. Nome de pessoa ou parte do token nunca bastam. A Autentique acrescenta o dono da conta às assinaturas, sem ação (`action` nulo), quando ele não é signatário: essa linha é ignorada na conferência e na leitura das assinaturas.
 
