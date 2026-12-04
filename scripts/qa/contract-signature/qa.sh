@@ -5,6 +5,9 @@
 #
 #   qa.sh prepare   against the API of `main` (V88), before this branch's migration runs
 #   qa.sh           against the API of this branch, on the same database
+#
+#   qa.sh signature-smoke <jar>   one real document in the Autentique sandbox, without API or database.
+#     Needs AUTENTIQUE_API_TOKEN, QA_CLIENT_EMAIL and QA_DRIVER_EMAIL. It e-mails the first signer.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -16,6 +19,28 @@ source "$SCRIPT_DIR/../lib.sh"
 if [[ ${1-} == prepare ]]; then
   sql "create table qa_document_before as select * from contract_document"
   echo "prepared: $(count qa_document_before) document(s) copied before V90"
+  exit 0
+fi
+
+if [[ ${1-} == signature-smoke ]]; then
+  : "${AUTENTIQUE_API_TOKEN:?}" "${QA_CLIENT_EMAIL:?}" "${QA_DRIVER_EMAIL:?}"
+  jar="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"
+  work="$(mktemp -d)"
+  trap 'rm -rf "$work"' EXIT
+  (cd "$work" && jar xf "$jar" && java -cp "BOOT-INF/classes:BOOT-INF/lib/*" "$SCRIPT_DIR/SignatureSmoke.java") \
+    | tee "$work/result.txt"
+  smoke() { check "$1" "$2" "$4" "$(sed -n "s/^$3=//p" "$work/result.txt")"; }
+  table "PR 2 — the adapter against the Autentique sandbox"
+  smoke A1 "a wrong key fails as permanent" wrong_key permanent
+  smoke A2 "a sandbox document is created, open for signing" created true
+  smoke A3 "the client signs first and the driver last" signers_in_order true
+  smoke A4 "each signer gets a signing link" sign_urls true
+  smoke A5 "the state shows two signers and no signature" state true
+  smoke A6 "the document is found by its reference, only once" found_by_reference 1
+  smoke A7 "a cancelled document can no longer be signed" cancelled true
+  smoke A8 "a deleted document reads as missing" deleted true
+  echo
+  echo "PASSED: $PASSED"
   exit 0
 fi
 

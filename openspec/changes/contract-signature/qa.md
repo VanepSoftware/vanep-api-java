@@ -1,6 +1,6 @@
 # QA — contract-signature (constitution rule 55)
 
-Run from `VAN-32/1-signature-schema-and-gateway`. Run date: 2026-12-04. Result: **38/38 passed** in `qa.sh`, plus the regression below.
+Run from `VAN-32/2-autentique-adapter`. Run date: 2026-12-04. Result: **38/38 passed** in `qa.sh` and **8/8** in `qa.sh signature-smoke`, plus the regression below, which ran on PR 1.
 
 ## How to run
 
@@ -17,6 +17,15 @@ scripts/qa/contract-signature/qa.sh
 ```
 
 `BASE_URL` (default `http://localhost:8083`) and `QA_DB_CONTAINER` (default `vanep-van32-qa-db`) point the script at the API and the Postgres container.
+
+The adapter is checked against the real Autentique sandbox, without API or database:
+
+```bash
+AUTENTIQUE_API_TOKEN=... QA_CLIENT_EMAIL=... QA_DRIVER_EMAIL=... \
+  scripts/qa/contract-signature/qa.sh signature-smoke target/vanep-0.0.1-SNAPSHOT.jar
+```
+
+It creates one sandbox document, which e-mails the first signer, and deletes it at the end. It takes about a minute, because Autentique accepts 10 requests per minute.
 
 ## Regression and PostgreSQL checks
 
@@ -81,3 +90,15 @@ scripts/qa/contract-signature/qa.sh
 | W2 | the same event twice, ignoring the repetition | accepted | PASS |
 | W3 | an unknown provider | rejected by signature_webhook_event_provider_check | PASS |
 | W4 | nothing was left behind by the checks | 0|0 | PASS |
+
+### PR 2 — the adapter against the Autentique sandbox
+| id | scenario | expected | result |
+|---|---|---|---|
+| A1 | a wrong key fails as permanent | permanent | PASS |
+| A2 | a sandbox document is created, open for signing | true | PASS |
+| A3 | the client signs first and the driver last | true | PASS |
+| A4 | each signer gets a signing link | true | PASS |
+| A5 | the state shows two signers and no signature | true | PASS |
+| A6 | the document is found by its reference, only once | 1 | PASS |
+| A7 | a cancelled document can no longer be signed | true | PASS |
+| A8 | a deleted document reads as missing | true | PASS |

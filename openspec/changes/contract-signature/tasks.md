@@ -46,20 +46,20 @@
 > Depends on: PR 1 | Parallel with: —
 > Order: experimento → test → config → adapter
 
-- [ ] 2.1 Criar branch `VAN-32/2-autentique-adapter` de dentro da branch do PR 1
+- [x] 2.1 Criar branch `VAN-32/2-autentique-adapter` de dentro da branch do PR 1
 - [x] 2.2 **Experimento E3 (D13)**, contra o sandbox, feito em 04/12/2026. Respostas na seção "Respostas do experimento" do `design.md`
-- [ ] 2.3 Testes do adaptador com `MockRestServiceServer`:
+- [x] 2.3 Testes do adaptador com `MockRestServiceServer`:
     - **`create`:** monta o multipart (`operations`, `map`, arquivo) com o responsável primeiro, o motorista depois, só e-mail, `sortable`, `refusable: false`, `qualified: false`, `sandbox` e `deadline_at`; `configs.cpf` e `scrolling_required` só com as flags; lê o id, os ids das assinaturas e os links;
     - **`findByReference`:** lê todas as páginas necessárias, inclui sandbox quando ligado, compara o token completo e falha como transitória se uma página falhar;
     - **`find`:** lê as assinaturas e o término;
     - **`cancel` e `download`:** pelo que o experimento mostrar;
     - **classificação dos erros:** 401/403 (`AUTH_FAILED`), erro de validação em `signers.*.email` (`INVALID_SIGNER_EMAIL`), demais erros GraphQL (`REJECTED`, preservando `extensions`), e 429/5xx/transitórios (`UNAVAILABLE`); `document_not_found` volta como "não existe";
     - **links:** `createLinkToSignature` para cada signatário, e só para os que faltam num documento reaproveitado; a assinatura sem ação do dono da conta é ignorada.
-- [ ] 2.4 Testes do `AutentiqueConfigGuard`: `prod` com sandbox ligado não sobe; assinatura ligada sem token não sobe; `prod` sem segredo do webhook não sobe; fora de `prod`, sem segredo, sobe; assinatura desligada sobe sem nada
-- [ ] 2.5 Propriedades `vanep.signature.*` e `vanep.signature.autentique.*` no `application.properties` (do ambiente, regra 1); `application-prod.properties` com `sandbox=false`; `.env.example` com as variáveis vazias e um comentário de onde achar cada uma
-- [ ] 2.6 `AutentiqueRestClientConfig`, `AutentiqueSignatureGateway` e `AutentiqueConfigGuard`. Testes 2.3 e 2.4 verdes
-- [ ] 2.7 `make lint` + `./mvnw verify -B`
-- [ ] 2.8 QA da regra 55: com a chave do `.env`, um teste manual guiado pelo `qa.sh` (`signature-smoke`) cria um documento real no sandbox pelo adaptador, lê o estado e cancela; o mesmo com a chave errada falha como permanente
+- [x] 2.4 Testes do `AutentiqueConfigGuard`: `prod` com sandbox ligado não sobe; assinatura ligada sem token não sobe; `prod` sem segredo do webhook não sobe; fora de `prod`, sem segredo, sobe; assinatura desligada sobe sem nada
+- [x] 2.5 Propriedades `vanep.signature.*` e `vanep.signature.autentique.*` no `application.properties` (do ambiente, regra 1); `application-prod.properties` com `sandbox=false`; `.env.example` com as variáveis vazias e um comentário de onde achar cada uma
+- [x] 2.6 `AutentiqueRestClientConfig`, `AutentiqueSignatureGateway` e `AutentiqueConfigGuard`. Testes 2.3 e 2.4 verdes
+- [x] 2.7 `make lint` + `./mvnw verify -B`
+- [x] 2.8 QA da regra 55: com a chave do `.env`, um teste manual guiado pelo `qa.sh` (`signature-smoke`) cria um documento real no sandbox pelo adaptador, lê o estado e cancela; o mesmo com a chave errada falha como permanente
 
 ## 3. PR 3 — Envio para assinatura e o link no app
 
