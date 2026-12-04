@@ -61,6 +61,9 @@ public class ProposalAcceptancePolicy {
     if (!driver.isActive() || driver.getApprovalStatus() != DriverApprovalStatus.APPROVED) {
       changes.add(ProposalAcceptanceChange.DRIVER_UNAVAILABLE);
     }
+    if (driver.getUser().getAddressId() == null) {
+      changes.add(ProposalAcceptanceChange.DRIVER_ADDRESS_MISSING);
+    }
     return changes;
   }
 

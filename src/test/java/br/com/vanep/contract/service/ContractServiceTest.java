@@ -8,6 +8,8 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -15,6 +17,7 @@ import static org.mockito.Mockito.when;
 import br.com.vanep.address.model.AddressModel;
 import br.com.vanep.address.repository.AddressRepository;
 import br.com.vanep.city.model.CityModel;
+import br.com.vanep.city.repository.CityRepository;
 import br.com.vanep.client.model.ClientModel;
 import br.com.vanep.clientdriver.enums.LinkOrigin;
 import br.com.vanep.clientdriver.enums.RelationshipStatus;
@@ -26,11 +29,14 @@ import br.com.vanep.contract.dto.ContractItemRequestDTO;
 import br.com.vanep.contract.dto.ContractResponseDTO;
 import br.com.vanep.contract.dto.ContractUpdateRequestDTO;
 import br.com.vanep.contract.enums.ContractStatus;
+import br.com.vanep.contract.event.ContractCreatedEvent;
 import br.com.vanep.contract.mapper.ContractMapper;
 import br.com.vanep.contract.model.ContractItemModel;
 import br.com.vanep.contract.model.ContractModel;
 import br.com.vanep.contract.repository.ContractItemRepository;
 import br.com.vanep.contract.repository.ContractRepository;
+import br.com.vanep.contractdocument.enums.ContractDocumentStatus;
+import br.com.vanep.contractdocument.service.ContractDocumentService;
 import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.dependent.repository.DependentRepository;
 import br.com.vanep.driver.DriverApprovalStatus;
@@ -46,10 +52,13 @@ import br.com.vanep.school.model.SchoolModel;
 import br.com.vanep.school.repository.SchoolRepository;
 import br.com.vanep.shared.enums.OperationShift;
 import br.com.vanep.shared.enums.RouteLeg;
+import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.shared.mapper.InstallmentMapper;
+import br.com.vanep.state.model.StateModel;
 import br.com.vanep.trip.service.TripService;
 import br.com.vanep.unlinkedpassenger.service.UnlinkedPassengerService;
 import br.com.vanep.user.model.UserModel;
+import br.com.vanep.vehicle.repository.VehicleRepository;
 import java.math.BigDecimal;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -61,14 +70,18 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.openapitools.jackson.nullable.JsonNullable;
-import org.springframework.context.MessageSource;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -82,10 +95,13 @@ class ContractServiceTest {
   @Mock private ClientDriverRepository links;
   @Mock private DependentRepository dependents;
   @Mock private SchoolRepository schools;
+  @Mock private CityRepository cities;
+  @Mock private VehicleRepository vehicles;
   @Mock private AddressRepository addresses;
   @Mock private ScheduleRepository scheduleRepository;
-  @Mock private MessageSource messages;
   @Mock private UnlinkedPassengerService unlinkedPassengers;
+  @Mock private ContractDocumentService documents;
+  @Mock private ApplicationEventPublisher events;
 
   @Captor private ArgumentCaptor<ContractModel> savedContract;
 
@@ -97,7 +113,6 @@ class ContractServiceTest {
 
   @BeforeEach
   void setUp() {
-    when(messages.getMessage(anyString(), any(), any())).thenAnswer(call -> call.getArgument(0));
     when(contracts.save(any())).thenAnswer(call -> call.getArgument(0));
     when(contracts.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
     when(links.updateStatusUnlessBlocked(anyLong(), anyString())).thenReturn(1);
@@ -107,7 +122,7 @@ class ContractServiceTest {
     when(items.findByContractIdIn(any())).thenReturn(List.of());
 
     ScheduleService scheduleService =
-        new ScheduleService(scheduleRepository, new ScheduleSlotPolicy(), messages);
+        new ScheduleService(scheduleRepository, new ScheduleSlotPolicy());
     service =
         new ContractService(
             contracts,
@@ -115,6 +130,8 @@ class ContractServiceTest {
             links,
             dependents,
             schools,
+            cities,
+            vehicles,
             addresses,
             scheduleService,
             new ContractTermsPolicy(),
@@ -122,11 +139,16 @@ class ContractServiceTest {
             new LinkStatusPolicy(),
             new ContractMapper(new ScheduleMapper(), new InstallmentMapper()),
             unlinkedPassengers,
-            messages);
+            documents,
+            events);
 
+    StateModel saoPaulo = new StateModel();
+    saoPaulo.setUf("SP");
     campinas = new CityModel();
+    campinas.setId(9L);
     campinas.setToken("campinas");
     campinas.setName("Campinas");
+    campinas.setState(saoPaulo);
     school = new SchoolModel();
     school.setId(7L);
     school.setToken("school");
@@ -169,19 +191,157 @@ class ContractServiceTest {
     assertThat(contract.getClientDriver()).isSameAs(link);
     assertThat(contract.getItems())
         .extracting(
-            item -> item.getDependent().getToken(),
-            item -> item.getSchool(),
+            item -> item.getDependentId(),
+            item -> item.getSchoolId(),
             item -> item.getPickupStreet(),
             item -> item.getPickupNumber(),
-            item -> item.getPickupCity())
-        .containsExactly(
-            tuple("lucas", school, "Rua A", "10", campinas),
-            tuple("ana", school, "Rua B", "20", campinas));
+            item -> item.getPickupCityId())
+        .containsExactly(tuple(11L, 7L, "Rua A", "10", 9L), tuple(12L, 7L, "Rua B", "20", 9L));
     assertThat(response.status()).isEqualTo(ContractStatus.ACTIVE);
     assertThat(response.totalAmount()).isEqualByComparingTo("4200.00");
     assertThat(response.items()).hasSize(2);
     verify(links).updateStatusUnlessBlocked(3L, "ACTIVE");
     verify(links, never()).save(any());
+  }
+
+  @Test
+  void creatingAContractWritesTheSnapshotOfWhatWasContracted() {
+    when(contracts.findStatusesByClientDriverId(3L)).thenReturn(List.of(ContractStatus.ACTIVE));
+    dependents.findByToken("lucas").orElseThrow().setBirthDate(LocalDate.of(2018, 5, 10));
+
+    service.create(createRequest(item("lucas", outbound())));
+
+    verify(contracts).save(savedContract.capture());
+    assertThat(savedContract.getValue().getItems())
+        .extracting(item -> item.getSnapshot())
+        .containsExactly(snapshot("lucas", "Escola Municipal", "Campinas"));
+  }
+
+  @Test
+  void theContractIsReadFromTheSnapshotAndTheTokensById() {
+    ContractModel contract = contract(ContractStatus.ENDED);
+    contract.setVehicleId(60L);
+    ContractItemModel item = restoredItem(contract);
+    item.setSnapshot(snapshot("Lucas Original", "Escola de Antes", "Campinas de Antes"));
+    when(items.findByContractIdIn(List.of(30L))).thenReturn(List.of(item));
+    when(dependents.findTokensByIdIn(List.of(11L)))
+        .thenReturn(List.of(new DependentToken(11L, "lucas")));
+    when(schools.findTokensByIdIn(List.of(7L))).thenReturn(List.of(new SchoolToken(7L, "school")));
+    when(cities.findTokensByIdIn(List.of(9L))).thenReturn(List.of(new CityToken(9L, "campinas")));
+    when(vehicles.findTokensByIdIn(List.of(60L))).thenReturn(List.of(new VehicleToken(60L, "van")));
+
+    ContractResponseDTO response = service.findByToken("contract");
+
+    assertThat(response.vehicleToken()).isEqualTo("van");
+    assertThat(response.items())
+        .extracting(
+            found -> found.dependentToken(),
+            found -> found.dependentName(),
+            found -> found.schoolToken(),
+            found -> found.schoolName(),
+            found -> found.pickupCityToken(),
+            found -> found.pickupCityName())
+        .containsExactly(
+            tuple(
+                "lucas",
+                "Lucas Original",
+                "school",
+                "Escola de Antes",
+                "campinas",
+                "Campinas de Antes"));
+  }
+
+  @Test
+  void aContractWithoutAVanHasNoVehicleTokenAndLooksNoVanUp() {
+    contract(ContractStatus.ACTIVE);
+
+    ContractResponseDTO response = service.findByToken("contract");
+
+    assertThat(response.vehicleToken()).isNull();
+    verify(vehicles, never()).findTokensByIdIn(any());
+  }
+
+  @Test
+  void signingLocksTheDependentsBeforeCheckingTheirSlots() {
+    ContractModel contract = contract(ContractStatus.AWAITING_SIGNATURES);
+    ContractItemModel item = restoredItem(contract);
+    when(items.findByContractIdIn(List.of(30L))).thenReturn(List.of(item));
+    when(contracts.findStatusesByClientDriverId(3L)).thenReturn(List.of(ContractStatus.SIGNED));
+
+    ContractResponseDTO response = service.update("contract", statusPatch(ContractStatus.SIGNED));
+
+    assertThat(response.status()).isEqualTo(ContractStatus.SIGNED);
+    InOrder order = inOrder(dependents, items);
+    order.verify(dependents).lockByIdIn(List.of(11L));
+    order
+        .verify(items)
+        .findSlotsByDependentIdAndContractStatusIn(11L, ContractStatus.SIGNED_AND_NOT_ENDED);
+  }
+
+  @Test
+  void signingIsRefusedWhenADependentAlreadyHasTheSlotInAnotherSignedContract() {
+    ContractModel contract = contract(ContractStatus.AWAITING_SIGNATURES);
+    when(items.findByContractIdIn(List.of(30L))).thenReturn(List.of(restoredItem(contract)));
+    when(items.findSlotsByDependentIdAndContractStatusIn(11L, ContractStatus.SIGNED_AND_NOT_ENDED))
+        .thenReturn(List.of(takenSlot(DayOfWeek.MONDAY, RouteLeg.OUTBOUND)));
+
+    assertRefused(
+        () -> service.update("contract", statusPatch(ContractStatus.SIGNED)),
+        "409",
+        "contract.item.slot_conflict");
+    assertThat(contract.getStatus()).isEqualTo(ContractStatus.AWAITING_SIGNATURES);
+    verify(contracts, never()).saveAndFlush(any());
+  }
+
+  @Test
+  void signingWithAnotherLegOfTheSameDayIsAccepted() {
+    ContractModel contract = contract(ContractStatus.AWAITING_SIGNATURES);
+    when(items.findByContractIdIn(List.of(30L))).thenReturn(List.of(restoredItem(contract)));
+    when(items.findSlotsByDependentIdAndContractStatusIn(11L, ContractStatus.SIGNED_AND_NOT_ENDED))
+        .thenReturn(List.of(takenSlot(DayOfWeek.MONDAY, RouteLeg.RETURN)));
+    when(contracts.findStatusesByClientDriverId(3L)).thenReturn(List.of(ContractStatus.SIGNED));
+
+    assertThat(service.update("contract", statusPatch(ContractStatus.SIGNED)).status())
+        .isEqualTo(ContractStatus.SIGNED);
+  }
+
+  @Test
+  void cancellingAContractAwaitingSignaturesDoesNotCheckTheSlots() {
+    contract(ContractStatus.AWAITING_SIGNATURES);
+    when(contracts.findStatusesByClientDriverId(3L)).thenReturn(List.of(ContractStatus.CANCELLED));
+
+    service.update("contract", statusPatch(ContractStatus.CANCELLED));
+
+    verify(dependents, never()).lockByIdIn(any());
+    verify(items, never()).findSlotsByDependentIdAndContractStatusIn(anyLong(), any());
+  }
+
+  @Test
+  void creatingAContractAnnouncesItWithItsLink() {
+    when(contracts.findStatusesByClientDriverId(3L)).thenReturn(List.of(ContractStatus.ACTIVE));
+    when(contracts.save(any()))
+        .thenAnswer(
+            call -> {
+              ContractModel contract = call.getArgument(0);
+              contract.setToken("contract-token");
+              return contract;
+            });
+
+    service.create(createRequest(item("lucas", outbound())));
+
+    verify(events).publishEvent(new ContractCreatedEvent("contract-token", link.getToken()));
+  }
+
+  @Test
+  void aRejectedContractIsNotAnnounced() {
+    when(contracts.findStatusesByClientDriverId(3L)).thenReturn(List.of(ContractStatus.ACTIVE));
+    when(contracts.findActiveByClientDriverId(anyLong()))
+        .thenReturn(Optional.of(new ContractModel()));
+
+    assertThatThrownBy(() -> service.create(createRequest(item("lucas", outbound()))))
+        .isInstanceOf(ApiProblemException.class);
+
+    verify(events, never()).publishEvent(any());
   }
 
   @Test
@@ -505,6 +665,21 @@ class ContractServiceTest {
   }
 
   @Test
+  void restoringASignedContractLocksItsDependentsBeforeCheckingTheSlots() {
+    when(contracts.existsDeletedByToken("contract")).thenReturn(true);
+    ContractModel contract = contract(ContractStatus.SIGNED);
+    when(items.findByContractIdIn(List.of(30L))).thenReturn(List.of(restoredItem(contract)));
+
+    service.restore("contract");
+
+    InOrder order = inOrder(dependents, items);
+    order.verify(dependents).lockByIdIn(List.of(11L));
+    order
+        .verify(items)
+        .findSlotsByDependentIdAndContractStatusIn(11L, ContractStatus.SIGNED_AND_NOT_ENDED);
+  }
+
+  @Test
   void restoringDoesNotCollideWithItsOwnSchedule() {
     when(contracts.existsDeletedByToken("contract")).thenReturn(true);
     ContractModel contract = contract(ContractStatus.ACTIVE);
@@ -568,9 +743,64 @@ class ContractServiceTest {
 
   private void assertRefused(Runnable call, String status, String messageKey) {
     assertThatThrownBy(() -> call.run())
-        .isInstanceOf(ResponseStatusException.class)
-        .hasMessageContaining(status)
-        .hasMessageContaining(messageKey);
+        .isInstanceOfSatisfying(
+            ApiProblemException.class,
+            error -> {
+              assertThat(error.getStatusCode())
+                  .isEqualTo(HttpStatus.valueOf(Integer.parseInt(status)));
+              assertThat(error.getCode()).isEqualTo(messageKey);
+            });
+  }
+
+  @Test
+  void signingRefusesUnreadyDocumentBeforeCheckingSlots() {
+    ContractModel awaiting = contract(ContractStatus.AWAITING_SIGNATURES);
+    doThrow(ApiProblemException.conflict("contract.document.not_ready"))
+        .when(documents)
+        .ensureReadyForSigning(awaiting.getId());
+
+    assertThatThrownBy(() -> service.update("contract", statusPatch(ContractStatus.SIGNED)))
+        .isInstanceOfSatisfying(
+            ApiProblemException.class,
+            error -> {
+              assertThat(error.getStatusCode().value()).isEqualTo(409);
+              assertThat(error.getMessageKey()).isEqualTo("contract.document.not_ready");
+            });
+    assertThat(awaiting.getStatus()).isEqualTo(ContractStatus.AWAITING_SIGNATURES);
+    verify(dependents, never()).lockByIdIn(any());
+  }
+
+  @Test
+  void signingAllowsReadyDocumentAndCancellingSkipsDocumentReadinessCheck() {
+    ContractModel readyContract = contract(ContractStatus.AWAITING_SIGNATURES, "ready-c", 31L);
+
+    service.update("ready-c", statusPatch(ContractStatus.SIGNED));
+    assertThat(readyContract.getStatus()).isEqualTo(ContractStatus.SIGNED);
+    verify(documents).ensureReadyForSigning(31L);
+
+    ContractModel failedContract = contract(ContractStatus.AWAITING_SIGNATURES, "failed-c", 32L);
+    service.update("failed-c", statusPatch(ContractStatus.CANCELLED));
+    assertThat(failedContract.getStatus()).isEqualTo(ContractStatus.CANCELLED);
+    verify(documents, never()).ensureReadyForSigning(32L);
+  }
+
+  @Test
+  void findAllDelegatesToDocumentStatusQueryOnlyWhenFilterIsProvided() {
+    ContractModel failed = contract(ContractStatus.AWAITING_SIGNATURES, "failed-c", 33L);
+    PageRequest pageable = PageRequest.of(0, 10);
+    when(contracts.findPageByDocumentStatus(ContractDocumentStatus.FAILED, pageable))
+        .thenReturn(new PageImpl<>(List.of(failed)));
+    when(contracts.findPage(pageable)).thenReturn(new PageImpl<>(List.of(failed)));
+
+    Page<ContractResponseDTO> filtered = service.findAll(ContractDocumentStatus.FAILED, pageable);
+    assertThat(filtered.getContent())
+        .extracting(ContractResponseDTO::token)
+        .containsExactly("failed-c");
+    verify(contracts).findPageByDocumentStatus(ContractDocumentStatus.FAILED, pageable);
+
+    Page<ContractResponseDTO> unfiltered = service.findAll(pageable);
+    assertThat(unfiltered.getContent()).hasSize(1);
+    verify(contracts).findPage(pageable);
   }
 
   private ContractCreateRequestDTO createRequest(ContractItemRequestDTO... contractItems) {
@@ -634,13 +864,32 @@ class ContractServiceTest {
     ownSlot.setPickupTime(LocalTime.of(6, 40));
     ContractItemModel item = new ContractItemModel();
     item.setContract(contract);
-    item.setDependent(dependents.findByToken("lucas").orElseThrow());
-    item.setSchool(school);
-    item.setPickupCity(campinas);
+    item.setDependentId(11L);
+    item.setSchoolId(7L);
+    item.setPickupCityId(9L);
+    item.setSnapshot(snapshot("lucas", "Escola Municipal", "Campinas"));
     item.setPickupStreet("Rua A");
     item.setSchedule(ownSlot.getSchedule());
     return item;
   }
+
+  private ContractItemModel.Snapshot snapshot(String dependent, String schoolName, String city) {
+    return new ContractItemModel.Snapshot(
+        ContractItemModel.Snapshot.CURRENT_VERSION,
+        new ContractItemModel.Snapshot.Dependent(dependent, LocalDate.of(2018, 5, 10)),
+        new ContractItemModel.Snapshot.School(schoolName),
+        new ContractItemModel.Snapshot.Pickup(city, "SP"));
+  }
+
+  private record DependentToken(Long getId, String getToken)
+      implements DependentRepository.IdAndToken {}
+
+  private record SchoolToken(Long getId, String getToken) implements SchoolRepository.IdAndToken {}
+
+  private record CityToken(Long getId, String getToken) implements CityRepository.IdAndToken {}
+
+  private record VehicleToken(Long getId, String getToken)
+      implements VehicleRepository.IdAndToken {}
 
   private void registerDependent(
       String token, Long id, Long clientId, Long schoolId, AddressModel address) {

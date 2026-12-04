@@ -2,6 +2,7 @@ package br.com.vanep.media.service;
 
 import br.com.vanep.media.enums.MediaSlot;
 import br.com.vanep.media.event.MediaDiscardedEvent;
+import br.com.vanep.media.event.MediaStoredEvent;
 import br.com.vanep.media.model.MediaFileModel;
 import br.com.vanep.media.repository.MediaFileRepository;
 import br.com.vanep.media.storage.StorageService;
@@ -13,13 +14,10 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.context.MessageSource;
-import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class MediaFileService {
@@ -29,7 +27,6 @@ public class MediaFileService {
   private final MediaFileRepository repository;
   private final StorageService storage;
   private final MimeTypeDetector mimeTypeDetector;
-  private final MessageSource messages;
   private final ApplicationEventPublisher events;
   private final long maxPhotoBytes;
   private final long maxDocumentBytes;
@@ -38,7 +35,6 @@ public class MediaFileService {
       MediaFileRepository repository,
       StorageService storage,
       MimeTypeDetector mimeTypeDetector,
-      MessageSource messages,
       ApplicationEventPublisher events,
       @Value("${vanep.media.max-photo-size-mb}") long maxPhotoSizeMb,
       @Value("${vanep.media.max-document-size-mb}") long maxDocumentSizeMb,
@@ -47,7 +43,6 @@ public class MediaFileService {
     this.repository = repository;
     this.storage = storage;
     this.mimeTypeDetector = mimeTypeDetector;
-    this.messages = messages;
     this.events = events;
     this.maxPhotoBytes = maxPhotoSizeMb * BYTES_IN_MB;
     this.maxDocumentBytes = maxDocumentSizeMb * BYTES_IN_MB;
@@ -66,7 +61,7 @@ public class MediaFileService {
   @Transactional
   public MediaFileModel store(MediaSlot slot, String ownerToken, MultipartFile file) {
     if (file == null || file.isEmpty()) {
-      throw badRequest("media.file.required");
+      throw ApiProblemException.badRequest("media.file.required");
     }
     if (file.getSize() > maxSizeFor(slot)) {
       throw tooLarge();
@@ -79,15 +74,17 @@ public class MediaFileService {
   public MediaFileModel store(
       MediaSlot slot, String ownerToken, byte[] content, @Nullable String originalName) {
     if (content.length == 0) {
-      throw badRequest("media.file.required");
+      throw ApiProblemException.badRequest("media.file.required");
     }
     if (content.length > maxSizeFor(slot)) {
       throw tooLarge();
     }
     String mimeType =
-        mimeTypeDetector.detect(content).orElseThrow(() -> badRequest("media.mime.not_allowed"));
+        mimeTypeDetector
+            .detect(content)
+            .orElseThrow(() -> ApiProblemException.badRequest("media.mime.not_allowed"));
     if (!slot.allows(mimeType)) {
-      throw badRequest("media.mime.not_allowed");
+      throw ApiProblemException.badRequest("media.mime.not_allowed");
     }
 
     MediaFileModel media = new MediaFileModel();
@@ -101,8 +98,16 @@ public class MediaFileService {
 
     storage.upload(
         media.getObjectKey(), new ByteArrayInputStream(content), mimeType, content.length);
+    events.publishEvent(new MediaStoredEvent(media.getObjectKey()));
 
     return repository.save(media);
+  }
+
+  @Transactional(readOnly = true)
+  public MediaFileModel requireById(Long id) {
+    return repository
+        .findById(id)
+        .orElseThrow(() -> new IllegalStateException("Media file " + id + " is gone"));
   }
 
   @Transactional
@@ -117,6 +122,11 @@ public class MediaFileService {
   @Transactional(readOnly = true)
   public InputStream openContent(MediaFileModel media) {
     return storage.open(media.getObjectKey());
+  }
+
+  // The name the user sent never leaves the API: the download is named by the token.
+  public String downloadNameOf(MediaFileModel media) {
+    return media.getToken() + "." + extensionFor(media.getMimeType());
   }
 
   private String objectKey(MediaSlot slot, String ownerToken, String mediaToken, String mimeType) {
@@ -143,7 +153,7 @@ public class MediaFileService {
     try {
       return file.getBytes();
     } catch (IOException cause) {
-      throw badRequest("media.file.unreadable");
+      throw ApiProblemException.badRequest("media.file.unreadable");
     }
   }
 
@@ -151,15 +161,7 @@ public class MediaFileService {
     return UUID.randomUUID().toString().replace("-", "").substring(0, 25);
   }
 
-  private ResponseStatusException badRequest(String key) {
-    return new ResponseStatusException(HttpStatus.BAD_REQUEST, message(key));
-  }
-
   public static ApiProblemException tooLarge() {
-    return new ApiProblemException(HttpStatus.CONTENT_TOO_LARGE, "media.file.too_large");
-  }
-
-  private String message(String key) {
-    return messages.getMessage(key, null, LocaleContextHolder.getLocale());
+    return ApiProblemException.of(HttpStatus.CONTENT_TOO_LARGE, "media.file.too_large");
   }
 }

@@ -17,7 +17,6 @@ import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
 import java.io.ByteArrayOutputStream;
-import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
@@ -168,13 +167,16 @@ class DriverPhotoControllerTest {
   void anUnrelatedUserIsRefusedWithoutReceivingAnyContent() throws Exception {
     upload(png(), "foto.png", adminJwt());
 
-    MvcResult result =
-        mockMvc
-            .perform(get("/api/drivers/" + driverToken + "/photo").with(strangerJwt()))
-            .andExpect(status().isForbidden())
-            .andReturn();
-
-    assertThat(result.getResponse().getContentAsByteArray()).isEmpty();
+    mockMvc
+        .perform(get("/api/drivers/" + driverToken + "/photo").with(strangerJwt()))
+        .andExpect(status().isForbidden())
+        .andExpect(
+            org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
+                .contentTypeCompatibleWith(
+                    org.springframework.http.MediaType.APPLICATION_PROBLEM_JSON))
+        .andExpect(
+            org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.code")
+                .value("auth.forbidden"));
   }
 
   @Test
@@ -196,7 +198,6 @@ class DriverPhotoControllerTest {
 
     DriverModel driver = new DriverModel();
     driver.setUser(user);
-    driver.setBasePrice(new BigDecimal("100.00"));
     return drivers.save(driver);
   }
 

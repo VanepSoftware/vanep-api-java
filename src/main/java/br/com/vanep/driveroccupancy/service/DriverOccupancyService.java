@@ -50,13 +50,13 @@ public class DriverOccupancyService {
   public DriverOccupancyResponseDTO findOccupancy(
       DriverModel driver, @Nullable Long vehicleId, LocalDate today) {
     Long driverId = driver.getId();
-    long contracted = contractItems.countActiveDependents(driverId, today);
+    long contracted = contractItems.countActiveDependents(driverId, vehicleId, today);
     long studentsWithFamily =
         contracted + unlinkedPassengers.countMergedStudents(driverId, vehicleId, today);
     long students = contracted + unlinkedPassengers.countStudents(driverId, vehicleId, today);
     return new DriverOccupancyResponseDTO(
         sumPassengersPerShift(
-            contractItems.countActivePassengersByShift(driverId, today),
+            contractItems.countActivePassengersByShift(driverId, vehicleId, today),
             unlinkedPassengers.countPassengersByShift(driverId, vehicleId, today)),
         students,
         studentsWithFamily);

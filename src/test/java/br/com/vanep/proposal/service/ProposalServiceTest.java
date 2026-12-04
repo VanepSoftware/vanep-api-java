@@ -6,10 +6,13 @@ import static org.assertj.core.api.Assertions.within;
 import static org.assertj.core.groups.Tuple.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -22,6 +25,11 @@ import br.com.vanep.city.model.CityModel;
 import br.com.vanep.client.model.ClientModel;
 import br.com.vanep.client.repository.ClientRepository;
 import br.com.vanep.clientdriver.model.ClientDriverModel;
+import br.com.vanep.clientdriver.repository.ClientDriverRepository;
+import br.com.vanep.contract.dto.ContractGenerationRequestDTO;
+import br.com.vanep.contract.model.ContractModel;
+import br.com.vanep.contract.repository.ContractRepository;
+import br.com.vanep.contract.service.ContractGenerationService;
 import br.com.vanep.contract.service.ContractTermsPolicy;
 import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.dependent.model.DependentSchoolDayModel;
@@ -30,14 +38,14 @@ import br.com.vanep.dependent.repository.DependentSchoolDayRepository;
 import br.com.vanep.driver.DriverApprovalStatus;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.proposal.dto.PendingCredentialResponseDTO;
+import br.com.vanep.proposal.dto.ProposalAcceptRequestDTO;
 import br.com.vanep.proposal.dto.ProposalAdjustmentRequestDTO;
 import br.com.vanep.proposal.dto.ProposalCreateRequestDTO;
 import br.com.vanep.proposal.dto.ProposalDeclineRequestDTO;
 import br.com.vanep.proposal.dto.ProposalItemRequestDTO;
 import br.com.vanep.proposal.dto.ProposalResponseDTO;
 import br.com.vanep.proposal.enums.ProposalAdjustmentField;
-import br.com.vanep.proposal.enums.ProposalAdjustmentPolicy;
-import br.com.vanep.proposal.enums.ProposalCancellationPolicy;
 import br.com.vanep.proposal.enums.ProposalStatus;
 import br.com.vanep.proposal.event.ProposalEvent;
 import br.com.vanep.proposal.mapper.ProposalMapper;
@@ -52,6 +60,9 @@ import br.com.vanep.schedule.model.ScheduleModel;
 import br.com.vanep.schedule.repository.ScheduleRepository;
 import br.com.vanep.schedule.service.ScheduleService;
 import br.com.vanep.schedule.service.ScheduleSlotPolicy;
+import br.com.vanep.schooltransportcredential.dto.SchoolTransportCredentialsDTO;
+import br.com.vanep.schooltransportcredential.enums.CredentialRequirement;
+import br.com.vanep.schooltransportcredential.service.SchoolTransportCredentialService;
 import br.com.vanep.servicerequest.enums.ServiceRequestStatus;
 import br.com.vanep.servicerequest.mapper.ServiceRequestMapper;
 import br.com.vanep.servicerequest.model.ServiceRequestDayModel;
@@ -59,9 +70,12 @@ import br.com.vanep.servicerequest.model.ServiceRequestItemModel;
 import br.com.vanep.servicerequest.model.ServiceRequestModel;
 import br.com.vanep.servicerequest.repository.ServiceRequestRepository;
 import br.com.vanep.servicerequest.service.ServiceRequestService;
+import br.com.vanep.shared.enums.AdjustmentPolicy;
+import br.com.vanep.shared.enums.CancellationPolicy;
 import br.com.vanep.shared.enums.OperationShift;
 import br.com.vanep.shared.enums.RouteLeg;
 import br.com.vanep.shared.enums.SchoolShift;
+import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.shared.mapper.InstallmentMapper;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
@@ -76,6 +90,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -85,22 +100,23 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.context.MessageSource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Limit;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.server.ResponseStatusException;
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 class ProposalServiceTest {
+
+  private static final ProposalAcceptRequestDTO CONSENT = new ProposalAcceptRequestDTO(true);
 
   private static final String ANA_UID = "ana-uid";
   private static final String CARLOS_UID = "carlos-uid";
@@ -119,7 +135,10 @@ class ProposalServiceTest {
   @Mock private ScheduleRepository scheduleRepository;
   @Mock private TransactionTemplate transactions;
   @Mock private ApplicationEventPublisher events;
-  @Mock private MessageSource messages;
+  @Mock private SchoolTransportCredentialService credentials;
+  @Mock private ContractGenerationService contractGeneration;
+  @Mock private ContractRepository contracts;
+  @Mock private ClientDriverRepository links;
 
   @Captor private ArgumentCaptor<ProposalModel> savedProposal;
   @Captor private ArgumentCaptor<ProposalAdjustmentModel> savedAdjustment;
@@ -149,16 +168,25 @@ class ProposalServiceTest {
             schoolDays,
             addresses,
             vehicles,
-            new ScheduleService(scheduleRepository, new ScheduleSlotPolicy(), messages),
+            credentials,
+            contractGeneration,
+            contracts,
+            links,
+            new ScheduleService(scheduleRepository, new ScheduleSlotPolicy()),
             new ContractTermsPolicy(),
             new ProposalAcceptancePolicy(),
             new ProposalSlotsPolicy(),
             new ProposalMapper(
                 new ScheduleMapper(), new ServiceRequestMapper(), new InstallmentMapper()),
             transactions,
-            events,
-            messages);
-    when(messages.getMessage(anyString(), any(), any())).thenAnswer(call -> call.getArgument(0));
+            events);
+    ContractModel generated = new ContractModel();
+    generated.setId(900L);
+    generated.setToken("generated-contract");
+    when(contractGeneration.generate(any())).thenReturn(generated);
+    when(proposals.recordResultingContract(anyLong(), anyLong())).thenReturn(1);
+    when(credentials.findCredentials(any(), any(), any()))
+        .thenReturn(new SchoolTransportCredentialsDTO(List.of(), Set.of(), Set.of()));
     doAnswer(
             call -> {
               call.<Consumer<TransactionStatus>>getArgument(0).accept(null);
@@ -169,6 +197,7 @@ class ProposalServiceTest {
 
     UserModel anaUser = user(1L, "Ana Souza", UserType.CLIENT);
     anaUser.setToken(ANA_UID);
+    anaUser.setAddressId(82L);
     ClientModel ana = new ClientModel();
     ana.setId(10L);
     ana.setUser(anaUser);
@@ -177,6 +206,7 @@ class ProposalServiceTest {
 
     UserModel carlosUser = user(2L, "Carlos Pereira", UserType.DRIVER);
     carlosUser.setToken(CARLOS_UID);
+    carlosUser.setAddressId(81L);
     carlos = new DriverModel();
     carlos.setId(20L);
     carlos.setUser(carlosUser);
@@ -404,7 +434,7 @@ class ProposalServiceTest {
   @Test
   void aCallerOfTheWrongTypeCannotSend() {
     when(users.requireByTokenAndType(ANA_UID, UserType.DRIVER))
-        .thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "user.type.forbidden"));
+        .thenThrow(ApiProblemException.forbidden("user.type.forbidden"));
 
     expectRefusal(
         () -> service.send(ANA_UID, "request", validBody()),
@@ -445,6 +475,101 @@ class ProposalServiceTest {
         () -> service.send(CARLOS_UID, "request", validBody()),
         HttpStatus.CONFLICT,
         "proposal.request.not_open");
+  }
+
+  @Test
+  void aCredentialTheDriverStillHasToSendTakesNoProposal() {
+    when(credentials.findCredentials(eq(carlos.getId()), eq(60L), any()))
+        .thenReturn(
+            new SchoolTransportCredentialsDTO(
+                List.of(),
+                EnumSet.of(
+                    CredentialRequirement.VEHICLE_INSPECTION,
+                    CredentialRequirement.CRIMINAL_RECORD,
+                    CredentialRequirement.DRIVER_LICENSE),
+                EnumSet.of(CredentialRequirement.VEHICLE_INSPECTION)));
+
+    assertThatThrownBy(() -> service.send(CARLOS_UID, "request", validBody()))
+        .isInstanceOfSatisfying(
+            ApiProblemException.class,
+            error -> {
+              assertThat(error.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+              assertThat(error.getMessageKey()).isEqualTo("proposal.credentials.invalid");
+              assertThat(error.getBody().getProperties())
+                  .containsEntry("failedCredentials", List.of("DRIVER_LICENSE", "CRIMINAL_RECORD"));
+            });
+    verify(requests, never()).answer(anyLong(), any());
+    verify(proposals, never()).saveAndFlush(any());
+  }
+
+  @Test
+  void aCredentialAwaitingReviewLetsTheProposalGoAndShowsInTheDriversResponse() {
+    when(credentials.findCredentials(any(), any(), any())).thenReturn(inspectionInReview());
+
+    ProposalResponseDTO response = service.send(CARLOS_UID, "request", validBody());
+
+    verify(proposals).saveAndFlush(any());
+    assertThat(response.awaitingCredentials()).isTrue();
+    assertThat(response.pendingCredentials())
+        .containsExactly(
+            new PendingCredentialResponseDTO(CredentialRequirement.VEHICLE_INSPECTION, true));
+  }
+
+  @Test
+  void theClientLearnsOnlyThatTheAcceptWaitsForTheDriver() {
+    when(credentials.findCredentials(any(), any(), any())).thenReturn(inspectionInReview());
+
+    ProposalResponseDTO client = service.findForClient(ANA_UID, "sent");
+
+    assertThat(client.awaitingCredentials()).isTrue();
+    assertThat(client.pendingCredentials()).isNull();
+  }
+
+  @Test
+  void aProposalWithValidCredentialsAwaitsNothing() {
+    ProposalResponseDTO client = service.findForClient(ANA_UID, "sent");
+    ProposalResponseDTO driver = service.findForDriver(CARLOS_UID, "sent");
+
+    assertThat(client.awaitingCredentials()).isFalse();
+    assertThat(driver.awaitingCredentials()).isFalse();
+    assertThat(driver.pendingCredentials()).isEmpty();
+  }
+
+  @Test
+  void aClosedProposalIsNotCheckedForCredentials() {
+    sent.setStatus(ProposalStatus.DECLINED);
+    clearInvocations(credentials);
+
+    ProposalResponseDTO driver = service.findForDriver(CARLOS_UID, "sent");
+
+    assertThat(driver.awaitingCredentials()).isFalse();
+    assertThat(driver.pendingCredentials()).isEmpty();
+    verifyNoInteractions(credentials);
+  }
+
+  @Test
+  void aDriverWithoutPersonalAddressTakesNoProposal() {
+    carlos.getUser().setAddressId(null);
+
+    assertThatThrownBy(() -> service.send(CARLOS_UID, "request", validBody()))
+        .isInstanceOfSatisfying(
+            ApiProblemException.class,
+            error -> {
+              assertThat(error.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+              assertThat(error.getMessageKey()).isEqualTo("proposal.driver_address_required");
+            });
+    verify(requests, never()).answer(anyLong(), any());
+    verify(proposals, never()).saveAndFlush(any());
+  }
+
+  @Test
+  void theCredentialsAreCheckedForTheOfferedVanOnTheDayOfSending() {
+    LocalDate today = SchoolTransportCredentialService.today();
+
+    service.send(CARLOS_UID, "request", validBody());
+
+    verify(credentials, atLeastOnce())
+        .findCredentials(eq(carlos.getId()), eq(60L), argThat(day -> !day.isBefore(today)));
   }
 
   @Test
@@ -611,10 +736,10 @@ class ProposalServiceTest {
 
     assertThatThrownBy(() -> service.send(CARLOS_UID, "request", validBody()))
         .isInstanceOfSatisfying(
-            ResponseStatusException.class,
+            ApiProblemException.class,
             error -> {
               assertThat(error.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-              assertThat(error.getReason()).isEqualTo("proposal.sent_conflict");
+              assertThat(error.getCode()).isEqualTo("proposal.sent_conflict");
             });
   }
 
@@ -665,12 +790,101 @@ class ProposalServiceTest {
   @Test
   void anotherClientsProposalIsNotFound() {
     expectRefusal(
-        () -> service.accept(ANA_UID, "other"), HttpStatus.NOT_FOUND, "proposal.not_found");
+        () -> service.accept(ANA_UID, "other", CONSENT),
+        HttpStatus.NOT_FOUND,
+        "proposal.not_found");
+  }
+
+  @Test
+  void aCallerOfTheWrongTypeIsRefusedBeforeTheConsentIsLookedAt() {
+    when(users.requireByTokenAndType(CARLOS_UID, UserType.CLIENT))
+        .thenThrow(ApiProblemException.forbidden("user.type.forbidden"));
+
+    expectRefusal(
+        () -> service.accept(CARLOS_UID, "sent", null),
+        HttpStatus.FORBIDDEN,
+        "user.type.forbidden");
+  }
+
+  @Test
+  void acceptingWithoutABodyIsRefusedBeforeAnyWrite() {
+    assertThatThrownBy(() -> service.accept(ANA_UID, "sent", null))
+        .isInstanceOfSatisfying(
+            ApiProblemException.class,
+            error -> {
+              assertThat(error.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+              assertThat(error.getMessageKey()).isEqualTo("proposal.accept.consent_required");
+            });
+    verify(proposals, never()).accept(anyLong(), any());
+    verify(contractGeneration, never()).generate(any());
+  }
+
+  @Test
+  void acceptingGeneratesTheContractFromTheProposalAndRecordsIt() {
+    ArgumentCaptor<ContractGenerationRequestDTO> generation =
+        ArgumentCaptor.forClass(ContractGenerationRequestDTO.class);
+
+    ProposalResponseDTO response = service.accept(ANA_UID, "sent", CONSENT);
+
+    verify(contractGeneration).generate(generation.capture());
+    ContractGenerationRequestDTO requested = generation.getValue();
+    assertThat(requested.clientDriverToken()).isEqualTo(link.getToken());
+    assertThat(requested.totalAmount()).isEqualByComparingTo("6500.00");
+    assertThat(requested.vehicleId()).isEqualTo(60L);
+    assertThat(requested.vehicle().plate()).isEqualTo("VAN1A23");
+    assertThat(requested.items()).extracting(item -> item.dependentId()).containsExactly(21L, 22L);
+    assertThat(requested.proposal().token()).isEqualTo("sent");
+    assertThat(requested.childDataConsentAt()).isEqualTo(requested.proposal().acceptedAt());
+    verify(proposals).recordResultingContract(71L, 900L);
+    assertThat(response.status()).isEqualTo(ProposalStatus.ACCEPTED);
+  }
+
+  @Test
+  void aConsentThatIsNotTrueIsRefusedEvenWithoutTheControllerValidation() {
+    assertThatThrownBy(() -> service.accept(ANA_UID, "sent", new ProposalAcceptRequestDTO(false)))
+        .isInstanceOf(ApiProblemException.class);
+    verify(contractGeneration, never()).generate(any());
+  }
+
+  @Test
+  void aClientWithoutPersonalAddressAcceptsNothing() {
+    link.getClient().getUser().setAddressId(null);
+
+    assertThatThrownBy(() -> service.accept(ANA_UID, "sent", CONSENT))
+        .isInstanceOfSatisfying(
+            ApiProblemException.class,
+            error -> {
+              assertThat(error.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+              assertThat(error.getMessageKey())
+                  .isEqualTo("proposal.accept.client_address_required");
+            });
+    verify(proposals, never()).accept(anyLong(), any());
+    verify(contractGeneration, never()).generate(any());
+  }
+
+  @Test
+  void theLinkIsLockedBeforeTheDependents() {
+    service.accept(ANA_UID, "sent", CONSENT);
+
+    InOrder order = inOrder(links, dependents);
+    order.verify(links).lockByToken(link.getToken());
+    order.verify(dependents).lockByIdIn(List.of(21L, 22L));
+  }
+
+  @Test
+  void aSlotTakenMeanwhileLeavesTheContractUnrecorded() {
+    when(contractGeneration.generate(any()))
+        .thenThrow(ApiProblemException.conflict("proposal.accept.slot_taken"));
+
+    assertThatThrownBy(() -> service.accept(ANA_UID, "sent", CONSENT))
+        .isInstanceOf(ApiProblemException.class);
+    verify(proposals, never()).recordResultingContract(anyLong(), anyLong());
+    verifyNoInteractions(events);
   }
 
   @Test
   void theClientAcceptsAndTheRequestIsConverted() {
-    ProposalResponseDTO response = service.accept(ANA_UID, "sent");
+    ProposalResponseDTO response = service.accept(ANA_UID, "sent", CONSENT);
 
     verify(requests)
         .updateStatus(50L, Set.of(ServiceRequestStatus.ANSWERED), ServiceRequestStatus.CONVERTED);
@@ -681,7 +895,7 @@ class ProposalServiceTest {
 
   @Test
   void theDependentsAndTheVehicleAreLockedBeforeTheAccept() {
-    service.accept(ANA_UID, "sent");
+    service.accept(ANA_UID, "sent", CONSENT);
 
     verify(dependents).lockByIdIn(List.of(21L, 22L));
     verify(vehicles).lockById(60L);
@@ -707,7 +921,9 @@ class ProposalServiceTest {
         .thenReturn(0);
 
     expectRefusal(
-        () -> service.accept(ANA_UID, "sent"), HttpStatus.CONFLICT, "proposal.not_current");
+        () -> service.accept(ANA_UID, "sent", CONSENT),
+        HttpStatus.CONFLICT,
+        "proposal.not_current");
     verify(proposals, never()).accept(anyLong(), any());
   }
 
@@ -715,10 +931,10 @@ class ProposalServiceTest {
   void acceptingAProposalReplacedMeanwhileIsRefused() {
     when(proposals.accept(eq(71L), any())).thenReturn(0);
 
-    assertThatThrownBy(() -> service.accept(ANA_UID, "sent"))
+    assertThatThrownBy(() -> service.accept(ANA_UID, "sent", CONSENT))
         .isInstanceOfSatisfying(
-            ResponseStatusException.class,
-            error -> assertThat(error.getReason()).isEqualTo("proposal.not_current"));
+            ApiProblemException.class,
+            error -> assertThat(error.getCode()).isEqualTo("proposal.not_current"));
   }
 
   @Test
@@ -772,6 +988,39 @@ class ProposalServiceTest {
   }
 
   @Test
+  void acceptingWhileACredentialIsPendingWaitsForTheDriver() {
+    when(credentials.findCredentials(eq(carlos.getId()), eq(60L), any()))
+        .thenReturn(
+            new SchoolTransportCredentialsDTO(
+                List.of(), EnumSet.of(CredentialRequirement.VEHICLE_INSPECTION), Set.of()));
+
+    assertThatThrownBy(() -> service.accept(ANA_UID, "sent", CONSENT))
+        .isInstanceOfSatisfying(
+            ApiProblemException.class,
+            error -> {
+              assertThat(error.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+              assertThat(error.getMessageKey()).isEqualTo("proposal.accept.driver_pending");
+            });
+    verify(proposals, never()).accept(anyLong(), any());
+    verify(requests, never()).updateStatus(anyLong(), any(), any());
+  }
+
+  @Test
+  void aChangeInTheProposalOutranksThePendingCredential() {
+    when(credentials.findCredentials(any(), any(), any())).thenReturn(inspectionInReview());
+    van.setPlate("VAN9Z99");
+
+    expectNothingAccepted(HttpStatus.CONFLICT, "proposal.accept.stale");
+  }
+
+  @Test
+  void acceptingAfterTheDriverClearedTheirAddressIsStale() {
+    carlos.getUser().setAddressId(null);
+
+    expectNothingAccepted(HttpStatus.CONFLICT, "proposal.accept.stale");
+  }
+
+  @Test
   void acceptingAfterTheDriverWasRejectedIsStale() {
     carlos.setApprovalStatus(DriverApprovalStatus.REJECTED);
 
@@ -783,7 +1032,8 @@ class ProposalServiceTest {
     lucas.setName("Lucas de Souza");
     lucas.setBirthDate(LocalDate.of(2016, 4, 3));
 
-    assertThat(service.accept(ANA_UID, "sent").status()).isEqualTo(ProposalStatus.ACCEPTED);
+    assertThat(service.accept(ANA_UID, "sent", CONSENT).status())
+        .isEqualTo(ProposalStatus.ACCEPTED);
   }
 
   @Test
@@ -869,7 +1119,7 @@ class ProposalServiceTest {
   @Test
   void aDriverIsForbiddenBeforeTheAdjustmentIsChecked() {
     when(users.requireByTokenAndType(CARLOS_UID, UserType.CLIENT))
-        .thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "user.type.forbidden"));
+        .thenThrow(ApiProblemException.forbidden("user.type.forbidden"));
 
     expectRefusal(
         () ->
@@ -991,9 +1241,10 @@ class ProposalServiceTest {
 
   @Test
   void anAcceptedProposalIsPublishedForTheDriver() {
-    service.accept(ANA_UID, "sent");
+    service.accept(ANA_UID, "sent", CONSENT);
 
-    verify(events).publishEvent(new ProposalEvent.Accepted("sent", CARLOS_UID));
+    verify(events)
+        .publishEvent(new ProposalEvent.Accepted("sent", CARLOS_UID, "generated-contract"));
   }
 
   @Test
@@ -1016,7 +1267,8 @@ class ProposalServiceTest {
   @Test
   void withdrawalsExpirationsAndRefusalsAreNotPublished() {
     sent.setValidUntil(Instant.now().minusSeconds(60));
-    expectRefusal(() -> service.accept(ANA_UID, "sent"), HttpStatus.CONFLICT, "proposal.expired");
+    expectRefusal(
+        () -> service.accept(ANA_UID, "sent", CONSENT), HttpStatus.CONFLICT, "proposal.expired");
     service.withdraw(CARLOS_UID, "sent");
     when(proposals.findOverdueSentIds(any(), any())).thenReturn(List.of(71L));
     when(proposals.findById(71L)).thenReturn(Optional.of(sent));
@@ -1025,8 +1277,15 @@ class ProposalServiceTest {
     verifyNoInteractions(events);
   }
 
+  private static SchoolTransportCredentialsDTO inspectionInReview() {
+    return new SchoolTransportCredentialsDTO(
+        List.of(),
+        EnumSet.of(CredentialRequirement.VEHICLE_INSPECTION),
+        EnumSet.of(CredentialRequirement.VEHICLE_INSPECTION));
+  }
+
   private void expectNothingAccepted(HttpStatus status, String key) {
-    expectRefusal(() -> service.accept(ANA_UID, "sent"), status, key);
+    expectRefusal(() -> service.accept(ANA_UID, "sent", CONSENT), status, key);
     verify(proposals, never()).accept(anyLong(), any());
     verify(requests, never()).updateStatus(anyLong(), any(), any());
   }
@@ -1034,10 +1293,10 @@ class ProposalServiceTest {
   private void expectRefusal(Runnable call, HttpStatus status, String key) {
     assertThatThrownBy(call::run)
         .isInstanceOfSatisfying(
-            ResponseStatusException.class,
+            ApiProblemException.class,
             error -> {
               assertThat(error.getStatusCode()).isEqualTo(status);
-              assertThat(error.getReason()).isEqualTo(key);
+              assertThat(error.getCode()).isEqualTo(key);
             });
     verify(proposals, never()).saveAndFlush(any());
     verify(adjustments, never()).save(any());
@@ -1077,8 +1336,8 @@ class ProposalServiceTest {
         10,
         5,
         new BigDecimal("100.00"),
-        ProposalAdjustmentPolicy.NONE,
-        ProposalCancellationPolicy.NOTICE_30_DAYS,
+        AdjustmentPolicy.NONE,
+        CancellationPolicy.NOTICE_30_DAYS,
         vehicleToken,
         validDays,
         "  Saio às 6h ",
@@ -1118,8 +1377,8 @@ class ProposalServiceTest {
     proposal.setTotalAmount(new BigDecimal("6500.00"));
     proposal.setInstallments(10);
     proposal.setDueDay(5);
-    proposal.setAdjustmentPolicy(ProposalAdjustmentPolicy.NONE);
-    proposal.setCancellationPolicy(ProposalCancellationPolicy.NOTICE_30_DAYS);
+    proposal.setAdjustmentPolicy(AdjustmentPolicy.NONE);
+    proposal.setCancellationPolicy(CancellationPolicy.NOTICE_30_DAYS);
     proposal.setVehicleId(60L);
     proposal.setSnapshot(
         new ProposalModel.Snapshot(

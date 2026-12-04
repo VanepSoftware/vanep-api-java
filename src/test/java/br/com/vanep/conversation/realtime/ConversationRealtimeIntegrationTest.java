@@ -19,8 +19,8 @@ import br.com.vanep.user.repository.UserRepository;
 import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
 import java.lang.reflect.Type;
-import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -37,6 +37,7 @@ import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaders;
 import org.springframework.messaging.simp.stomp.StompSession;
 import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
@@ -56,6 +57,7 @@ import org.springframework.web.socket.messaging.WebSocketStompClient;
 class ConversationRealtimeIntegrationTest {
 
   private static final long WAIT_SECONDS = 5;
+  private static final String QUEUE = "/user/queue/conversation-events";
 
   @LocalServerPort private int port;
   @Autowired private JWKSource<SecurityContext> jwkSource;
@@ -67,6 +69,7 @@ class ConversationRealtimeIntegrationTest {
   @Autowired private DriverRepository drivers;
   @Autowired private UserRepository users;
 
+  private final BlockingQueue<long[]> connectedHeartbeat = new LinkedBlockingQueue<>();
   private WebSocketStompClient stompClient;
   private ClientModel maria;
   private DriverModel carlos;
@@ -76,6 +79,10 @@ class ConversationRealtimeIntegrationTest {
   void setUp() {
     stompClient = new WebSocketStompClient(new StandardWebSocketClient());
     stompClient.setMessageConverter(new JacksonJsonMessageConverter());
+    ThreadPoolTaskScheduler heartbeatScheduler = new ThreadPoolTaskScheduler();
+    heartbeatScheduler.initialize();
+    stompClient.setTaskScheduler(heartbeatScheduler);
+    stompClient.setDefaultHeartbeat(new long[] {10000, 10000});
     maria = createClient("Maria", "maria@vanep.com", "11144477735");
     carlos = createDriver("Carlos", "carlos@vanep.com", "52998224725");
     ConversationModel created = new ConversationModel();
@@ -101,6 +108,92 @@ class ConversationRealtimeIntegrationTest {
         .containsEntry("sender", "CLIENT")
         .containsKey("token");
     assertThat(payload.get("sentAt")).isInstanceOf(String.class);
+  }
+
+  @Test
+  void theDriverReceivesTheEventOnTheirOwnQueue() throws Exception {
+    BlockingQueue<Map<String, Object>> received = subscribe(connect(carlos.getUser()), QUEUE);
+
+    sendOverRest(maria.getUser(), "Tem vaga para a manhã?");
+
+    Map<String, Object> event = received.poll(WAIT_SECONDS, TimeUnit.SECONDS);
+    assertThat(event).containsEntry("conversationToken", conversation.getToken());
+    assertThat(messageOf(event))
+        .containsEntry("body", "Tem vaga para a manhã?")
+        .containsEntry("sender", "CLIENT");
+  }
+
+  @Test
+  void theSenderReceivesTheEventOfTheMessageTheySent() throws Exception {
+    BlockingQueue<Map<String, Object>> received = subscribe(connect(maria.getUser()), QUEUE);
+
+    sendOverRest(maria.getUser(), "Oi");
+
+    assertThat(received.poll(WAIT_SECONDS, TimeUnit.SECONDS)).containsKey("message");
+  }
+
+  @Test
+  void oneSubscriptionCoversEveryConversationOfTheUser() throws Exception {
+    ClientModel bruno = createClient("Bruno", "bruno@vanep.com", "12345678909");
+    ConversationModel second = new ConversationModel();
+    second.setClient(bruno);
+    second.setDriver(carlos);
+    second = conversations.save(second);
+    BlockingQueue<Map<String, Object>> received = subscribe(connect(carlos.getUser()), QUEUE);
+
+    sendOverRest(maria.getUser(), "Da Maria");
+    sendOverRest(bruno.getUser(), second.getToken(), "Do Bruno");
+
+    assertThat(
+            List.of(
+                received.poll(WAIT_SECONDS, TimeUnit.SECONDS),
+                received.poll(WAIT_SECONDS, TimeUnit.SECONDS)))
+        .extracting(event -> event.get("conversationToken"))
+        .containsExactlyInAnyOrder(conversation.getToken(), second.getToken());
+  }
+
+  @Test
+  void anOutsiderOnTheirOwnQueueReceivesNothing() throws Exception {
+    UserModel stranger = createClient("Bruno", "bruno@vanep.com", "12345678909").getUser();
+    BlockingQueue<Map<String, Object>> received = subscribe(connect(stranger), QUEUE);
+
+    sendOverRest(maria.getUser(), "Oi");
+
+    assertThat(received.poll(1, TimeUnit.SECONDS)).isNull();
+  }
+
+  @Test
+  void aRolledBackMessageIsNeverPublishedOnTheQueue() throws Exception {
+    BlockingQueue<Map<String, Object>> received = subscribe(connect(carlos.getUser()), QUEUE);
+
+    transactions.executeWithoutResult(
+        status -> {
+          service.sendMessage(
+              maria.getUser().getToken(),
+              conversation.getToken(),
+              new ConversationMessageCreateRequestDTO("Rascunho"));
+          status.setRollbackOnly();
+        });
+
+    assertThat(received.poll(1, TimeUnit.SECONDS)).isNull();
+  }
+
+  @Test
+  void theConnectedFrameNegotiatesTenSecondHeartbeats() throws Exception {
+    assertThat(connect(carlos.getUser()).isConnected()).isTrue();
+
+    assertThat(connectedHeartbeat.poll(WAIT_SECONDS, TimeUnit.SECONDS))
+        .containsExactly(10000L, 10000L);
+  }
+
+  @Test
+  void aSubscriptionToAForgedUserDestinationIsRejected() throws Exception {
+    BlockingQueue<String> errors = new LinkedBlockingQueue<>();
+    StompSession session = connect(carlos.getUser(), errors);
+
+    subscribe(session, "/user/" + maria.getUser().getToken() + "/queue/conversation-events");
+
+    assertThat(errors.poll(WAIT_SECONDS, TimeUnit.SECONDS)).isNotNull();
   }
 
   @Test
@@ -173,6 +266,11 @@ class ConversationRealtimeIntegrationTest {
             handshakeHeaders,
             new StompSessionHandlerAdapter() {
               @Override
+              public void afterConnected(StompSession session, StompHeaders connectedHeaders) {
+                connectedHeartbeat.add(connectedHeaders.getHeartbeat());
+              }
+
+              @Override
               public void handleFrame(StompHeaders headers, Object payload) {
                 errors.add(String.valueOf(headers.getFirst("message")));
               }
@@ -219,10 +317,19 @@ class ConversationRealtimeIntegrationTest {
     return received;
   }
 
+  @SuppressWarnings("unchecked")
+  private Map<String, Object> messageOf(Map<String, Object> event) {
+    return (Map<String, Object>) event.get("message");
+  }
+
   private void sendOverRest(UserModel sender, String body) {
+    sendOverRest(sender, conversation.getToken(), body);
+  }
+
+  private void sendOverRest(UserModel sender, String conversationToken, String body) {
     RestClient.create("http://localhost:" + port)
         .post()
-        .uri("/api/conversations/{token}/messages", conversation.getToken())
+        .uri("/api/conversations/{token}/messages", conversationToken)
         .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenFor(sender))
         .header(HttpHeaders.CONTENT_TYPE, "application/json")
         .body(Map.of("body", body))
@@ -263,7 +370,6 @@ class ConversationRealtimeIntegrationTest {
   private DriverModel createDriver(String name, String email, String document) {
     DriverModel driver = new DriverModel();
     driver.setUser(createUser(UserType.DRIVER, name, email, document));
-    driver.setBasePrice(new BigDecimal("100.00"));
     driver.setApprovalStatus(DriverApprovalStatus.APPROVED);
     return drivers.save(driver);
   }

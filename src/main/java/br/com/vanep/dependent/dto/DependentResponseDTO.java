@@ -16,7 +16,6 @@ public record DependentResponseDTO(
     String phone,
     String email,
     boolean isSelf,
-    boolean isDefault,
     @Nullable DependentSchoolDTO school,
     @Nullable AddressResponseDTO address,
     Instant createdAt,

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 import static org.assertj.core.groups.Tuple.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -35,6 +36,7 @@ import br.com.vanep.dependent.repository.DependentRepository;
 import br.com.vanep.dependent.repository.DependentSchoolDayRepository;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.proposal.dto.PendingCredentialResponseDTO;
 import br.com.vanep.proposal.dto.ProposalSummaryResponseDTO;
 import br.com.vanep.proposal.enums.ProposalStatus;
 import br.com.vanep.proposal.mapper.ProposalMapper;
@@ -43,6 +45,10 @@ import br.com.vanep.proposal.repository.ProposalRepository;
 import br.com.vanep.schedule.mapper.ScheduleMapper;
 import br.com.vanep.school.model.SchoolModel;
 import br.com.vanep.school.repository.SchoolRepository;
+import br.com.vanep.schooltransportcredential.dto.DriverVehicleDTO;
+import br.com.vanep.schooltransportcredential.dto.SchoolTransportCredentialsDTO;
+import br.com.vanep.schooltransportcredential.enums.CredentialRequirement;
+import br.com.vanep.schooltransportcredential.service.SchoolTransportCredentialService;
 import br.com.vanep.servicerequest.dto.ServiceRequestClientResponseDTO;
 import br.com.vanep.servicerequest.dto.ServiceRequestCreateRequestDTO;
 import br.com.vanep.servicerequest.dto.ServiceRequestDayRequestDTO;
@@ -57,6 +63,7 @@ import br.com.vanep.servicerequest.model.ServiceRequestItemModel;
 import br.com.vanep.servicerequest.model.ServiceRequestModel;
 import br.com.vanep.servicerequest.repository.ServiceRequestRepository;
 import br.com.vanep.shared.enums.SchoolShift;
+import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.shared.mapper.InstallmentMapper;
 import br.com.vanep.state.model.StateModel;
 import br.com.vanep.user.enums.UserType;
@@ -69,12 +76,14 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -86,7 +95,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.context.MessageSource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
@@ -96,11 +104,13 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.server.ResponseStatusException;
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 class ServiceRequestServiceTest {
+
+  private static final SchoolTransportCredentialsDTO VALID_CREDENTIALS =
+      new SchoolTransportCredentialsDTO(List.of(), Set.of(), Set.of());
 
   private static final String ANA_UID = "ana-uid";
   private static final String CARLOS_UID = "carlos-uid";
@@ -126,7 +136,7 @@ class ServiceRequestServiceTest {
   @Mock private AddressRepository addresses;
   @Mock private TransactionTemplate transactions;
   @Mock private ApplicationEventPublisher events;
-  @Mock private MessageSource messages;
+  @Mock private SchoolTransportCredentialService credentials;
 
   @Captor private ArgumentCaptor<ServiceRequestModel> savedRequest;
 
@@ -161,10 +171,14 @@ class ServiceRequestServiceTest {
             new ServiceRequestMapper(),
             new ProposalMapper(
                 new ScheduleMapper(), new ServiceRequestMapper(), new InstallmentMapper()),
+            credentials,
             transactions,
-            events,
-            messages);
-    when(messages.getMessage(anyString(), any(), any())).thenAnswer(call -> call.getArgument(0));
+            events);
+    when(credentials.findCredentials(anyCollection(), any()))
+        .thenAnswer(
+            call ->
+                call.<Collection<DriverVehicleDTO>>getArgument(0).stream()
+                    .collect(Collectors.toMap(pair -> pair, pair -> VALID_CREDENTIALS)));
     when(transactions.execute(any()))
         .thenAnswer(call -> call.<TransactionCallback<?>>getArgument(0).doInTransaction(null));
 
@@ -540,7 +554,7 @@ class ServiceRequestServiceTest {
   @Test
   void aCallerOfTheWrongTypeIsForbiddenAndNothingIsRead() {
     when(users.requireByTokenAndType(CARLOS_UID, UserType.CLIENT))
-        .thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "user.type.forbidden"));
+        .thenThrow(ApiProblemException.forbidden("user.type.forbidden"));
 
     assertRefused(
         () -> service.send(CARLOS_UID, request(item("lucas", mondayRoundTrip()))),
@@ -652,6 +666,98 @@ class ServiceRequestServiceTest {
     assertThat(current.installmentAmount()).isEqualByComparingTo("333.33");
     assertThat(current.startsOn()).isEqualTo(LocalDate.of(2027, 2, 1));
     assertThat(current.hasPendingAdjustment()).isTrue();
+  }
+
+  @Test
+  void theDriversListNamesWhatHoldsEachOpenProposalReadingTheCredentialsOncePerVan() {
+    List<ServiceRequestModel> answered = new ArrayList<>();
+    for (long id = 61L; id <= 63L; id++) {
+      ServiceRequestModel request = storedRequest(ServiceRequestStatus.ANSWERED);
+      request.setId(id);
+      answered.add(request);
+    }
+    ServiceRequestModel converted = storedRequest(ServiceRequestStatus.CONVERTED);
+    converted.setId(64L);
+    List<ServiceRequestModel> all = new ArrayList<>(answered);
+    all.add(converted);
+    Pageable pageable = PageRequest.of(0, 20);
+    when(requests.findPageByDriverIdAndStatusIn(
+            20L, EnumSet.allOf(ServiceRequestStatus.class), pageable))
+        .thenReturn(new PageImpl<>(all, pageable, 4));
+    when(requests.findWithItemsByIdIn(anyCollection())).thenReturn(all);
+    when(proposals.findCurrentByServiceRequestIdIn(anyCollection()))
+        .thenReturn(
+            List.of(
+                new SummaryRow(61L, "a", 1, ProposalStatus.SENT, BigDecimal.TEN, 1, false),
+                new SummaryRow(62L, "b", 1, ProposalStatus.SENT, BigDecimal.TEN, 1, false),
+                new SummaryRow(63L, "c", 1, ProposalStatus.SENT, BigDecimal.TEN, 1, false),
+                new SummaryRow(64L, "d", 1, ProposalStatus.ACCEPTED, BigDecimal.TEN, 1, false)));
+    when(credentials.findCredentials(anyCollection(), any()))
+        .thenReturn(Map.of(new DriverVehicleDTO(20L, 60L), recordRejected()));
+
+    Page<ServiceRequestDriverResponseDTO> page =
+        service.findPageForDriver(CARLOS_UID, null, null, pageable);
+
+    verify(credentials).findCredentials(eq(Set.of(new DriverVehicleDTO(20L, 60L))), any());
+    assertThat(page.getContent().subList(0, 3))
+        .allSatisfy(
+            response -> {
+              assertThat(response.currentProposal().awaitingCredentials()).isTrue();
+              assertThat(response.currentProposal().pendingCredentials())
+                  .containsExactly(
+                      new PendingCredentialResponseDTO(
+                          CredentialRequirement.CRIMINAL_RECORD, false));
+            });
+    assertThat(page.getContent().getLast().currentProposal().awaitingCredentials()).isFalse();
+    assertThat(page.getContent().getLast().currentProposal().pendingCredentials()).isEmpty();
+  }
+
+  @Test
+  void theClientsListSaysTheAcceptWaitsWithoutNamingTheCredential() {
+    ServiceRequestModel answered = storedRequest(ServiceRequestStatus.ANSWERED);
+    Pageable pageable = PageRequest.of(0, 20);
+    when(requests.findPageByClientIdAndStatusIn(
+            10L, EnumSet.allOf(ServiceRequestStatus.class), pageable))
+        .thenReturn(new PageImpl<>(List.of(answered), pageable, 1));
+    when(requests.findWithItemsByIdIn(List.of(60L))).thenReturn(List.of(answered));
+    when(proposals.findCurrentByServiceRequestIdIn(List.of(60L)))
+        .thenReturn(
+            List.of(new SummaryRow(60L, "a", 1, ProposalStatus.SENT, BigDecimal.TEN, 1, false)));
+    when(credentials.findCredentials(anyCollection(), any()))
+        .thenReturn(Map.of(new DriverVehicleDTO(20L, 60L), recordRejected()));
+
+    ProposalSummaryResponseDTO current =
+        service
+            .findPageForClient(ANA_UID, null, null, pageable)
+            .getContent()
+            .getFirst()
+            .currentProposal();
+
+    assertThat(current.awaitingCredentials()).isTrue();
+    assertThat(current.pendingCredentials()).isNull();
+  }
+
+  @Test
+  void aListWithoutAnOpenProposalReadsNoCredentials() {
+    ServiceRequestModel converted = storedRequest(ServiceRequestStatus.CONVERTED);
+    Pageable pageable = PageRequest.of(0, 20);
+    when(requests.findPageByDriverIdAndStatusIn(
+            20L, EnumSet.allOf(ServiceRequestStatus.class), pageable))
+        .thenReturn(new PageImpl<>(List.of(converted), pageable, 1));
+    when(requests.findWithItemsByIdIn(List.of(60L))).thenReturn(List.of(converted));
+    when(proposals.findCurrentByServiceRequestIdIn(List.of(60L)))
+        .thenReturn(
+            List.of(
+                new SummaryRow(60L, "a", 1, ProposalStatus.ACCEPTED, BigDecimal.TEN, 1, false)));
+
+    service.findPageForDriver(CARLOS_UID, null, null, pageable);
+
+    verify(credentials).findCredentials(eq(Set.of()), any());
+  }
+
+  private static SchoolTransportCredentialsDTO recordRejected() {
+    return new SchoolTransportCredentialsDTO(
+        List.of(), EnumSet.of(CredentialRequirement.CRIMINAL_RECORD), Set.of());
   }
 
   @Test
@@ -980,10 +1086,10 @@ class ServiceRequestServiceTest {
   private void assertRefused(Runnable call, HttpStatus status, String key) {
     assertThatThrownBy(() -> call.run())
         .isInstanceOfSatisfying(
-            ResponseStatusException.class,
+            ApiProblemException.class,
             e -> {
               assertThat(e.getStatusCode()).isEqualTo(status);
-              assertThat(e.getReason()).isEqualTo(key);
+              assertThat(e.getCode()).isEqualTo(key);
             });
   }
 
@@ -1094,6 +1200,16 @@ class ServiceRequestServiceTest {
       Integer installments,
       boolean hasAdjustments)
       implements ProposalRepository.CurrentProposalRow {
+    @Override
+    public Long getDriverId() {
+      return 20L;
+    }
+
+    @Override
+    public Long getVehicleId() {
+      return 60L;
+    }
+
     @Override
     public Long getServiceRequestId() {
       return serviceRequestId;

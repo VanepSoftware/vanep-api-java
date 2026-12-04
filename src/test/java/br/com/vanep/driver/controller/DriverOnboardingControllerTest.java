@@ -37,7 +37,6 @@ import br.com.vanep.vehicle.repository.VehicleRepository;
 import br.com.vanep.vehicledocument.enums.VehicleDocumentType;
 import br.com.vanep.vehicledocument.model.VehicleDocumentModel;
 import br.com.vanep.vehicledocument.repository.VehicleDocumentRepository;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
@@ -97,7 +96,6 @@ class DriverOnboardingControllerTest {
 
     driver = new DriverModel();
     driver.setUser(driverUser);
-    driver.setBasePrice(new BigDecimal("120.00"));
     driver.setApprovalStatus(DriverApprovalStatus.PENDING);
     driver = drivers.save(driver);
 
@@ -306,7 +304,9 @@ class DriverOnboardingControllerTest {
             post("/api/drivers/me/submit-onboarding")
                 .with(driverJwt(driverUserUid))
                 .contentType(MediaType.APPLICATION_JSON))
-        .andExpect(status().isUnprocessableContent());
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("driver.onboarding.incomplete"))
+        .andExpect(jsonPath("$.missingSteps").isArray());
   }
 
   @Test
@@ -336,7 +336,8 @@ class DriverOnboardingControllerTest {
             post("/api/drivers/me/submit-onboarding")
                 .with(driverJwt(driverUserUid))
                 .contentType(MediaType.APPLICATION_JSON))
-        .andExpect(status().isBadRequest());
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("driver.onboarding.already_submitted"));
   }
 
   @Test
@@ -561,7 +562,6 @@ class DriverOnboardingControllerTest {
 
     DriverModel approvedDriver = new DriverModel();
     approvedDriver.setUser(otherUser);
-    approvedDriver.setBasePrice(new BigDecimal("100.00"));
     approvedDriver.setApprovalStatus(DriverApprovalStatus.APPROVED);
     drivers.save(approvedDriver);
 

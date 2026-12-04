@@ -1,10 +1,12 @@
 package br.com.vanep.contract.dto;
 
 import br.com.vanep.contract.enums.ContractStatus;
+import br.com.vanep.contractdocument.dto.ContractDocumentResponseDTO;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 public record ContractResponseDTO(
     String token,
@@ -13,6 +15,7 @@ public record ContractResponseDTO(
     String clientName,
     String driverToken,
     String driverName,
+    @Nullable String vehicleToken,
     ContractStatus status,
     LocalDate startsOn,
     LocalDate endsOn,
@@ -22,5 +25,6 @@ public record ContractResponseDTO(
     BigDecimal lastInstallmentAmount,
     Integer dueDay,
     List<ContractItemResponseDTO> items,
+    @Nullable ContractDocumentResponseDTO document,
     Instant createdAt,
     Instant updatedAt) {}

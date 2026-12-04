@@ -79,11 +79,10 @@ public class ServiceRequestSeeder {
     DriverModel driver = findDriverNotLinkedTo(client);
     DependentModel dependent =
         dependents.findByClientId(client.getId()).stream()
-            .filter(candidate -> candidate.isDefaultDependent())
-            .findFirst()
+            .min(Comparator.comparing(candidate -> candidate.getId()))
             .orElse(null);
     if (driver == null || dependent == null) {
-      log.info("Seed: service request skipped; no unlinked driver or no default dependent.");
+      log.info("Seed: service request skipped; no unlinked driver or no dependent.");
       return;
     }
     List<DependentSchoolDayModel> grid = schoolDays.findByDependentId(dependent.getId());
@@ -111,7 +110,7 @@ public class ServiceRequestSeeder {
         .orElse(null);
   }
 
-  ServiceRequestCreateRequestDTO createRequest(
+  public ServiceRequestCreateRequestDTO createRequest(
       DriverModel driver, DependentModel dependent, List<DependentSchoolDayModel> grid) {
     List<ServiceRequestDayRequestDTO> roundTripOnSchoolDays =
         grid.stream()

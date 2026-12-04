@@ -3,11 +3,14 @@ package br.com.vanep.contract.mapper;
 import br.com.vanep.clientdriver.model.ClientDriverModel;
 import br.com.vanep.contract.dto.ContractItemResponseDTO;
 import br.com.vanep.contract.dto.ContractResponseDTO;
+import br.com.vanep.contract.dto.ContractTokensDTO;
 import br.com.vanep.contract.model.ContractItemModel;
 import br.com.vanep.contract.model.ContractModel;
+import br.com.vanep.contractdocument.dto.ContractDocumentResponseDTO;
 import br.com.vanep.schedule.mapper.ScheduleMapper;
 import br.com.vanep.shared.mapper.InstallmentMapper;
 import java.util.Collection;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -22,7 +25,10 @@ public class ContractMapper {
   }
 
   public ContractResponseDTO toResponse(
-      ContractModel contract, Collection<ContractItemModel> contractItems) {
+      ContractModel contract,
+      Collection<ContractItemModel> contractItems,
+      ContractTokensDTO tokens,
+      @Nullable ContractDocumentResponseDTO document) {
     ClientDriverModel link = contract.getClientDriver();
     return new ContractResponseDTO(
         contract.getToken(),
@@ -31,6 +37,7 @@ public class ContractMapper {
         link.getClient().getUser().getName(),
         link.getDriver().getToken(),
         link.getDriver().getUser().getName(),
+        tokens.vehicleOf(contract.getVehicleId()),
         contract.getStatus(),
         contract.getStartsOn(),
         contract.getEndsOn(),
@@ -39,25 +46,27 @@ public class ContractMapper {
         installmentMapper.amountOf(contract.getTotalAmount(), contract.getInstallments()),
         installmentMapper.lastAmountOf(contract.getTotalAmount(), contract.getInstallments()),
         contract.getDueDay(),
-        contractItems.stream().map(item -> toItemResponse(item)).toList(),
+        contractItems.stream().map(item -> toItemResponse(item, tokens)).toList(),
+        document,
         contract.getCreatedAt(),
         contract.getUpdatedAt());
   }
 
-  public ContractItemResponseDTO toItemResponse(ContractItemModel item) {
+  public ContractItemResponseDTO toItemResponse(ContractItemModel item, ContractTokensDTO tokens) {
+    ContractItemModel.Snapshot snapshot = item.getSnapshot();
     return new ContractItemResponseDTO(
         item.getToken(),
-        item.getDependent().getToken(),
-        item.getDependent().getName(),
-        item.getSchool().getToken(),
-        item.getSchool().getName(),
+        tokens.dependents().get(item.getDependentId()),
+        snapshot.dependent().name(),
+        tokens.schools().get(item.getSchoolId()),
+        snapshot.school().name(),
         item.getPickupZipCode(),
         item.getPickupStreet(),
         item.getPickupNumber(),
         item.getPickupComplement(),
         item.getPickupNeighborhood(),
-        item.getPickupCity().getToken(),
-        item.getPickupCity().getName(),
+        tokens.cities().get(item.getPickupCityId()),
+        snapshot.pickup().cityName(),
         scheduleMapper.toSlotResponses(item.getSchedule()));
   }
 }

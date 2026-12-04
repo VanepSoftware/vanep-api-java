@@ -13,6 +13,5 @@ public record DriverMeSummaryResponseDTO(
     DriverApprovalStatus approvalStatus,
     boolean available,
     boolean active,
-    BigDecimal basePrice,
     Integer experienceYears,
     UserMeResponseDTO user) {}

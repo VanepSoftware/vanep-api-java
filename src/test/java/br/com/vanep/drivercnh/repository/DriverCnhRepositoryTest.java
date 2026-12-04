@@ -13,7 +13,6 @@ import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
 import jakarta.persistence.EntityManagerFactory;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,7 +38,6 @@ class DriverCnhRepositoryTest {
   void setUp() {
     driver = new DriverModel();
     driver.setUser(saveUser("carlos@vanep.com", "52998224725", UserType.DRIVER));
-    driver.setBasePrice(new BigDecimal("100.00"));
     driver = drivers.save(driver);
   }
 
@@ -120,7 +118,6 @@ class DriverCnhRepositoryTest {
       DriverModel owner = new DriverModel();
       owner.setUser(
           saveUser("owner" + index + "@vanep.com", "1000000000" + index, UserType.DRIVER));
-      owner.setBasePrice(new BigDecimal("80.00"));
       owner = drivers.save(owner);
       DriverCnhModel cnh = newCnh("0000000000" + index);
       cnh.setDriver(owner);

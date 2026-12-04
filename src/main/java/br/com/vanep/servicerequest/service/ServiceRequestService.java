@@ -18,12 +18,16 @@ import br.com.vanep.dependent.repository.DependentRepository;
 import br.com.vanep.dependent.repository.DependentSchoolDayRepository;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.proposal.dto.PendingCredentialResponseDTO;
 import br.com.vanep.proposal.dto.ProposalSummaryResponseDTO;
 import br.com.vanep.proposal.enums.ProposalStatus;
 import br.com.vanep.proposal.mapper.ProposalMapper;
 import br.com.vanep.proposal.repository.ProposalRepository;
 import br.com.vanep.school.model.SchoolModel;
 import br.com.vanep.school.repository.SchoolRepository;
+import br.com.vanep.schooltransportcredential.dto.DriverVehicleDTO;
+import br.com.vanep.schooltransportcredential.dto.SchoolTransportCredentialsDTO;
+import br.com.vanep.schooltransportcredential.service.SchoolTransportCredentialService;
 import br.com.vanep.servicerequest.dto.ServiceRequestClientResponseDTO;
 import br.com.vanep.servicerequest.dto.ServiceRequestCreateRequestDTO;
 import br.com.vanep.servicerequest.dto.ServiceRequestDayRequestDTO;
@@ -38,6 +42,7 @@ import br.com.vanep.servicerequest.model.ServiceRequestItemModel;
 import br.com.vanep.servicerequest.model.ServiceRequestModel;
 import br.com.vanep.servicerequest.repository.ServiceRequestRepository;
 import br.com.vanep.shared.enums.SchoolShift;
+import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.trip.service.TripService;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
@@ -52,6 +57,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -60,18 +66,14 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.context.MessageSource;
-import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class ServiceRequestService {
@@ -101,9 +103,9 @@ public class ServiceRequestService {
   private final ServiceRequestTransitionPolicy transitionPolicy;
   private final ServiceRequestMapper mapper;
   private final ProposalMapper proposalMapper;
+  private final SchoolTransportCredentialService credentials;
   private final TransactionTemplate transactions;
   private final ApplicationEventPublisher events;
-  private final MessageSource messages;
 
   public ServiceRequestService(
       ServiceRequestRepository requests,
@@ -123,9 +125,9 @@ public class ServiceRequestService {
       ServiceRequestTransitionPolicy transitionPolicy,
       ServiceRequestMapper mapper,
       ProposalMapper proposalMapper,
+      SchoolTransportCredentialService credentials,
       TransactionTemplate transactions,
-      ApplicationEventPublisher events,
-      MessageSource messages) {
+      ApplicationEventPublisher events) {
     this.requests = requests;
     this.proposals = proposals;
     this.linkService = linkService;
@@ -143,9 +145,9 @@ public class ServiceRequestService {
     this.transitionPolicy = transitionPolicy;
     this.mapper = mapper;
     this.proposalMapper = proposalMapper;
+    this.credentials = credentials;
     this.transactions = transactions;
     this.events = events;
-    this.messages = messages;
   }
 
   @Transactional
@@ -197,7 +199,7 @@ public class ServiceRequestService {
                 pageable);
     Map<Long, ServiceRequestModel> withItems = withItems(page.getContent());
     Map<Long, String> tokens = dependentTokensOf(withItems.values());
-    Map<Long, ProposalSummaryResponseDTO> current = currentProposalsOf(withItems.values());
+    Map<Long, ProposalSummaryResponseDTO> current = clientSummariesOf(withItems.values());
     Map<Long, String> conversationTokens = conversationTokensOf(withItems.values());
     return page.map(
         request ->
@@ -232,7 +234,7 @@ public class ServiceRequestService {
                 pageable);
     Map<Long, ServiceRequestModel> withItems = withItems(page.getContent());
     Map<Long, String> tokens = dependentTokensOf(withItems.values());
-    Map<Long, ProposalSummaryResponseDTO> current = currentProposalsOf(withItems.values());
+    Map<Long, ProposalSummaryResponseDTO> current = driverSummariesOf(withItems.values());
     Map<Long, String> conversationTokens = conversationTokensOf(withItems.values());
     LocalDate today = today();
     return page.map(
@@ -310,7 +312,7 @@ public class ServiceRequestService {
         .validate(items)
         .ifPresent(
             violation -> {
-              throw badRequest(messageKey(violation));
+              throw ApiProblemException.badRequest(messageKey(violation));
             });
   }
 
@@ -326,9 +328,9 @@ public class ServiceRequestService {
     DriverModel driver =
         drivers
             .findSearchableByToken(driverToken)
-            .orElseThrow(() -> notFound("service_request.driver.not_found"));
+            .orElseThrow(() -> ApiProblemException.notFound("service_request.driver.not_found"));
     if (!driver.isAvailable()) {
-      throw unprocessableContent("service_request.driver.not_available");
+      throw ApiProblemException.unprocessable("service_request.driver.not_available");
     }
     return driver;
   }
@@ -338,7 +340,7 @@ public class ServiceRequestService {
     List<String> tokens = items.stream().map(item -> item.dependentToken()).toList();
     List<DependentModel> locked = dependents.lockByTokenInAndClientId(tokens, client.getId());
     if (locked.size() < tokens.size()) {
-      throw notFound("service_request.dependent.not_found");
+      throw ApiProblemException.notFound("service_request.dependent.not_found");
     }
     return locked;
   }
@@ -346,7 +348,7 @@ public class ServiceRequestService {
   void ensureReady(
       UserModel caller, List<DependentModel> chosen, List<DependentSchoolDayModel> grids) {
     if (!readiness.isReady(caller, chosen, grids)) {
-      throw unprocessableContent("service_request.not_ready");
+      throw ApiProblemException.unprocessable("service_request.not_ready");
     }
   }
 
@@ -396,13 +398,13 @@ public class ServiceRequestService {
       @Nullable AddressModel pickup,
       Map<DayOfWeek, SchoolShift> grid) {
     if (school == null || pickup == null) {
-      throw unprocessableContent("service_request.not_ready");
+      throw ApiProblemException.unprocessable("service_request.not_ready");
     }
     ServiceRequestItemModel item = mapper.toItemModel(dependent, school, pickup);
     for (ServiceRequestDayRequestDTO day : itemRequest.days()) {
       SchoolShift schoolShift = grid.get(day.weekday());
       if (schoolShift == null) {
-        throw unprocessableContent("service_request.day.no_school");
+        throw ApiProblemException.unprocessable("service_request.day.no_school");
       }
       item.addDay(mapper.toDayModel(day, schoolShift));
     }
@@ -411,13 +413,13 @@ public class ServiceRequestService {
 
   void ensureLinkTakesRequests(ClientDriverModel link) {
     if (link.getStatus() == RelationshipStatus.BLOCKED) {
-      throw unprocessableContent("service_request.link.blocked");
+      throw ApiProblemException.unprocessable("service_request.link.blocked");
     }
     boolean hasContract =
         contracts.findStatusesByClientDriverId(link.getId()).stream()
             .anyMatch(status -> ContractStatus.IN_PROGRESS.contains(status));
     if (hasContract) {
-      throw unprocessableContent("service_request.link.has_contract");
+      throw ApiProblemException.unprocessable("service_request.link.has_contract");
     }
   }
 
@@ -425,7 +427,7 @@ public class ServiceRequestService {
     if (requests
         .findByClientDriverIdAndStatusIn(link.getId(), ServiceRequestStatus.OPEN_STATUSES)
         .isPresent()) {
-      throw conflict("service_request.open_exists");
+      throw ApiProblemException.conflict("service_request.open_exists");
     }
   }
 
@@ -433,7 +435,7 @@ public class ServiceRequestService {
     long open =
         requests.countByClientIdAndStatusIn(client.getId(), ServiceRequestStatus.OPEN_STATUSES);
     if (open >= OPEN_LIMIT_PER_CLIENT) {
-      throw unprocessableContent("service_request.open_limit");
+      throw ApiProblemException.unprocessable("service_request.open_limit");
     }
   }
 
@@ -443,7 +445,7 @@ public class ServiceRequestService {
     try {
       return write.get();
     } catch (DataIntegrityViolationException concurrentRequest) {
-      throw conflict("service_request.open_exists");
+      throw ApiProblemException.conflict("service_request.open_exists");
     }
   }
 
@@ -453,14 +455,14 @@ public class ServiceRequestService {
         request.getStatus() == ServiceRequestStatus.OPEN
             && !request.getExpiresAt().isAfter(Instant.now());
     if (!transitionPolicy.allows(request.getStatus(), target) || overdue) {
-      throw conflict("service_request.not_open");
+      throw ApiProblemException.conflict("service_request.not_open");
     }
     return request.getStatus();
   }
 
   void ensureChanged(int changedRows) {
     if (changedRows == 0) {
-      throw conflict("service_request.not_open");
+      throw ApiProblemException.conflict("service_request.not_open");
     }
   }
 
@@ -544,7 +546,7 @@ public class ServiceRequestService {
     return mapper.toClientResponse(
         request,
         dependentTokensOf(List.of(request)),
-        currentProposalsOf(List.of(request)).get(request.getId()),
+        clientSummariesOf(List.of(request)).get(request.getId()),
         conversationTokensOf(List.of(request)).get(request.getId()));
   }
 
@@ -553,7 +555,7 @@ public class ServiceRequestService {
         request,
         dependentTokensOf(List.of(request)),
         today(),
-        currentProposalsOf(List.of(request)).get(request.getId()),
+        driverSummariesOf(List.of(request)).get(request.getId()),
         conversationTokensOf(List.of(request)).get(request.getId()));
   }
 
@@ -575,7 +577,24 @@ public class ServiceRequestService {
     return new ConversationService.Pair(link.getClient().getId(), link.getDriver().getId());
   }
 
-  Map<Long, ProposalSummaryResponseDTO> currentProposalsOf(Collection<ServiceRequestModel> loaded) {
+  Map<Long, ProposalSummaryResponseDTO> clientSummariesOf(Collection<ServiceRequestModel> loaded) {
+    return summariesOf(
+        loaded, (row, pending) -> proposalMapper.toClientSummaryResponse(row, pending));
+  }
+
+  Map<Long, ProposalSummaryResponseDTO> driverSummariesOf(Collection<ServiceRequestModel> loaded) {
+    return summariesOf(
+        loaded, (row, pending) -> proposalMapper.toDriverSummaryResponse(row, pending));
+  }
+
+  // The credentials of every open proposal in the list are read together, once per driver and van.
+  Map<Long, ProposalSummaryResponseDTO> summariesOf(
+      Collection<ServiceRequestModel> loaded,
+      BiFunction<
+              ProposalRepository.CurrentProposalRow,
+              List<PendingCredentialResponseDTO>,
+              ProposalSummaryResponseDTO>
+          toSummary) {
     List<Long> ids =
         loaded.stream()
             .filter(request -> WITH_CURRENT_PROPOSAL.contains(request.getStatus()))
@@ -584,10 +603,30 @@ public class ServiceRequestService {
     if (ids.isEmpty()) {
       return Map.of();
     }
-    return proposals.findCurrentByServiceRequestIdIn(ids).stream()
+    List<ProposalRepository.CurrentProposalRow> rows =
+        proposals.findCurrentByServiceRequestIdIn(ids);
+    Map<DriverVehicleDTO, SchoolTransportCredentialsDTO> found =
+        credentials.findCredentials(
+            rows.stream()
+                .filter(row -> row.getStatus() == ProposalStatus.SENT)
+                .map(row -> pairOf(row))
+                .collect(Collectors.toSet()),
+            SchoolTransportCredentialService.today());
+    return rows.stream()
         .collect(
             Collectors.toMap(
-                row -> row.getServiceRequestId(), row -> proposalMapper.toSummaryResponse(row)));
+                row -> row.getServiceRequestId(),
+                row ->
+                    toSummary.apply(
+                        row,
+                        row.getStatus() == ProposalStatus.SENT
+                            ? proposalMapper.toPendingCredentials(
+                                Objects.requireNonNull(found.get(pairOf(row))))
+                            : List.of())));
+  }
+
+  DriverVehicleDTO pairOf(ProposalRepository.CurrentProposalRow row) {
+    return new DriverVehicleDTO(row.getDriverId(), row.getVehicleId());
   }
 
   LocalDate today() {
@@ -601,45 +640,25 @@ public class ServiceRequestService {
   ClientModel requireClientOf(UserModel caller) {
     return clients
         .findByUserId(caller.getId())
-        .orElseThrow(() -> notFound("client.profile.not_found"));
+        .orElseThrow(() -> ApiProblemException.notFound("client.profile.not_found"));
   }
 
   DriverModel requireCallerDriver(String callerUid) {
     UserModel caller = users.requireByTokenAndType(callerUid, UserType.DRIVER);
     return drivers
         .findByUserId(caller.getId())
-        .orElseThrow(() -> notFound("user.driver_profile.not_found"));
+        .orElseThrow(() -> ApiProblemException.notFound("user.driver_profile.not_found"));
   }
 
   ServiceRequestModel requireOfClient(ClientModel client, String token) {
     return requests
         .findByTokenAndClientId(token, client.getId())
-        .orElseThrow(() -> notFound("service_request.not_found"));
+        .orElseThrow(() -> ApiProblemException.notFound("service_request.not_found"));
   }
 
   ServiceRequestModel requireOfDriver(DriverModel driver, String token) {
     return requests
         .findByTokenAndDriverId(token, driver.getId())
-        .orElseThrow(() -> notFound("service_request.not_found"));
-  }
-
-  ResponseStatusException badRequest(String key) {
-    return new ResponseStatusException(HttpStatus.BAD_REQUEST, message(key));
-  }
-
-  ResponseStatusException notFound(String key) {
-    return new ResponseStatusException(HttpStatus.NOT_FOUND, message(key));
-  }
-
-  ResponseStatusException conflict(String key) {
-    return new ResponseStatusException(HttpStatus.CONFLICT, message(key));
-  }
-
-  ResponseStatusException unprocessableContent(String key) {
-    return new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, message(key));
-  }
-
-  String message(String key) {
-    return messages.getMessage(key, null, LocaleContextHolder.getLocale());
+        .orElseThrow(() -> ApiProblemException.notFound("service_request.not_found"));
   }
 }

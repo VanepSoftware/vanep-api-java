@@ -9,6 +9,6 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 public record ProposalItemRequestDTO(
-    @NotBlank @Nullable String dependentToken,
+    @NotBlank(message = "{proposal.dependent_token.required}") @Nullable String dependentToken,
     @NotEmpty(message = "{schedule.slots.required}")
-        List<@NotNull @Valid ScheduleSlotRequestDTO> slots) {}
+        List<@NotNull(message = "{schedule.slot.required}") @Valid ScheduleSlotRequestDTO> slots) {}

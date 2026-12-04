@@ -4,6 +4,7 @@ import br.com.vanep.contract.dto.ContractCreateRequestDTO;
 import br.com.vanep.contract.dto.ContractResponseDTO;
 import br.com.vanep.contract.dto.ContractUpdateRequestDTO;
 import br.com.vanep.contract.service.ContractService;
+import br.com.vanep.contractdocument.enums.ContractDocumentStatus;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -39,8 +41,10 @@ public class ContractController {
 
   @GetMapping
   @PreAuthorize("hasAuthority('list_contracts')")
-  public Page<ContractResponseDTO> list(@PageableDefault Pageable pageable) {
-    return service.findAll(pageable);
+  public Page<ContractResponseDTO> list(
+      @RequestParam(required = false) ContractDocumentStatus documentStatus,
+      @PageableDefault Pageable pageable) {
+    return service.findAll(documentStatus, pageable);
   }
 
   @GetMapping("/{token}")

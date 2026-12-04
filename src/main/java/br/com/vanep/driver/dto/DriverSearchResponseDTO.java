@@ -9,7 +9,6 @@ public record DriverSearchResponseDTO(
     String name,
     @Nullable String photo,
     @Nullable BigDecimal rating,
-    BigDecimal basePrice,
     Integer experienceYears,
     boolean available,
     List<String> serviceAreas) {

@@ -24,7 +24,6 @@ import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
-import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
@@ -112,7 +111,6 @@ class OnboardingStepsTest {
     UserModel user = saveUser(UserType.DRIVER, email, document);
     DriverModel driver = new DriverModel();
     driver.setUser(user);
-    driver.setBasePrice(BigDecimal.TEN);
     driver.setApprovalStatus(DriverApprovalStatus.APPROVED);
     drivers.save(driver);
     return user;

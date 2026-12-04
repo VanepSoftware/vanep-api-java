@@ -24,7 +24,6 @@ import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
 import com.jayway.jsonpath.JsonPath;
-import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -91,7 +90,6 @@ class DriverDocumentControllerTest {
 
     DriverModel driver = new DriverModel();
     driver.setUser(user);
-    driver.setBasePrice(new BigDecimal("100.00"));
     driver = drivers.save(driver);
     ownerDriver = driver;
 
@@ -108,7 +106,6 @@ class DriverDocumentControllerTest {
 
     DriverModel driver2 = new DriverModel();
     driver2.setUser(user2);
-    driver2.setBasePrice(new BigDecimal("150.00"));
     otherDriver = drivers.save(driver2);
 
     UserModel admin = new UserModel();

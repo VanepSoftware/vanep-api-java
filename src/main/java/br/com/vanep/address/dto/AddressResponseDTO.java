@@ -1,5 +1,6 @@
 package br.com.vanep.address.dto;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 
@@ -13,5 +14,7 @@ public record AddressResponseDTO(
     String cityToken,
     String cityName,
     String stateUf,
+    BigDecimal cityLatitude,
+    BigDecimal cityLongitude,
     boolean active,
     Instant createdAt) {}

@@ -21,7 +21,6 @@ import br.com.vanep.shared.document.enums.ReviewMethod;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
-import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
@@ -183,13 +182,16 @@ class DriverDocumentFileControllerTest {
   void anUnrelatedDriverIsRefusedWithoutReceivingAnyContent() throws Exception {
     upload(pdf(), "crlv.pdf", "application/pdf", ownerJwt());
 
-    MvcResult result =
-        mockMvc
-            .perform(get(path()).with(strangerJwt()))
-            .andExpect(status().isForbidden())
-            .andReturn();
-
-    assertThat(result.getResponse().getContentAsByteArray()).isEmpty();
+    mockMvc
+        .perform(get(path()).with(strangerJwt()))
+        .andExpect(status().isForbidden())
+        .andExpect(
+            org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
+                .contentTypeCompatibleWith(
+                    org.springframework.http.MediaType.APPLICATION_PROBLEM_JSON))
+        .andExpect(
+            org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.code")
+                .value("auth.forbidden"));
   }
 
   @Test
@@ -235,7 +237,6 @@ class DriverDocumentFileControllerTest {
 
     DriverModel driver = new DriverModel();
     driver.setUser(user);
-    driver.setBasePrice(new BigDecimal("100.00"));
     return drivers.save(driver);
   }
 

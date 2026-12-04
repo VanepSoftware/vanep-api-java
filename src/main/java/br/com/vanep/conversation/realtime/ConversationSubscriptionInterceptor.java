@@ -19,6 +19,9 @@ public class ConversationSubscriptionInterceptor implements ChannelInterceptor {
   private static final Pattern CONVERSATION_TOPIC =
       Pattern.compile("^/topic/conversations/([A-Za-z0-9]+)$");
 
+  private static final String OWN_EVENTS_QUEUE =
+      "/user" + ConversationMessagePublisher.EVENTS_QUEUE;
+
   private final SecurityEvaluator sec;
 
   public ConversationSubscriptionInterceptor(SecurityEvaluator sec) {
@@ -43,14 +46,18 @@ public class ConversationSubscriptionInterceptor implements ChannelInterceptor {
   }
 
   void authorizeSubscription(StompHeaderAccessor accessor) {
-    String destination = accessor.getDestination();
-    Matcher topic = CONVERSATION_TOPIC.matcher(destination == null ? "" : destination);
+    String destination = accessor.getDestination() == null ? "" : accessor.getDestination();
     boolean allowed =
-        topic.matches()
-            && accessor.getUser() instanceof Authentication caller
-            && sec.isConversationParty(topic.group(1), caller);
+        OWN_EVENTS_QUEUE.equals(destination) || isLegacyTopicOfAParty(destination, accessor);
     if (!allowed) {
       throw new AccessDeniedException("Subscription not allowed");
     }
+  }
+
+  boolean isLegacyTopicOfAParty(String destination, StompHeaderAccessor accessor) {
+    Matcher topic = CONVERSATION_TOPIC.matcher(destination);
+    return topic.matches()
+        && accessor.getUser() instanceof Authentication caller
+        && sec.isConversationParty(topic.group(1), caller);
   }
 }

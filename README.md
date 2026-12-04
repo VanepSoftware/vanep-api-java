@@ -397,6 +397,39 @@ Constituição, regra 50. A suíte roda sem rede e sem credencial: tudo é mocka
 
 A regra é aplicada por configuração, não por disciplina — `application-test.properties` aponta `vanep.google.places.base-url` para `http://localhost:1`, então uma chamada não mockada morre em *connection refused* em vez de consumir quota paga. O `PlacesTestIsolationTest` falha se alguém apontar o profile de teste para um host real.
 
+## Redis local
+
+O Redis de dev roda no container **`redis`**, no profile **`redis`** do Compose. Os alvos do `make` já ativam o profile; para `docker compose` direto, o `.env.example` traz **`COMPOSE_PROFILES=mailpit,redis`**. Em produção o Redis é instalado no host (`apt install redis-server`) e o container não sobe.
+
+```bash
+make redis-up      # sobe o Redis em 127.0.0.1:6379
+make redis-cli     # abre o redis-cli autenticado
+```
+
+O acesso vem do `.env` (`REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`; em dev a senha é `redis`). O Redis não tem usuário, só senha. Para ver as chaves num cliente gráfico (TablePlus, RedisInsight), crie uma conexão do tipo Redis com host `127.0.0.1`, porta `6379`, usuário vazio e essa senha.
+
+### O que fica no Redis
+
+| Chave | Conteúdo | TTL |
+|---|---|---|
+| `vanep:cache:places-details::*` | Cache de Place Details do Google | `GOOGLE_PLACES_CACHE_TTL_MINUTES` (24h) |
+| `vanep:cache:viacep::*` | Cache de CEP do ViaCEP | `VIACEP_CACHE_TTL_MINUTES` (7 dias) |
+| `vanep:login-attempts:<email>` | Falhas de login (bloqueio contra força bruta) | `VANEP_LOGIN_LOCK_MINUTES` (15 min), renovado a cada falha |
+| `vanep:rate-limit:<auth\|places\|viacep>:*` | Contadores de rate limit | janela de cada limite |
+
+**Se o Redis cair, nada quebra.** Places e ViaCEP seguem respondendo sem cache, e os contadores de login e rate limit passam para a memória da instância (zeram no deploy, como antes do Redis). Depois de uma falha a API para de tentar o Redis por 30s, para não pagar o timeout (1s, `REDIS_TIMEOUT`/`REDIS_CONNECT_TIMEOUT`) a cada requisição; depois disso testa de novo e, se ele voltou, retoma sozinha. A queda aparece uma vez no log como `Redis unavailable`.
+
+**Dentro do Docker** a API não usa `REDIS_HOST` (lá `127.0.0.1` é o próprio container): o host vem de `REDIS_DOCKER_HOST` e, sem ele, é o serviço `redis` (dev). Nos testes o Redis não é usado (`vanep.redis.enabled=false` e `spring.cache.type=simple`).
+
+### Redis em produção (host da VPS)
+
+1. `apt install redis-server` e defina `requirepass` em `/etc/redis/redis.conf`.
+2. Faça o Redis escutar também no IP da bridge do Docker, além do loopback: `bind 127.0.0.1 -172.17.0.1` (confira o IP com `ip addr show docker0`). O `-` torna esse endereço opcional: se o Redis subir antes do Docker, ele não morre por não achar a interface (a API segue sem Redis até um `systemctl restart redis-server`).
+3. Limite a memória (VPS pequena): `maxmemory 128mb` e `maxmemory-policy allkeys-lru`.
+4. **Não** libere a porta 6379 para fora. Como o UFW bloqueia por padrão o tráfego dos containers para o host, libere só as redes do Docker: `ufw allow from 172.16.0.0/12 to any port 6379 proto tcp`.
+5. No `.env` do servidor: `REDIS_DOCKER_HOST=host.docker.internal` e `REDIS_PASSWORD=<requirepass>`. O compose já mapeia `host.docker.internal` para o host (`extra_hosts: host-gateway`).
+6. `systemctl restart redis-server` e recrie os containers.
+
 ## E-mail (verificação de conta e reset de senha)
 
 A API envia e-mails transacionais em dois fluxos: **verificação de e-mail** (no cadastro por e-mail/senha) e **reset de senha** (esqueci minha senha). O login exige e-mail verificado — sem e-mail funcional, usuários cadastrados por e-mail/senha não conseguem logar.
@@ -439,6 +472,61 @@ VANEP_MAIL_ENABLED=false
 | `VANEP_MAIL_ENABLED` | `true` | `false` desativa envio (só log) |
 | `VANEP_MAIL_VERIFICATION_TTL_HOURS` | `24` | Validade do link de verificação |
 | `VANEP_MAIL_RESET_TTL_MINUTES` | `60` | Validade do link de reset de senha |
+
+---
+
+## Notificações (no app e push pelo Firebase Cloud Messaging)
+
+Cada evento abaixo vira uma **notificação gravada** na tabela `notification`, listada na aba de notificações do app, e um **push** pelo FCM (API HTTP v1, via `firebase-admin`) para todos os aparelhos registrados do usuário. Tudo acontece de forma assíncrona e **depois do commit**: uma falha do FCM nunca desfaz a operação de negócio, e uma transação desfeita não gera nem notificação nem push. A notificação é gravada antes do push, então aparece no app mesmo com o push desligado ou o FCM fora do ar.
+
+### Configuração
+
+| Variável | Default | Descrição |
+| --- | --- | --- |
+| `FIREBASE_CREDENTIALS_PATH` | *(vazio)* | Caminho do JSON da conta de serviço do Firebase. Vazio ou ausente: push desligado (aviso no log, a aplicação sobe normal). Apontando para arquivo ausente ou inválido: a aplicação não sobe. |
+
+- **Maven na máquina:** a aplicação lê o caminho do `.env` direto.
+- **Docker Compose:** o `.env` guarda o caminho **no host**. O compose monta o arquivo como somente leitura em `/run/secrets/firebase-credentials.json` e passa esse caminho para o container. O arquivo precisa ser legível pelo UID 1500 (`chown root:1500` + `chmod 640`).
+- O JSON é credencial: nunca entra no repositório. O `.env.example` traz o passo a passo.
+- Os testes nunca falam com o Firebase: sem a variável no profile de teste, o push fica desligado, e os testes de envio usam o `FirebaseMessaging` mockado.
+
+### Registro de aparelho
+
+Os dois endpoints exigem usuário autenticado (qualquer tipo) e respondem `204`.
+
+| Método | Rota | Corpo | Efeito |
+| --- | --- | --- | --- |
+| `POST` | `/api/devices` | `{"fcmToken": "...", "platform": "ANDROID" \| "IOS" \| "WEB"}` | Registra o token para o usuário logado. Idempotente. Um token já registrado por outro usuário passa para quem logou por último no aparelho. |
+| `DELETE` | `/api/devices/{fcmToken}` | — | Remove o token, se for do usuário logado (chamar no logout). Token de outro usuário ou desconhecido: nada muda. |
+
+Tokens que o FCM devolve como `UNREGISTERED` ou `INVALID_ARGUMENT` são removidos automaticamente no envio.
+
+### Notificações no app
+
+Todos os endpoints exigem usuário autenticado e só enxergam as notificações de quem chama.
+
+| Método | Rota | Resposta |
+| --- | --- | --- |
+| `GET` | `/api/notifications?page=&size=` | Página (padrão 20), mais recentes primeiro: `token`, `type`, `title`, `body`, `data`, `createdAt`, `readAt` (`null` = não lida). |
+| `GET` | `/api/notifications/unread-count` | `{"count": n}`, para o badge. |
+| `POST` | `/api/notifications/{token}/read` | `204`. Idempotente: mantém o primeiro `readAt`. Notificação de outro usuário ou desconhecida: `403`. |
+| `POST` | `/api/notifications/read-all` | `204`. Marca como lidas todas as do usuário. |
+
+### Eventos e `data.type`
+
+Todo push leva `data.type`, que o app usa para escolher a tela, `data.notificationToken`, para marcar a notificação como lida ao tocar, e o token do recurso quando há um. A notificação gravada guarda o mesmo `type` e os tokens do recurso em `data`.
+
+| Evento | Quem recebe | `data.type` | Outros campos de `data` |
+| --- | --- | --- | --- |
+| Nova mensagem no chat | A outra parte da conversa | `CHAT_MESSAGE` | `conversationToken` |
+| Nova proposta | Cliente | `PROPOSAL_RECEIVED` | `proposalToken` |
+| Proposta aceita | Motorista | `PROPOSAL_ACCEPTED` | `proposalToken` |
+| Proposta recusada | Motorista | `PROPOSAL_DECLINED` | `proposalToken` |
+| Contrato criado | Cliente e motorista | `CONTRACT_CREATED` | `contractToken` |
+| Cadastro do motorista aprovado | Motorista | `DRIVER_APPROVED` | — |
+| Cadastro do motorista recusado | Motorista | `DRIVER_REJECTED` | — |
+
+Título e corpo vêm de `messages_pt_BR.properties` (chaves `notification.*`) e ficam gravados como foram enviados. O push de chat leva o nome de quem enviou, mas **não** o texto da mensagem, que é cifrado no banco e não deve trafegar pelo FCM.
 
 ---
 
@@ -490,6 +578,11 @@ Na raiz do repositório (com `make` instalado):
 | `make mail-up` | Sobe o Mailpit (`docker compose up -d mailpit`) — UI em `http://localhost:8025` |
 | `make mail-down` | `docker compose stop mailpit` |
 | `make mail-logs` | Logs do Mailpit (`docker compose logs -f mailpit`) |
+| `make redis-up` | Sobe o Redis de dev (`docker compose up -d redis`) em `127.0.0.1:6379`, senha `REDIS_PASSWORD` do `.env` |
+| `make redis-down` | `docker compose stop redis` |
+| `make redis-logs` | Logs do Redis (`docker compose logs -f redis`) |
+| `make redis-cli` | **`redis-cli`** no container, já autenticado (ex.: `KEYS *`, `TTL <chave>`, `MONITOR`) |
+| `make redis-flush` | Apaga todas as chaves do Redis local (`FLUSHALL`) |
 | `make up` | Exige **`.env`**; `docker compose up -d` — Postgres + Mailpit + API |
 | `make up-build` | Igual ao `up`, com `--build` |
 | `make down` | `docker compose down` |
@@ -555,13 +648,14 @@ Outros comandos úteis:
 
 A imagem usa **multi-stage Dockerfile** (JDK 25 build, JRE 25 runtime). O **`Dockerfile`** define **`SPRING_PROFILES_ACTIVE=docker`** por padrão; o Compose pode reforçar o mesmo valor.
 
-O **`docker-compose.yml`** define **postgres**, **mailpit** e **vanep**, com **`env_file: .env`** para credenciais e portas no host. O serviço **vanep** usa **`POSTGRES_HOST=postgres`** e, sem `MAIL_HOST` no `.env`, **`mailpit`** como SMTP na rede interna.
+O **`docker-compose.yml`** define **postgres**, **mailpit**, **redis** e **vanep**, com **`env_file: .env`** para credenciais e portas no host. O serviço **vanep** usa **`POSTGRES_HOST=postgres`** e, sem `MAIL_HOST` no `.env`, **`mailpit`** como SMTP na rede interna.
 
 Pensando no servidor de produção:
 
 - **postgres** e **vanep** têm `restart: unless-stopped`, então voltam sozinhos após reboot.
 - As portas do Postgres e do Mailpit são publicadas só em **`127.0.0.1`**. O Docker ignora o UFW, então publicar em `0.0.0.0` exporia o banco no IP público. Para acessar o banco de fora, use túnel SSH (`ssh -L 5432:127.0.0.1:5432 usuario@servidor`).
 - O **mailpit** só sobe com o profile `mailpit` (ver [Desenvolvimento local (Mailpit)](#desenvolvimento-local-mailpit)).
+- O **redis** só sobe com o profile `redis` (ver [Redis local](#redis-local)). Em produção o Redis é o do host (`apt install redis-server`): o profile fica desligado e o deploy nem baixa a imagem.
 
 ```bash
 cp .env.example .env   # preencher

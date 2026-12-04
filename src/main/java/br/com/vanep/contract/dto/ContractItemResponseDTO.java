@@ -6,15 +6,15 @@ import org.jspecify.annotations.Nullable;
 
 public record ContractItemResponseDTO(
     String token,
-    String dependentToken,
+    @Nullable String dependentToken,
     String dependentName,
-    String schoolToken,
+    @Nullable String schoolToken,
     String schoolName,
     @Nullable String pickupZipCode,
     String pickupStreet,
     @Nullable String pickupNumber,
     @Nullable String pickupComplement,
     @Nullable String pickupNeighborhood,
-    String pickupCityToken,
+    @Nullable String pickupCityToken,
     String pickupCityName,
     List<ScheduleSlotResponseDTO> slots) {}

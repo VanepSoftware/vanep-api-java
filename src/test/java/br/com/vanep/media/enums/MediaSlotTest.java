@@ -21,6 +21,15 @@ class MediaSlotTest {
   }
 
   @Test
+  void theContractSlotTakesOnlyPrivatePdfs() {
+    assertThat(MediaSlot.CONTRACT_PDF.allows("application/pdf")).isTrue();
+    assertThat(MediaSlot.CONTRACT_PDF.allows("image/png")).isFalse();
+    assertThat(MediaSlot.CONTRACT_PDF.allowedMimeTypes()).containsExactly("application/pdf");
+    assertThat(MediaSlot.CONTRACT_PDF.visibility()).isEqualTo(MediaVisibility.PRIVATE);
+    assertThat(MediaSlot.CONTRACT_PDF.isDocument()).isTrue();
+  }
+
+  @Test
   void personalDocumentsAreNeverPublic() {
     assertThat(MediaSlot.DRIVER_CNH_FILE.visibility()).isEqualTo(MediaVisibility.PRIVATE);
     assertThat(MediaSlot.DRIVER_DOCUMENT_FILE.visibility()).isEqualTo(MediaVisibility.PRIVATE);

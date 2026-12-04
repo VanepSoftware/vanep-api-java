@@ -13,7 +13,6 @@ public record DriverProfileResponseDTO(
     @Nullable BigDecimal rating,
     String bio,
     Integer experienceYears,
-    BigDecimal basePrice,
     boolean available,
     List<String> serviceAreas,
     List<DriverProfileVehicleResponseDTO> vehicles) {

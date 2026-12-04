@@ -33,6 +33,8 @@ import br.com.vanep.state.repository.StateRepository;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
+import br.com.vanep.vehicle.model.VehicleModel;
+import br.com.vanep.vehicle.repository.VehicleRepository;
 import jakarta.persistence.EntityManagerFactory;
 import java.math.BigDecimal;
 import java.time.DayOfWeek;
@@ -66,6 +68,7 @@ class ContractRepositoryTest {
   @Autowired private DriverRepository drivers;
   @Autowired private UserRepository users;
   @Autowired private DependentRepository dependents;
+  @Autowired private VehicleRepository vehicles;
   @Autowired private SchoolRepository schools;
   @Autowired private CityRepository cities;
   @Autowired private StateRepository states;
@@ -104,12 +107,13 @@ class ContractRepositoryTest {
     List<ContractItemModel> found = items.findByContractIdIn(List.of(contract.getId()));
 
     assertThat(found)
-        .extracting(item -> item.getDependent().getName())
+        .extracting(item -> item.getSnapshot().dependent().name())
         .containsExactlyInAnyOrder("Lucas", "Ana");
     ContractItemModel first = found.getFirst();
-    assertThat(first.getSchool().getName()).isEqualTo("Escola Municipal");
+    assertThat(first.getSnapshot().school().name()).isEqualTo("Escola Municipal");
     assertThat(first.getPickupStreet()).isEqualTo("Rua A");
-    assertThat(first.getPickupCity().getName()).isEqualTo("Campinas");
+    assertThat(first.getSnapshot().pickup().cityName()).isEqualTo("Campinas");
+    assertThat(first.getPickupCityId()).isEqualTo(city.getId());
     assertThat(first.getSchedule().getSlots())
         .extracting(slot -> slot.getLeg())
         .containsExactly(RouteLeg.OUTBOUND);
@@ -246,7 +250,8 @@ class ContractRepositoryTest {
         contracts.save(newContract(link, ContractStatus.ACTIVE, newItem(ana, RouteLeg.RETURN)));
 
     assertThat(items.findByContractIdIn(List.of(ended.getId(), active.getId())))
-        .extracting(item -> item.getContract().getId(), item -> item.getDependent().getName())
+        .extracting(
+            item -> item.getContract().getId(), item -> item.getSnapshot().dependent().name())
         .containsExactly(tuple(ended.getId(), "Lucas"), tuple(active.getId(), "Ana"));
   }
 
@@ -399,6 +404,99 @@ class ContractRepositoryTest {
   }
 
   @Test
+  void anEndedContractKeepsItsItemAfterTheDependentTheSchoolAndTheCityAreRemoved() {
+    ContractModel ended =
+        contracts.save(newContract(link, ContractStatus.ENDED, newItem(lucas, RouteLeg.OUTBOUND)));
+    dependents.delete(lucas);
+    schools.delete(school);
+    cities.delete(city);
+
+    assertThat(items.findByContractIdIn(List.of(ended.getId())))
+        .extracting(item -> item.getSnapshot().dependent().name())
+        .containsExactly("Lucas");
+    assertThat(dependents.findTokensByIdIn(List.of(lucas.getId())))
+        .extracting(row -> row.getToken())
+        .containsExactly(lucas.getToken());
+    assertThat(schools.findTokensByIdIn(List.of(school.getId())))
+        .extracting(row -> row.getToken())
+        .containsExactly(school.getToken());
+    assertThat(cities.findTokensByIdIn(List.of(city.getId())))
+        .extracting(row -> row.getToken())
+        .containsExactly(city.getToken());
+  }
+
+  @Test
+  void readsTheItemsOfSeveralContractsInOneStatementWhateverTheirRegistry() {
+    SqlStatementCounter counter = new SqlStatementCounter(entityManagerFactory);
+    contracts.save(newContract(link, ContractStatus.ACTIVE, newItem(lucas, RouteLeg.OUTBOUND)));
+    long withOne = countItemReads(counter);
+
+    for (int index = 2; index <= 4; index++) {
+      CityModel otherCity = createCityInState(city.getState(), "Cidade " + index);
+      SchoolModel otherSchool = createSchool("Escola " + index, otherCity);
+      DependentModel dependent = createDependent(client, "Dependent " + index);
+      contracts.save(
+          newContract(
+              link,
+              ContractStatus.ENDED,
+              newItem(dependent, RouteLeg.OUTBOUND, otherSchool, otherCity)));
+    }
+    long withFour = countItemReads(counter);
+
+    assertThat(withOne).isEqualTo(withFour);
+  }
+
+  @Test
+  void filteringByAVanKeepsItsContractsAndTheContractsWithoutAVan() {
+    Long vanA = createVehicle("VANA001").getId();
+    Long vanB = createVehicle("VANB001").getId();
+    DependentModel bia = createDependent(client, "Bia");
+    saveWithVehicle(
+        newContract(link, ContractStatus.ACTIVE, newItem(lucas, RouteLeg.OUTBOUND)), vanA);
+    saveWithVehicle(
+        newContract(link, ContractStatus.ACTIVE, newItem(ana, RouteLeg.OUTBOUND)), vanB);
+    contracts.save(newContract(link, ContractStatus.ACTIVE, newItem(bia, RouteLeg.OUTBOUND)));
+
+    assertThat(items.findActiveStudentsOfDriver(driverId(), vanA, MONDAY_IN_TERM))
+        .extracting(row -> row.dependentName(), row -> row.vehicleId())
+        .containsExactlyInAnyOrder(tuple("Lucas", vanA), tuple("Bia", null));
+    assertThat(items.findActiveStudentsOfDriver(driverId(), null, MONDAY_IN_TERM))
+        .extracting(row -> row.dependentName())
+        .containsExactlyInAnyOrder("Lucas", "Ana", "Bia");
+    assertThat(items.countActiveDependents(driverId(), vanB, MONDAY_IN_TERM)).isEqualTo(2);
+    assertThat(items.countActiveDependents(driverId(), null, MONDAY_IN_TERM)).isEqualTo(3);
+    assertThat(items.countActivePassengersByShift(driverId(), vanB, MONDAY_IN_TERM))
+        .extracting(count -> count.shift(), count -> count.passengers())
+        .containsExactly(tuple(OperationShift.MORNING, 2L));
+  }
+
+  @Test
+  void aContractWhoseVanLeftServiceCountsInEveryVan() {
+    VehicleModel deactivated = createVehicle("VANC001");
+    VehicleModel removed = createVehicle("VAND001");
+    Long vanB = createVehicle("VANB001").getId();
+    saveWithVehicle(
+        newContract(link, ContractStatus.ACTIVE, newItem(lucas, RouteLeg.OUTBOUND)),
+        deactivated.getId());
+    saveWithVehicle(
+        newContract(link, ContractStatus.ACTIVE, newItem(ana, RouteLeg.OUTBOUND)), removed.getId());
+    deactivated.setActive(false);
+    vehicles.save(deactivated);
+    vehicles.delete(removed);
+
+    assertThat(items.findActiveStudentsOfDriver(driverId(), vanB, MONDAY_IN_TERM))
+        .extracting(row -> row.dependentName())
+        .containsExactlyInAnyOrder("Lucas", "Ana");
+    assertThat(items.countActiveDependents(driverId(), vanB, MONDAY_IN_TERM)).isEqualTo(2);
+    assertThat(items.countActivePassengersByShift(driverId(), vanB, MONDAY_IN_TERM))
+        .extracting(count -> count.passengers())
+        .containsExactly(2L);
+    assertThat(vehicles.findTokensByIdIn(List.of(removed.getId())))
+        .extracting(row -> row.getToken())
+        .containsExactly(removed.getToken());
+  }
+
+  @Test
   void countsEachActiveDependentOncePerShiftAcrossWeekdaysAndLegs() {
     contracts.save(
         newContract(
@@ -407,11 +505,11 @@ class ContractRepositoryTest {
             newItemOnShifts(lucas, OperationShift.MORNING, OperationShift.AFTERNOON),
             newItemOnShifts(ana, OperationShift.MORNING)));
 
-    assertThat(items.countActivePassengersByShift(driverId(), MONDAY_IN_TERM))
+    assertThat(items.countActivePassengersByShift(driverId(), null, MONDAY_IN_TERM))
         .extracting(count -> count.shift(), count -> count.passengers())
         .containsExactlyInAnyOrder(
             tuple(OperationShift.MORNING, 2L), tuple(OperationShift.AFTERNOON, 1L));
-    assertThat(items.countActiveDependents(driverId(), MONDAY_IN_TERM)).isEqualTo(2);
+    assertThat(items.countActiveDependents(driverId(), null, MONDAY_IN_TERM)).isEqualTo(2);
   }
 
   @Test
@@ -421,9 +519,9 @@ class ContractRepositoryTest {
 
     LocalDate beforeTerm = STARTS_ON.minusDays(1);
 
-    assertThat(items.countActivePassengersByShift(driverId(), beforeTerm)).isEmpty();
-    assertThat(items.countActiveDependents(driverId(), beforeTerm)).isZero();
-    assertThat(items.countActivePassengersByShift(driverId(), MONDAY_IN_TERM))
+    assertThat(items.countActivePassengersByShift(driverId(), null, beforeTerm)).isEmpty();
+    assertThat(items.countActiveDependents(driverId(), null, beforeTerm)).isZero();
+    assertThat(items.countActivePassengersByShift(driverId(), null, MONDAY_IN_TERM))
         .extracting(count -> count.passengers())
         .containsExactly(1L);
   }
@@ -433,8 +531,9 @@ class ContractRepositoryTest {
     contracts.save(newContract(link, ContractStatus.ACTIVE, newItem(lucas, RouteLeg.OUTBOUND)));
     DriverModel otherDriver = createDriver("other@vanep.com", "52998224725");
 
-    assertThat(items.countActivePassengersByShift(otherDriver.getId(), MONDAY_IN_TERM)).isEmpty();
-    assertThat(items.countActiveDependents(otherDriver.getId(), MONDAY_IN_TERM)).isZero();
+    assertThat(items.countActivePassengersByShift(otherDriver.getId(), null, MONDAY_IN_TERM))
+        .isEmpty();
+    assertThat(items.countActiveDependents(otherDriver.getId(), null, MONDAY_IN_TERM)).isZero();
   }
 
   @Test
@@ -443,12 +542,12 @@ class ContractRepositoryTest {
     contracts.save(newContract(link, ContractStatus.ACTIVE, newItem(lucas, RouteLeg.OUTBOUND)));
     long withOne =
         counter.countStatements(
-            () -> items.countActivePassengersByShift(driverId(), MONDAY_IN_TERM));
+            () -> items.countActivePassengersByShift(driverId(), null, MONDAY_IN_TERM));
 
     contracts.save(newContract(link, ContractStatus.ACTIVE, newItem(ana, RouteLeg.RETURN)));
     long withTwo =
         counter.countStatements(
-            () -> items.countActivePassengersByShift(driverId(), MONDAY_IN_TERM));
+            () -> items.countActivePassengersByShift(driverId(), null, MONDAY_IN_TERM));
 
     assertThat(withOne).isEqualTo(1);
     assertThat(withTwo).isEqualTo(1);
@@ -502,11 +601,60 @@ class ContractRepositoryTest {
     return contract;
   }
 
+  private long countItemReads(SqlStatementCounter counter) {
+    return counter.countStatements(
+        () ->
+            transactions.execute(
+                status -> {
+                  status.setRollbackOnly();
+                  List<Long> contractIds =
+                      contracts.findByClientDriverId(link.getId()).stream()
+                          .map(contract -> contract.getId())
+                          .toList();
+                  items
+                      .findByContractIdIn(contractIds)
+                      .forEach(
+                          item -> {
+                            item.getSnapshot().dependent().name();
+                            item.getSchedule().getSlots().size();
+                          });
+                  return null;
+                }));
+  }
+
+  private VehicleModel createVehicle(String plate) {
+    VehicleModel vehicle = new VehicleModel();
+    vehicle.setDriver(link.getDriver());
+    vehicle.setPlate(plate);
+    vehicle.setBrand("Mercedes");
+    vehicle.setModel("Sprinter");
+    vehicle.setManufactureYear(2022);
+    vehicle.setColor("Branca");
+    vehicle.setCapacity(15);
+    return vehicles.save(vehicle);
+  }
+
+  private void saveWithVehicle(ContractModel contract, Long vehicleId) {
+    contract.setVehicleId(vehicleId);
+    contracts.save(contract);
+  }
+
   private ContractItemModel newItem(DependentModel dependent, RouteLeg leg) {
+    return newItem(dependent, leg, school, city);
+  }
+
+  private ContractItemModel newItem(
+      DependentModel dependent, RouteLeg leg, SchoolModel itemSchool, CityModel pickupCity) {
     ContractItemModel item = new ContractItemModel();
-    item.setDependent(dependent);
-    item.setSchool(school);
-    item.setPickupCity(city);
+    item.setDependentId(dependent.getId());
+    item.setSchoolId(itemSchool.getId());
+    item.setPickupCityId(pickupCity.getId());
+    item.setSnapshot(
+        new ContractItemModel.Snapshot(
+            ContractItemModel.Snapshot.CURRENT_VERSION,
+            new ContractItemModel.Snapshot.Dependent(dependent.getName(), null),
+            new ContractItemModel.Snapshot.School(itemSchool.getName()),
+            new ContractItemModel.Snapshot.Pickup(pickupCity.getName(), "SP")));
     item.setPickupZipCode("13015904");
     item.setPickupStreet("Rua A");
     item.setPickupNumber("10");
@@ -549,7 +697,6 @@ class ContractRepositoryTest {
   private DriverModel createDriver(String email, String document) {
     DriverModel driver = new DriverModel();
     driver.setUser(createUser(UserType.DRIVER, email, document));
-    driver.setBasePrice(new BigDecimal("100.00"));
     return drivers.save(driver);
   }
 
@@ -565,10 +712,21 @@ class ContractRepositoryTest {
   }
 
   private SchoolModel createSchool() {
+    return createSchool("Escola Municipal", city);
+  }
+
+  private SchoolModel createSchool(String name, CityModel schoolCity) {
     SchoolModel model = new SchoolModel();
-    model.setName("Escola Municipal");
-    model.setCity(city);
+    model.setName(name);
+    model.setCity(schoolCity);
     return schools.save(model);
+  }
+
+  private CityModel createCityInState(StateModel state, String name) {
+    CityModel model = new CityModel();
+    model.setState(state);
+    model.setName(name);
+    return cities.save(model);
   }
 
   private CityModel createCity() {

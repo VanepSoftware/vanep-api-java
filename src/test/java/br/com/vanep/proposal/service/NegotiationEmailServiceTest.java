@@ -15,12 +15,14 @@ import br.com.vanep.clientdriver.service.ClientDriverBlockService;
 import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.proposal.controller.ProposalControllerFixtures;
+import br.com.vanep.proposal.dto.ProposalAcceptRequestDTO;
 import br.com.vanep.proposal.dto.ProposalAdjustmentRequestDTO;
 import br.com.vanep.proposal.dto.ProposalDeclineRequestDTO;
 import br.com.vanep.proposal.enums.ProposalAdjustmentField;
 import br.com.vanep.servicerequest.controller.ServiceRequestControllerFixtures;
 import br.com.vanep.servicerequest.dto.ServiceRequestDeclineRequestDTO;
 import br.com.vanep.servicerequest.service.ServiceRequestService;
+import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.vehicle.model.VehicleModel;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -41,7 +43,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.jdbc.Sql;
-import org.springframework.web.server.ResponseStatusException;
 import org.thymeleaf.context.Context;
 import org.thymeleaf.spring6.SpringTemplateEngine;
 
@@ -74,6 +75,7 @@ class NegotiationEmailServiceTest {
     carlos = fixtures.createAvailableDriver("Carlos Lima", "carlos@vanep.com", "52998224725");
     lucas = fixtures.createDependentGoingEveryWeekday(ana, "Lucas Souza", LocalDate.of(2016, 5, 4));
     van = proposalFixtures.createVehicle(carlos, "VAN1A23");
+    proposalFixtures.publishContractTemplate();
   }
 
   @Test
@@ -139,7 +141,7 @@ class NegotiationEmailServiceTest {
   void anAcceptedProposalEmailsTheDriver() {
     String proposal = sentProposal();
 
-    proposalService.accept(anaUid(), proposal);
+    proposalService.accept(anaUid(), proposal, new ProposalAcceptRequestDTO(true));
 
     Email email = onlyEmail();
     assertThat(email.to()).isEqualTo("carlos@vanep.com");
@@ -194,7 +196,7 @@ class NegotiationEmailServiceTest {
     clearInvocations(mail);
 
     assertThatThrownBy(() -> fixtures.sendRequest(ana, carlos, lucas))
-        .isInstanceOf(ResponseStatusException.class);
+        .isInstanceOf(ApiProblemException.class);
 
     verify(mail, never()).send(any(), any(), any(), any());
   }

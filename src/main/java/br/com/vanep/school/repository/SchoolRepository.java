@@ -1,6 +1,8 @@
 package br.com.vanep.school.repository;
 
 import br.com.vanep.school.model.SchoolModel;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -39,4 +41,14 @@ public interface SchoolRepository extends JpaRepository<SchoolModel, Long> {
       value = "SELECT count(*) > 0 FROM school WHERE token = :token AND deleted_at IS NOT NULL",
       nativeQuery = true)
   boolean existsDeletedByToken(@Param("token") String token);
+
+  // Native, so it also finds removed schools: the contracts that name them outlive them.
+  @Query(value = "SELECT id, token FROM school WHERE id IN (:ids)", nativeQuery = true)
+  List<IdAndToken> findTokensByIdIn(@Param("ids") Collection<Long> ids);
+
+  interface IdAndToken {
+    Long getId();
+
+    String getToken();
+  }
 }

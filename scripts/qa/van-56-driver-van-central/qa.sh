@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Manual QA for VAN-56 (constitution rule 55): GET /api/drivers/me/occupancy,
-# PUT /api/drivers/me/availability and basePrice on GET /api/drivers/me.
+# PUT /api/drivers/me/availability on GET /api/drivers/me.
 # Runs against a live API backed by a THROWAWAY database seeded on an empty schema: it creates
 # unlinked passengers, flips the seeded contract status and restores it.
 set -euo pipefail
@@ -155,11 +155,11 @@ expect O14 "back to ACTIVE, the contracted passenger counts again" 200 "$(occupa
 request POST /api/drivers/me/occupancy "$FABIO" '{}'
 expect O15 "POST is not allowed" 405
 
-table "PUT /api/drivers/me/availability and basePrice on GET /api/drivers/me"
+table "PUT /api/drivers/me/availability on GET /api/drivers/me"
 BEFORE=$(stored_available)
 check A0 "seeded driver starts unavailable" "f" "$BEFORE"
 request GET /api/drivers/me "$FABIO"
-expect A1 "GET /me exposes basePrice" 200 '.basePrice == 50 and .available == false'
+expect A1 "GET /me no longer exposes basePrice" 200 'has("basePrice") == false and .available == false'
 request PUT /api/drivers/me/availability "" '{"available":true}'
 expect A2 "no token" 401
 request PUT /api/drivers/me/availability "not-a-jwt" '{"available":true}'
@@ -179,7 +179,7 @@ request PUT /api/drivers/me/availability "$FABIO" ''
 expect A10 "empty body" 400
 check A11 "rejected bodies changed nothing" "f" "$(stored_available)"
 request PUT /api/drivers/me/availability "$FABIO" '{"available":true}'
-expect A12 "driver turns availability on" 200 '.available == true and .basePrice == 50 and (.token | length) > 0'
+expect A12 "driver turns availability on" 200 '.available == true and has("basePrice") == false and (.token | length) > 0'
 check A13 "stored as available" "t" "$(stored_available)"
 request PUT /api/drivers/me/availability "$FABIO" '{"available":true}'
 expect A14 "repeating the same value is idempotent" 200 '.available == true'

@@ -29,7 +29,6 @@ import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
 import jakarta.persistence.EntityManagerFactory;
-import java.math.BigDecimal;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -301,7 +300,6 @@ class UnlinkedPassengerRepositoryTest {
 
     DriverModel model = new DriverModel();
     model.setUser(user);
-    model.setBasePrice(new BigDecimal("100.00"));
     return drivers.save(model);
   }
 

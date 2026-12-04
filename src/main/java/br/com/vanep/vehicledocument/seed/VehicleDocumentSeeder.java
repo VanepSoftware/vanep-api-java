@@ -2,7 +2,10 @@ package br.com.vanep.vehicledocument.seed;
 
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driverdocument.seed.DriverDocumentSeeder;
+import br.com.vanep.media.enums.MediaSlot;
+import br.com.vanep.media.service.MediaFileService;
 import br.com.vanep.schooltransportcredential.service.SchoolTransportCredentialService;
+import br.com.vanep.seed.DriverUnderReviewSeeder;
 import br.com.vanep.shared.document.enums.DocumentStatus;
 import br.com.vanep.shared.document.enums.ReviewMethod;
 import br.com.vanep.user.repository.UserRepository;
@@ -21,6 +24,10 @@ import org.springframework.stereotype.Component;
 @Component
 public class VehicleDocumentSeeder {
 
+  // A second van whose inspection waits for the admin, so a proposal offering it shows the
+  // accept held back until the review.
+  public static final String INSPECTION_IN_REVIEW_PLATE = "VAN2B35";
+
   private static final Logger log = LoggerFactory.getLogger(VehicleDocumentSeeder.class);
 
   private record DocumentSeed(VehicleDocumentType type, String numberPrefix, int validMonths) {}
@@ -36,16 +43,19 @@ public class VehicleDocumentSeeder {
   private final VehicleRepository vehicles;
   private final DriverRepository drivers;
   private final UserRepository users;
+  private final MediaFileService media;
 
   public VehicleDocumentSeeder(
       VehicleDocumentRepository documents,
       VehicleRepository vehicles,
       DriverRepository drivers,
-      UserRepository users) {
+      UserRepository users,
+      MediaFileService media) {
     this.documents = documents;
     this.vehicles = vehicles;
     this.drivers = drivers;
     this.users = users;
+    this.media = media;
   }
 
   public void seed() {
@@ -67,6 +77,11 @@ public class VehicleDocumentSeeder {
 
   void seedDocuments(VehicleModel van, List<VehicleDocumentModel> existing, LocalDate today) {
     for (DocumentSeed seed : SEEDS) {
+      if (INSPECTION_IN_REVIEW_PLATE.equals(van.getPlate())
+          && seed.type() == VehicleDocumentType.VEHICLE_INSPECTION) {
+        seedInReview(van, existing, seed.type());
+        continue;
+      }
       boolean hasValidApproved =
           existing.stream()
               .anyMatch(
@@ -91,5 +106,30 @@ public class VehicleDocumentSeeder {
       documents.save(document);
       log.info("Seed: vehicle document {} created for {}.", seed.type(), van.getPlate());
     }
+  }
+
+  // Sent with only its file, as the app sends it, for the reviewer to fill in.
+  void seedInReview(
+      VehicleModel van, List<VehicleDocumentModel> existing, VehicleDocumentType type) {
+    boolean sent =
+        existing.stream()
+            .anyMatch(
+                document ->
+                    document.getVehicle().getId().equals(van.getId())
+                        && document.getDocumentType() == type);
+    if (sent) {
+      return;
+    }
+    VehicleDocumentModel document = new VehicleDocumentModel();
+    document.setVehicle(van);
+    document.setDocumentType(type);
+    document.setFile(
+        media.store(
+            MediaSlot.VEHICLE_DOCUMENT_FILE,
+            van.getToken(),
+            DriverUnderReviewSeeder.blankPdf(),
+            type.name().toLowerCase() + ".pdf"));
+    documents.save(document);
+    log.info("Seed: vehicle document {} awaiting review created for {}.", type, van.getPlate());
   }
 }

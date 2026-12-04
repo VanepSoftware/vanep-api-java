@@ -123,7 +123,6 @@ class DriverRatingRepositoryTest {
   private DriverModel createDriver(String email, String document) {
     DriverModel driver = new DriverModel();
     driver.setUser(createUser(UserType.DRIVER, "Motorista", email, document));
-    driver.setBasePrice(new BigDecimal("100.00"));
     return drivers.save(driver);
   }
 }

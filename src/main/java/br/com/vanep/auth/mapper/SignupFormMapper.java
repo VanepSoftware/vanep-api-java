@@ -25,7 +25,6 @@ public class SignupFormMapper {
     DriverSignupRequestDTO request = copyAccountFields(form, new DriverSignupRequestDTO());
     request.setCnpj(form.getCnpj());
     request.setExperienceYears(form.getExperienceYears());
-    request.setBasePrice(form.getBasePrice());
     return request;
   }
 

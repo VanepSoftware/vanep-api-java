@@ -30,7 +30,6 @@ import br.com.vanep.vehicledocument.enums.VehicleDocumentType;
 import br.com.vanep.vehicledocument.model.VehicleDocumentModel;
 import br.com.vanep.vehicledocument.repository.VehicleDocumentRepository;
 import com.jayway.jsonpath.JsonPath;
-import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -868,7 +867,8 @@ class VehicleDocumentControllerTest {
     mockMvc
         .perform(get(filePath()).with(strangerJwt()))
         .andExpect(status().isForbidden())
-        .andExpect(content().bytes(new byte[0]));
+        .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+        .andExpect(jsonPath("$.code").value("auth.forbidden"));
     mockMvc
         .perform(
             multipart(filePath())
@@ -1016,7 +1016,6 @@ class VehicleDocumentControllerTest {
 
     DriverModel driver = new DriverModel();
     driver.setUser(user);
-    driver.setBasePrice(new BigDecimal("100.00"));
     return drivers.save(driver);
   }
 

@@ -19,7 +19,6 @@ import br.com.vanep.user.repository.UserRepository;
 import br.com.vanep.vehicle.model.VehicleModel;
 import br.com.vanep.vehicle.repository.VehicleRepository;
 import java.io.ByteArrayOutputStream;
-import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
@@ -226,9 +225,16 @@ class VehiclePhotoControllerTest {
         mockMvc
             .perform(get(path("photo-front")).with(strangerJwt()))
             .andExpect(status().isForbidden())
+            .andExpect(
+                org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
+                    .contentTypeCompatibleWith(
+                        org.springframework.http.MediaType.APPLICATION_PROBLEM_JSON))
+            .andExpect(
+                org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.code")
+                    .value("auth.forbidden"))
             .andReturn();
 
-    assertThat(result.getResponse().getContentAsByteArray()).isEmpty();
+    assertThat(result.getResponse().getContentAsByteArray()).isNotEmpty();
   }
 
   @Test
@@ -250,7 +256,6 @@ class VehiclePhotoControllerTest {
 
     DriverModel driver = new DriverModel();
     driver.setUser(user);
-    driver.setBasePrice(new BigDecimal("100.00"));
     return drivers.save(driver);
   }
 

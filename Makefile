@@ -1,18 +1,19 @@
 MVNW = ./mvnw
 COMPOSE = docker compose
-# Mailpit fica no profile "mailpit" do compose (fora de produção). Os alvos do Make são de dev,
-# então ativam o profile mesmo para quem tem um `.env` antigo sem COMPOSE_PROFILES.
-export COMPOSE_PROFILES ?= mailpit
+# Mailpit e Redis ficam nos profiles "mailpit" e "redis" do compose (fora de produção). Os alvos
+# do Make são de dev, então ativam os profiles mesmo para quem tem um `.env` antigo sem COMPOSE_PROFILES.
+export COMPOSE_PROFILES ?= mailpit,redis
 SERVICE = vanep
 POSTGRES_SERVICE = postgres
 MAILPIT_SERVICE = mailpit
+REDIS_SERVICE = redis
 
 ENV_FILE = .env
 ENV_EXAMPLE = .env.example
 
 .PHONY: up down nuke restart rebuild logs shell test test-coverage audit-n-plus-one audit-n-plus-one-suite check boot-run build clean \
 	docker-build lint lint-fix check-migrations db-up db-down db-logs db-psql db-migrate db-seed up-build dev setup-env \
-	mail-up mail-down mail-logs install clean-install env pr
+	mail-up mail-down mail-logs redis-up redis-down redis-logs redis-cli redis-flush install clean-install env pr
 
 # Gera um `.env` pronto para dev a partir do `.env.example`, com os segredos
 # obrigatórios (pepper, remember-me, segredo OAuth e chave do chat) gerados via `openssl rand -hex 32`.
@@ -158,6 +159,25 @@ mail-down:
 
 mail-logs:
 	$(COMPOSE) logs -f $(MAILPIT_SERVICE)
+
+# Redis local (só dev). Em produção o Redis é o do host (apt install redis-server):
+# o profile "redis" fica desligado lá e o compose nem baixa a imagem.
+redis-up: setup-env
+	$(COMPOSE) up -d $(REDIS_SERVICE)
+
+redis-down:
+	$(COMPOSE) stop $(REDIS_SERVICE)
+
+redis-logs:
+	$(COMPOSE) logs -f $(REDIS_SERVICE)
+
+# Abre o redis-cli dentro do container (ex.: KEYS *, TTL <chave>, MONITOR).
+redis-cli:
+	$(COMPOSE) exec $(REDIS_SERVICE) redis-cli
+
+# Apaga todas as chaves do Redis local — útil para forçar o cache a buscar de novo.
+redis-flush:
+	$(COMPOSE) exec $(REDIS_SERVICE) redis-cli FLUSHALL
 
 # Cria a branch `N-<numero>` a partir do HEAD atual, sobe pro origin e abre a PR
 # via `gh`. NÃO comita nada — assume que o trabalho já está comitado localmente.

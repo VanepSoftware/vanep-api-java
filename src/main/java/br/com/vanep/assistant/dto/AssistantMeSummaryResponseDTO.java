@@ -9,4 +9,5 @@ public record AssistantMeSummaryResponseDTO(
     @Nullable String photo,
     AssistantStatus status,
     @Nullable AssistantPendingInviteDTO pendingInvite,
-    UserMeResponseDTO user) {}
+    UserMeResponseDTO user,
+    long formerLinkCount) {}

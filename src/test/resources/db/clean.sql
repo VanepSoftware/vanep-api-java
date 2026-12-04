@@ -2,6 +2,8 @@
 -- (@SoftDelete), então as linhas permaneceriam e violariam os índices únicos.
 -- DELETE nativo ignora o soft delete e zera as tabelas de verdade.
 -- Ordem respeita as FKs (filhos antes de users).
+delete from jobs;
+delete from failed_jobs;
 delete from oauth_account;
 delete from signup_ticket;
 delete from password_reset_token;
@@ -17,6 +19,8 @@ delete from proposal;
 delete from service_request_day;
 delete from service_request_item;
 delete from service_request;
+delete from contract_document;
+delete from contract_template;
 delete from contract_item;
 delete from contract;
 delete from family_match;
@@ -37,6 +41,8 @@ delete from driver_cnh;
 delete from driver_document;
 delete from driver;
 delete from media_file;
+delete from notification;
+delete from device_token;
 delete from users;
 delete from roles;
 delete from role_permissions;

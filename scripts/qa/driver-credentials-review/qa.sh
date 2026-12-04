@@ -141,6 +141,7 @@ for migration in $(ls "$MIGRATIONS"/V*__*.sql | sort -V); do
   if (( version <= 71 )); then mig_apply "$migration"; fi
 done
 
+# v72check holds the schema of V1..V71, where driver.base_price is still NOT NULL (V86 drops it).
 mig_sql "
 insert into users (token, type, name, email, document, verified, terms_accepted_at) values
   ('u-admin', 'ADMIN', 'Admin', 'admin@qa', '11144477735', true, now()),
@@ -700,7 +701,7 @@ CNH_REISSUED=$(in_days -364)
 
 table "A new driver from scratch"
 NEW_PASSWORD='Senha@Forte2026'
-request POST /api/auth/signup/driver "" "{\"name\": \"Motorista QA\", \"email\": \"$NEW_EMAIL\", \"password\": \"$NEW_PASSWORD\", \"document\": \"$(valid_cpf)\", \"acceptTerms\": true, \"basePrice\": 180.00}"
+request POST /api/auth/signup/driver "" "{\"name\": \"Motorista QA\", \"email\": \"$NEW_EMAIL\", \"password\": \"$NEW_PASSWORD\", \"document\": \"$(valid_cpf)\", \"acceptTerms\": true}"
 expect N1 "a new driver signs up" 201
 # The e-mail code goes by mail (disabled here) and the city comes from Google Places (unreachable):
 # both are set directly, they are not what this change delivers.
@@ -1135,7 +1136,7 @@ expect J5 "the CNH describes its PDF" 200 \
 table "A registration number belongs to one driver"
 new_driver() {
   local email=$1
-  request POST /api/auth/signup/driver "" "{\"name\": \"Motorista QA\", \"email\": \"$email\", \"password\": \"$NEW_PASSWORD\", \"document\": \"$(valid_cpf)\", \"acceptTerms\": true, \"basePrice\": 150.00}"
+  request POST /api/auth/signup/driver "" "{\"name\": \"Motorista QA\", \"email\": \"$email\", \"password\": \"$NEW_PASSWORD\", \"document\": \"$(valid_cpf)\", \"acceptTerms\": true}"
   sql "update users set verified = true where email = '$email'" >/dev/null
   SEED_PASSWORD=$NEW_PASSWORD login "$email"
 }
@@ -1191,7 +1192,7 @@ expect CC4 "the reviewer puts category D back" 200 '.category == "D" and .issuin
 
 table "The onboarding reads the CNH review"
 REJECTED_EMAIL="qa.recusado.$RUN@vanep.test"
-request POST /api/auth/signup/driver "" "{\"name\": \"Motorista Recusado\", \"email\": \"$REJECTED_EMAIL\", \"password\": \"$NEW_PASSWORD\", \"document\": \"$(valid_cpf)\", \"acceptTerms\": true, \"basePrice\": 150.00}"
+request POST /api/auth/signup/driver "" "{\"name\": \"Motorista Recusado\", \"email\": \"$REJECTED_EMAIL\", \"password\": \"$NEW_PASSWORD\", \"document\": \"$(valid_cpf)\", \"acceptTerms\": true}"
 sql "update users set verified = true where email = '$REJECTED_EMAIL'" >/dev/null
 REJECTED_DRIVER=$(SEED_PASSWORD=$NEW_PASSWORD login "$REJECTED_EMAIL")
 send_doc /api/driver-cnhs "$REJECTED_DRIVER" "$(cnh_body "7$(printf '%010d' $(( (RUN + 3) % 10000000000 )))" "$CNH_ISSUED" "$LATER")"
@@ -1402,8 +1403,8 @@ sql "
 insert into users (token, type, name, email, document, verified, terms_accepted_at)
   select '$BULK-u' || n, 'DRIVER', 'Carga ' || n, '$BULK.' || n || '@carga.test', lpad((80000000000 + n)::text, 11, '0'), true, now()
   from generate_series(1, 1000) n;
-insert into driver (token, user_id, base_price, approval_status, submitted_at)
-  select '$BULK-d' || n, u.id, 100, case when n % 3 = 0 then 'UNDER_REVIEW' else 'APPROVED' end, now() - n * interval '1 minute'
+insert into driver (token, user_id, approval_status, submitted_at)
+  select '$BULK-d' || n, u.id, case when n % 3 = 0 then 'UNDER_REVIEW' else 'APPROVED' end, now() - n * interval '1 minute'
   from generate_series(1, 1000) n join users u on u.token = '$BULK-u' || n;
 insert into vehicle (token, driver_id, plate, brand, model, manufacture_year, color, capacity)
   select '$BULK-v' || n, d.id, 'C' || lpad(n::text, 6, '0'), 'Fiat', 'Ducato', 2022, 'Branca', 15
@@ -1514,7 +1515,7 @@ table "The driver's own compliance"
 mine() { request GET /api/drivers/me/compliance "$1"; MINE="$RESP_BODY"; }
 requirement_of() { jq -c --arg r "$1" '[.driverRequirements[], .vehicles[].requirements[]] | map(select(.requirement == $r)) | .[0]' <<<"$MINE"; }
 ME_EMAIL="qa.me.$RUN@vanep.test"
-request POST /api/auth/signup/driver "" "{\"name\": \"Motorista Me QA\", \"email\": \"$ME_EMAIL\", \"password\": \"$NEW_PASSWORD\", \"document\": \"$(valid_cpf)\", \"acceptTerms\": true, \"basePrice\": 150.00}"
+request POST /api/auth/signup/driver "" "{\"name\": \"Motorista Me QA\", \"email\": \"$ME_EMAIL\", \"password\": \"$NEW_PASSWORD\", \"document\": \"$(valid_cpf)\", \"acceptTerms\": true}"
 sql "insert into address (token, city_id, street) select 'qame$RUN', city_id, 'Rua do QA' from address order by id limit 1" >/dev/null
 sql "update users set verified = true, address_id = (select id from address where token = 'qame$RUN') where email = '$ME_EMAIL'" >/dev/null
 ME=$(SEED_PASSWORD=$NEW_PASSWORD login "$ME_EMAIL")

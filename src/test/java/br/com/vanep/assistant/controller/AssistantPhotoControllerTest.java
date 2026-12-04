@@ -20,7 +20,6 @@ import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
 import java.io.ByteArrayOutputStream;
-import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
@@ -28,6 +27,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpHeaders;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
@@ -187,19 +187,24 @@ class AssistantPhotoControllerTest {
             .andReturn();
 
     assertThat(result.getResponse().getContentAsByteArray()).isEqualTo(png());
+    assertThat(result.getResponse().getHeader(HttpHeaders.CONTENT_DISPOSITION))
+        .isEqualTo("inline; filename=\"" + mediaFiles.findAll().getFirst().getToken() + ".png\"");
   }
 
   @Test
   void anUnrelatedUserIsRefusedWithoutReceivingAnyContent() throws Exception {
     upload(png(), "foto.png", assistantJwt());
 
-    MvcResult result =
-        mockMvc
-            .perform(get("/api/assistants/" + assistantToken + "/photo").with(strangerJwt()))
-            .andExpect(status().isForbidden())
-            .andReturn();
-
-    assertThat(result.getResponse().getContentAsByteArray()).isEmpty();
+    mockMvc
+        .perform(get("/api/assistants/" + assistantToken + "/photo").with(strangerJwt()))
+        .andExpect(status().isForbidden())
+        .andExpect(
+            org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
+                .contentTypeCompatibleWith(
+                    org.springframework.http.MediaType.APPLICATION_PROBLEM_JSON))
+        .andExpect(
+            org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.code")
+                .value("auth.forbidden"));
   }
 
   @Test
@@ -223,7 +228,6 @@ class AssistantPhotoControllerTest {
   private DriverModel createDriver(UserModel user) {
     DriverModel driver = new DriverModel();
     driver.setUser(user);
-    driver.setBasePrice(new BigDecimal("100.00"));
     return drivers.save(driver);
   }
 

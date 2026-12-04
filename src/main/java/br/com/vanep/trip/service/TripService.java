@@ -4,6 +4,7 @@ import br.com.vanep.driver.DriverApprovalStatus;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.shared.enums.OperationShift;
+import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.trip.dto.TripCreateRequestDTO;
 import br.com.vanep.trip.dto.TripResponseDTO;
 import br.com.vanep.trip.dto.TripUpdateRequestDTO;
@@ -20,15 +21,11 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
-import org.springframework.context.MessageSource;
-import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class TripService {
@@ -42,7 +39,6 @@ public class TripService {
   private final TripTransitionPolicy transitions;
   private final TripCoherencePolicy coherence;
   private final WorkWindowPolicy workWindow;
-  private final MessageSource messages;
 
   public TripService(
       TripRepository trips,
@@ -51,8 +47,7 @@ public class TripService {
       TripMapper mapper,
       TripTransitionPolicy transitions,
       TripCoherencePolicy coherence,
-      WorkWindowPolicy workWindow,
-      MessageSource messages) {
+      WorkWindowPolicy workWindow) {
     this.trips = trips;
     this.drivers = drivers;
     this.users = users;
@@ -60,7 +55,6 @@ public class TripService {
     this.transitions = transitions;
     this.coherence = coherence;
     this.workWindow = workWindow;
-    this.messages = messages;
   }
 
   @Transactional
@@ -77,7 +71,7 @@ public class TripService {
       return response(trip);
     }
     if (!transitions.canStart(trip.getStatus())) {
-      throw conflict("trip.already_completed");
+      throw ApiProblemException.conflict("trip.already_completed");
     }
 
     trip.setStatus(TripStatus.IN_PROGRESS);
@@ -91,13 +85,13 @@ public class TripService {
     TripModel trip =
         trips
             .findByDriverAndServiceDateAndShift(driver.getId(), today(), shift)
-            .orElseThrow(() -> conflict("trip.not_started"));
+            .orElseThrow(() -> ApiProblemException.conflict("trip.not_started"));
 
     if (trip.getStatus() == TripStatus.COMPLETED) {
       return response(trip);
     }
     if (!transitions.canFinish(trip.getStatus())) {
-      throw conflict("trip.not_started");
+      throw ApiProblemException.conflict("trip.not_started");
     }
 
     trip.setStatus(TripStatus.COMPLETED);
@@ -116,13 +110,15 @@ public class TripService {
   @Transactional
   public TripResponseDTO create(TripCreateRequestDTO request) {
     DriverModel driver =
-        drivers.findByToken(request.driverToken()).orElseThrow(() -> notFound("driver.not_found"));
+        drivers
+            .findByToken(request.driverToken())
+            .orElseThrow(() -> ApiProblemException.notFound("driver.not_found"));
 
     trips
         .findByDriverAndServiceDateAndShift(driver.getId(), request.serviceDate(), request.shift())
         .ifPresent(
             _ -> {
-              throw conflict("trip.duplicate_slot");
+              throw ApiProblemException.conflict("trip.duplicate_slot");
             });
 
     TripStatus status = request.status() != null ? request.status() : TripStatus.SCHEDULED;
@@ -159,14 +155,14 @@ public class TripService {
     if (request.shift().isPresent()) {
       OperationShift shift = request.shift().get();
       if (shift == null) {
-        throw badRequest("trip.field.null");
+        throw ApiProblemException.badRequest("trip.field.null");
       }
       trip.setShift(shift);
     }
     if (request.status().isPresent()) {
       TripStatus status = request.status().get();
       if (status == null) {
-        throw badRequest("trip.field.null");
+        throw ApiProblemException.badRequest("trip.field.null");
       }
       trip.setStatus(status);
     }
@@ -189,7 +185,7 @@ public class TripService {
   @Transactional
   public TripResponseDTO restore(String token) {
     if (!trips.existsDeletedByToken(token)) {
-      throw notFound("trip.not_found");
+      throw ApiProblemException.notFound("trip.not_found");
     }
     trips.restoreByToken(token);
     return response(requireTrip(token));
@@ -201,7 +197,7 @@ public class TripService {
         .map(violation -> messageKey(violation))
         .ifPresent(
             key -> {
-              throw badRequest(key);
+              throw ApiProblemException.badRequest(key);
             });
   }
 
@@ -225,7 +221,7 @@ public class TripService {
     } catch (DataIntegrityViolationException lostTheRace) {
       return trips
           .findByDriverAndServiceDateAndShift(driver.getId(), serviceDate, shift)
-          .orElseThrow(() -> conflict("trip.duplicate_slot"));
+          .orElseThrow(() -> ApiProblemException.conflict("trip.duplicate_slot"));
     }
   }
 
@@ -246,7 +242,9 @@ public class TripService {
   }
 
   private TripModel requireTrip(String token) {
-    return trips.findByToken(token).orElseThrow(() -> notFound("trip.not_found"));
+    return trips
+        .findByToken(token)
+        .orElseThrow(() -> ApiProblemException.notFound("trip.not_found"));
   }
 
   private DriverModel requireApprovedDriver(String callerUid) {
@@ -254,26 +252,10 @@ public class TripService {
     DriverModel driver =
         drivers
             .findByUserId(user.getId())
-            .orElseThrow(() -> notFound("user.driver_profile.not_found"));
+            .orElseThrow(() -> ApiProblemException.notFound("user.driver_profile.not_found"));
     if (driver.getApprovalStatus() != DriverApprovalStatus.APPROVED) {
-      throw new ResponseStatusException(HttpStatus.FORBIDDEN, message("driver.not_approved"));
+      throw ApiProblemException.forbidden("driver.not_approved");
     }
     return driver;
-  }
-
-  private ResponseStatusException conflict(String key) {
-    return new ResponseStatusException(HttpStatus.CONFLICT, message(key));
-  }
-
-  private ResponseStatusException notFound(String key) {
-    return new ResponseStatusException(HttpStatus.NOT_FOUND, message(key));
-  }
-
-  private ResponseStatusException badRequest(String key) {
-    return new ResponseStatusException(HttpStatus.BAD_REQUEST, message(key));
-  }
-
-  private String message(String key) {
-    return messages.getMessage(key, null, LocaleContextHolder.getLocale());
   }
 }

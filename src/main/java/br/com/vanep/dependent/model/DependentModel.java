@@ -65,9 +65,6 @@ public class DependentModel {
   @Column(name = "is_self", nullable = false)
   private boolean self;
 
-  @Column(name = "is_default", nullable = false)
-  private boolean defaultDependent;
-
   @CreationTimestamp
   @Column(name = "created_at", nullable = false, updatable = false)
   private Instant createdAt;

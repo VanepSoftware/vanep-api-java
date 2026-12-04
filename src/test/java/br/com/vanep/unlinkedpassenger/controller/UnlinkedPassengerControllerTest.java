@@ -27,7 +27,6 @@ import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -288,9 +287,11 @@ class UnlinkedPassengerControllerTest {
     mockMvc
         .perform(postJson(BASE, request).with(as(carlosUid)))
         .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("validation.failed"))
         .andExpect(jsonPath("$.detail").value(message("unlinked_passenger.name.required")))
         .andExpect(jsonPath("$.field").value("name"))
         .andExpect(jsonPath("$.errors[0].field").value("name"))
+        .andExpect(jsonPath("$.errors[0].code").value("unlinked_passenger.name.required"))
         .andExpect(
             jsonPath("$.errors[0].message").value(message("unlinked_passenger.name.required")));
   }
@@ -420,7 +421,6 @@ class UnlinkedPassengerControllerTest {
   private String createDriver(String email, String document, DriverApprovalStatus approval) {
     DriverModel driver = new DriverModel();
     driver.setUser(createUser(UserType.DRIVER, "Motorista", email, document));
-    driver.setBasePrice(new BigDecimal("100.00"));
     driver.setApprovalStatus(approval);
     return drivers.save(driver).getUser().getToken();
   }

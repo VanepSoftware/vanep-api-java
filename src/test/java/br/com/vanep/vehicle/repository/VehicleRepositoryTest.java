@@ -9,7 +9,6 @@ import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
 import br.com.vanep.vehicle.model.VehicleModel;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -44,7 +43,6 @@ class VehicleRepositoryTest {
     user.setTermsAcceptedAt(Instant.now());
     driver = new DriverModel();
     driver.setUser(users.save(user));
-    driver.setBasePrice(new BigDecimal("100.00"));
     driver = drivers.save(driver);
   }
 

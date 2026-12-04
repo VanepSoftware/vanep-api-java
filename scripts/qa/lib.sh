@@ -9,6 +9,8 @@ QA_DB_NAME="${QA_DB_NAME:-vanep}"
 SEED_PASSWORD="${SEED_PASSWORD:-password}"
 ADMIN_EMAIL="${ADMIN_EMAIL:-admin@vanep.com.br}"
 MOBILE_CLIENT_ID="${MOBILE_CLIENT_ID:-vanep-mobile}"
+# The acceptance body since VAN-31: the parental consent for the child's data (LGPD art. 14).
+CONSENT='{"childDataConsent": true}'
 
 QA_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MIGRATIONS="$QA_LIB_DIR/../../src/main/resources/db/migration"

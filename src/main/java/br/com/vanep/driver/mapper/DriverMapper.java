@@ -26,7 +26,6 @@ public class DriverMapper {
         driver.getBio(),
         driver.getCnpj(),
         driver.getExperienceYears(),
-        driver.getBasePrice(),
         driver.getWorkStartTime(),
         driver.getWorkEndTime(),
         driver.getWorkDays(),
@@ -48,7 +47,6 @@ public class DriverMapper {
         driver.getApprovalStatus(),
         driver.isAvailable(),
         driver.isActive(),
-        driver.getBasePrice(),
         driver.getExperienceYears(),
         user);
   }
@@ -63,7 +61,6 @@ public class DriverMapper {
         driver.getRating(),
         driver.getBio(),
         driver.getExperienceYears(),
-        driver.getBasePrice(),
         driver.isAvailable(),
         serviceAreas,
         vehicles.stream().map(this::toProfileVehicle).toList());

@@ -196,7 +196,7 @@ class OAuthAccountServiceTest {
     SignupForm form = new SignupForm();
     form.setType(UserType.DRIVER);
     form.setDocument("52998224725");
-    form.setBasePrice(new java.math.BigDecimal("150.00"));
+    form.setExperienceYears(4);
     form.setAcceptTerms(true);
 
     UserModel created =
@@ -210,6 +210,6 @@ class OAuthAccountServiceTest {
             org.mockito.ArgumentMatchers.eq(created),
             org.mockito.ArgumentMatchers.eq(UserType.DRIVER),
             fields.capture());
-    assertThat(fields.getValue().getBasePrice()).isEqualByComparingTo("150.00");
+    assertThat(fields.getValue().getExperienceYears()).isEqualTo(4);
   }
 }

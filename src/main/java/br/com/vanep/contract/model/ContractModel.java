@@ -28,6 +28,7 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.SoftDelete;
 import org.hibernate.annotations.SoftDeleteType;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.jspecify.annotations.Nullable;
 
 @Entity
 @Table(name = "contract")
@@ -67,6 +68,9 @@ public class ContractModel {
 
   @Column(name = "supersedes_contract_id")
   private Long supersedesContractId;
+
+  @Column(name = "vehicle_id", updatable = false)
+  private @Nullable Long vehicleId;
 
   // A Set, not a List: Hibernate can fetch it together with each item's slot list.
   @OneToMany(mappedBy = "contract", cascade = CascadeType.ALL)

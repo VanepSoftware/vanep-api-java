@@ -16,7 +16,6 @@ import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
 import br.com.vanep.vehicle.model.VehicleModel;
 import br.com.vanep.vehicle.repository.VehicleRepository;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -70,7 +69,6 @@ class VehicleControllerTest {
 
     DriverModel driver = new DriverModel();
     driver.setUser(user);
-    driver.setBasePrice(new BigDecimal("100.00"));
     driver = drivers.save(driver);
     driverToken = driver.getToken();
 
@@ -89,7 +87,6 @@ class VehicleControllerTest {
 
     DriverModel driver2 = new DriverModel();
     driver2.setUser(user2);
-    driver2.setBasePrice(new BigDecimal("150.00"));
     driver2 = drivers.save(driver2);
 
     // 3. Create admin user

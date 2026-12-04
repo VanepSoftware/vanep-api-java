@@ -11,6 +11,7 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -20,10 +21,6 @@ public interface ContractItemRepository extends JpaRepository<ContractItemModel,
   @Query(
       """
       select item from ContractItemModel item
-      join fetch item.dependent
-      join fetch item.school school
-      left join fetch school.city
-      join fetch item.pickupCity
       join fetch item.schedule schedule
       left join fetch schedule.slots
       where item.contract.id in :contractIds
@@ -31,13 +28,31 @@ public interface ContractItemRepository extends JpaRepository<ContractItemModel,
       """)
   List<ContractItemModel> findByContractIdIn(Collection<Long> contractIds);
 
+  /**
+   * Items of the client's ACTIVE contracts in force on {@code serviceDate}, with their schedule.
+   */
+  @Query(
+      """
+      select distinct item from ContractItemModel item
+      join fetch item.contract contract
+      join fetch contract.clientDriver clientDriver
+      join fetch clientDriver.driver driver
+      join fetch driver.user
+      join fetch item.schedule schedule
+      left join fetch schedule.slots
+      where clientDriver.client.id = :clientId
+        and contract.status = br.com.vanep.contract.enums.ContractStatus.ACTIVE
+        and contract.startsOn <= :to and contract.endsOn >= :from
+      """)
+  List<ContractItemModel> findActiveOfClientBetween(Long clientId, LocalDate from, LocalDate to);
+
   @Query(
       """
       select slot from ScheduleSlotModel slot
       join fetch slot.schedule schedule
       where schedule.id in (
         select item.schedule.id from ContractItemModel item
-        where item.dependent.id = :dependentId and item.contract.status in :statuses)
+        where item.dependentId = :dependentId and item.contract.status in :statuses)
       """)
   List<ScheduleSlotModel> findSlotsByDependentIdAndContractStatusIn(
       Long dependentId, Collection<ContractStatus> statuses);
@@ -52,9 +67,9 @@ public interface ContractItemRepository extends JpaRepository<ContractItemModel,
         item.pickupNeighborhood, city.token, city.name, item.pickupGooglePlaceId)
       from ContractItemModel item
       join item.contract contract
-      join item.dependent dependent
-      join item.school school
-      join item.pickupCity city
+      join DependentModel dependent on dependent.id = item.dependentId
+      join SchoolModel school on school.id = item.schoolId
+      join CityModel city on city.id = item.pickupCityId
       join item.schedule schedule
       join schedule.slots slot
       where contract.clientDriver.driver.id = :driverId
@@ -68,7 +83,7 @@ public interface ContractItemRepository extends JpaRepository<ContractItemModel,
   @Query(
       """
       select new br.com.vanep.driveroccupancy.dto.ShiftOccupancyDTO(
-        slot.shift, count(distinct item.dependent.id))
+        slot.shift, count(distinct item.dependentId))
       from ContractItemModel item
       join item.contract contract
       join item.schedule schedule
@@ -76,25 +91,40 @@ public interface ContractItemRepository extends JpaRepository<ContractItemModel,
       where contract.clientDriver.driver.id = :driverId
         and contract.status = br.com.vanep.contract.enums.ContractStatus.ACTIVE
         and contract.startsOn <= :today and contract.endsOn >= :today
+        and (
+          :vehicleId is null
+          or contract.vehicleId is null
+          or contract.vehicleId = :vehicleId
+          or not exists (
+            select vehicle.id from VehicleModel vehicle
+            where vehicle.id = contract.vehicleId and vehicle.active = true))
       group by slot.shift
       """)
-  List<ShiftOccupancyDTO> countActivePassengersByShift(Long driverId, LocalDate today);
+  List<ShiftOccupancyDTO> countActivePassengersByShift(
+      Long driverId, @Nullable Long vehicleId, LocalDate today);
 
   @Query(
       """
-      select count(distinct item.dependent.id)
+      select count(distinct item.dependentId)
       from ContractItemModel item
       join item.contract contract
       where contract.clientDriver.driver.id = :driverId
         and contract.status = br.com.vanep.contract.enums.ContractStatus.ACTIVE
         and contract.startsOn <= :today and contract.endsOn >= :today
+        and (
+          :vehicleId is null
+          or contract.vehicleId is null
+          or contract.vehicleId = :vehicleId
+          or not exists (
+            select vehicle.id from VehicleModel vehicle
+            where vehicle.id = contract.vehicleId and vehicle.active = true))
       """)
-  long countActiveDependents(Long driverId, LocalDate today);
+  long countActiveDependents(Long driverId, @Nullable Long vehicleId, LocalDate today);
 
   @Query(
       """
       select count(item) from ContractItemModel item
-      where item.dependent.id = :dependentId
+      where item.dependentId = :dependentId
         and item.contract.clientDriver.driver.id = :driverId
         and item.contract.status = br.com.vanep.contract.enums.ContractStatus.ACTIVE
       """)
@@ -103,17 +133,26 @@ public interface ContractItemRepository extends JpaRepository<ContractItemModel,
   @Query(
       """
       select new br.com.vanep.driverstudent.dto.ContractStudentRowDTO(
-        item.token, dependent.name, dependent.token, school.token, school.name, schedule.id)
+        item.token, dependent.name, dependent.token, school.token, school.name, schedule.id,
+        contract.vehicleId)
       from ContractItemModel item
       join item.contract contract
-      join item.dependent dependent
-      join item.school school
+      join DependentModel dependent on dependent.id = item.dependentId
+      join SchoolModel school on school.id = item.schoolId
       join item.schedule schedule
       where contract.clientDriver.driver.id = :driverId
         and contract.status = br.com.vanep.contract.enums.ContractStatus.ACTIVE
         and contract.startsOn <= :today and contract.endsOn >= :today
+        and (
+          :vehicleId is null
+          or contract.vehicleId is null
+          or contract.vehicleId = :vehicleId
+          or not exists (
+            select vehicle.id from VehicleModel vehicle
+            where vehicle.id = contract.vehicleId and vehicle.active = true))
       """)
-  List<ContractStudentRowDTO> findActiveStudentsOfDriver(Long driverId, LocalDate today);
+  List<ContractStudentRowDTO> findActiveStudentsOfDriver(
+      Long driverId, @Nullable Long vehicleId, LocalDate today);
 
   @Modifying
   @Query(

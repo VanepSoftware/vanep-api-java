@@ -7,7 +7,7 @@ import org.jspecify.annotations.Nullable;
 public record AssistantListItemResponseDTO(
     String token,
     String name,
-    String email,
+    @Nullable String email,
     @Nullable String photo,
     AssistantStatus status,
     @Nullable Instant activatedAt) {}

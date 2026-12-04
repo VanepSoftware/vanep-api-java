@@ -154,7 +154,11 @@ public class DriverUnderReviewSeeder {
   }
 
   private MediaFileModel file(MediaSlot slot, String ownerToken, String name) {
-    return media.store(slot, ownerToken, PDF, name.toLowerCase() + ".pdf");
+    return media.store(slot, ownerToken, blankPdf(), name.toLowerCase() + ".pdf");
+  }
+
+  public static byte[] blankPdf() {
+    return PDF.clone();
   }
 
   private static void approve(DocumentReview review, @Nullable UserModel admin) {

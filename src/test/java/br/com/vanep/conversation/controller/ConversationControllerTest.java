@@ -21,9 +21,9 @@ import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -186,6 +186,110 @@ class ConversationControllerTest {
         .andExpect(jsonPath("$.totalElements").value(45));
   }
 
+  @Test
+  void theDeltaHoldsOnlyTheMessagesAfterTheAnchorOldestFirst() throws Exception {
+    ConversationModel conversation = conversations.save(newConversation(maria, carlos));
+    List<ConversationMessageModel> saved = saveMessagesOneMinuteApart(conversation, 5);
+
+    mockMvc
+        .perform(
+            history(conversation)
+                .param("after", saved.get(2).getToken())
+                .with(partyJwt(carlos.getUser())))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(2))
+        .andExpect(jsonPath("$[0].body").value("message 3"))
+        .andExpect(jsonPath("$[1].body").value("message 4"));
+  }
+
+  @Test
+  void theDeltaAfterTheLatestMessageIsEmpty() throws Exception {
+    ConversationModel conversation = conversations.save(newConversation(maria, carlos));
+    List<ConversationMessageModel> saved = saveMessagesOneMinuteApart(conversation, 3);
+
+    mockMvc
+        .perform(
+            history(conversation)
+                .param("after", saved.get(2).getToken())
+                .with(partyJwt(maria.getUser())))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(0));
+  }
+
+  @Test
+  void theDeltaIsCappedAtOneHundredAndTheRestComesInTheNextCall() throws Exception {
+    ConversationModel conversation = conversations.save(newConversation(maria, carlos));
+    List<ConversationMessageModel> saved = saveMessagesOneMinuteApart(conversation, 151);
+
+    mockMvc
+        .perform(
+            history(conversation)
+                .param("after", saved.get(0).getToken())
+                .with(partyJwt(maria.getUser())))
+        .andExpect(jsonPath("$.length()").value(100))
+        .andExpect(jsonPath("$[0].body").value("message 1"))
+        .andExpect(jsonPath("$[99].body").value("message 100"));
+    mockMvc
+        .perform(
+            history(conversation)
+                .param("after", saved.get(100).getToken())
+                .with(partyJwt(maria.getUser())))
+        .andExpect(jsonPath("$.length()").value(50))
+        .andExpect(jsonPath("$[0].body").value("message 101"));
+  }
+
+  @Test
+  void anUnknownAnchorOrOneFromAnotherConversationIsNotFound() throws Exception {
+    ConversationModel conversation = conversations.save(newConversation(maria, carlos));
+    DriverModel helena = createDriver("Helena", "helena@vanep.com", "15350946056");
+    ConversationModel other = conversations.save(newConversation(maria, helena));
+    ConversationMessageModel foreign = saveMessagesOneMinuteApart(other, 1).get(0);
+
+    mockMvc
+        .perform(history(conversation).param("after", "unknown").with(partyJwt(maria.getUser())))
+        .andExpect(status().isNotFound());
+    mockMvc
+        .perform(
+            history(conversation)
+                .param("after", foreign.getToken())
+                .with(partyJwt(maria.getUser())))
+        .andExpect(status().isNotFound());
+  }
+
+  @Test
+  void anOutsiderCannotSyncTheDelta() throws Exception {
+    ConversationModel conversation = conversations.save(newConversation(maria, carlos));
+    ConversationMessageModel anchor = saveMessagesOneMinuteApart(conversation, 1).get(0);
+    UserModel stranger = createClient("Bruno", "bruno@vanep.com", "12345678909").getUser();
+
+    mockMvc
+        .perform(history(conversation).param("after", anchor.getToken()).with(partyJwt(stranger)))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void withoutAnAnchorTheHistoryKeepsItsPagedShape() throws Exception {
+    ConversationModel conversation = conversations.save(newConversation(maria, carlos));
+    saveMessagesOneMinuteApart(conversation, 2);
+
+    mockMvc
+        .perform(history(conversation).with(partyJwt(maria.getUser())))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.content.length()").value(2))
+        .andExpect(jsonPath("$.totalElements").value(2));
+  }
+
+  private List<ConversationMessageModel> saveMessagesOneMinuteApart(
+      ConversationModel conversation, int count) {
+    Instant start = Instant.parse("2020-01-01T09:00:00Z");
+    return messages.saveAll(
+        IntStream.range(0, count)
+            .mapToObj(
+                minute ->
+                    newMessage(conversation, "message " + minute, start.plusSeconds(60L * minute)))
+            .toList());
+  }
+
   private MockHttpServletRequestBuilder send(ConversationModel conversation, String body) {
     return post("/api/conversations/" + conversation.getToken() + "/messages")
         .contentType(MediaType.APPLICATION_JSON)
@@ -251,7 +355,6 @@ class ConversationControllerTest {
   private DriverModel createDriver(String name, String email, String document) {
     DriverModel driver = new DriverModel();
     driver.setUser(createUser(UserType.DRIVER, name, email, document));
-    driver.setBasePrice(new BigDecimal("100.00"));
     driver.setApprovalStatus(DriverApprovalStatus.APPROVED);
     return drivers.save(driver);
   }
