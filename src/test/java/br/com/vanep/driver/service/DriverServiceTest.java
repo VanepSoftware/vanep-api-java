@@ -3,8 +3,6 @@ package br.com.vanep.driver.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -16,11 +14,12 @@ import br.com.vanep.driver.dto.DriverResponseDTO;
 import br.com.vanep.driver.dto.DriverUpdateRequestDTO;
 import br.com.vanep.driver.mapper.DriverMapper;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.driverrating.repository.DriverRatingRepository;
+import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.user.dto.UserMeResponseDTO;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.service.UserService;
-import java.math.BigDecimal;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
@@ -29,26 +28,22 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.context.MessageSource;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 
 @ExtendWith(MockitoExtension.class)
 class DriverServiceTest {
   @Mock private DriverRepository repository;
   @Mock private DriverMapper mapper;
   @Mock private UserService userService;
-  @Mock private MessageSource messages;
+  @Mock private DriverRatingRepository ratings;
 
   private DriverService service;
 
   @BeforeEach
   void setUp() {
-    service = new DriverService(repository, mapper, userService, messages);
-    lenient()
-        .when(messages.getMessage(anyString(), any(), any()))
-        .thenAnswer(inv -> inv.getArgument(0));
+    service = new DriverService(repository, mapper, userService, ratings);
   }
 
   private DriverModel driverWithToken(String token) {
@@ -63,7 +58,6 @@ class DriverServiceTest {
     DriverModel driver = new DriverModel();
     driver.setToken(token);
     driver.setUser(user);
-    driver.setBasePrice(BigDecimal.valueOf(50));
     driver.setApprovalStatus(DriverApprovalStatus.APPROVED);
     return driver;
   }
@@ -74,7 +68,7 @@ class DriverServiceTest {
     DriverResponseDTO response =
         new DriverResponseDTO(
             "abc", "Test", "t@t.com", null, null, null, null, null, null, null, null, null, null,
-            null, null, null, true, false, null, null);
+            null, null, true, false, null, null);
     when(repository.findAll(any(Pageable.class))).thenReturn(new PageImpl<>(List.of(driver)));
     when(mapper.toResponse(driver)).thenReturn(response);
 
@@ -89,7 +83,7 @@ class DriverServiceTest {
     DriverResponseDTO response =
         new DriverResponseDTO(
             "tok", "Test", "t@t.com", null, null, null, null, null, null, null, null, null, null,
-            null, null, null, true, false, null, null);
+            null, null, true, false, null, null);
     when(repository.findByToken("tok")).thenReturn(Optional.of(driver));
     when(mapper.toResponse(driver)).thenReturn(response);
 
@@ -99,11 +93,14 @@ class DriverServiceTest {
   @Test
   void findByTokenThrows404WhenNotFound() {
     when(repository.findByToken("missing")).thenReturn(Optional.empty());
-    when(messages.getMessage(anyString(), any(), any())).thenReturn("Not found");
 
     assertThatThrownBy(() -> service.findByToken("missing"))
-        .isInstanceOf(ResponseStatusException.class)
-        .hasMessageContaining("404");
+        .isInstanceOfSatisfying(
+            ApiProblemException.class,
+            ex -> {
+              assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+              assertThat(ex.getCode()).isEqualTo("driver.not_found");
+            });
   }
 
   @Test
@@ -121,7 +118,6 @@ class DriverServiceTest {
             "bio text",
             "123",
             5,
-            BigDecimal.valueOf(100),
             LocalTime.of(8, 0),
             LocalTime.of(18, 0),
             List.of("Mon"),
@@ -140,7 +136,6 @@ class DriverServiceTest {
             "bio text",
             "123",
             5,
-            BigDecimal.valueOf(100),
             LocalTime.of(8, 0),
             LocalTime.of(18, 0),
             List.of("Mon"),
@@ -152,7 +147,6 @@ class DriverServiceTest {
     assertThat(driver.getBio()).isEqualTo("bio text");
     assertThat(driver.getCnpj()).isEqualTo("123");
     assertThat(driver.getExperienceYears()).isEqualTo(5);
-    assertThat(driver.getBasePrice()).isEqualTo(BigDecimal.valueOf(100));
     assertThat(driver.getWorkStartTime()).isEqualTo(LocalTime.of(8, 0));
     assertThat(driver.getWorkEndTime()).isEqualTo(LocalTime.of(18, 0));
     assertThat(driver.getWorkDays()).containsExactly("Mon");
@@ -176,7 +170,7 @@ class DriverServiceTest {
     DriverResponseDTO response =
         new DriverResponseDTO(
             "tok", "Test", "t@t.com", null, null, null, null, null, null, null, null, null, null,
-            null, null, null, true, false, null, null);
+            null, null, true, false, null, null);
     when(repository.existsDeletedByToken("tok")).thenReturn(true);
     when(repository.findByToken("tok")).thenReturn(Optional.of(driver));
     when(mapper.toResponse(driver)).thenReturn(response);
@@ -192,22 +186,28 @@ class DriverServiceTest {
     DriverModel driver = driverWithToken("tok");
     when(repository.existsDeletedByToken("tok")).thenReturn(false);
     when(repository.findByToken("tok")).thenReturn(Optional.of(driver));
-    when(messages.getMessage(anyString(), any(), any())).thenReturn("Already active");
 
     assertThatThrownBy(() -> service.restore("tok"))
-        .isInstanceOf(ResponseStatusException.class)
-        .hasMessageContaining("409");
+        .isInstanceOfSatisfying(
+            ApiProblemException.class,
+            ex -> {
+              assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+              assertThat(ex.getCode()).isEqualTo("driver.already_active");
+            });
   }
 
   @Test
   void restoreThrowsNotFoundWhenDriverDoesNotExist() {
     when(repository.existsDeletedByToken("tok")).thenReturn(false);
     when(repository.findByToken("tok")).thenReturn(Optional.empty());
-    when(messages.getMessage(anyString(), any(), any())).thenReturn("Not found");
 
     assertThatThrownBy(() -> service.restore("tok"))
-        .isInstanceOf(ResponseStatusException.class)
-        .hasMessageContaining("404");
+        .isInstanceOfSatisfying(
+            ApiProblemException.class,
+            ex -> {
+              assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+              assertThat(ex.getCode()).isEqualTo("driver.not_found");
+            });
   }
 
   @Test
@@ -217,12 +217,13 @@ class DriverServiceTest {
     UserMeResponseDTO me = null;
     DriverMeSummaryResponseDTO summary =
         new DriverMeSummaryResponseDTO(
-            "tok", null, null, DriverApprovalStatus.APPROVED, true, true, BigDecimal.TEN, me);
+            "tok", null, null, 3, DriverApprovalStatus.APPROVED, true, true, 8, me);
     when(userService.requireByTokenAndType("owner-uid", UserType.DRIVER)).thenReturn(user);
     when(repository.findByUserId(1L)).thenReturn(Optional.of(driver));
     when(repository.save(driver)).thenReturn(driver);
     when(userService.toMeResponse(user)).thenReturn(me);
-    when(mapper.toMeSummary(driver, me)).thenReturn(summary);
+    when(ratings.countByDriverId(driver.getId())).thenReturn(3L);
+    when(mapper.toMeSummary(driver, 3L, me)).thenReturn(summary);
 
     var result = service.updateMyAvailability("owner-uid", new DriverAvailabilityRequestDTO(true));
 
@@ -240,8 +241,12 @@ class DriverServiceTest {
     assertThatThrownBy(
             () ->
                 service.updateMyAvailability("owner-uid", new DriverAvailabilityRequestDTO(false)))
-        .isInstanceOf(ResponseStatusException.class)
-        .hasMessageContaining("404");
+        .isInstanceOfSatisfying(
+            ApiProblemException.class,
+            ex -> {
+              assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+              assertThat(ex.getCode()).isEqualTo("user.driver_profile.not_found");
+            });
   }
 
   @Test

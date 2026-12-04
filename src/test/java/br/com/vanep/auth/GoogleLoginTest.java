@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import br.com.vanep.assistant.enums.AssistantStatus;
 import br.com.vanep.assistant.repository.AssistantRepository;
 import br.com.vanep.client.repository.ClientRepository;
+import br.com.vanep.driver.DriverApprovalStatus;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.user.enums.AuthProvider;
 import br.com.vanep.user.enums.UserType;
@@ -103,7 +104,7 @@ class GoogleLoginTest {
   }
 
   @Test
-  void signupCompleteAsDriverIsRejectedUntilTheScreenAsksForTheDriverFields() throws Exception {
+  void signupCompleteAsDriverCreatesAPendingDriver() throws Exception {
     mockMvc
         .perform(
             post("/signup/complete")
@@ -119,11 +120,12 @@ class GoogleLoginTest {
                 .param("type", "DRIVER")
                 .param("document", "52998224725")
                 .param("acceptTerms", "true"))
-        .andExpect(status().isOk())
-        .andExpect(content().string(org.hamcrest.Matchers.containsString("valor base")));
+        .andExpect(status().is3xxRedirection());
 
-    assertThat(users.findByEmail("driver@gmail.com")).isEmpty();
-    assertThat(drivers.count()).isZero();
+    var created = users.findByEmail("driver@gmail.com");
+    assertThat(created).isPresent();
+    assertThat(drivers.findByUserId(created.get().getId()).orElseThrow().getApprovalStatus())
+        .isEqualTo(DriverApprovalStatus.PENDING);
   }
 
   @Test

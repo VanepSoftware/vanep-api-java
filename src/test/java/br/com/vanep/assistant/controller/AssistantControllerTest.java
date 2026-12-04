@@ -20,7 +20,8 @@ import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
-import java.math.BigDecimal;
+import br.com.vanep.vehicle.model.VehicleModel;
+import br.com.vanep.vehicle.repository.VehicleRepository;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -47,6 +48,7 @@ class AssistantControllerTest {
   @Autowired private DriverRepository drivers;
   @Autowired private AssistantRepository assistants;
   @Autowired private AssistantInviteRepository invites;
+  @Autowired private VehicleRepository vehicles;
 
   private MockMvc mockMvc;
 
@@ -102,7 +104,8 @@ class AssistantControllerTest {
                 .with(driverJwt())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\":\"missing@vanep.com\"}"))
-        .andExpect(status().isNotFound());
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("assistant.invite.email_not_found"));
   }
 
   @Test
@@ -115,7 +118,8 @@ class AssistantControllerTest {
                 .with(driverJwt())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\":\"client@vanep.com\"}"))
-        .andExpect(status().isConflict());
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("assistant.invite.wrong_user_type"));
   }
 
   @Test
@@ -131,7 +135,8 @@ class AssistantControllerTest {
                 .with(driverJwt())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\":\"active@vanep.com\"}"))
-        .andExpect(status().isConflict());
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("assistant.invite.not_unlinked"));
   }
 
   @Test
@@ -354,6 +359,101 @@ class AssistantControllerTest {
   }
 
   @Test
+  void getMeCountsDriversTheAssistantWorkedWithBefore() throws Exception {
+    AssistantModel assistant =
+        createLinkedAssistant("history@vanep.com", "19202122232", AssistantStatus.ACTIVE);
+    DriverModel formerDriver =
+        createDriver(createUser(UserType.DRIVER, "Former", "former@vanep.com", "52998224725"));
+    acceptedInvite(formerDriver, assistant);
+    acceptedInvite(formerDriver, assistant);
+    acceptedInvite(driver, assistant);
+
+    mockMvc
+        .perform(get("/api/assistants/me").with(assistantJwt(assistant.getUser())))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.formerLinkCount").value(1));
+  }
+
+  @Test
+  void myVansShowsTheMainVehicleOfTheLinkedDriver() throws Exception {
+    AssistantModel assistant =
+        createLinkedAssistant("vans@vanep.com", "20212223242", AssistantStatus.ACTIVE);
+    saveVehicle(driver, "ABC1D23", "Sprinter");
+    saveVehicle(driver, "XYZ9F87", "Ducato");
+
+    mockMvc
+        .perform(get("/api/assistants/me/vans").with(assistantJwt(assistant.getUser())))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(1))
+        .andExpect(jsonPath("$[0].plate").value("ABC1D23"))
+        .andExpect(jsonPath("$[0].model").value("Sprinter"))
+        .andExpect(jsonPath("$[0].driverToken").value(driver.getToken()))
+        .andExpect(jsonPath("$[0].driverName").value("Main Driver"))
+        .andExpect(jsonPath("$[0].studentCount").value(0))
+        .andExpect(jsonPath("$[0].hasRouteToday").value(false));
+  }
+
+  @Test
+  void myVansIsEmptyForAnUnlinkedAssistant() throws Exception {
+    AssistantModel assistant = createAssistant("novans@vanep.com", "21222324252");
+    saveVehicle(driver, "ABC1D23", "Sprinter");
+
+    mockMvc
+        .perform(get("/api/assistants/me/vans").with(assistantJwt(assistant.getUser())))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(0));
+  }
+
+  @Test
+  void myStudentsIsEmptyWhenTheShiftHasNoPassengers() throws Exception {
+    AssistantModel assistant =
+        createLinkedAssistant("students@vanep.com", "22232425262", AssistantStatus.ACTIVE);
+    VehicleModel vehicle = saveVehicle(driver, "ABC1D23", "Sprinter");
+
+    mockMvc
+        .perform(
+            get("/api/assistants/me/vans/" + vehicle.getToken() + "/students")
+                .param("shift", "MORNING")
+                .with(assistantJwt(assistant.getUser())))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(0));
+  }
+
+  @Test
+  void myStudentsIsNotFoundForAVanOfAnotherDriver() throws Exception {
+    AssistantModel assistant =
+        createLinkedAssistant("foreign@vanep.com", "23242526272", AssistantStatus.ACTIVE);
+    DriverModel stranger =
+        createDriver(createUser(UserType.DRIVER, "Stranger", "stranger@vanep.com", "39053344705"));
+    VehicleModel vehicle = saveVehicle(stranger, "QWE4R56", "Master");
+
+    mockMvc
+        .perform(
+            get("/api/assistants/me/vans/" + vehicle.getToken() + "/students")
+                .param("shift", "MORNING")
+                .with(assistantJwt(assistant.getUser())))
+        .andExpect(status().isNotFound());
+  }
+
+  @Test
+  void myStudentsRequiresTheShift() throws Exception {
+    AssistantModel assistant =
+        createLinkedAssistant("noshift@vanep.com", "24252627282", AssistantStatus.ACTIVE);
+    VehicleModel vehicle = saveVehicle(driver, "ABC1D23", "Sprinter");
+
+    mockMvc
+        .perform(
+            get("/api/assistants/me/vans/" + vehicle.getToken() + "/students")
+                .with(assistantJwt(assistant.getUser())))
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void myVansUnauthorizedWithoutJwt() throws Exception {
+    mockMvc.perform(get("/api/assistants/me/vans")).andExpect(status().isUnauthorized());
+  }
+
+  @Test
   void getMeForbiddenForDriver() throws Exception {
     mockMvc.perform(get("/api/assistants/me").with(driverJwt())).andExpect(status().isForbidden());
   }
@@ -484,7 +584,6 @@ class AssistantControllerTest {
   private DriverModel createDriver(UserModel user) {
     DriverModel driverModel = new DriverModel();
     driverModel.setUser(user);
-    driverModel.setBasePrice(new BigDecimal("100.00"));
     return drivers.save(driverModel);
   }
 
@@ -511,5 +610,24 @@ class AssistantControllerTest {
     invite.setAssistant(assistant);
     invite.setExpiresAt(expiresAt);
     return invites.save(invite);
+  }
+
+  private void acceptedInvite(DriverModel inviteDriver, AssistantModel assistant) {
+    AssistantInviteModel invite = saveInvite(inviteDriver, assistant, Instant.now());
+    invite.setStatus(AssistantInviteStatus.ACCEPTED);
+    invite.setRespondedAt(Instant.now());
+    invites.save(invite);
+  }
+
+  private VehicleModel saveVehicle(DriverModel owner, String plate, String model) {
+    VehicleModel vehicle = new VehicleModel();
+    vehicle.setDriver(owner);
+    vehicle.setPlate(plate);
+    vehicle.setBrand("Brand");
+    vehicle.setModel(model);
+    vehicle.setManufactureYear(2020);
+    vehicle.setColor("Branca");
+    vehicle.setCapacity(15);
+    return vehicles.save(vehicle);
   }
 }

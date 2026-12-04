@@ -12,18 +12,26 @@ import br.com.vanep.clientdriver.repository.ClientDriverRepository;
 import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contract.model.ContractModel;
 import br.com.vanep.contract.repository.ContractRepository;
+import br.com.vanep.contractdocument.enums.ContractDocumentFailureCode;
+import br.com.vanep.contractdocument.enums.ContractDocumentStatus;
+import br.com.vanep.contractdocument.model.ContractDocumentModel;
+import br.com.vanep.contractdocument.model.TermsSnapshotFixtures;
+import br.com.vanep.contractdocument.repository.ContractDocumentRepository;
+import br.com.vanep.contracttemplate.model.ContractTemplateModel;
+import br.com.vanep.contracttemplate.repository.ContractTemplateRepository;
+import br.com.vanep.contracttemplate.service.PublishedContractTemplates;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.drivercnh.model.DriverCnhModel;
 import br.com.vanep.drivercnh.repository.DriverCnhRepository;
-import br.com.vanep.driverdocument.enums.DocumentStatusEnum;
-import br.com.vanep.driverdocument.enums.DocumentTypeEnum;
+import br.com.vanep.driverdocument.enums.DriverDocumentType;
 import br.com.vanep.driverdocument.model.DriverDocumentModel;
 import br.com.vanep.driverdocument.repository.DriverDocumentRepository;
 import br.com.vanep.media.enums.MediaVisibility;
 import br.com.vanep.media.enums.StorageProvider;
 import br.com.vanep.media.model.MediaFileModel;
 import br.com.vanep.media.repository.MediaFileRepository;
+import br.com.vanep.shared.document.enums.DocumentStatus;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
@@ -58,6 +66,8 @@ class NPlusOneRepositoryAuditTest {
   @Autowired private DriverCnhRepository cnhs;
   @Autowired private AssistantRepository assistants;
   @Autowired private ContractRepository contracts;
+  @Autowired private ContractDocumentRepository contractDocuments;
+  @Autowired private ContractTemplateRepository contractTemplates;
   @Autowired private ClientDriverRepository links;
   @Autowired private DriverRepository drivers;
   @Autowired private ClientRepository clients;
@@ -76,7 +86,6 @@ class NPlusOneRepositoryAuditTest {
     UserModel driverUser = saveUser("driver@vanep.com", UserType.DRIVER, "driver-user");
     driver = new DriverModel();
     driver.setUser(driverUser);
-    driver.setBasePrice(new BigDecimal("80.00"));
     driver = drivers.save(driver);
 
     UserModel clientUser = saveUser("client@vanep.com", UserType.CLIENT, "client-user");
@@ -112,9 +121,9 @@ class NPlusOneRepositoryAuditTest {
     recordHotspot(
         counter,
         hotspots,
-        "DriverDocumentRepository.findByDriverId (touch driver.user + file + reviewer)",
+        "DriverDocumentRepository.findByDriverIdAndSupersededAtIsNull (touch driver.user + file + reviewer)",
         () -> createDocument(0),
-        () -> touchDocuments(documents.findByDriverId(driver.getId())),
+        () -> touchDocuments(documents.findByDriverIdAndSupersededAtIsNull(driver.getId())),
         () -> {
           createDocument(1);
           createDocument(2);
@@ -125,9 +134,9 @@ class NPlusOneRepositoryAuditTest {
     recordHotspot(
         counter,
         hotspots,
-        "DriverCnhRepository.findByDriverId (touch driver.user)",
+        "DriverCnhRepository.findByDriverIdAndSupersededAtIsNull (touch driver.user)",
         () -> createCnh(0),
-        () -> touchCnhs(cnhs.findByDriverId(driver.getId())),
+        () -> touchCnhs(cnhs.findByDriverIdAndSupersededAtIsNull(driver.getId())),
         () -> {
           createCnh(1);
           createCnh(2);
@@ -138,9 +147,55 @@ class NPlusOneRepositoryAuditTest {
     recordHotspot(
         counter,
         hotspots,
-        "DriverDocumentRepository.findByDriverId(Pageable) (touch driver.user + file + reviewer)",
+        "VehicleRepository.findByDriverIdInAndActiveTrueOrderByCreatedAtAscIdAsc (touch driver.user + photos)",
         () -> {},
-        () -> touchDocumentPage(documents.findByDriverId(driver.getId(), PageRequest.of(0, 2))),
+        () ->
+            touchVehicles(
+                vehicles.findByDriverIdInAndActiveTrueOrderByCreatedAtAscIdAsc(
+                    List.of(driver.getId()))),
+        () -> {
+          createVehicle(4);
+          createVehicle(5);
+          createVehicle(6);
+        },
+        reporter);
+
+    recordHotspot(
+        counter,
+        hotspots,
+        "DriverDocumentRepository.findByDriverIdInAndSupersededAtIsNull (touch driver.user + file + reviewer)",
+        () -> {},
+        () ->
+            touchDocuments(
+                documents.findByDriverIdInAndSupersededAtIsNull(List.of(driver.getId()))),
+        () -> {
+          createDocument(20);
+          createDocument(21);
+          createDocument(22);
+        },
+        reporter);
+
+    recordHotspot(
+        counter,
+        hotspots,
+        "DriverCnhRepository.findByDriverIdInAndSupersededAtIsNull (touch driver.user)",
+        () -> {},
+        () -> touchCnhs(cnhs.findByDriverIdInAndSupersededAtIsNull(List.of(driver.getId()))),
+        () -> {
+          createCnh(4);
+          createCnh(5);
+          createCnh(6);
+        },
+        reporter);
+
+    recordHotspot(
+        counter,
+        hotspots,
+        "DriverDocumentRepository.findFiltered by driver (touch driver.user + file + reviewer)",
+        () -> {},
+        () ->
+            touchDocumentPage(
+                documents.findFiltered(driver.getId(), null, null, PageRequest.of(0, 2))),
         () -> {
           createDocument(4);
           createDocument(5);
@@ -151,9 +206,9 @@ class NPlusOneRepositoryAuditTest {
     recordHotspot(
         counter,
         hotspots,
-        "DriverDocumentRepository.findAll(Pageable) — admin, one driver per row",
+        "DriverDocumentRepository.findFiltered — admin, one driver per row",
         () -> createDocumentForNewDriver(0),
-        () -> touchDocumentPage(documents.findAll(PageRequest.of(0, 2))),
+        () -> touchDocumentPage(documents.findFiltered(null, null, null, PageRequest.of(0, 2))),
         () -> {
           createDocumentForNewDriver(1);
           createDocumentForNewDriver(2);
@@ -164,31 +219,34 @@ class NPlusOneRepositoryAuditTest {
     recordHotspot(
         counter,
         hotspots,
-        "DriverDocumentRepository.findByDriverIdAndDocumentType (page smaller than the total)",
+        "DriverDocumentRepository.findFiltered by type (page smaller than the total)",
         () -> {
-          createDocumentOfType(10, DocumentTypeEnum.CRLV);
-          createDocumentOfType(11, DocumentTypeEnum.CRLV);
+          createDocumentOfType(10, DriverDocumentType.CRIMINAL_RECORD);
+          createDocumentOfType(11, DriverDocumentType.CRIMINAL_RECORD);
         },
         () ->
             touchDocumentPage(
-                documents.findByDriverIdAndDocumentType(
-                    driver.getId(), DocumentTypeEnum.CRLV, PageRequest.of(0, 2))),
+                documents.findFiltered(
+                    driver.getId(),
+                    DriverDocumentType.CRIMINAL_RECORD,
+                    null,
+                    PageRequest.of(0, 2))),
         () -> {
-          createDocumentOfType(12, DocumentTypeEnum.CRLV);
-          createDocumentOfType(13, DocumentTypeEnum.CRLV);
-          createDocumentOfType(14, DocumentTypeEnum.CRLV);
+          createDocumentOfType(12, DriverDocumentType.CRIMINAL_RECORD);
+          createDocumentOfType(13, DriverDocumentType.CRIMINAL_RECORD);
+          createDocumentOfType(14, DriverDocumentType.CRIMINAL_RECORD);
         },
         reporter);
 
     recordHotspot(
         counter,
         hotspots,
-        "DriverDocumentRepository.findByDriverIdAndStatus (page smaller than the total)",
+        "DriverDocumentRepository.findFiltered by status (page smaller than the total)",
         () -> {},
         () ->
             touchDocumentPage(
-                documents.findByDriverIdAndStatus(
-                    driver.getId(), DocumentStatusEnum.PENDING, PageRequest.of(0, 2))),
+                documents.findFiltered(
+                    driver.getId(), null, DocumentStatus.PENDING, PageRequest.of(0, 2))),
         () -> {
           createDocument(15);
           createDocument(16);
@@ -233,6 +291,43 @@ class NPlusOneRepositoryAuditTest {
           clientIds.add(createClient(1));
           clientIds.add(createClient(2));
           clientIds.add(createClient(3));
+        },
+        reporter);
+
+    List<Long> documentContractIds = new ArrayList<>();
+    recordHotspot(
+        counter,
+        hotspots,
+        "ContractDocumentRepository.findByContractIdIn (touch template), one template per row",
+        () -> documentContractIds.add(createContractDocument(0)),
+        () ->
+            contractDocuments
+                .findByContractIdIn(List.copyOf(documentContractIds))
+                .forEach(document -> document.getTemplate().getVersion()),
+        () -> {
+          documentContractIds.add(createContractDocument(1));
+          documentContractIds.add(createContractDocument(2));
+          documentContractIds.add(createContractDocument(3));
+        },
+        reporter);
+
+    recordHotspot(
+        counter,
+        hotspots,
+        "ContractRepository.findPageByDocumentStatus — one link per row (page smaller than total)",
+        () -> {
+          createContractDocumentForNewLink(10);
+          createContractDocumentForNewLink(11);
+          createContractDocumentForNewLink(12);
+        },
+        () ->
+            touchContractPage(
+                contracts.findPageByDocumentStatus(
+                    ContractDocumentStatus.FAILED, PageRequest.of(0, 2))),
+        () -> {
+          createContractDocumentForNewLink(13);
+          createContractDocumentForNewLink(14);
+          createContractDocumentForNewLink(15);
         },
         reporter);
 
@@ -297,23 +392,23 @@ class NPlusOneRepositoryAuditTest {
     vehicle.setCapacity(12);
     vehicle.setPhotoFront(saveMedia());
     vehicle.setPhotoSide(saveMedia());
-    vehicle.setPhotoDocument(saveMedia());
     vehicles.save(vehicle);
   }
 
   private void createDocument(int index) {
     createDocumentOfType(
-        index, DocumentTypeEnum.values()[index % DocumentTypeEnum.values().length]);
+        index, DriverDocumentType.values()[index % DriverDocumentType.values().length]);
   }
 
-  private void createDocumentOfType(int index, DocumentTypeEnum type) {
+  private void createDocumentOfType(int index, DriverDocumentType type) {
     DriverDocumentModel document = new DriverDocumentModel();
     document.setDriver(driver);
     document.setDocumentType(type);
-    document.setStatus(DocumentStatusEnum.PENDING);
     document.setFile(saveMedia());
-    document.setReviewedBy(
-        saveUser("reviewer" + index + "@vanep.com", UserType.ADMIN, "reviewer-" + index));
+    document
+        .getReview()
+        .setReviewedBy(
+            saveUser("reviewer" + index + "@vanep.com", UserType.ADMIN, "reviewer-" + index));
     documents.save(document);
   }
 
@@ -326,12 +421,10 @@ class NPlusOneRepositoryAuditTest {
   private void createDocumentForNewDriver(int index) {
     DriverModel owner = new DriverModel();
     owner.setUser(saveUser("owner" + index + "@vanep.com", UserType.DRIVER, "owner-" + index));
-    owner.setBasePrice(new BigDecimal("80.00"));
     owner = drivers.save(owner);
     DriverDocumentModel document = new DriverDocumentModel();
     document.setDriver(owner);
-    document.setDocumentType(DocumentTypeEnum.values()[0]);
-    document.setStatus(DocumentStatusEnum.PENDING);
+    document.setDocumentType(DriverDocumentType.values()[0]);
     document.setFile(saveMedia());
     documents.save(document);
   }
@@ -356,11 +449,72 @@ class NPlusOneRepositoryAuditTest {
     assistants.save(assistant);
   }
 
-  private void createContract(int index) {
-    createContractWithStatus(ContractStatus.AWAITING_SIGNATURES, index);
+  private Long createContractDocument(int index) {
+    ContractModel savedContract = createContractReturning(index + 10);
+    ContractTemplateModel template = PublishedContractTemplates.contractV1();
+    template.setVersion(index + 1);
+    ContractDocumentModel document = new ContractDocumentModel();
+    document.setContractId(savedContract.getId());
+    document.setTemplate(contractTemplates.save(template));
+    document.setTermsSnapshot(TermsSnapshotFixtures.oneDependent());
+    document.setStatus(ContractDocumentStatus.READY);
+    document.setPdfMediaId(1L);
+    document.setPdfSha256("a".repeat(64));
+    document.setRenderedAt(Instant.now());
+    document.setRenderJobToken("audit-job-" + index);
+    return contractDocuments.save(document).getContractId();
   }
 
-  private void createContractWithStatus(ContractStatus status, int dayOffset) {
+  private void createContractDocumentForNewLink(int index) {
+    DriverModel rowDriver = new DriverModel();
+    rowDriver.setUser(
+        saveUser("docdriver" + index + "@vanep.com", UserType.DRIVER, "doc-driver-" + index));
+    rowDriver = drivers.save(rowDriver);
+
+    ClientModel rowClient = new ClientModel();
+    rowClient.setUser(
+        saveUser("docclient" + index + "@vanep.com", UserType.CLIENT, "doc-client-" + index));
+    rowClient = clients.save(rowClient);
+
+    ClientDriverModel rowLink = new ClientDriverModel();
+    rowLink.setClient(rowClient);
+    rowLink.setDriver(rowDriver);
+    rowLink.setOrigin(LinkOrigin.CLIENT_SEARCH);
+    rowLink = links.save(rowLink);
+
+    LocalDate startsOn = LocalDate.now().plusDays(index);
+    ContractModel savedContract = new ContractModel();
+    savedContract.setClientDriver(rowLink);
+    savedContract.setStatus(ContractStatus.AWAITING_SIGNATURES);
+    savedContract.setStartsOn(startsOn);
+    savedContract.setEndsOn(startsOn.plusMonths(10));
+    savedContract.setTotalAmount(new BigDecimal("4200.00"));
+    savedContract.setInstallments(12);
+    savedContract.setDueDay(5);
+    savedContract = contracts.save(savedContract);
+
+    ContractTemplateModel template = PublishedContractTemplates.contractV1();
+    template.setVersion(100 + index);
+    ContractDocumentModel document = new ContractDocumentModel();
+    document.setContractId(savedContract.getId());
+    document.setTemplate(contractTemplates.save(template));
+    document.setTermsSnapshot(TermsSnapshotFixtures.oneDependent());
+    document.setStatus(ContractDocumentStatus.FAILED);
+    document.setFailureCode(ContractDocumentFailureCode.RENDER_FAILED);
+    document.setFailedAt(Instant.now());
+    document.setRenderJobToken("audit-failed-job-" + index);
+    contractDocuments.save(document);
+  }
+
+  private void createContract(int index) {
+    createContractReturning(index);
+  }
+
+  private ContractModel createContractReturning(int dayOffset) {
+    return createContractWithStatus(ContractStatus.AWAITING_SIGNATURES, dayOffset);
+  }
+
+  private ContractModel createContractWithStatus(ContractStatus status, int dayOffset) {
     LocalDate startsOn = LocalDate.now().plusDays(dayOffset);
     ContractModel contract = new ContractModel();
     contract.setClientDriver(link);
@@ -370,7 +524,7 @@ class NPlusOneRepositoryAuditTest {
     contract.setTotalAmount(new BigDecimal("4200.00"));
     contract.setInstallments(12);
     contract.setDueDay(5);
-    contracts.save(contract);
+    return contracts.save(contract);
   }
 
   private static void touchVehicles(List<VehicleModel> rows) {
@@ -382,9 +536,6 @@ class NPlusOneRepositoryAuditTest {
           }
           if (vehicle.getPhotoSide() != null) {
             vehicle.getPhotoSide().getToken();
-          }
-          if (vehicle.getPhotoDocument() != null) {
-            vehicle.getPhotoDocument().getToken();
           }
         });
   }
@@ -403,8 +554,8 @@ class NPlusOneRepositoryAuditTest {
           if (document.getFile() != null) {
             document.getFile().getToken();
           }
-          if (document.getReviewedBy() != null) {
-            document.getReviewedBy().getEmail();
+          if (document.getReview().getReviewedBy() != null) {
+            document.getReview().getReviewedBy().getEmail();
           }
         });
   }
@@ -422,6 +573,13 @@ class NPlusOneRepositoryAuditTest {
             assistant.getPhoto().getToken();
           }
         });
+  }
+
+  private static void touchContractPage(Page<ContractModel> page) {
+    assertThat(page.getContent()).hasSize(2);
+    assertThat(page.getTotalElements()).isGreaterThan(page.getContent().size());
+    assertThat(page.getContent()).extracting(ContractModel::getToken).doesNotHaveDuplicates();
+    touchContracts(page.getContent());
   }
 
   private static void touchContracts(List<ContractModel> rows) {

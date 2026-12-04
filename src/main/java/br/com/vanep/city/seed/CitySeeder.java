@@ -1,5 +1,6 @@
 package br.com.vanep.city.seed;
 
+import br.com.vanep.city.catalog.IbgeCityCoordinateCatalog;
 import br.com.vanep.city.model.CityModel;
 import br.com.vanep.city.repository.CityRepository;
 import br.com.vanep.state.model.StateModel;
@@ -9,6 +10,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -37,6 +39,7 @@ public class CitySeeder {
 
   public void seed() {
     JsonNode dump = readDump();
+    Map<String, IbgeCityCoordinateCatalog.Coordinate> coordinates = null;
     Set<String> existingIbgeCodes = new HashSet<>(cities.findAllIbgeCodes());
     int created = 0;
     for (JsonNode municipality : dump) {
@@ -65,6 +68,18 @@ public class CitySeeder {
       city.setIbgeCode(ibgeCode);
       city.setName(name);
       city.setState(state);
+      if (coordinates == null) {
+        coordinates = IbgeCityCoordinateCatalog.load();
+      }
+      IbgeCityCoordinateCatalog.Coordinate coordinate = coordinates.get(ibgeCode);
+      if (coordinate == null) {
+        log.warn(
+            "Seed: no coordinate for IBGE municipality {}; saving it without coordinates.",
+            ibgeCode);
+      } else {
+        city.setLatitude(coordinate.latitude());
+        city.setLongitude(coordinate.longitude());
+      }
       cities.save(city);
       existingIbgeCodes.add(ibgeCode);
       created++;

@@ -2,6 +2,7 @@ package br.com.vanep.auth.web;
 
 import br.com.vanep.auth.exception.SignupDuplicateException;
 import br.com.vanep.auth.mapper.SignupFormMapper;
+import br.com.vanep.shared.error.ApiProblemException;
 import jakarta.validation.Valid;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
@@ -106,6 +107,16 @@ public class RegistrationController {
             "duplicate",
             messages.getMessage(field.messageKey(), null, LocaleContextHolder.getLocale()));
       }
+      return formView;
+    } catch (ApiProblemException problem) {
+      Object field = problem.getBody().getProperties().get("field");
+      if (!(field instanceof String fieldName)) {
+        throw problem;
+      }
+      bindingResult.rejectValue(
+          fieldName,
+          "duplicate",
+          messages.getMessage(problem.getCode(), null, LocaleContextHolder.getLocale()));
       return formView;
     }
     return "redirect:/login?registered";

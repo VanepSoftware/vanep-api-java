@@ -1,8 +1,10 @@
 package br.com.vanep.location.exception;
 
+import br.com.vanep.shared.error.ApiProblemException;
 import java.io.Serial;
+import org.springframework.http.HttpStatus;
 
-public class UnmatchedCityException extends RuntimeException {
+public class UnmatchedCityException extends ApiProblemException {
 
   @Serial private static final long serialVersionUID = 1L;
 
@@ -11,8 +13,7 @@ public class UnmatchedCityException extends RuntimeException {
   private final String placeId;
 
   public UnmatchedCityException(String uf, String googleCityName, String placeId) {
-    super(
-        "Unmatched Google city '%s' in UF %s (placeId=%s).".formatted(googleCityName, uf, placeId));
+    super(HttpStatus.BAD_REQUEST, "location.city.unmatched");
     this.uf = uf;
     this.googleCityName = googleCityName;
     this.placeId = placeId;

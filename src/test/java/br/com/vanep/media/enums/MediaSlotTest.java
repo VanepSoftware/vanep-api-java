@@ -16,13 +16,24 @@ class MediaSlotTest {
   void documentSlotAlsoAcceptsPdf() {
     assertThat(MediaSlot.DRIVER_DOCUMENT_FILE.allows("application/pdf")).isTrue();
     assertThat(MediaSlot.DRIVER_DOCUMENT_FILE.allows("image/png")).isTrue();
+    assertThat(MediaSlot.VEHICLE_DOCUMENT_FILE.allows("application/pdf")).isTrue();
+    assertThat(MediaSlot.DRIVER_CNH_FILE.allows("application/pdf")).isTrue();
+  }
+
+  @Test
+  void theContractSlotTakesOnlyPrivatePdfs() {
+    assertThat(MediaSlot.CONTRACT_PDF.allows("application/pdf")).isTrue();
+    assertThat(MediaSlot.CONTRACT_PDF.allows("image/png")).isFalse();
+    assertThat(MediaSlot.CONTRACT_PDF.allowedMimeTypes()).containsExactly("application/pdf");
+    assertThat(MediaSlot.CONTRACT_PDF.visibility()).isEqualTo(MediaVisibility.PRIVATE);
+    assertThat(MediaSlot.CONTRACT_PDF.isDocument()).isTrue();
   }
 
   @Test
   void personalDocumentsAreNeverPublic() {
-    assertThat(MediaSlot.DRIVER_CNH_PHOTO.visibility()).isEqualTo(MediaVisibility.PRIVATE);
+    assertThat(MediaSlot.DRIVER_CNH_FILE.visibility()).isEqualTo(MediaVisibility.PRIVATE);
     assertThat(MediaSlot.DRIVER_DOCUMENT_FILE.visibility()).isEqualTo(MediaVisibility.PRIVATE);
-    assertThat(MediaSlot.VEHICLE_PHOTO_DOCUMENT.visibility()).isEqualTo(MediaVisibility.PRIVATE);
+    assertThat(MediaSlot.VEHICLE_DOCUMENT_FILE.visibility()).isEqualTo(MediaVisibility.PRIVATE);
   }
 
   @Test

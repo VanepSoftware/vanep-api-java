@@ -10,7 +10,6 @@ import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import org.junit.jupiter.api.Test;
@@ -118,7 +117,6 @@ class AssistantInviteRepositoryTest {
 
     DriverModel driver = new DriverModel();
     driver.setUser(user);
-    driver.setBasePrice(new BigDecimal("100.00"));
     return driverRepository.save(driver);
   }
 

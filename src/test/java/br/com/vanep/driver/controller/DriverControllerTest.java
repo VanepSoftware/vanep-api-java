@@ -16,7 +16,6 @@ import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -63,7 +62,7 @@ class DriverControllerTest {
     DriverModel driver = new DriverModel();
     driver.setUser(user);
     driver.setCnpj("11222333000181");
-    driver.setBasePrice(BigDecimal.valueOf(50));
+    driver.setExperienceYears(8);
     driver.setApprovalStatus(DriverApprovalStatus.APPROVED);
     driver = drivers.save(driver);
 
@@ -186,7 +185,6 @@ class DriverControllerTest {
           "bio": "Expert driver",
           "cnpj": "11222333000181",
           "experienceYears": 10,
-          "basePrice": 120.50,
           "workStartTime": "08:00:00",
           "workEndTime": "18:00:00",
           "workDays": ["Monday", "Wednesday", "Friday"],
@@ -205,9 +203,61 @@ class DriverControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.photo").doesNotExist())
         .andExpect(jsonPath("$.bio").value("Expert driver"))
-        .andExpect(jsonPath("$.basePrice").value(120.50))
+        .andExpect(jsonPath("$.basePrice").doesNotExist())
         .andExpect(jsonPath("$.workDays[0]").value("Monday"))
         .andExpect(jsonPath("$.available").value(true));
+  }
+
+  @Test
+  void updateIgnoresABasePriceSentByAnOutdatedApp() throws Exception {
+    String requestBody =
+        """
+        {
+          "bio": "Expert driver",
+          "basePrice": 120.50,
+          "available": true
+        }
+        """;
+
+    mockMvc
+        .perform(
+            put("/api/drivers/" + driverToken)
+                .with(ownerJwt())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(requestBody))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.bio").value("Expert driver"))
+        .andExpect(jsonPath("$.basePrice").doesNotExist());
+  }
+
+  @Test
+  void updateRefusesToTurnOnAnUnapprovedDriver() throws Exception {
+    DriverModel driver = drivers.findByToken(driverToken).orElseThrow();
+    driver.setApprovalStatus(DriverApprovalStatus.PENDING);
+    driver.setAvailable(false);
+    drivers.save(driver);
+
+    mockMvc
+        .perform(
+            put("/api/drivers/" + driverToken)
+                .with(ownerJwt())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {
+                      "bio": "Expert driver",
+                      "cnpj": "11222333000181",
+                      "experienceYears": 10,
+                      "workStartTime": "08:00:00",
+                      "workEndTime": "18:00:00",
+                      "workDays": ["Monday"],
+                      "waitToleranceMinutes": 15,
+                      "serviceAreas": ["Centro"],
+                      "available": true
+                    }
+                    """))
+        .andExpect(status().isUnprocessableEntity());
+    assertThat(drivers.findByToken(driverToken).orElseThrow().isAvailable()).isFalse();
   }
 
   @Test
@@ -215,7 +265,6 @@ class DriverControllerTest {
     String requestBody =
         """
         {
-          "basePrice": 150.00,
           "available": false
         }
         """;
@@ -227,7 +276,6 @@ class DriverControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(requestBody))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.basePrice").value(150.00))
         .andExpect(jsonPath("$.available").value(false));
   }
 
@@ -236,7 +284,6 @@ class DriverControllerTest {
     String requestBody =
         """
         {
-          "basePrice": -10.00,
           "available": null
         }
         """;
@@ -255,7 +302,6 @@ class DriverControllerTest {
     String requestBody =
         """
         {
-          "basePrice": 100.00,
           "available": true
         }
         """;
@@ -331,7 +377,9 @@ class DriverControllerTest {
         .andExpect(jsonPath("$.user.document").value("66666666666"))
         .andExpect(jsonPath("$.user.type").value("DRIVER"))
         .andExpect(jsonPath("$.bio").doesNotExist())
-        .andExpect(jsonPath("$.basePrice").value(50));
+        .andExpect(jsonPath("$.basePrice").doesNotExist())
+        .andExpect(jsonPath("$.ratingCount").value(0))
+        .andExpect(jsonPath("$.experienceYears").value(8));
   }
 
   @Test
@@ -375,7 +423,7 @@ class DriverControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.token").value(driverToken))
         .andExpect(jsonPath("$.available").value(true))
-        .andExpect(jsonPath("$.basePrice").value(50));
+        .andExpect(jsonPath("$.basePrice").doesNotExist());
     assertThat(drivers.findByToken(driverToken).orElseThrow().isAvailable()).isTrue();
 
     mockMvc
@@ -387,6 +435,31 @@ class DriverControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.available").value(false));
     assertThat(drivers.findByToken(driverToken).orElseThrow().isAvailable()).isFalse();
+  }
+
+  @Test
+  void updateMyAvailabilityRefusesToTurnOnAnUnapprovedDriver() throws Exception {
+    DriverModel driver = drivers.findByToken(driverToken).orElseThrow();
+    driver.setApprovalStatus(DriverApprovalStatus.PENDING);
+    driver.setAvailable(false);
+    drivers.save(driver);
+
+    mockMvc
+        .perform(
+            put("/api/drivers/me/availability")
+                .with(ownerJwt())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"available\":true}"))
+        .andExpect(status().isUnprocessableEntity());
+    assertThat(drivers.findByToken(driverToken).orElseThrow().isAvailable()).isFalse();
+
+    mockMvc
+        .perform(
+            put("/api/drivers/me/availability")
+                .with(ownerJwt())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"available\":false}"))
+        .andExpect(status().isOk());
   }
 
   @Test

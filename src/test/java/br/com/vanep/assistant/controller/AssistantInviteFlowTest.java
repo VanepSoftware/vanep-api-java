@@ -24,7 +24,6 @@ import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
-import java.math.BigDecimal;
 import java.util.Locale;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -64,6 +63,30 @@ class AssistantInviteFlowTest {
             .apply(springSecurity())
             .defaultRequest(get("/").locale(Locale.forLanguageTag("pt-BR")))
             .build();
+  }
+
+  @Test
+  void driverSeesThePendingInviteWithoutTheAccountName() throws Exception {
+    UserModel assistantUser = createAssistantUser("pendente@vanep.com");
+    createAssistant(assistantUser);
+    UserModel driverUser = createDriverUser("motorista.lista@vanep.com", "Paulo");
+    createDriver(driverUser);
+
+    mockMvc
+        .perform(
+            post("/api/assistants/invites")
+                .with(driverJwt(driverUser))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"pendente@vanep.com\"}"))
+        .andExpect(status().isCreated());
+
+    mockMvc
+        .perform(get("/api/assistants").with(driverJwt(driverUser)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(1))
+        .andExpect(jsonPath("$[0].status").value("PENDING"))
+        .andExpect(jsonPath("$[0].name").value("pendente@vanep.com"))
+        .andExpect(jsonPath("$[0].email").isEmpty());
   }
 
   @Test
@@ -232,7 +255,6 @@ class AssistantInviteFlowTest {
   private DriverModel createDriver(UserModel user) {
     DriverModel driver = new DriverModel();
     driver.setUser(user);
-    driver.setBasePrice(new BigDecimal("100.00"));
     return drivers.save(driver);
   }
 

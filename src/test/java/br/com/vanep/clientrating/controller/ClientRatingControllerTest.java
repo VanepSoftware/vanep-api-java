@@ -87,7 +87,6 @@ class ClientRatingControllerTest {
 
     driver = new DriverModel();
     driver.setUser(driverUser);
-    driver.setBasePrice(BigDecimal.valueOf(50));
     driver.setApprovalStatus(DriverApprovalStatus.APPROVED);
     driver = drivers.save(driver);
     driverToken = driver.getToken();
@@ -298,6 +297,7 @@ class ClientRatingControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(ratingBody(pendingClientToken)))
         .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("client_rating.link.never_contracted"))
         .andExpect(jsonPath("$.detail").value(message("client_rating.link.never_contracted")));
 
     assertThat(clientRatings.count()).isEqualTo(1);

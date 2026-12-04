@@ -5,7 +5,6 @@ import static org.hamcrest.Matchers.contains;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -91,7 +90,7 @@ class SignupApiControllerTest {
                 .content(
                     """
                     {"name":"Bruno","email":"bruno@vanep.com","password":"Secret@1",
-                     "document":"52998224725","basePrice":120.00,"acceptTerms":true}
+                     "document":"52998224725","acceptTerms":true}
                     """))
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.emailVerified").value(false));
@@ -129,7 +128,7 @@ class SignupApiControllerTest {
                      "document":"11111111111","acceptTerms":true}
                     """))
         .andExpect(status().isBadRequest())
-        .andExpect(jsonPath("$.code").value("validation_error"))
+        .andExpect(jsonPath("$.code").value("validation.failed"))
         .andExpect(jsonPath("$.errors[?(@.field == 'name')]").exists())
         .andExpect(
             jsonPath("$.errors[?(@.field == 'document')].message")
@@ -150,7 +149,7 @@ class SignupApiControllerTest {
                      "document":"52998224725","acceptTerms":true}
                     """))
         .andExpect(status().isBadRequest())
-        .andExpect(jsonPath("$.code").value("validation_error"))
+        .andExpect(jsonPath("$.code").value("validation.failed"))
         .andExpect(
             jsonPath("$.errors[?(@.field == 'password')].message")
                 .value(
@@ -162,7 +161,7 @@ class SignupApiControllerTest {
   }
 
   @Test
-  void driverWithoutBasePriceIsRejected() throws Exception {
+  void driverSignupIgnoresABasePriceSentByAnOutdatedApp() throws Exception {
     mockMvc
         .perform(
             post("/api/auth/signup/driver")
@@ -170,14 +169,11 @@ class SignupApiControllerTest {
                 .content(
                     """
                     {"name":"Bruno","email":"bruno@vanep.com","password":"Secret@1",
-                     "document":"52998224725","acceptTerms":true}
+                     "document":"52998224725","basePrice":120.00,"acceptTerms":true}
                     """))
-        .andExpect(status().isBadRequest())
-        .andExpect(jsonPath("$.code").value("validation_error"))
-        .andExpect(jsonPath("$.errors[?(@.field == 'basePrice')]").exists());
+        .andExpect(status().isCreated());
 
-    assertThat(users.count()).isZero();
-    verify(mail, never()).send(anyString(), anyString(), anyString(), anyMap());
+    assertThat(users.findByEmail("bruno@vanep.com")).isPresent();
   }
 
   @Test
@@ -209,7 +205,7 @@ class SignupApiControllerTest {
                      "document":"11144477735","acceptTerms":true}
                     """))
         .andExpect(status().isConflict())
-        .andExpect(jsonPath("$.code").value("email_duplicate"));
+        .andExpect(jsonPath("$.code").value("auth.signup.email.duplicate"));
 
     mockMvc
         .perform(
@@ -221,7 +217,7 @@ class SignupApiControllerTest {
                      "document":"529.982.247-25","acceptTerms":true}
                     """))
         .andExpect(status().isConflict())
-        .andExpect(jsonPath("$.code").value("document_duplicate"));
+        .andExpect(jsonPath("$.code").value("auth.signup.document.duplicate"));
 
     assertThat(users.count()).isEqualTo(1);
   }
@@ -240,7 +236,8 @@ class SignupApiControllerTest {
                      "document":"529.982.247-25","phone":"11987654321","acceptTerms":true}
                     """))
         .andExpect(status().isConflict())
-        .andExpect(jsonPath("$.code").value("email_duplicate"))
+        .andExpect(jsonPath("$.code").value("auth.signup.email.duplicate"))
+        .andExpect(jsonPath("$.field").value("email"))
         .andExpect(jsonPath("$.errors[*].field").value(contains("email", "document", "phone")));
 
     assertThat(users.count()).isEqualTo(1);
@@ -275,7 +272,8 @@ class SignupApiControllerTest {
                     {"document":"529.982.247-25","phone":"(11) 98765-4321"}
                     """))
         .andExpect(status().isConflict())
-        .andExpect(jsonPath("$.code").value("document_duplicate"))
+        .andExpect(jsonPath("$.code").value("auth.signup.document.duplicate"))
+        .andExpect(jsonPath("$.field").value("document"))
         .andExpect(jsonPath("$.errors[*].field").value(contains("document", "phone")))
         .andExpect(jsonPath("$.errors[1].message").value("Já existe uma conta com este telefone."));
 

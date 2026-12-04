@@ -218,9 +218,15 @@ class DependentRepositoryTest {
     ScheduleModel schedule = new ScheduleModel();
     schedule.addSlot(slot);
     ContractItemModel item = new ContractItemModel();
-    item.setDependent(dependent);
-    item.setSchool(school);
-    item.setPickupCity(city);
+    item.setDependentId(dependent.getId());
+    item.setSchoolId(school.getId());
+    item.setPickupCityId(city.getId());
+    item.setSnapshot(
+        new ContractItemModel.Snapshot(
+            ContractItemModel.Snapshot.CURRENT_VERSION,
+            new ContractItemModel.Snapshot.Dependent(dependent.getName(), null),
+            new ContractItemModel.Snapshot.School(school.getName()),
+            new ContractItemModel.Snapshot.Pickup(city.getName(), "SP")));
     item.setPickupStreet("Rua A");
     item.setSchedule(schedule);
     ContractModel contract = new ContractModel();
@@ -259,7 +265,6 @@ class DependentRepositoryTest {
   private DriverModel createDriver(String email, String document) {
     DriverModel model = new DriverModel();
     model.setUser(createUser(UserType.DRIVER, email, document));
-    model.setBasePrice(new BigDecimal("100.00"));
     return drivers.save(model);
   }
 

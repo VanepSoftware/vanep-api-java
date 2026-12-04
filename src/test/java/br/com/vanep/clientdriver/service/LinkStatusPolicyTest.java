@@ -57,6 +57,24 @@ class LinkStatusPolicyTest {
   }
 
   @Test
+  void aLinkWhoseOnlyContractsAwaitSignaturesStaysPending() {
+    assertThat(
+            policy.deriveStatus(
+                RelationshipStatus.PENDING,
+                List.of(ContractStatus.AWAITING_SIGNATURES, ContractStatus.AWAITING_SIGNATURES)))
+        .isEqualTo(RelationshipStatus.PENDING);
+  }
+
+  @Test
+  void aRenewalAwaitingSignaturesNextToAnEndedContractPutsTheLinkBackToPending() {
+    assertThat(
+            policy.deriveStatus(
+                RelationshipStatus.INACTIVE,
+                List.of(ContractStatus.ENDED, ContractStatus.AWAITING_SIGNATURES)))
+        .isEqualTo(RelationshipStatus.PENDING);
+  }
+
+  @Test
   void aContractAwaitingSignaturesIsInProgressButDoesNotActivateTheLink() {
     List<ContractStatus> awaiting =
         List.of(ContractStatus.ENDED, ContractStatus.AWAITING_SIGNATURES);

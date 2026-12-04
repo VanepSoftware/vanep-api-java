@@ -22,7 +22,6 @@ import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -170,7 +169,8 @@ class ClientDriverControllerTest {
                 .with(adminJwt())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(createBody(maria.getToken(), pendingDriver.getToken(), "CLIENT_SEARCH")))
-        .andExpect(status().isUnprocessableContent());
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("client_driver.driver.not_approved"));
   }
 
   @Test
@@ -183,7 +183,8 @@ class ClientDriverControllerTest {
                 .with(adminJwt())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(createBody(maria.getToken(), carlos.getToken(), "CLIENT_SEARCH")))
-        .andExpect(status().isConflict());
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("client_driver.duplicate_pair"));
   }
 
   @Test
@@ -194,7 +195,8 @@ class ClientDriverControllerTest {
                 .with(adminJwt())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(createBody("naoexiste", carlos.getToken(), "CLIENT_SEARCH")))
-        .andExpect(status().isNotFound());
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("client_driver.client.not_found"));
   }
 
   @Test
@@ -347,7 +349,6 @@ class ClientDriverControllerTest {
   private DriverModel createDriver(String email, String document) {
     DriverModel driver = new DriverModel();
     driver.setUser(createUser(UserType.DRIVER, "Motorista", email, document));
-    driver.setBasePrice(new BigDecimal("100.00"));
     driver.setApprovalStatus(DriverApprovalStatus.APPROVED);
     return drivers.save(driver);
   }

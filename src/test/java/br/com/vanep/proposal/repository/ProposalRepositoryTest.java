@@ -17,8 +17,6 @@ import br.com.vanep.dependent.repository.DependentRepository;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.proposal.enums.ProposalAdjustmentField;
-import br.com.vanep.proposal.enums.ProposalAdjustmentPolicy;
-import br.com.vanep.proposal.enums.ProposalCancellationPolicy;
 import br.com.vanep.proposal.enums.ProposalStatus;
 import br.com.vanep.proposal.model.ProposalAdjustmentModel;
 import br.com.vanep.proposal.model.ProposalItemModel;
@@ -32,6 +30,8 @@ import br.com.vanep.servicerequest.model.ServiceRequestDayModel;
 import br.com.vanep.servicerequest.model.ServiceRequestItemModel;
 import br.com.vanep.servicerequest.model.ServiceRequestModel;
 import br.com.vanep.servicerequest.repository.ServiceRequestRepository;
+import br.com.vanep.shared.enums.AdjustmentPolicy;
+import br.com.vanep.shared.enums.CancellationPolicy;
 import br.com.vanep.shared.enums.OperationShift;
 import br.com.vanep.shared.enums.RouteLeg;
 import br.com.vanep.shared.enums.SchoolShift;
@@ -124,8 +124,8 @@ class ProposalRepositoryTest {
 
     assertThat(found.getVehicleId()).isEqualTo(vehicle.getId());
     assertThat(found.getServiceRequest().getId()).isEqualTo(request.getId());
-    assertThat(found.getAdjustmentPolicy()).isEqualTo(ProposalAdjustmentPolicy.NONE);
-    assertThat(found.getCancellationPolicy()).isEqualTo(ProposalCancellationPolicy.NOTICE_30_DAYS);
+    assertThat(found.getAdjustmentPolicy()).isEqualTo(AdjustmentPolicy.NONE);
+    assertThat(found.getCancellationPolicy()).isEqualTo(CancellationPolicy.NOTICE_30_DAYS);
     assertThat(found.getItems())
         .extracting(item -> item.getDependentId(), item -> item.getSchedule().getSlots().size())
         .containsExactlyInAnyOrder(tuple(lucas.getId(), 2), tuple(ana.getId(), 1));
@@ -500,8 +500,8 @@ class ProposalRepositoryTest {
     proposal.setInstallments(12);
     proposal.setDueDay(5);
     proposal.setEnrollmentFee(new BigDecimal("100.00"));
-    proposal.setAdjustmentPolicy(ProposalAdjustmentPolicy.NONE);
-    proposal.setCancellationPolicy(ProposalCancellationPolicy.NOTICE_30_DAYS);
+    proposal.setAdjustmentPolicy(AdjustmentPolicy.NONE);
+    proposal.setCancellationPolicy(CancellationPolicy.NOTICE_30_DAYS);
     proposal.setVehicleId(vehicle.getId());
     proposal.setSnapshot(
         new ProposalModel.Snapshot(
@@ -612,7 +612,6 @@ class ProposalRepositoryTest {
   private DriverModel createDriver(String email, String document) {
     DriverModel model = new DriverModel();
     model.setUser(createUser(UserType.DRIVER, email, document));
-    model.setBasePrice(new BigDecimal("100.00"));
     return drivers.save(model);
   }
 

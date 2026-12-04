@@ -28,7 +28,6 @@ import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
-import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
@@ -97,7 +96,6 @@ class DriverServiceAreaControllerTest {
 
     DriverModel driver = new DriverModel();
     driver.setUser(driverUser);
-    driver.setBasePrice(BigDecimal.valueOf(50));
     driver.setApprovalStatus(DriverApprovalStatus.APPROVED);
     drivers.save(driver);
 
@@ -238,7 +236,9 @@ class DriverServiceAreaControllerTest {
                 .with(as(driverUid))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(tooMany))
-        .andExpect(status().isBadRequest());
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("validation.failed"))
+        .andExpect(jsonPath("$.errors[0].code").value("driver_service_area.areas.too_many"));
 
     BDDMockito.then(places).shouldHaveNoInteractions();
   }
@@ -282,7 +282,8 @@ class DriverServiceAreaControllerTest {
                 .with(as(driverUid))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body("brasilia-inteira")))
-        .andExpect(status().isBadRequest());
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("driver_service_area.district_required"));
 
     assertThat(areas.count()).isZero();
   }
@@ -398,7 +399,9 @@ class DriverServiceAreaControllerTest {
                 .with(as(driverUid))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"areas\":[]}"))
-        .andExpect(status().isBadRequest());
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("validation.failed"))
+        .andExpect(jsonPath("$.errors[0].code").value("driver_service_area.areas.required"));
   }
 
   @Test

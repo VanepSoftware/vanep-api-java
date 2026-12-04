@@ -3,13 +3,14 @@ package br.com.vanep.vehicle.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.lenient;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.unlinkedpassenger.repository.UnlinkedPassengerRepository;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
@@ -25,9 +26,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.context.MessageSource;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 @ExtendWith(MockitoExtension.class)
 class VehicleServiceTest {
@@ -37,7 +36,6 @@ class VehicleServiceTest {
   @Mock private DriverRepository driverRepository;
   @Mock private UserRepository userRepository;
   @Mock private VehicleMapper mapper;
-  @Mock private MessageSource messages;
 
   @InjectMocks private VehicleService service;
 
@@ -47,9 +45,6 @@ class VehicleServiceTest {
 
   @BeforeEach
   void setUp() {
-    lenient()
-        .when(messages.getMessage(any(), any(), any()))
-        .thenAnswer(invocation -> invocation.getArgument(0));
     user = new UserModel();
     user.setId(1L);
     user.setType(UserType.DRIVER);
@@ -72,15 +67,46 @@ class VehicleServiceTest {
     when(vehicleRepository.existsByPlate("ABC1D23")).thenReturn(true);
 
     assertThatThrownBy(() -> service.create(request, "driver@vanep.com"))
-        .isInstanceOf(ResponseStatusException.class)
-        .satisfies(
-            e -> {
-              ResponseStatusException ex = (ResponseStatusException) e;
-              assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-              assertThat(ex.getReason()).contains("vehicle.plate.duplicate");
+        .isInstanceOfSatisfying(
+            ApiProblemException.class,
+            problem -> {
+              assertThat(problem.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+              assertThat(problem.getMessageKey()).isEqualTo("vehicle.plate.duplicate");
             });
 
     verify(vehicleRepository, never()).save(any(VehicleModel.class));
+  }
+
+  @Test
+  void aPlateWithAHyphenIsStoredWithoutIt() {
+    when(userRepository.findByEmail("driver@vanep.com")).thenReturn(Optional.of(user));
+    when(driverRepository.findByUserId(1L)).thenReturn(Optional.of(driver));
+    when(vehicleRepository.save(any(VehicleModel.class))).thenAnswer(inv -> inv.getArgument(0));
+    VehicleRequestDTO hyphenated =
+        new VehicleRequestDTO("driver-token-123", "ABC-1D23", "Ford", "Transit", 2022, "White", 15);
+
+    service.create(hyphenated, "driver@vanep.com");
+
+    verify(vehicleRepository).existsByPlate("ABC1D23");
+    verify(vehicleRepository).save(argThat(vehicle -> "ABC1D23".equals(vehicle.getPlate())));
+  }
+
+  @Test
+  void theSamePlateWithoutTheHyphenIsADuplicate() {
+    when(userRepository.findByEmail("driver@vanep.com")).thenReturn(Optional.of(user));
+    when(driverRepository.findByUserId(1L)).thenReturn(Optional.of(driver));
+    when(vehicleRepository.existsByPlate("ABC1D23")).thenReturn(true);
+    VehicleRequestDTO hyphenated =
+        new VehicleRequestDTO("driver-token-123", "ABC-1D23", "Ford", "Transit", 2022, "White", 15);
+
+    assertThatThrownBy(() -> service.create(hyphenated, "driver@vanep.com"))
+        .isInstanceOf(ApiProblemException.class);
+  }
+
+  @Test
+  void normalizingRemovesHyphensAndSpacesAndUppercases() {
+    assertThat(VehicleService.normalizePlate(" abc-1d23 ")).isEqualTo("ABC1D23");
+    assertThat(VehicleService.normalizePlate(null)).isNull();
   }
 
   @Test
@@ -109,12 +135,11 @@ class VehicleServiceTest {
     when(vehicleRepository.findByToken("veh-123")).thenReturn(Optional.of(activeVehicle));
 
     assertThatThrownBy(() -> service.restore("veh-123"))
-        .isInstanceOf(ResponseStatusException.class)
-        .satisfies(
-            e -> {
-              ResponseStatusException ex = (ResponseStatusException) e;
+        .isInstanceOfSatisfying(
+            ApiProblemException.class,
+            ex -> {
               assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-              assertThat(ex.getReason()).contains("vehicle.already_active");
+              assertThat(ex.getCode()).isEqualTo("vehicle.already_active");
             });
 
     verify(vehicleRepository, never()).restoreByToken(any());
@@ -141,10 +166,12 @@ class VehicleServiceTest {
     VehicleModel vehicle = new VehicleModel();
     vehicle.setId(30L);
     vehicle.setToken("veh-123");
+    vehicle.setDriver(driver);
     when(vehicleRepository.findByToken("veh-123")).thenReturn(Optional.of(vehicle));
 
     service.delete("veh-123");
 
+    verify(driverRepository).lockById(driver.getId());
     verify(unlinkedPassengers).clearVehicleId(30L);
     verify(vehicleRepository).delete(vehicle);
   }

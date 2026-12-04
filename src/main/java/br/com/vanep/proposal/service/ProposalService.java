@@ -4,13 +4,20 @@ import br.com.vanep.address.model.AddressModel;
 import br.com.vanep.address.repository.AddressRepository;
 import br.com.vanep.client.model.ClientModel;
 import br.com.vanep.client.repository.ClientRepository;
+import br.com.vanep.clientdriver.repository.ClientDriverRepository;
+import br.com.vanep.contract.dto.ContractGenerationRequestDTO;
 import br.com.vanep.contract.enums.ContractTermsViolation;
+import br.com.vanep.contract.model.ContractModel;
+import br.com.vanep.contract.repository.ContractRepository;
+import br.com.vanep.contract.service.ContractGenerationService;
 import br.com.vanep.contract.service.ContractTermsPolicy;
 import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.dependent.repository.DependentRepository;
 import br.com.vanep.dependent.repository.DependentSchoolDayRepository;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.proposal.dto.PendingCredentialResponseDTO;
+import br.com.vanep.proposal.dto.ProposalAcceptRequestDTO;
 import br.com.vanep.proposal.dto.ProposalAdjustmentRequestDTO;
 import br.com.vanep.proposal.dto.ProposalCreateRequestDTO;
 import br.com.vanep.proposal.dto.ProposalDeclineRequestDTO;
@@ -23,11 +30,17 @@ import br.com.vanep.proposal.model.ProposalAdjustmentModel;
 import br.com.vanep.proposal.model.ProposalModel;
 import br.com.vanep.proposal.repository.ProposalAdjustmentRepository;
 import br.com.vanep.proposal.repository.ProposalRepository;
+import br.com.vanep.schedule.dto.ScheduleSlotRequestDTO;
+import br.com.vanep.schedule.model.ScheduleModel;
 import br.com.vanep.schedule.service.ScheduleService;
+import br.com.vanep.schooltransportcredential.dto.SchoolTransportCredentialsDTO;
+import br.com.vanep.schooltransportcredential.enums.CredentialRequirement;
+import br.com.vanep.schooltransportcredential.service.SchoolTransportCredentialService;
 import br.com.vanep.servicerequest.enums.ServiceRequestStatus;
 import br.com.vanep.servicerequest.model.ServiceRequestModel;
 import br.com.vanep.servicerequest.repository.ServiceRequestRepository;
 import br.com.vanep.servicerequest.service.ServiceRequestService;
+import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.service.UserService;
@@ -36,6 +49,7 @@ import br.com.vanep.vehicle.repository.VehicleRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -46,16 +60,12 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.context.MessageSource;
-import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Limit;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class ProposalService {
@@ -74,6 +84,10 @@ public class ProposalService {
   private final DependentSchoolDayRepository schoolDays;
   private final AddressRepository addresses;
   private final VehicleRepository vehicles;
+  private final SchoolTransportCredentialService credentials;
+  private final ContractGenerationService contractGeneration;
+  private final ContractRepository contracts;
+  private final ClientDriverRepository links;
   private final ScheduleService schedules;
   private final ContractTermsPolicy termsPolicy;
   private final ProposalAcceptancePolicy acceptancePolicy;
@@ -81,7 +95,6 @@ public class ProposalService {
   private final ProposalMapper mapper;
   private final TransactionTemplate transactions;
   private final ApplicationEventPublisher events;
-  private final MessageSource messages;
 
   public ProposalService(
       ProposalRepository proposals,
@@ -94,14 +107,17 @@ public class ProposalService {
       DependentSchoolDayRepository schoolDays,
       AddressRepository addresses,
       VehicleRepository vehicles,
+      SchoolTransportCredentialService credentials,
+      ContractGenerationService contractGeneration,
+      ContractRepository contracts,
+      ClientDriverRepository links,
       ScheduleService schedules,
       ContractTermsPolicy termsPolicy,
       ProposalAcceptancePolicy acceptancePolicy,
       ProposalSlotsPolicy slotsPolicy,
       ProposalMapper mapper,
       TransactionTemplate transactions,
-      ApplicationEventPublisher events,
-      MessageSource messages) {
+      ApplicationEventPublisher events) {
     this.proposals = proposals;
     this.adjustments = adjustments;
     this.requests = requests;
@@ -112,6 +128,10 @@ public class ProposalService {
     this.schoolDays = schoolDays;
     this.addresses = addresses;
     this.vehicles = vehicles;
+    this.credentials = credentials;
+    this.contractGeneration = contractGeneration;
+    this.contracts = contracts;
+    this.links = links;
     this.schedules = schedules;
     this.termsPolicy = termsPolicy;
     this.acceptancePolicy = acceptancePolicy;
@@ -119,7 +139,6 @@ public class ProposalService {
     this.mapper = mapper;
     this.transactions = transactions;
     this.events = events;
-    this.messages = messages;
   }
 
   @Transactional
@@ -133,6 +152,8 @@ public class ProposalService {
     Map<String, Long> requestedIds = requireItemsCoveringTheRequest(request, body.items());
     ensureOnlyRequestedLegs(request, requestedIds, body.items());
     VehicleModel vehicle = requireOwnActiveVehicle(driver, body.vehicleToken());
+    ensureSchoolTransportCredentials(driver, vehicle);
+    ensureDriverAddress(driver);
     // Read before the request row is locked, so a version sent meanwhile makes the writes miss.
     Optional<ProposalModel> current =
         proposals.findByClientDriverIdAndStatus(
@@ -171,14 +192,19 @@ public class ProposalService {
     ServiceRequestModel request =
         requests
             .findByTokenAndClientId(requestToken, client.getId())
-            .orElseThrow(() -> notFound("service_request.not_found"));
+            .orElseThrow(() -> ApiProblemException.notFound("service_request.not_found"));
     List<ProposalModel> chain = proposals.findChainByServiceRequestId(request.getId());
     Related related = relatedTo(request, chain);
     return chain.stream()
         .map(
             proposal ->
                 mapper.toClientResponse(
-                    proposal, request, related.dependentTokens(), related.adjustmentsOf(proposal)))
+                    proposal,
+                    request,
+                    related.dependentTokens(),
+                    related.adjustmentsOf(proposal),
+                    related.contractTokenOf(proposal),
+                    pendingCredentialsOf(proposal)))
         .toList();
   }
 
@@ -197,20 +223,27 @@ public class ProposalService {
                     request,
                     related.dependentTokens(),
                     related.adjustmentsOf(proposal),
-                    vehicleTokens.get(proposal.getVehicleId())))
+                    vehicleTokens.get(proposal.getVehicleId()),
+                    related.contractTokenOf(proposal),
+                    pendingCredentialsOf(proposal)))
         .toList();
   }
 
   @Transactional
-  public ProposalResponseDTO accept(String callerUid, String token) {
+  public ProposalResponseDTO accept(
+      String callerUid, String token, ProposalAcceptRequestDTO consent) {
     Instant now = Instant.now();
     ClientModel client = requireCallerClient(callerUid);
     ProposalModel proposal = requireOfClient(client, token);
+    ensureChildDataConsent(consent);
     ensureCurrent(proposal);
     if (!proposal.getValidUntil().isAfter(now)) {
-      throw conflict("proposal.expired");
+      throw ApiProblemException.conflict("proposal.expired");
     }
-    ensureStillHolds(proposal, requireRequestWithItems(proposal));
+    ensureClientAddress(client);
+    SchoolTransportCredentialsDTO credentials =
+        ensureStillHolds(proposal, requireRequestWithItems(proposal));
+    ContractGenerationRequestDTO generation = generationRequestOf(proposal, credentials, now);
 
     ensureChanged(
         requests.updateStatus(
@@ -219,7 +252,12 @@ public class ProposalService {
             ServiceRequestStatus.CONVERTED),
         "proposal.not_current");
     ensureChanged(proposals.accept(proposal.getId(), now), "proposal.not_current");
-    events.publishEvent(new ProposalEvent.Accepted(token, driverUidOf(proposal)));
+    ContractModel contract = contractGeneration.generate(generation);
+    ensureChanged(
+        proposals.recordResultingContract(proposal.getId(), contract.getId()),
+        "proposal.not_current");
+    events.publishEvent(
+        new ProposalEvent.Accepted(token, driverUidOf(proposal), contract.getToken()));
     return toClientResponse(requireOfClient(client, token));
   }
 
@@ -247,7 +285,7 @@ public class ProposalService {
     ClientModel client = requireCallerClient(callerUid);
     ProposalModel proposal = requireOfClient(client, token);
     if (!StringUtils.hasText(body.suggestedValue()) && !StringUtils.hasText(body.note())) {
-      throw unprocessableContent("proposal.adjustment.empty");
+      throw ApiProblemException.unprocessable("proposal.adjustment.empty");
     }
     ensureCurrent(proposal);
 
@@ -284,7 +322,7 @@ public class ProposalService {
               closeAndReopenRequest(
                   proposals.findById(id).orElseThrow(), ProposalStatus.EXPIRED, now));
       return true;
-    } catch (ResponseStatusException changedMeanwhile) {
+    } catch (ApiProblemException changedMeanwhile) {
       log.debug("Proposal {} changed before it expired; skipped.", id);
       return false;
     } catch (RuntimeException unexpected) {
@@ -303,12 +341,37 @@ public class ProposalService {
         "proposal.not_current");
   }
 
+  // The contract qualifies the driver by their personal address, which the onboarding leaves
+  // optional.
+  void ensureDriverAddress(DriverModel driver) {
+    if (driver.getUser().getAddressId() == null) {
+      throw ApiProblemException.unprocessable("proposal.driver_address_required");
+    }
+  }
+
+  // A document awaiting Vanep's review does not hold the proposal back; the accept waits for it.
+  void ensureSchoolTransportCredentials(DriverModel driver, VehicleModel vehicle) {
+    Set<CredentialRequirement> awaitingDriver =
+        credentialsOf(driver.getId(), vehicle.getId()).awaitingDriver();
+    if (!awaitingDriver.isEmpty()) {
+      throw ApiProblemException.unprocessable("proposal.credentials.invalid")
+          .withProperty(
+              "failedCredentials",
+              awaitingDriver.stream().sorted().map(requirement -> requirement.name()).toList());
+    }
+  }
+
+  SchoolTransportCredentialsDTO credentialsOf(Long driverId, Long vehicleId) {
+    return credentials.findCredentials(
+        driverId, vehicleId, SchoolTransportCredentialService.today());
+  }
+
   void ensureRequestTakesProposals(ServiceRequestModel request, Instant now) {
     boolean open = ServiceRequestStatus.OPEN_STATUSES.contains(request.getStatus());
     boolean overdue =
         request.getStatus() == ServiceRequestStatus.OPEN && !request.getExpiresAt().isAfter(now);
     if (!open || overdue) {
-      throw conflict("proposal.request.not_open");
+      throw ApiProblemException.conflict("proposal.request.not_open");
     }
   }
 
@@ -317,7 +380,7 @@ public class ProposalService {
         .validate(body.startsOn(), body.endsOn(), body.totalAmount(), body.installments())
         .ifPresent(
             violation -> {
-              throw unprocessableContent(messageKey(violation));
+              throw ApiProblemException.unprocessable(messageKey(violation));
             });
   }
 
@@ -341,10 +404,10 @@ public class ProposalService {
     boolean sameDependents =
         offered.size() == idsByToken.size() && Set.copyOf(offered).equals(idsByToken.keySet());
     if (!sameDependents) {
-      throw unprocessableContent("proposal.items.mismatch");
+      throw ApiProblemException.unprocessable("proposal.items.mismatch");
     }
     if (dependents.findAllById(requestedIds).size() < requestedIds.size()) {
-      throw unprocessableContent("proposal.item.dependent_unavailable");
+      throw ApiProblemException.unprocessable("proposal.item.dependent_unavailable");
     }
     return idsByToken;
   }
@@ -354,7 +417,7 @@ public class ProposalService {
       Map<String, Long> requestedIds,
       List<ProposalItemRequestDTO> items) {
     if (!slotsPolicy.offersOnlyRequestedLegs(request, requestedIds, items)) {
-      throw unprocessableContent("proposal.slots.not_requested");
+      throw ApiProblemException.unprocessable("proposal.slots.not_requested");
     }
   }
 
@@ -363,7 +426,7 @@ public class ProposalService {
         .findByToken(vehicleToken)
         .filter(vehicle -> vehicle.isActive())
         .filter(vehicle -> vehicle.getDriver().getId().equals(driver.getId()))
-        .orElseThrow(() -> notFound("proposal.vehicle.not_found"));
+        .orElseThrow(() -> ApiProblemException.notFound("proposal.vehicle.not_found"));
   }
 
   ProposalModel newProposal(
@@ -406,11 +469,14 @@ public class ProposalService {
     try {
       return write.get();
     } catch (DataIntegrityViolationException concurrentVersion) {
-      throw conflict("proposal.sent_conflict");
+      throw ApiProblemException.conflict("proposal.sent_conflict");
     }
   }
 
-  void ensureStillHolds(ProposalModel proposal, ServiceRequestModel request) {
+  SchoolTransportCredentialsDTO ensureStillHolds(
+      ProposalModel proposal, ServiceRequestModel request) {
+    // The link before the dependents, the order the admin's contract creation takes.
+    links.lockByToken(proposal.getClientDriver().getToken());
     List<Long> dependentIds =
         request.getItems().stream().map(item -> item.getDependentId()).toList();
     List<DependentModel> current = dependents.lockByIdIn(dependentIds);
@@ -420,6 +486,8 @@ public class ProposalService {
             addresses.findAllById(
                 current.stream().map(dependent -> dependent.getAddressId()).toList()),
             address -> address.getId());
+    SchoolTransportCredentialsDTO credentials =
+        credentialsOf(proposal.getClientDriver().getDriver().getId(), proposal.getVehicleId());
     boolean changed =
         !acceptancePolicy
             .findChanges(
@@ -432,19 +500,81 @@ public class ProposalService {
                 proposal.getClientDriver().getDriver())
             .isEmpty();
     if (changed) {
-      throw conflict("proposal.accept.stale");
+      throw ApiProblemException.conflict("proposal.accept.stale");
     }
+    if (!credentials.satisfied()) {
+      throw ApiProblemException.conflict("proposal.accept.driver_pending");
+    }
+    return credentials;
+  }
+
+  // The contract qualifies the client by their personal address, which they may clear after
+  // sending the request.
+  void ensureClientAddress(ClientModel client) {
+    if (client.getUser().getAddressId() == null) {
+      throw ApiProblemException.unprocessable("proposal.accept.client_address_required");
+    }
+  }
+
+  void ensureChildDataConsent(ProposalAcceptRequestDTO request) {
+    if (request == null || !Boolean.TRUE.equals(request.childDataConsent())) {
+      throw ApiProblemException.badRequest("proposal.accept.consent_required")
+          .withProperty("field", "childDataConsent");
+    }
+  }
+
+  ContractGenerationRequestDTO generationRequestOf(
+      ProposalModel proposal, SchoolTransportCredentialsDTO credentials, Instant acceptedAt) {
+    ProposalModel.Snapshot.Vehicle offered = proposal.getSnapshot().vehicle();
+    return new ContractGenerationRequestDTO(
+        proposal.getClientDriver().getToken(),
+        proposal.getStartsOn(),
+        proposal.getEndsOn(),
+        proposal.getTotalAmount(),
+        proposal.getInstallments(),
+        proposal.getDueDay(),
+        proposal.getEnrollmentFee(),
+        proposal.getAdjustmentPolicy(),
+        proposal.getCancellationPolicy(),
+        proposal.getVehicleId(),
+        new ContractGenerationRequestDTO.Vehicle(
+            offered.plate(),
+            offered.brand(),
+            offered.model(),
+            offered.manufactureYear(),
+            offered.color(),
+            offered.capacity()),
+        proposal.getItems().stream()
+            .sorted(Comparator.comparing(item -> item.getId()))
+            .map(
+                item ->
+                    new ContractGenerationRequestDTO.Item(
+                        item.getDependentId(), slotsOf(item.getSchedule())))
+            .toList(),
+        credentials.credentials(),
+        new ContractGenerationRequestDTO.Proposal(
+            proposal.getToken(), proposal.getVersion(), acceptedAt),
+        acceptedAt);
+  }
+
+  List<ScheduleSlotRequestDTO> slotsOf(ScheduleModel schedule) {
+    return schedule.getSlots().stream()
+        .map(
+            slot ->
+                new ScheduleSlotRequestDTO(
+                    slot.getWeekday(), slot.getLeg(), slot.getShift(), slot.getPickupTime()))
+        .toList();
   }
 
   void ensureCurrent(ProposalModel proposal) {
     if (proposal.getStatus() != ProposalStatus.SENT) {
-      throw conflict("proposal.not_current");
+      throw ApiProblemException.conflict("proposal.not_current");
     }
   }
 
   void ensureChanged(int changedRows, String key) {
     if (changedRows == 0) {
-      throw conflict(key);
+      throw ApiProblemException.conflict(key);
     }
   }
 
@@ -460,7 +590,12 @@ public class ProposalService {
     ServiceRequestModel request = requireRequestWithItems(proposal);
     Related related = relatedTo(request, List.of(proposal));
     return mapper.toClientResponse(
-        proposal, request, related.dependentTokens(), related.adjustmentsOf(proposal));
+        proposal,
+        request,
+        related.dependentTokens(),
+        related.adjustmentsOf(proposal),
+        related.contractTokenOf(proposal),
+        pendingCredentialsOf(proposal));
   }
 
   ProposalResponseDTO toDriverResponse(ProposalModel proposal) {
@@ -471,7 +606,18 @@ public class ProposalService {
         request,
         related.dependentTokens(),
         related.adjustmentsOf(proposal),
-        vehicleTokensOf(List.of(proposal)).get(proposal.getVehicleId()));
+        vehicleTokensOf(List.of(proposal)).get(proposal.getVehicleId()),
+        related.contractTokenOf(proposal),
+        pendingCredentialsOf(proposal));
+  }
+
+  // Only the proposal still open to an accept waits for the driver's credentials.
+  List<PendingCredentialResponseDTO> pendingCredentialsOf(ProposalModel proposal) {
+    if (proposal.getStatus() != ProposalStatus.SENT) {
+      return List.of();
+    }
+    return mapper.toPendingCredentials(
+        credentialsOf(proposal.getClientDriver().getDriver().getId(), proposal.getVehicleId()));
   }
 
   Map<Long, String> vehicleTokensOf(List<ProposalModel> loaded) {
@@ -499,13 +645,26 @@ public class ProposalService {
                     loaded.stream().map(proposal -> proposal.getId()).toList())
                 .stream()
                 .collect(Collectors.groupingBy(adjustment -> adjustment.getProposalId()));
-    return new Related(tokens, adjustmentsByProposal);
+    return new Related(tokens, adjustmentsByProposal, contractTokensOf(loaded));
+  }
+
+  Map<Long, String> contractTokensOf(List<ProposalModel> loaded) {
+    List<Long> contractIds =
+        loaded.stream()
+            .map(proposal -> proposal.getResultingContractId())
+            .filter(id -> id != null)
+            .toList();
+    if (contractIds.isEmpty()) {
+      return Map.of();
+    }
+    return contracts.findTokensByIdIn(contractIds).stream()
+        .collect(Collectors.toMap(row -> row.getId(), row -> row.getToken()));
   }
 
   ServiceRequestModel requireRequestWithItems(ProposalModel proposal) {
     return requests.findWithItemsByIdIn(List.of(proposal.getServiceRequest().getId())).stream()
         .findFirst()
-        .orElseThrow(() -> notFound("service_request.not_found"));
+        .orElseThrow(() -> ApiProblemException.notFound("service_request.not_found"));
   }
 
   <K, V> Map<K, V> indexBy(Collection<V> values, Function<V, K> key) {
@@ -516,54 +675,45 @@ public class ProposalService {
     UserModel caller = users.requireByTokenAndType(callerUid, UserType.CLIENT);
     return clients
         .findByUserId(caller.getId())
-        .orElseThrow(() -> notFound("client.profile.not_found"));
+        .orElseThrow(() -> ApiProblemException.notFound("client.profile.not_found"));
   }
 
   DriverModel requireCallerDriver(String callerUid) {
     UserModel caller = users.requireByTokenAndType(callerUid, UserType.DRIVER);
     return drivers
         .findByUserId(caller.getId())
-        .orElseThrow(() -> notFound("user.driver_profile.not_found"));
+        .orElseThrow(() -> ApiProblemException.notFound("user.driver_profile.not_found"));
   }
 
   ServiceRequestModel requireRequestOfDriver(DriverModel driver, String requestToken) {
     return requests
         .findByTokenAndDriverId(requestToken, driver.getId())
-        .orElseThrow(() -> notFound("service_request.not_found"));
+        .orElseThrow(() -> ApiProblemException.notFound("service_request.not_found"));
   }
 
   ProposalModel requireOfClient(ClientModel client, String token) {
     return proposals
         .findByTokenAndClientId(token, client.getId())
-        .orElseThrow(() -> notFound("proposal.not_found"));
+        .orElseThrow(() -> ApiProblemException.notFound("proposal.not_found"));
   }
 
   ProposalModel requireOfDriver(DriverModel driver, String token) {
     return proposals
         .findByTokenAndDriverId(token, driver.getId())
-        .orElseThrow(() -> notFound("proposal.not_found"));
-  }
-
-  ResponseStatusException notFound(String key) {
-    return new ResponseStatusException(HttpStatus.NOT_FOUND, message(key));
-  }
-
-  ResponseStatusException conflict(String key) {
-    return new ResponseStatusException(HttpStatus.CONFLICT, message(key));
-  }
-
-  ResponseStatusException unprocessableContent(String key) {
-    return new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, message(key));
-  }
-
-  String message(String key) {
-    return messages.getMessage(key, null, LocaleContextHolder.getLocale());
+        .orElseThrow(() -> ApiProblemException.notFound("proposal.not_found"));
   }
 
   record Related(
-      Map<Long, String> dependentTokens, Map<Long, List<ProposalAdjustmentModel>> adjustments) {
+      Map<Long, String> dependentTokens,
+      Map<Long, List<ProposalAdjustmentModel>> adjustments,
+      Map<Long, String> contractTokens) {
     List<ProposalAdjustmentModel> adjustmentsOf(ProposalModel proposal) {
       return adjustments.getOrDefault(proposal.getId(), List.of());
+    }
+
+    String contractTokenOf(ProposalModel proposal) {
+      Long contractId = proposal.getResultingContractId();
+      return contractId == null ? null : contractTokens.get(contractId);
     }
   }
 }

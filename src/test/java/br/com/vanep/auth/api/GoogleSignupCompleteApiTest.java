@@ -60,7 +60,7 @@ class GoogleSignupCompleteApiTest {
   @Test
   void aClientIsCreatedVerifiedAndLinkedToGoogle() throws Exception {
     mockMvc
-        .perform(complete(issuedTicket(), "CLIENT", VALID_CPF, null))
+        .perform(complete(issuedTicket(), "CLIENT", VALID_CPF))
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.email").value(EMAIL))
         .andExpect(jsonPath("$.emailVerified").value(true));
@@ -76,9 +76,7 @@ class GoogleSignupCompleteApiTest {
 
   @Test
   void aDriverIsCreatedPending() throws Exception {
-    mockMvc
-        .perform(complete(issuedTicket(), "DRIVER", VALID_CPF, "150.00"))
-        .andExpect(status().isCreated());
+    mockMvc.perform(complete(issuedTicket(), "DRIVER", VALID_CPF)).andExpect(status().isCreated());
 
     UserModel created = users.findByEmail(EMAIL).orElseThrow();
     assertThat(drivers.findByUserId(created.getId()).orElseThrow().getApprovalStatus())
@@ -86,41 +84,31 @@ class GoogleSignupCompleteApiTest {
   }
 
   @Test
-  void aDriverWithoutBasePriceIsRejected() throws Exception {
-    mockMvc
-        .perform(complete(issuedTicket(), "DRIVER", VALID_CPF, null))
-        .andExpect(status().isBadRequest())
-        .andExpect(jsonPath("$.code").value("validation_error"));
-
-    assertThat(users.count()).isZero();
-  }
-
-  @Test
   void anAdminTypeIsRejectedAndLeavesTheTicketUnused() throws Exception {
     String ticket = issuedTicket();
 
     mockMvc
-        .perform(complete(ticket, "ADMIN", VALID_CPF, null))
+        .perform(complete(ticket, "ADMIN", VALID_CPF))
         .andExpect(status().isBadRequest())
-        .andExpect(jsonPath("$.code").value("validation_error"));
+        .andExpect(jsonPath("$.code").value("validation.failed"));
 
     assertThat(users.count()).isZero();
-    mockMvc.perform(complete(ticket, "CLIENT", VALID_CPF, null)).andExpect(status().isCreated());
+    mockMvc.perform(complete(ticket, "CLIENT", VALID_CPF)).andExpect(status().isCreated());
   }
 
   @Test
   void anUnknownExpiredOrUsedTicketCreatesNothing() throws Exception {
     mockMvc
-        .perform(complete("never-issued", "CLIENT", VALID_CPF, null))
+        .perform(complete("never-issued", "CLIENT", VALID_CPF))
         .andExpect(status().isBadRequest())
-        .andExpect(jsonPath("$.code").value("invalid_signup_ticket"));
+        .andExpect(jsonPath("$.code").value("auth.error.invalid_signup_ticket"));
 
     String ticket = issuedTicket();
-    mockMvc.perform(complete(ticket, "CLIENT", VALID_CPF, null)).andExpect(status().isCreated());
+    mockMvc.perform(complete(ticket, "CLIENT", VALID_CPF)).andExpect(status().isCreated());
     mockMvc
-        .perform(complete(ticket, "CLIENT", "52998224725", null))
+        .perform(complete(ticket, "CLIENT", "52998224725"))
         .andExpect(status().isBadRequest())
-        .andExpect(jsonPath("$.code").value("invalid_signup_ticket"));
+        .andExpect(jsonPath("$.code").value("auth.error.invalid_signup_ticket"));
 
     assertThat(users.count()).isEqualTo(1);
   }
@@ -131,9 +119,9 @@ class GoogleSignupCompleteApiTest {
     persistUserWith(EMAIL, "52998224725");
 
     mockMvc
-        .perform(complete(ticket, "CLIENT", VALID_CPF, null))
+        .perform(complete(ticket, "CLIENT", VALID_CPF))
         .andExpect(status().isConflict())
-        .andExpect(jsonPath("$.code").value("email_duplicate"));
+        .andExpect(jsonPath("$.code").value("auth.signup.email.duplicate"));
 
     assertThat(users.count()).isEqualTo(1);
   }
@@ -144,15 +132,14 @@ class GoogleSignupCompleteApiTest {
     persistUserWith("someone.else@vanep.com", VALID_CPF);
 
     mockMvc
-        .perform(complete(ticket, "CLIENT", "390.533.447-05", null))
+        .perform(complete(ticket, "CLIENT", "390.533.447-05"))
         .andExpect(status().isConflict())
-        .andExpect(jsonPath("$.code").value("document_duplicate"));
+        .andExpect(jsonPath("$.code").value("auth.signup.document.duplicate"));
 
     assertThat(users.findByEmail(EMAIL)).isEmpty();
   }
 
-  private RequestBuilder complete(String ticket, String type, String document, String basePrice) {
-    String basePriceField = basePrice == null ? "" : ",\"basePrice\":" + basePrice;
+  private RequestBuilder complete(String ticket, String type, String document) {
     return post("/api/auth/signup/complete")
         .contentType(MediaType.APPLICATION_JSON)
         .content(
@@ -162,9 +149,7 @@ class GoogleSignupCompleteApiTest {
                 + type
                 + "\",\"document\":\""
                 + document
-                + "\",\"acceptTerms\":true"
-                + basePriceField
-                + "}");
+                + "\",\"acceptTerms\":true}");
   }
 
   private void persistUserWith(String email, String document) {

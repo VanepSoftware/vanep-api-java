@@ -46,7 +46,6 @@ public class DependentMapper {
         model.getPhone(),
         model.getEmail(),
         model.isSelf(),
-        model.isDefaultDependent(),
         school,
         address,
         model.getCreatedAt(),

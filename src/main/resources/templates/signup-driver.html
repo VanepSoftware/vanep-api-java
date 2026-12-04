@@ -63,16 +63,6 @@
 
 
           <div class="field">
-            <label for="basePrice">Valor base (R$)</label>
-            <input id="basePrice" type="number" step="0.01" min="0" th:field="*{basePrice}" />
-            <div
-              class="form-error"
-              th:if="${#fields.hasErrors('basePrice')}"
-              th:errors="*{basePrice}"
-            ></div>
-          </div>
-
-          <div class="field">
             <label for="phone">Telefone</label>
             <input id="phone" type="text" th:field="*{phone}" placeholder="(00) 00000-0000" />
             <div

@@ -4,6 +4,7 @@ import static br.com.vanep.proposal.controller.ProposalControllerFixtures.propos
 import static br.com.vanep.proposal.controller.ProposalControllerFixtures.proposalItemBody;
 import static br.com.vanep.servicerequest.controller.ServiceRequestControllerFixtures.as;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -15,10 +16,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import br.com.vanep.client.model.ClientModel;
 import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.schooltransportcredential.SchoolTransportCredentialFixtures;
+import br.com.vanep.schooltransportcredential.service.SchoolTransportCredentialService;
 import br.com.vanep.servicerequest.controller.ServiceRequestControllerFixtures;
 import br.com.vanep.trip.service.TripService;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.vehicle.model.VehicleModel;
+import br.com.vanep.vehicle.repository.VehicleRepository;
+import br.com.vanep.vehicledocument.enums.VehicleDocumentType;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -56,6 +61,7 @@ class DriverProposalControllerTest {
   private MockMvc mockMvc;
   private ServiceRequestControllerFixtures fixtures;
   private ProposalControllerFixtures proposalFixtures;
+  private SchoolTransportCredentialFixtures credentials;
   private ClientModel ana;
   private DriverModel carlos;
   private UserModel carlosUser;
@@ -68,6 +74,7 @@ class DriverProposalControllerTest {
     mockMvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
     fixtures = new ServiceRequestControllerFixtures(context);
     proposalFixtures = new ProposalControllerFixtures(context);
+    credentials = new SchoolTransportCredentialFixtures(context);
     ana = fixtures.createReadyClient("Ana Souza", "ana@vanep.com", "11144477735");
     carlos = fixtures.createAvailableDriver("Carlos Lima", "carlos@vanep.com", "52998224725");
     carlosUser = carlos.getUser();
@@ -119,6 +126,8 @@ class DriverProposalControllerTest {
             .andExpect(jsonPath("$.totalAmount").value(4200.00))
             .andExpect(jsonPath("$.vehicle.plate").value("VAN1A23"))
             .andExpect(jsonPath("$.vehicle.token").value(van.getToken()))
+            .andExpect(jsonPath("$.awaitingCredentials").value(false))
+            .andExpect(jsonPath("$.pendingCredentials").isEmpty())
             .andExpect(jsonPath("$.items[0].dependentToken").value(lucas.getToken()))
             .andExpect(jsonPath("$.items[0].dependentName").doesNotExist())
             .andExpect(jsonPath("$.items[0].dependentFirstName").value("Lucas"))
@@ -208,6 +217,7 @@ class DriverProposalControllerTest {
             postJson(chainOf(requestToken), bodyFor(van.getToken(), lucas, marina))
                 .with(as(carlosUser)))
         .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("proposal.items.mismatch"))
         .andExpect(jsonPath("$.detail").value(message("proposal.items.mismatch")));
     assertThat(proposalStatuses()).isEmpty();
   }
@@ -242,6 +252,104 @@ class DriverProposalControllerTest {
                 .with(as(carlosUser)))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.detail").value(message("proposal.vehicle.not_found")));
+    assertThat(proposalStatuses()).isEmpty();
+  }
+
+  @Test
+  void refusesAVanWithoutSchoolTransportCredentialsNamingWhatFailed() throws Exception {
+    VehicleModel bare = new VehicleModel();
+    bare.setDriver(carlos);
+    bare.setPlate("BAR3E45");
+    bare.setBrand("Fiat");
+    bare.setModel("Ducato");
+    bare.setManufactureYear(2021);
+    bare.setColor("Prata");
+    bare.setCapacity(12);
+    VehicleModel undocumented = context.getBean(VehicleRepository.class).save(bare);
+
+    mockMvc
+        .perform(
+            postJson(chainOf(requestToken), bodyFor(undocumented.getToken(), lucas))
+                .with(as(carlosUser)))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("proposal.credentials.invalid"))
+        .andExpect(jsonPath("$.detail").value(message("proposal.credentials.invalid")))
+        .andExpect(
+            jsonPath("$.failedCredentials")
+                .value(
+                    contains(
+                        "VEHICLE_REGISTRATION",
+                        "VEHICLE_INSPECTION",
+                        "SCHOOL_VEHICLE_AUTHORIZATION")));
+    assertThat(proposalStatuses()).isEmpty();
+    assertThat(requestStatus()).isEqualTo("OPEN");
+  }
+
+  @Test
+  void refusesADriverWithoutPersonalAddress() throws Exception {
+    jdbc.update("update users set address_id = null where id = ?", carlosUser.getId());
+
+    mockMvc
+        .perform(postJson(chainOf(requestToken), validBody()).with(as(carlosUser)))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("proposal.driver_address_required"))
+        .andExpect(jsonPath("$.detail").value(message("proposal.driver_address_required")));
+    assertThat(proposalStatuses()).isEmpty();
+    assertThat(requestStatus()).isEqualTo("OPEN");
+  }
+
+  @Test
+  void sendsWhileTheInspectionAwaitsReviewAndListsItAsPending() throws Exception {
+    credentials.sendForReview(van, VehicleDocumentType.VEHICLE_INSPECTION);
+
+    mockMvc
+        .perform(postJson(chainOf(requestToken), validBody()).with(as(carlosUser)))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.awaitingCredentials").value(true))
+        .andExpect(jsonPath("$.pendingCredentials.length()").value(1))
+        .andExpect(jsonPath("$.pendingCredentials[0].requirement").value("VEHICLE_INSPECTION"))
+        .andExpect(jsonPath("$.pendingCredentials[0].inReview").value(true));
+    assertThat(proposalStatuses()).containsExactly("SENT");
+    assertThat(requestStatus()).isEqualTo("ANSWERED");
+    mockMvc
+        .perform(get(REQUESTS).with(as(carlosUser)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.content[0].currentProposal.awaitingCredentials").value(true))
+        .andExpect(
+            jsonPath("$.content[0].currentProposal.pendingCredentials[0].requirement")
+                .value("VEHICLE_INSPECTION"))
+        .andExpect(
+            jsonPath("$.content[0].currentProposal.pendingCredentials[0].inReview").value(true));
+  }
+
+  @Test
+  void refusesAVanWhoseInspectionWasRejectedNamingOnlyTheInspection() throws Exception {
+    jdbc.update(
+        "update vehicle_document set status = 'REJECTED' where vehicle_id = ? and document_type ="
+            + " 'VEHICLE_INSPECTION'",
+        van.getId());
+
+    mockMvc
+        .perform(postJson(chainOf(requestToken), validBody()).with(as(carlosUser)))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("proposal.credentials.invalid"))
+        .andExpect(jsonPath("$.failedCredentials").value(contains("VEHICLE_INSPECTION")));
+    assertThat(proposalStatuses()).isEmpty();
+    assertThat(requestStatus()).isEqualTo("OPEN");
+  }
+
+  @Test
+  void refusesAnyVanWhenTheDriversCourseExpired() throws Exception {
+    jdbc.update(
+        "update driver_document set expires_at = ? where driver_id = ? and document_type ="
+            + " 'SCHOOL_DRIVER_COURSE'",
+        SchoolTransportCredentialService.today().minusDays(1),
+        carlos.getId());
+
+    mockMvc
+        .perform(postJson(chainOf(requestToken), validBody()).with(as(carlosUser)))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.failedCredentials").value(contains("SCHOOL_DRIVER_COURSE")));
     assertThat(proposalStatuses()).isEmpty();
   }
 
