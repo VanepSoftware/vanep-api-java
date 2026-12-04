@@ -53,6 +53,11 @@ Before refusing a sent contract, the system MUST reconcile it with the provider 
 - **WHEN** both parties signed at the provider, no webhook arrived yet and the driver refuses
 - **THEN** the response is 409 with code `contract.refusal.already_signed` and the contract becomes `SIGNED`
 
+#### Scenario: The sending answer was lost and both already signed
+
+- **WHEN** Vanep does not know the provider document because the sending answer was lost, both parties signed it and one of them refuses
+- **THEN** the response is 409 with code `contract.refusal.already_signed` and the contract is not cancelled
+
 #### Scenario: The provider is down
 
 - **WHEN** a party refuses a sent contract and the provider does not answer

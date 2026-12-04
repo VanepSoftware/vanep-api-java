@@ -23,6 +23,12 @@ When the provider reports the document finished, reconciliation MUST wait one mi
 - **THEN** the contract is `SIGNED`, `signature.status` is `SIGNED`, the client–driver link is `ACTIVE`
 - **AND** the signed PDF and the PAdES PDF are stored privately
 
+#### Scenario: A final file cannot be downloaded
+
+- **WHEN** both parties signed and every attempt of the job to download a final file fails
+- **THEN** the contract stays `AWAITING_SIGNATURES` with both signature times filled and an error is logged
+- **AND** the next sweep tries again
+
 ### Requirement: The parties can open the signed contract
 
 `GET /api/contracts/{token}/document/signed` MUST return the signed PDF to the parties of the contract and to callers with `show_contract`. `signature.signedPdfSha256` MUST be filled once the signed PDF is stored and null before that. The original PDF MUST stay available at its current route. The PAdES PDF MUST NOT be served by any route.

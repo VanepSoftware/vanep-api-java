@@ -56,13 +56,18 @@ Every document MUST be created with `sandbox` set from `AUTENTIQUE_SANDBOX`, and
 
 ### Requirement: Signing can be switched off
 
-With `VANEP_SIGNATURE_ENABLED=false` (the default), the system MUST behave as in phase 3: no contract is sent for signature, the signature link and the refusal answer 409 `contract.signature.disabled`, and the admin can still move a generated contract to `SIGNED`. With it on, the application MUST refuse to start without the API token, and with the `prod` profile it MUST also refuse to start without the webhook secret.
+With `VANEP_SIGNATURE_ENABLED=false` (the default), the system MUST behave as in phase 3: no contract is sent for signature, the signature link and the refusal answer 409 `contract.signature.disabled`, the admin can still move a generated contract to `SIGNED`, and cancelling a contract that was never sent changes its status without notifying anyone. With it on, the application MUST refuse to start without the API token, and with the `prod` profile it MUST also refuse to start without the webhook secret.
 
 #### Scenario: Disabled signing keeps the admin path
 
 - **WHEN** signing is off and a generated contract's document becomes `READY`
 - **THEN** nothing is sent to the provider
 - **AND** the admin `PATCH` to `SIGNED` succeeds as before
+
+#### Scenario: Disabled signing keeps the admin cancellation quiet
+
+- **WHEN** signing is off and an admin cancels a generated contract that was never sent
+- **THEN** the contract is `CANCELLED`, with no `cancelReason`, and nobody is notified
 
 #### Scenario: Enabled signing needs its secrets
 

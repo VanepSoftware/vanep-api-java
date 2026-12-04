@@ -20,7 +20,12 @@ Autentique tells Vanep about signatures through webhooks that may arrive twice, 
 
 ### Requirement: Without a secret, unsigned events are accepted outside production
 
-When `AUTENTIQUE_WEBHOOK_SECRETS` is empty, which is only allowed outside the `prod` profile, the webhook MUST accept events without the `x-autentique-signature` header. Such events MUST only trigger a reconciliation, which reads the document state from the provider, so a forged event never changes a contract.
+When `AUTENTIQUE_WEBHOOK_SECRETS` is empty, which is only allowed outside the `prod` profile, the webhook MUST accept events without the `x-autentique-signature` header. Such events MUST only trigger a reconciliation, which reads the document state from the provider, so a forged event never changes a contract. With the `prod` profile and no secret, every event MUST get 401 and change nothing, even with signing off.
+
+#### Scenario: Production without a secret
+
+- **WHEN** the application runs with the `prod` profile, signing off and no webhook secret, and an event arrives
+- **THEN** the response is 401 and no event is recorded nor job enqueued
 
 #### Scenario: Local development on the free plan
 
@@ -34,7 +39,7 @@ When `AUTENTIQUE_WEBHOOK_SECRETS` is empty, which is only allowed outside the `p
 
 ### Requirement: Each event is recorded once and processed asynchronously
 
-For a valid event of type `signature.accepted`, `signature.rejected`, `document.finished` or `signature.delivery_failed`, the system MUST record the provider, event id, event type, provider document id and reception time, enqueue the reconciliation of that document in the same transaction, and answer 200. An event id already recorded MUST be answered 200 without enqueuing anything. The full payload MUST NOT be stored.
+For a valid event of type `signature.accepted`, `signature.rejected`, `document.finished` or `signature.delivery_failed`, the system MUST record the provider, event id, event type, provider document id and reception time, enqueue the reconciliation of that document in the same transaction, and answer 200. An event id already recorded MUST be answered 200 without enqueuing anything. The full payload MUST NOT be stored. The answer MUST NOT wait for a reconciliation in progress.
 
 #### Scenario: The same event twice
 
@@ -49,7 +54,7 @@ For a valid event of type `signature.accepted`, `signature.rejected`, `document.
 #### Scenario: A failed e-mail delivery
 
 - **WHEN** a valid `signature.delivery_failed` event arrives for a sent contract
-- **THEN** the contract document records when the delivery failed
+- **THEN** the answer is 200 and, after the job runs, the contract document records when the delivery failed
 
 ### Requirement: Events that are not ours are ignored
 

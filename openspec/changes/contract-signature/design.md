@@ -108,7 +108,8 @@ Com `false`, vale o comportamento da fase 3:
 - nenhum envio é enfileirado;
 - a rota do link responde 409 `contract.signature.disabled`;
 - o `PATCH` do admin para `SIGNED` continua liberado;
-- a recusa pelo app e os prazos de assinatura não rodam, porque não há link enviado.
+- a recusa pelo app e os prazos de assinatura não rodam, porque não há link enviado;
+- o admin cancela um contrato nunca enviado como na fase 3, sem desfecho gravado nem aviso. Um contrato enviado antes de a assinatura ser desligada ainda passa pelo cancelamento do D10, para o documento ser bloqueado.
 
 Com `true`, vale tudo desta change. O dev local e o QA ligam; produção liga quando tiver a conta, o Profissional e a VAN-98.
 
@@ -178,7 +179,7 @@ O link é o `short_link` da resposta do `createDocument`, guardado no envio. Ler
 
 1. **Confere o HMAC** SHA-256 do corpo cru com cada segredo de `AUTENTIQUE_WEBHOOK_SECRETS` (lista separada por vírgula, um por endpoint cadastrado; vale se bater com qualquer um), comparado em tempo constante (`MessageDigest.isEqual`) com `x-autentique-signature`. Sem cabeçalho ou com HMAC errado: 401, sem gravar nada.
 
-   **Sem segredo configurado, o webhook é aceito sem assinatura** (decidido em 03/12/2026). A tela de cadastro de endpoint da Autentique marca "Authentication" como recurso do plano Pro, então o plano gratuito pode mandar os webhooks sem o cabeçalho. Isso só é permitido fora de produção: o guard derruba a subida com o profile `prod` e o segredo vazio (D3).
+   **Sem segredo configurado, o webhook é aceito sem assinatura** (decidido em 03/12/2026). A tela de cadastro de endpoint da Autentique marca "Authentication" como recurso do plano Pro, então o plano gratuito pode mandar os webhooks sem o cabeçalho. Isso só é permitido fora de produção: com o profile `prod` e o segredo vazio, o webhook responde 401, e o guard derruba a subida se a assinatura estiver ligada (D3).
 
    O risco é pequeno porque o webhook não traz nada em que a API confie (D7): ele só dispara a reconciliação, que lê o estado do documento na Autentique com a nossa chave. Um webhook falso custa no máximo uma consulta (R$ 0,001) e não muda nenhum contrato. Com o segredo configurado, a assinatura volta a ser exigida. **Respondido em 03/12/2026:** o plano gratuito assina os webhooks, com um segredo por endpoint, e a Autentique exige dois endpoints (abaixo). Por isso a variável é uma lista. O caso sem segredo fica como reserva para quem rodar a API sem cadastrar endpoint.
 2. **Lê só o necessário:** `event.id`, `event.type`, `event.data.object`, o id do documento (`data.id` quando o objeto é `document`, `data.document` quando é `signature`) e o `sandbox` do documento, quando vier.
@@ -192,7 +193,7 @@ O payload inteiro **não** é guardado: ele traz CPF, IP e geolocalização de q
 
 **Dois endpoints no painel, com a mesma URL:** a Autentique não deixa um endpoint misturar eventos de assinatura e de documento. Um fica com `signature.accepted`, `signature.rejected` e `signature.delivery_failed`; o outro, com `document.finished`. Para a API é uma rota só, e o `event.id` único cobre o resto. Cada endpoint tem o seu segredo de HMAC; os dois vão em `AUTENTIQUE_WEBHOOK_SECRETS`.
 
-**Eventos escutados no painel (S12):** `signature.accepted`, `signature.rejected`, `document.finished` e `signature.delivery_failed`. Os três primeiros só disparam a reconciliação. O `delivery_failed` também grava `signature_delivery_failed_at` no documento e loga `WARN contract_signature_delivery_failed`. O app é o canal principal, e não há ação de produto nesta fase.
+**Eventos escutados no painel (S12):** `signature.accepted`, `signature.rejected`, `document.finished` e `signature.delivery_failed`. Os três primeiros só disparam a reconciliação. O `delivery_failed` também loga `WARN contract_signature_delivery_failed`, e o job da reconciliação grava `signature_delivery_failed_at` no documento. A rota não escreve no documento, porque uma reconciliação em andamento o mantém travado enquanto consulta a Autentique. O app é o canal principal, e não há ação de produto nesta fase.
 
 **Rejeitado: processar o payload direto na requisição.** A Autentique pede 2xx rápido, e um evento fora de ordem obrigaria a juntar estado de vários payloads. A reconciliação lê o estado inteiro de uma vez.
 
@@ -214,6 +215,8 @@ O payload inteiro **não** é guardado: ele traz CPF, IP e geolocalização de q
 7. Marca os eventos do documento como processados.
 
 **Por que esperar 1 min:** a API da Autentique não diz quando os arquivos finais já trazem a última assinatura, e um arquivo incompleto guardado não teria volta. No teste real de 04/12/2026, eles já estavam completos segundos depois, mas uma amostra não prova que é sempre assim. As assinaturas são gravadas na hora; só o `SIGNED` leva cerca de 1 min.
+
+**Arquivo final que não baixa:** o contrato continua `AWAITING_SIGNATURES`, porque um contrato assinado sem os arquivos guardados não teria prova. A varredura tenta de novo (D9). Quando as tentativas de um job de reconciliação ou de cancelamento no provedor acabam, o log `ERROR` avisa quem opera.
 
 **Idempotência:**
 - cada escrita é condicional;
@@ -256,6 +259,8 @@ O payload inteiro **não** é guardado: ele traz CPF, IP e geolocalização de q
 - quem está recusando já assinou: 409 `contract.refusal.already_signed`;
 - as duas partes já assinaram: a recusa responde 409 `contract.refusal.already_signed`, e o contrato vira `SIGNED` em até 1 min (D7);
 - a Autentique não respondeu: 503 `contract.signature.provider_unavailable`, nada muda, e o app pede para tentar de novo.
+
+**Envio sem resposta:** se o envio foi pedido e a Vanep ainda não sabe o id do documento, a API procura pelo token do contrato (`findByReference`, D4). Se as duas partes já assinaram um documento achado, a recusa responde o mesmo 409, e o reenvio adota esse documento. Se ninguém terminou de assinar, a recusa segue. O cancelamento do admin (D10) faz a mesma consulta.
 
 A reconciliação roda na própria transação, antes da transação da recusa: assim, a recusa negada não desfaz a assinatura que acabou de ser gravada.
 

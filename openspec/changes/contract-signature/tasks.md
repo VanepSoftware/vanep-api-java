@@ -100,6 +100,7 @@
 - [ ] 4.2 Testes do webhook (spec `contract-signature-webhook`):
     - **HMAC:** com dois segredos configurados, evento assinado com qualquer um passa; certo passa e errado ou ausente dá 401 sem gravar; sem segredo (fora de `prod`), o evento sem cabeçalho é aceito e só dispara a reconciliação;
     - **token:** um `Authorization` vencido não atrapalha;
+    - **produção sem segredo:** 401 sem gravar, mesmo com a assinatura desligada;
     - **duplicado:** o mesmo evento duas vezes dá um registro e um job;
     - **ignorados:** tipo fora da lista e sandbox trocado;
     - **`delivery_failed`:** grava a data;
@@ -110,6 +111,7 @@
     - **vaga tomada:** dois contratos do mesmo dependente, o segundo a terminar cai com `SLOT_TAKEN` e guarda os arquivos;
     - **contrato fechado ou desconhecido:** não muda nada;
     - **ordem trocada:** `finished` antes do `accepted` dá o mesmo resultado;
+    - **arquivo final que não baixa:** o contrato não vira `SIGNED`, as assinaturas ficam gravadas e o log `ERROR` avisa;
     - **documento reaproveitado no envio (D4):** enfileira a reconciliação, porque alguém pode já ter assinado;
     - **idempotência:** rodar duas vezes não baixa de novo;
     - **PDF assinado:** o responsável, o motorista e o admin abrem; outra pessoa recebe 403; antes das duas assinaturas, 409 `contract.signature.not_signed`; o PDF original continua igual; nenhuma rota entrega o PAdES.
@@ -138,6 +140,7 @@
     - **quem já assinou** recebe 409, mesmo quando o aviso da Autentique ainda não chegou, e a assinatura fica gravada;
     - **as duas partes já assinaram** sem o aviso chegar: a recusa dá 409 e o contrato vira `SIGNED`;
     - **Autentique fora do ar:** 503 e nada muda;
+    - **envio sem resposta:** com o documento já assinado pelas duas partes na Autentique, a recusa e o cancelamento do admin dão 409;
     - **fora de `AWAITING_SIGNATURES`:** 409;
     - **com a assinatura desligada:** 409 `disabled`;
     - **efeito:** cancela, enfileira o cancelamento no provedor e publica `Cancelled`;
