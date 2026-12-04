@@ -45,6 +45,7 @@ O que existe hoje e importa aqui:
 public interface ContractSignatureGateway {
   SignatureEnvelope create(SignatureRequest request);              // PDF + 2 signatários em ordem
   List<SignatureEnvelope> findByReference(String reference);       // documentos já criados para o contrato
+  String createSignUrl(String providerDocumentId, String signatureId); // link de quem ainda não tem
   SignatureEnvelopeState find(String providerDocumentId);          // estado atual
   void cancel(String providerDocumentId);                          // documento pendente
   byte[] download(String providerDocumentId, SignedFileKind kind); // SIGNED_PDF | PADES
@@ -52,7 +53,7 @@ public interface ContractSignatureGateway {
 ```
 
 - `SignatureRequest`: `reference` (o token do contrato), nome do documento, mensagem, bytes do PDF, signatários em ordem (`Signer(email, name, cpf)`) e `deadlineAt`.
-- `SignatureEnvelope`: `providerDocumentId`, `sandbox`, se ainda pode ser assinado, e por signatário, em ordem, o `email`, o `signatureId` e o `signUrl`.
+- `SignatureEnvelope`: `providerDocumentId`, `sandbox`, se ainda pode ser assinado, e por signatário, em ordem, o `email`, o `signatureId` e o `signUrl`, nulo enquanto o link não foi gerado.
 - `SignatureEnvelopeState`: por signatário, `signedAt` e `rejectedAt` (anuláveis); `finished` quando todos assinaram; `deleted` quando o documento não existe mais.
 
 Os records ficam no pacote `signature` e não citam a Autentique. A implementação `AutentiqueSignatureGateway` é o único lugar com GraphQL, multipart e nomes de campo do provedor.
@@ -127,7 +128,7 @@ Um `ContractSignatureDispatchListener` ouve `ContractDocumentEvent.Ready` com `@
    - os ids e os links das duas assinaturas;
    - `signature_sent_at`.
 
-**De onde vem o link:** o `create` não devolve link para quem assina por e-mail (D13). O adaptador chama `createLinkToSignature` uma vez para cada signatário, antes de gravar. Se essa chamada falhar, a nova tentativa acha o documento pela busca abaixo e gera só os links que faltam.
+**De onde vem o link:** o `create` não devolve link para quem assina por e-mail (D13). Antes de gravar, o handler chama `gateway.createSignUrl` (`createLinkToSignature` na Autentique) para cada signatário sem link, no documento recém-criado ou no reaproveitado. Se essa chamada falhar, a nova tentativa acha o documento pela busca abaixo e gera só os links que faltam. A Autentique também gera link para quem já assinou, então os dois links são sempre gravados.
 
 **Nunca dois documentos para o mesmo contrato.** Se a resposta do `create` se perder (timeout, ou o worker morrer antes do commit), o documento existe na Autentique e a Vanep não sabe. A Autentique já mandou o link por e-mail, então a família poderia assinar um documento que a API ignora. A Autentique não documenta chave de idempotência, id externo nem busca por nome. Por isso, antes de todo `create`, o handler chama `gateway.findByReference(contractToken)`, que lista os documentos e compara o token completo no nome:
 
@@ -377,7 +378,7 @@ Cada tipo leva `contractToken` nos dados do push. O app ainda não navega pelo t
 - enums por `check (... in (...))`, como a fase 3 fez com o `status`.
 
 **Índices:**
-- único parcial `(signature_provider, signature_provider_document_id) where signature_provider_document_id is not null`, que é a busca de toda reconciliação;
+- único parcial `(signature_provider_document_id, signature_provider) where signature_provider_document_id is not null`, que é a busca de toda reconciliação;
 - parcial `(signature_sent_at) where signature_sent_at is not null and cancel_reason is null and signature_finished_at is null`, para a varredura.
 
 A varredura filtra também pelo status do contrato no `join`.
