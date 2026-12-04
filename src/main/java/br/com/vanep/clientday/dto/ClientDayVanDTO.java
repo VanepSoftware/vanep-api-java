@@ -3,6 +3,7 @@ package br.com.vanep.clientday.dto;
 import br.com.vanep.shared.enums.OperationShift;
 import java.time.LocalTime;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
  * One van the client's children ride today: a driver and a shift. The vehicle is the driver's main
@@ -19,11 +20,11 @@ import java.util.List;
 public record ClientDayVanDTO(
     String driverToken,
     String driverName,
-    String vehicleModel,
-    String plate,
+    @Nullable String vehicleModel,
+    @Nullable String plate,
     OperationShift shift,
-    LocalTime departureTime,
+    @Nullable LocalTime departureTime,
     List<ClientDayRiderDTO> riders,
-    LocalTime boardingStart,
-    LocalTime boardingEnd,
-    LocalTime schoolDeparture) {}
+    @Nullable LocalTime boardingStart,
+    @Nullable LocalTime boardingEnd,
+    @Nullable LocalTime schoolDeparture) {}

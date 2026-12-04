@@ -12,8 +12,10 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -35,7 +37,7 @@ public class PushNotificationService {
           MessagingErrorCode.INTERNAL,
           MessagingErrorCode.QUOTA_EXCEEDED);
 
-  private final FirebaseMessaging messaging;
+  private final @Nullable FirebaseMessaging messaging;
   private final DeviceTokenService devices;
 
   public PushNotificationService(
@@ -60,7 +62,7 @@ public class PushNotificationService {
       String title,
       String body,
       Map<String, String> data,
-      List<String> onlyFcmTokens) {
+      @Nullable List<String> onlyFcmTokens) {
     if (!isEnabled()) {
       return List.of();
     }
@@ -86,7 +88,7 @@ public class PushNotificationService {
   }
 
   // A retry targets the devices that failed before, minus any removed meanwhile.
-  List<String> findTargetTokens(Long userId, List<String> onlyFcmTokens) {
+  List<String> findTargetTokens(Long userId, @Nullable List<String> onlyFcmTokens) {
     List<String> registered = devices.findFcmTokensOf(userId);
     if (onlyFcmTokens == null) {
       return registered;
@@ -96,7 +98,7 @@ public class PushNotificationService {
 
   BatchResponse sendBatch(Long userId, List<Message> messages) {
     try {
-      return messaging.sendEach(messages);
+      return Objects.requireNonNull(messaging).sendEach(messages);
     } catch (FirebaseMessagingException batchFailure) {
       throw new PushDeliveryException(userId, batchFailure);
     }

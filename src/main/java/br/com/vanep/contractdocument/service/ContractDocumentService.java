@@ -38,6 +38,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -264,7 +265,7 @@ public class ContractDocumentService {
     return address;
   }
 
-  String approvedCnhCategoryOf(DriverModel driver) {
+  @Nullable String approvedCnhCategoryOf(DriverModel driver) {
     return cnhs.findByDriverIdAndSupersededAtIsNull(driver.getId()).stream()
         .filter(cnh -> cnh.getReview().getStatus() == DocumentStatus.APPROVED)
         .map(cnh -> cnh.getCategory())

@@ -43,6 +43,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -294,12 +295,12 @@ public class ClientDayService {
    * First pickup of the driver's whole route in the shift today, so the family sees when the van
    * leaves; falls back to the family's own first pickup.
    */
-  private LocalTime departureOf(
+  private @Nullable LocalTime departureOf(
       DriverModel driver,
       OperationShift shift,
       LocalDate today,
-      LocalTime boardingStart,
-      LocalTime schoolDeparture) {
+      @Nullable LocalTime boardingStart,
+      @Nullable LocalTime schoolDeparture) {
     RouteLeg leg = boardingStart != null ? RouteLeg.OUTBOUND : RouteLeg.RETURN;
     return passengerService.findPassengers(driver, today, shift).stream()
         .filter(passenger -> passenger.leg() == leg)
@@ -316,7 +317,7 @@ public class ClientDayService {
         .findFirst();
   }
 
-  private static LocalTime earliest(List<RiderSlot> slots, RouteLeg leg) {
+  private static @Nullable LocalTime earliest(List<RiderSlot> slots, RouteLeg leg) {
     return slots.stream()
         .filter(slot -> slot.leg() == leg)
         .map(RiderSlot::pickupTime)
@@ -350,5 +351,5 @@ public class ClientDayService {
   }
 
   private record RiderSlot(
-      String dependentToken, String dependentName, RouteLeg leg, LocalTime pickupTime) {}
+      @Nullable String dependentToken, String dependentName, RouteLeg leg, LocalTime pickupTime) {}
 }

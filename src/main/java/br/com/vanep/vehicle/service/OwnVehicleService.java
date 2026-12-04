@@ -4,6 +4,7 @@ import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.vehicle.model.VehicleModel;
 import br.com.vanep.vehicle.repository.VehicleRepository;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,7 +18,7 @@ public class OwnVehicleService {
   }
 
   @Transactional(readOnly = true)
-  public Long findOwnVehicleId(DriverModel driver, String vehicleToken) {
+  public @Nullable Long findOwnVehicleId(DriverModel driver, String vehicleToken) {
     if (vehicleToken == null) {
       return null;
     }

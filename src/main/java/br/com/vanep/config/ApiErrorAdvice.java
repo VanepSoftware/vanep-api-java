@@ -5,6 +5,7 @@ import br.com.vanep.media.service.MediaFileService;
 import br.com.vanep.shared.document.model.DocumentSubmission;
 import br.com.vanep.shared.error.ApiProblemException;
 import jakarta.servlet.http.HttpServletRequest;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.TypeMismatchException;
@@ -61,7 +62,7 @@ public class ApiErrorAdvice extends ResponseEntityExceptionHandler {
   }
 
   @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
-  public ResponseEntity<Object> handleOptimisticLockingFailure(
+  public @Nullable ResponseEntity<Object> handleOptimisticLockingFailure(
       ObjectOptimisticLockingFailureException exception, WebRequest request) {
     ApiProblemException conflict =
         ApiProblemException.conflict(
@@ -79,7 +80,7 @@ public class ApiErrorAdvice extends ResponseEntityExceptionHandler {
   }
 
   @Override
-  protected ResponseEntity<Object> handleMaxUploadSizeExceededException(
+  protected @Nullable ResponseEntity<Object> handleMaxUploadSizeExceededException(
       MaxUploadSizeExceededException exception,
       HttpHeaders headers,
       HttpStatusCode status,
@@ -89,7 +90,7 @@ public class ApiErrorAdvice extends ResponseEntityExceptionHandler {
   }
 
   @Override
-  protected ResponseEntity<Object> handleMethodArgumentNotValid(
+  protected @Nullable ResponseEntity<Object> handleMethodArgumentNotValid(
       MethodArgumentNotValidException exception,
       HttpHeaders headers,
       HttpStatusCode status,
@@ -99,7 +100,7 @@ public class ApiErrorAdvice extends ResponseEntityExceptionHandler {
   }
 
   @ExceptionHandler(AccessDeniedException.class)
-  public ResponseEntity<Object> handleAccessDenied(
+  public @Nullable ResponseEntity<Object> handleAccessDenied(
       AccessDeniedException exception, HttpServletRequest httpRequest, WebRequest request) {
     if (!isApiRequest(httpRequest)) {
       throw exception;
@@ -108,7 +109,7 @@ public class ApiErrorAdvice extends ResponseEntityExceptionHandler {
   }
 
   @ExceptionHandler(Exception.class)
-  public ResponseEntity<Object> handleUnexpected(
+  public @Nullable ResponseEntity<Object> handleUnexpected(
       Exception exception, HttpServletRequest httpRequest, WebRequest request) throws Exception {
     if (!isApiRequest(httpRequest)) {
       throw exception;
@@ -122,9 +123,9 @@ public class ApiErrorAdvice extends ResponseEntityExceptionHandler {
   }
 
   @Override
-  protected ResponseEntity<Object> handleExceptionInternal(
+  protected @Nullable ResponseEntity<Object> handleExceptionInternal(
       Exception exception,
-      Object body,
+      @Nullable Object body,
       HttpHeaders headers,
       HttpStatusCode statusCode,
       WebRequest request) {
@@ -136,7 +137,7 @@ public class ApiErrorAdvice extends ResponseEntityExceptionHandler {
     return response;
   }
 
-  private ResponseEntity<Object> handleProblem(
+  private @Nullable ResponseEntity<Object> handleProblem(
       Exception exception, HttpStatus status, String key, WebRequest request) {
     ProblemDetail problem =
         ProblemDetail.forStatusAndDetail(status, resolveMessage(key, status.getReasonPhrase()));
@@ -197,7 +198,7 @@ public class ApiErrorAdvice extends ResponseEntityExceptionHandler {
     };
   }
 
-  private String resolveMessage(String key, String fallback) {
+  private @Nullable String resolveMessage(String key, @Nullable String fallback) {
     MessageSource messages = getMessageSource();
     if (messages == null) {
       return fallback;

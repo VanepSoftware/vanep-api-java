@@ -52,11 +52,13 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -361,7 +363,7 @@ public class ProposalService {
     }
   }
 
-  SchoolTransportCredentialsDTO credentialsOf(Long driverId, Long vehicleId) {
+  SchoolTransportCredentialsDTO credentialsOf(Long driverId, @Nullable Long vehicleId) {
     return credentials.findCredentials(
         driverId, vehicleId, SchoolTransportCredentialService.today());
   }
@@ -549,7 +551,7 @@ public class ProposalService {
             .map(
                 item ->
                     new ContractGenerationRequestDTO.Item(
-                        item.getDependentId(), slotsOf(item.getSchedule())))
+                        Objects.requireNonNull(item.getDependentId()), slotsOf(item.getSchedule())))
             .toList(),
         credentials.credentials(),
         new ContractGenerationRequestDTO.Proposal(
@@ -582,7 +584,7 @@ public class ProposalService {
     return proposal.getClientDriver().getDriver().getUser().getToken();
   }
 
-  String reasonOf(ProposalDeclineRequestDTO body) {
+  @Nullable String reasonOf(ProposalDeclineRequestDTO body) {
     return body == null || !StringUtils.hasText(body.reason()) ? null : body.reason().strip();
   }
 
@@ -711,7 +713,7 @@ public class ProposalService {
       return adjustments.getOrDefault(proposal.getId(), List.of());
     }
 
-    String contractTokenOf(ProposalModel proposal) {
+    @Nullable String contractTokenOf(ProposalModel proposal) {
       Long contractId = proposal.getResultingContractId();
       return contractId == null ? null : contractTokens.get(contractId);
     }

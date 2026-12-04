@@ -2,18 +2,19 @@ package br.com.vanep.contract.dto;
 
 import br.com.vanep.schedule.dto.ScheduleSlotResponseDTO;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 public record ContractItemResponseDTO(
     String token,
-    String dependentToken,
+    @Nullable String dependentToken,
     String dependentName,
-    String schoolToken,
+    @Nullable String schoolToken,
     String schoolName,
-    String pickupZipCode,
+    @Nullable String pickupZipCode,
     String pickupStreet,
-    String pickupNumber,
-    String pickupComplement,
-    String pickupNeighborhood,
-    String pickupCityToken,
+    @Nullable String pickupNumber,
+    @Nullable String pickupComplement,
+    @Nullable String pickupNeighborhood,
+    @Nullable String pickupCityToken,
     String pickupCityName,
     List<ScheduleSlotResponseDTO> slots) {}

@@ -2,6 +2,7 @@ package br.com.vanep.shared.error;
 
 import java.io.Serial;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
@@ -22,7 +23,7 @@ public class ApiProblemException extends ErrorResponseException {
   }
 
   protected ApiProblemException(
-      HttpStatusCode status, String key, Throwable cause, Object... args) {
+      HttpStatusCode status, String key, @Nullable Throwable cause, Object... args) {
     super(status, problemWithCode(status, key), cause, key, args);
     this.code = key;
   }
@@ -69,7 +70,7 @@ public class ApiProblemException extends ErrorResponseException {
   }
 
   public static ApiProblemException of(
-      HttpStatusCode status, String key, Throwable cause, Object... args) {
+      HttpStatusCode status, String key, @Nullable Throwable cause, Object... args) {
     return new ApiProblemException(status, key, cause, args);
   }
 

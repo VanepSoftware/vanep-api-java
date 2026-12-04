@@ -31,6 +31,7 @@ import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
+import org.jspecify.annotations.Nullable;
 
 // Proof of what was agreed: the contract, template and snapshot are written once on acceptance and
 // never changed; printing advances status to READY (final) or FAILED via conditional updates.
@@ -98,33 +99,36 @@ public class ContractDocumentModel {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Address(
-        String zipCode,
+        @Nullable String zipCode,
         String street,
-        String number,
-        String complement,
-        String neighborhood,
+        @Nullable String number,
+        @Nullable String complement,
+        @Nullable String neighborhood,
         String cityName,
         String stateUf) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record Client(String name, String cpf, String email, String phone, Address address) {}
+    public record Client(
+        String name, String cpf, String email, @Nullable String phone, Address address) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Driver(
-        String name, String cpf, String cnpj, Address address, String cnhCategory) {}
+        String name, String cpf, String cnpj, Address address, @Nullable String cnhCategory) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Vehicle(
-        String plate,
-        String brand,
-        String model,
-        Integer manufactureYear,
-        String color,
+        @Nullable String plate,
+        @Nullable String brand,
+        @Nullable String model,
+        @Nullable Integer manufactureYear,
+        @Nullable String color,
         Integer capacity) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Credential(
-        CredentialRequirement requirement, String number, LocalDate validUntil) {}
+        CredentialRequirement requirement,
+        @Nullable String number,
+        @Nullable LocalDate validUntil) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Slot(

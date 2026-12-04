@@ -25,6 +25,8 @@ import br.com.vanep.user.repository.UserRepository;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Service;
@@ -85,7 +87,8 @@ public class RegistrationService {
   }
 
   /** Shared with the Google sign-up completion, so every channel creates the same role record. */
-  public void createRoleRecord(UserModel user, UserType type, DriverSignupFields driverFields) {
+  public void createRoleRecord(
+      UserModel user, UserType type, @Nullable DriverSignupFields driverFields) {
     switch (type) {
       case CLIENT -> {
         ClientModel client = new ClientModel();
@@ -119,7 +122,7 @@ public class RegistrationService {
     user.setType(type);
     roles.findByRoleName(roleName).ifPresent(role -> user.setRoleId(role.getId()));
     user.setName(request.getName());
-    user.setEmail(normalizeEmail(request.getEmail()));
+    user.setEmail(Objects.requireNonNull(normalizeEmail(request.getEmail())));
     userPasswords.assignEncodedPassword(user, request.getPassword());
     user.setDocument(document);
     user.setPhone(normalizePhone(request.getPhone()));
@@ -131,7 +134,8 @@ public class RegistrationService {
   }
 
   /** Checks every field before failing, so the answer lists all duplicates instead of the first. */
-  public void rejectDuplicates(String email, String document, String phone) {
+  public void rejectDuplicates(
+      @Nullable String email, @Nullable String document, @Nullable String phone) {
     List<DuplicateField> duplicates = new ArrayList<>();
     String normalizedEmail = normalizeEmail(email);
     if (normalizedEmail != null
@@ -139,7 +143,7 @@ public class RegistrationService {
         && users.existsByEmail(normalizedEmail)) {
       duplicates.add(duplicateField("email", "auth.signup.email.duplicate"));
     }
-    String normalizedDocument = CpfValidator.normalize(document);
+    String normalizedDocument = document == null ? "" : CpfValidator.normalize(document);
     if (!normalizedDocument.isEmpty() && users.existsByDocument(normalizedDocument)) {
       duplicates.add(duplicateField("document", "auth.signup.document.duplicate"));
     }
@@ -158,11 +162,11 @@ public class RegistrationService {
   }
 
   /** Same form used to check and to store, so a masked number still matches the stored one. */
-  public static String normalizePhone(String raw) {
+  public static @Nullable String normalizePhone(@Nullable String raw) {
     return raw == null ? null : raw.replaceAll("\\D", "");
   }
 
-  public static String normalizeEmail(String raw) {
+  public static @Nullable String normalizeEmail(@Nullable String raw) {
     return raw == null ? null : raw.trim();
   }
 }

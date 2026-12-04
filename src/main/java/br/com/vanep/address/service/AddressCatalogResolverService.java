@@ -4,6 +4,7 @@ import br.com.vanep.address.model.AddressModel;
 import br.com.vanep.city.model.CityModel;
 import br.com.vanep.city.repository.CityRepository;
 import br.com.vanep.shared.error.ApiProblemException;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -39,7 +40,7 @@ public class AddressCatalogResolverService {
         .orElseThrow(() -> ApiProblemException.notFound("city.not_found"));
   }
 
-  private static String blankToNull(String value) {
+  private static @Nullable String blankToNull(String value) {
     return value == null || value.isBlank() ? null : value;
   }
 }

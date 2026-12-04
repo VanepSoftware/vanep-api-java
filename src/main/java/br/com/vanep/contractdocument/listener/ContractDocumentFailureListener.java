@@ -13,6 +13,7 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import org.hibernate.Session;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
@@ -120,7 +121,7 @@ public class ContractDocumentFailureListener {
     }
   }
 
-  static void rollbackQuietly(Connection connection, Savepoint savepoint) {
+  static void rollbackQuietly(Connection connection, @Nullable Savepoint savepoint) {
     if (savepoint == null) {
       return;
     }

@@ -18,8 +18,10 @@ import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -50,9 +52,9 @@ public class SchoolTransportCredentialService {
 
   @Transactional(readOnly = true)
   public SchoolTransportCredentialsDTO findCredentials(
-      Long driverId, Long vehicleId, LocalDate date) {
+      Long driverId, @Nullable Long vehicleId, LocalDate date) {
     DriverVehicleDTO pair = new DriverVehicleDTO(driverId, vehicleId);
-    return findCredentials(List.of(pair), date).get(pair);
+    return Objects.requireNonNull(findCredentials(List.of(pair), date).get(pair));
   }
 
   // Three statements for the whole batch: a list answers every row with the same reads.

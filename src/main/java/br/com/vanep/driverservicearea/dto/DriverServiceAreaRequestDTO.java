@@ -5,6 +5,7 @@ import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Size;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 public record DriverServiceAreaRequestDTO(
     @NotEmpty(message = "{driver_service_area.areas.required}")
@@ -14,10 +15,12 @@ public record DriverServiceAreaRequestDTO(
   public static final int MAX_AREAS = 10;
 
   public record Item(
-      @Size(max = 255, message = "{driver_service_area.place_id.too_long}") String placeId,
-      @Size(max = 32, message = "{driver_service_area.area_token.too_long}") String areaToken,
+      @Size(max = 255, message = "{driver_service_area.place_id.too_long}")
+          @Nullable String placeId,
+      @Size(max = 32, message = "{driver_service_area.area_token.too_long}")
+          @Nullable String areaToken,
       @Size(max = 255, message = "{driver_service_area.session_token.too_long}")
-          String sessionToken) {
+          @Nullable String sessionToken) {
     public boolean isExistingArea() {
       return areaToken != null && !areaToken.isBlank();
     }

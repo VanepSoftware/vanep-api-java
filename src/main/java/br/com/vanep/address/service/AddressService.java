@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,14 +46,14 @@ public class AddressService {
     this.schools = schools;
   }
 
-  public AddressResponseDTO toResponseOrNull(Long addressId) {
+  public @Nullable AddressResponseDTO toResponseOrNull(@Nullable Long addressId) {
     if (addressId == null) {
       return null;
     }
     return addressRepository.findById(addressId).map(mapper::toResponse).orElse(null);
   }
 
-  public Map<Long, AddressResponseDTO> toResponsesByIds(Collection<Long> addressIds) {
+  public Map<Long, AddressResponseDTO> toResponsesByIds(@Nullable Collection<Long> addressIds) {
     if (addressIds == null || addressIds.isEmpty()) {
       return Map.of();
     }
@@ -134,7 +135,7 @@ public class AddressService {
         .map(address -> attachToSchool(school.getId(), address));
   }
 
-  AddressResponseDTO attachToSchool(Long schoolId, AddressModel address) {
+  @Nullable AddressResponseDTO attachToSchool(Long schoolId, AddressModel address) {
     AddressModel saved = addressRepository.save(address);
     if (schools.attachAddressWhenMissing(schoolId, saved.getId()) == 1) {
       return mapper.toResponse(saved);
@@ -169,7 +170,7 @@ public class AddressService {
   }
 
   private AddressResponseDTO upsertOwnedAddress(
-      Long currentAddressId,
+      @Nullable Long currentAddressId,
       Consumer<AddressModel> writeToNewAddress,
       Consumer<AddressModel> writeToExistingAddress,
       Runnable rejectIfOwnedByAnother,
@@ -191,7 +192,7 @@ public class AddressService {
     return mapper.toResponse(saved);
   }
 
-  private void softDeleteOwnedAddress(Long addressId) {
+  private void softDeleteOwnedAddress(@Nullable Long addressId) {
     if (addressId == null) {
       return;
     }

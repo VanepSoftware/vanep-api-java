@@ -10,6 +10,7 @@ import br.com.vanep.contractdocument.dto.ContractDocumentResponseDTO;
 import br.com.vanep.schedule.mapper.ScheduleMapper;
 import br.com.vanep.shared.mapper.InstallmentMapper;
 import java.util.Collection;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -27,7 +28,7 @@ public class ContractMapper {
       ContractModel contract,
       Collection<ContractItemModel> contractItems,
       ContractTokensDTO tokens,
-      ContractDocumentResponseDTO document) {
+      @Nullable ContractDocumentResponseDTO document) {
     ClientDriverModel link = contract.getClientDriver();
     return new ContractResponseDTO(
         contract.getToken(),

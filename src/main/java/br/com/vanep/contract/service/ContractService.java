@@ -45,6 +45,7 @@ import java.util.Objects;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
@@ -155,7 +156,7 @@ public class ContractService {
 
   @Transactional(readOnly = true)
   public Page<ContractResponseDTO> findAll(
-      ContractDocumentStatus documentStatus, Pageable pageable) {
+      @Nullable ContractDocumentStatus documentStatus, Pageable pageable) {
     Page<ContractModel> page =
         documentStatus == null
             ? contracts.findPage(pageable)

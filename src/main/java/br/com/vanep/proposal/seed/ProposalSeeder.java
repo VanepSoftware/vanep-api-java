@@ -40,6 +40,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.PageRequest;
@@ -159,7 +160,10 @@ public class ProposalSeeder {
       log.info("Seed: accepted proposal skipped; the driver's credentials are incomplete.");
       return;
     }
-    if (clientUser.getAddressId() == null || driverUser.getAddressId() == null) {
+    if (clientUser == null
+        || driverUser == null
+        || clientUser.getAddressId() == null
+        || driverUser.getAddressId() == null) {
       log.info("Seed: accepted proposal skipped; a party has no personal address.");
       return;
     }
@@ -193,7 +197,7 @@ public class ProposalSeeder {
         > 0;
   }
 
-  ServiceRequestModel findOpenSeedRequest() {
+  @Nullable ServiceRequestModel findOpenSeedRequest() {
     UserModel user = users.findByEmail(SEED_CLIENT_EMAIL).orElse(null);
     ClientModel client = user == null ? null : clients.findByUserId(user.getId()).orElse(null);
     if (client == null) {

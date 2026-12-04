@@ -13,6 +13,7 @@ import br.com.vanep.unlinkedpassenger.model.UnlinkedPassengerModel;
 import br.com.vanep.unlinkedpassenger.repository.UnlinkedPassengerRepository;
 import br.com.vanep.unlinkedpassenger.service.UnlinkedPassengerService;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -61,7 +62,7 @@ public class FamilyMatchService {
     }
     UnlinkedPassengerModel passenger =
         passengers
-            .findById(invite.getUnlinkedPassengerId())
+            .findById(Objects.requireNonNull(invite.getUnlinkedPassengerId()))
             .orElseThrow(() -> ApiProblemException.notFound("family_invite.not_found"));
     if (passenger.getDependentId() != null) {
       throw ApiProblemException.conflict("family_invite.already_linked");

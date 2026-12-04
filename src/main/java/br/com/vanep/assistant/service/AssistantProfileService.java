@@ -11,6 +11,7 @@ import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.service.UserService;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -55,7 +56,7 @@ public class AssistantProfileService {
         .orElseThrow(() -> ApiProblemException.notFound("assistant.profile.not_found"));
   }
 
-  private br.com.vanep.assistant.dto.AssistantPendingInviteDTO resolvePendingInvite(
+  private br.com.vanep.assistant.dto.@Nullable AssistantPendingInviteDTO resolvePendingInvite(
       AssistantModel assistant) {
     if (assistant.getStatus() != AssistantStatus.PENDING) {
       return null;

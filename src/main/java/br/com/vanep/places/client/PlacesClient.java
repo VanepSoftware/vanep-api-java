@@ -4,6 +4,8 @@ import br.com.vanep.places.dto.PlaceDetailsResponseDTO;
 import br.com.vanep.places.exception.PlaceLookupException;
 import br.com.vanep.places.exception.PlaceNotFoundException;
 import br.com.vanep.shared.cache.FailSafeCache;
+import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.cache.CacheManager;
@@ -31,7 +33,8 @@ public class PlacesClient {
     this.cache = new FailSafeCache(cacheManager.getCache(DETAILS_CACHE));
   }
 
-  public PlaceDetailsResponseDTO findPlaceDetails(String placeId, String sessionToken) {
+  public PlaceDetailsResponseDTO findPlaceDetails(
+      @Nullable String placeId, @Nullable String sessionToken) {
     return findPlaceDetails(placeId, sessionToken, FIELD_MASK);
   }
 
@@ -51,7 +54,7 @@ public class PlacesClient {
   }
 
   private PlaceDetailsResponseDTO findPlaceDetails(
-      String placeId, String sessionToken, String fieldMask) {
+      @Nullable String placeId, @Nullable String sessionToken, String fieldMask) {
     if (placeId == null || placeId.isBlank()) {
       throw new IllegalArgumentException("placeId não pode ser nulo ou vazio.");
     }
@@ -71,12 +74,12 @@ public class PlacesClient {
     return fetched;
   }
 
-  boolean hasSession(String sessionToken) {
+  boolean hasSession(@Nullable String sessionToken) {
     return sessionToken != null && !sessionToken.isBlank();
   }
 
   private PlaceDetailsResponseDTO fetchFromGoogle(
-      String placeId, String sessionToken, String fieldMask) {
+      String placeId, @Nullable String sessionToken, String fieldMask) {
     try {
       PlaceDetailsResponseDTO response =
           restClient
@@ -85,7 +88,7 @@ public class PlacesClient {
                   uriBuilder -> {
                     uriBuilder.path("/v1/places/{placeId}");
                     if (hasSession(sessionToken)) {
-                      uriBuilder.queryParam("sessionToken", sessionToken);
+                      uriBuilder.queryParam("sessionToken", Objects.requireNonNull(sessionToken));
                     }
                     return uriBuilder.build(placeId);
                   })

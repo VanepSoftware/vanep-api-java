@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.net.URI;
 import java.util.Locale;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
@@ -24,7 +25,7 @@ public class ApiProblemResponseWriter {
 
   private final MessageSource messages;
   private final JacksonJsonHttpMessageConverter converter;
-  private final LocaleResolver localeResolver;
+  private final @Nullable LocaleResolver localeResolver;
 
   @Autowired
   public ApiProblemResponseWriter(
@@ -39,7 +40,7 @@ public class ApiProblemResponseWriter {
   }
 
   ApiProblemResponseWriter(
-      MessageSource messages, JsonMapper jsonMapper, LocaleResolver localeResolver) {
+      MessageSource messages, JsonMapper jsonMapper, @Nullable LocaleResolver localeResolver) {
     this.messages = messages;
     this.localeResolver = localeResolver;
     JsonMapper problemMapper =

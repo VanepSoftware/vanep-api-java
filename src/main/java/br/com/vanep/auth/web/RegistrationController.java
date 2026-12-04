@@ -109,7 +109,8 @@ public class RegistrationController {
       }
       return formView;
     } catch (ApiProblemException problem) {
-      Object field = problem.getBody().getProperties().get("field");
+      var properties = problem.getBody().getProperties();
+      Object field = properties == null ? null : properties.get("field");
       if (!(field instanceof String fieldName)) {
         throw problem;
       }

@@ -8,12 +8,13 @@ import br.com.vanep.notification.model.NotificationModel;
 import br.com.vanep.notification.service.NotificationService;
 import br.com.vanep.notification.service.PushNotificationService;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 @Component
 public class SendPushJobHandler implements JobHandler<SendPushJobHandler.Payload> {
 
-  public record Payload(String notificationToken, List<String> fcmTokens) {}
+  public record Payload(String notificationToken, @Nullable List<String> fcmTokens) {}
 
   private final NotificationService notifications;
   private final PushNotificationService push;

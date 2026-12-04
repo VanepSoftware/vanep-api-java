@@ -1,6 +1,7 @@
 package br.com.vanep.contract.dto;
 
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 
 public record ContractTokensDTO(
     Map<Long, String> dependents,
@@ -8,7 +9,7 @@ public record ContractTokensDTO(
     Map<Long, String> cities,
     Map<Long, String> vehicles) {
 
-  public String vehicleOf(Long vehicleId) {
+  public @Nullable String vehicleOf(@Nullable Long vehicleId) {
     return vehicleId == null ? null : vehicles.get(vehicleId);
   }
 }

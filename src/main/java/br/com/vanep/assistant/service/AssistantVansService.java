@@ -30,6 +30,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -177,8 +178,8 @@ public class AssistantVansService {
   private AssistantVanResponseDTO toItem(
       VehicleModel vehicle,
       DriverModel driver,
-      OperationShift shift,
-      LocalTime departure,
+      @Nullable OperationShift shift,
+      @Nullable LocalTime departure,
       long studentCount,
       boolean hasRouteToday) {
     return new AssistantVanResponseDTO(
