@@ -107,7 +107,7 @@ class ReconcileContractSignatureJobHandlerTest extends SignatureFlowTestBase {
     assertThat(webhookEvents.findAll()).allMatch(event -> event.getProcessedAt() != null);
     assertThat(signatureEvents()).containsExactly(new ContractSignatureEvent.Signed(contractToken));
 
-    int reads = gateway.reads();
+    List<String> reads = gateway.reads();
     reconcile(providerId());
 
     assertThat(findDocument().getSignedPdfMediaId()).isEqualTo(document.getSignedPdfMediaId());
@@ -143,6 +143,7 @@ class ReconcileContractSignatureJobHandlerTest extends SignatureFlowTestBase {
 
     assertThat(findStatus(contractToken)).isEqualTo(ContractStatus.AWAITING_SIGNATURES);
     assertThat(findDocument().getSignedPdfMediaId()).isNull();
+    assertThat(findDocument().getSignatureDriverSignedAt()).isEqualTo(driverSignedAt);
     assertThat(countSignedFiles()).isZero();
 
     gateway.withholdFile(null);
@@ -162,9 +163,7 @@ class ReconcileContractSignatureJobHandlerTest extends SignatureFlowTestBase {
 
     // An older signature stands for the minute that passes before the files are fetched.
     gateway.sign(providerId(), CARLOS, driverSignedAt);
-    while (!findJobs(JobType.RECONCILE_CONTRACT_SIGNATURE).isEmpty()) {
-      runDueJobs();
-    }
+    runJobsUntilGone(JobType.RECONCILE_CONTRACT_SIGNATURE);
 
     assertThat(findStatus(contractToken)).isEqualTo(ContractStatus.AWAITING_SIGNATURES);
     assertThat(findDocument().getSignatureClientSignedAt()).isEqualTo(clientSignedAt);
@@ -190,6 +189,7 @@ class ReconcileContractSignatureJobHandlerTest extends SignatureFlowTestBase {
   void twoReconciliationsAtOnceFinishTheContractOnce() throws IOException {
     signBoth(providerId());
     String id = providerId();
+    reconcileInBackground(id).join();
 
     Stream.of(reconcileInBackground(id), reconcileInBackground(id))
         .toList()
@@ -228,6 +228,7 @@ class ReconcileContractSignatureJobHandlerTest extends SignatureFlowTestBase {
     assertThat(findStatus(second)).isEqualTo(ContractStatus.CANCELLED);
     assertThat(findDocument(second).getCancelReason()).isEqualTo(ContractCancelReason.SLOT_TAKEN);
     assertThat(findDocument(second).getSignedPdfMediaId()).isNotNull();
+    assertThat(findJobs(JobType.CANCEL_SIGNATURE_DOCUMENT)).hasSize(1);
     assertThat(signatureEvents())
         .containsExactly(
             new ContractSignatureEvent.Signed(first),
@@ -247,6 +248,7 @@ class ReconcileContractSignatureJobHandlerTest extends SignatureFlowTestBase {
     assertThat(findStatus(contractToken)).isEqualTo(ContractStatus.CANCELLED);
     assertThat(findDocument().getCancelReason()).isEqualTo(ContractCancelReason.DRIVER_REFUSED);
     assertThat(findDocument().getRefusalReason()).isEqualTo(ContractRefusalReason.OTHER);
+    assertThat(gateway.isCancelled(providerId())).isTrue();
   }
 
   @Test
@@ -355,6 +357,8 @@ class ReconcileContractSignatureJobHandlerTest extends SignatureFlowTestBase {
             jobService.enqueue(
                 JobType.RECONCILE_CONTRACT_SIGNATURE,
                 new ReconcileContractSignatureJobHandler.Payload(providerDocumentId)));
+    worker.runCycle();
+    // The final files come in a job of their own.
     worker.runCycle();
   }
 

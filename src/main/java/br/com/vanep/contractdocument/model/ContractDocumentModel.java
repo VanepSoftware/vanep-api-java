@@ -167,6 +167,12 @@ public class ContractDocumentModel {
     return signatureSentAt != null;
   }
 
+  // True as soon as the sending was asked for: the provider may have a document Vanep does not
+  // know.
+  public boolean isSendingRequested() {
+    return signatureSendJobToken != null || signatureProviderDocumentId != null;
+  }
+
   @JsonIgnoreProperties(ignoreUnknown = true)
   public record TermsSnapshot(
       int version,

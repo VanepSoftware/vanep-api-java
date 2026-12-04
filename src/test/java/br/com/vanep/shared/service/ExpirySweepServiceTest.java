@@ -2,6 +2,7 @@ package br.com.vanep.shared.service;
 
 import static org.mockito.Mockito.inOrder;
 
+import br.com.vanep.contractsignature.service.SignatureSweepService;
 import br.com.vanep.proposal.service.ProposalService;
 import br.com.vanep.servicerequest.service.ServiceRequestService;
 import java.time.Clock;
@@ -20,16 +21,19 @@ class ExpirySweepServiceTest {
 
   @Mock private ProposalService proposals;
   @Mock private ServiceRequestService requests;
+  @Mock private SignatureSweepService signatures;
 
   @Test
-  void expiresTheProposalsBeforeTheRequestsAtTheSameInstantAndBatchSize() {
+  void expiresProposalsThenRequestsThenReadsItsOwnLimitOfSignatures() {
     ExpirySweepService sweep =
-        new ExpirySweepService(Clock.fixed(NOW, ZoneOffset.UTC), proposals, requests, 200);
+        new ExpirySweepService(
+            Clock.fixed(NOW, ZoneOffset.UTC), proposals, requests, signatures, 200, 5);
 
     sweep.expireOverdue();
 
-    InOrder order = inOrder(proposals, requests);
+    InOrder order = inOrder(proposals, requests, signatures);
     order.verify(proposals).expireOverdue(NOW, 200);
     order.verify(requests).expireOverdue(NOW, 200);
+    order.verify(signatures).sweepAwaiting(NOW, 5);
   }
 }

@@ -1,5 +1,7 @@
 package br.com.vanep.contractsignature;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import br.com.vanep.client.model.ClientModel;
 import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contract.model.ContractModel;
@@ -21,6 +23,7 @@ import br.com.vanep.servicerequest.controller.ServiceRequestControllerFixtures;
 import br.com.vanep.signature.gateway.FakeContractSignatureGateway;
 import br.com.vanep.vehicle.model.VehicleModel;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -116,6 +119,26 @@ public abstract class SignatureFlowTestBase {
     runDueJobs();
   }
 
+  // The provider has the document, but Vanep does not know its id.
+  protected String sendContractLosingTheAnswer() {
+    printDocument();
+    gateway.loseNextCreateAnswer();
+    runDueJobs();
+    assertThat(findDocument().getSignatureProviderDocumentId()).isNull();
+    return "fake-document-1";
+  }
+
+  protected void signBothOnlyAtTheProvider(String providerDocumentId, Instant signedAt) {
+    gateway.sign(providerDocumentId, ana.getUser().getEmail(), signedAt);
+    gateway.sign(providerDocumentId, carlos.getUser().getEmail(), signedAt);
+  }
+
+  protected void runJobsUntilGone(JobType type) {
+    while (!findJobs(type).isEmpty()) {
+      runDueJobs();
+    }
+  }
+
   protected List<JobModel> sendJobs() {
     return findJobs(JobType.SEND_CONTRACT_FOR_SIGNATURE);
   }
@@ -135,6 +158,18 @@ public abstract class SignatureFlowTestBase {
 
   protected ContractStatus findStatus(String token) {
     return contracts.findByToken(token).orElseThrow().getStatus();
+  }
+
+  protected String findProviderId(String token) {
+    return findDocument(token).getSignatureProviderDocumentId();
+  }
+
+  protected void signAsClient(Instant signedAt) {
+    gateway.sign(findProviderId(contractToken), "ana@vanep.com", signedAt);
+  }
+
+  protected void signAsDriver(Instant signedAt) {
+    gateway.sign(findProviderId(contractToken), "carlos@vanep.com", signedAt);
   }
 
   protected void moveContractTo(ContractStatus status) {

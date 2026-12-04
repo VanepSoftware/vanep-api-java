@@ -200,12 +200,13 @@ public class ContractService {
     if (!transitionPolicy.allows(contract.getStatus(), target)) {
       throw ApiProblemException.conflict("contract.status.invalid_transition");
     }
+    // Every transition ends by updating the link, so it is locked before the contract is written.
+    links.lockByToken(contract.getClientDriver().getToken());
     if (target == ContractStatus.ACTIVE) {
       ensureNoActiveContract(contract.getClientDriver());
     }
     if (target == ContractStatus.SIGNED) {
       ensureDocumentReady(contract);
-      links.lockByToken(contract.getClientDriver().getToken());
       ensureSlotsFree(items.findByContractIdIn(List.of(contract.getId())));
     }
     contract.setStatus(target);

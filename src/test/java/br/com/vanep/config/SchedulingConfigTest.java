@@ -3,6 +3,7 @@ package br.com.vanep.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import br.com.vanep.contractsignature.service.SignatureSweepService;
 import br.com.vanep.proposal.service.ProposalService;
 import br.com.vanep.servicerequest.service.ServiceRequestService;
 import br.com.vanep.shared.service.ExpirySweepService;
@@ -28,8 +29,11 @@ class SchedulingConfigTest {
           .withBean(Clock.class, Clock::systemUTC)
           .withBean(ProposalService.class, () -> mock(ProposalService.class))
           .withBean(ServiceRequestService.class, () -> mock(ServiceRequestService.class))
+          .withBean(SignatureSweepService.class, () -> mock(SignatureSweepService.class))
           .withPropertyValues(
-              "vanep.expiry-sweep.interval=PT1M", "vanep.expiry-sweep.batch-size=200");
+              "vanep.expiry-sweep.interval=PT1M",
+              "vanep.expiry-sweep.batch-size=200",
+              "vanep.signature.sweep-limit=5");
 
   @Test
   void schedulingStaysOnWhenTheExpirySweepIsOff() {

@@ -1,6 +1,6 @@
 # QA — contract-signature (constitution rule 55)
 
-Run from `VAN-32/4-webhook-and-reconciliation`. Run date: 2026-12-04. Result: **14/14 passed** in the webhook checks of `signing.sh`, against the real sandbox. **The checks that follow a real signature (F, C and S) are pending:** they need a person to sign. The earlier results below ran on PRs 1 to 3.
+Run from `VAN-32/5-refusal-deadline-admin`. Run date: 2026-12-04. Result, against the real sandbox: **65/65 passed** in `closing.sh`, **19/19** in `signing.sh sweep` and **8/8** in `refusing.sh`, the last two signed by a person. `closing.sh` ran from the top of the stack, after the review corrections. The earlier results below ran on PRs 1 to 4.
 
 ## How to run
 
@@ -41,6 +41,15 @@ QA_CLIENT_EMAIL=... QA_DRIVER_EMAIL=... QA_TUNNEL_DOMAIN=... scripts/qa/contract
 ```
 
 `QA_TUNNEL_DOMAIN` is the ngrok domain registered in both Autentique webhook endpoints. The contract becomes `SIGNED` about a minute after the last signature. The script also downloads the final files right after that signature and again five minutes later (`QA_COMPARE_AFTER_SECONDS`), and fails if the stored ones are not the same as the later ones.
+
+PR 5 has three scripts with the same throwaway environment and no tunnel. Each one sends one document to the real sandbox and deletes it at the end:
+
+```bash
+export QA_CLIENT_EMAIL=... QA_DRIVER_EMAIL=...
+scripts/qa/contract-signature/closing.sh         # nobody signs; about 20 min
+scripts/qa/contract-signature/signing.sh sweep   # a person signs as both parties; only the sweep tells Vanep
+scripts/qa/contract-signature/refusing.sh        # a person signs as the client, then tries to sign as the driver
+```
 
 ## Regression and PostgreSQL checks
 
@@ -207,3 +216,143 @@ Run on 2026-12-04 in the real sandbox, signed by both parties in the browser: 33
 | C2 | the stored PAdES file is the one Autentique serves 5 min later | same hash | PASS |
 | S1 | the second contract is cancelled for the taken slot | 200 | PASS |
 | S2 | its signed PDF is kept and opens | 200, same hash | PASS |
+
+### PR 5 — misuse of the refusal changes nothing
+| id | scenario | expected | result |
+|---|---|---|---|
+| M1 | no token | 401 | PASS |
+| M2 | an invalid token | 401 | PASS |
+| M3 | another client | 403 | PASS |
+| M4 | the admin is not a party | 403 | PASS |
+| M5 | an unknown contract | 403 | PASS |
+| M6 | no reason | 400 | PASS |
+| M7 | an unknown reason | 400 | PASS |
+| M8 | malformed JSON | 400 | PASS |
+| M9 | the client with a reason of the driver | 422 | PASS |
+| M10 | the driver with a reason of the client | 422 | PASS |
+| M11 | another reason without a note | 422 | PASS |
+| M12 | a note one character past the limit | 400 | PASS |
+| M13 | the contract is unchanged | AWAITING_SIGNATURES/ | PASS |
+
+### PR 5 — each party refuses
+| id | scenario | expected | result |
+|---|---|---|---|
+| R1 | the client refuses, with a note at the limit | 200 | PASS |
+| R2 | the driver sees the reason and not the note | 200 | PASS |
+| R3 | the admin reads the note | 200 | PASS |
+| R4 | the cancellation reached Autentique | 0 | PASS |
+| R5 | Autentique no longer takes signatures | yes | PASS |
+| R6 | a refused contract is not refused again | 409 | PASS |
+| R7 | the client asks the same driver again for the same child | 201 | PASS |
+| R8 | the request of the refused contract stays converted | 1 | PASS |
+| R9 | the driver refuses twice at once, before the client signs, and only one counts | 200 409 | PASS |
+| R10 | the refusal is the driver's | CANCELLED/DRIVER_REFUSED | PASS |
+| R11 | the cancellation reached Autentique | 0 | PASS |
+
+### PR 5 — the admin with signing on
+| id | scenario | expected | result |
+|---|---|---|---|
+| A1 | the admin does not sign for the parties | 409 | PASS |
+| A2 | a contract out for signature is not deleted | 409 | PASS |
+| A3 | the contract is still there | 200 | PASS |
+| A4 | the admin cancels | 200 | PASS |
+| A5 | the cancellation reached Autentique | 0 | PASS |
+| A6 | a cancelled contract is not cancelled again | 409 | PASS |
+| A7 | the cancelled contract is deleted | 204 | PASS |
+| A8 | a deleted contract is not deleted again | 404 | PASS |
+| A9 | the deleted contract is restored for the next scenarios | 200 | PASS |
+
+### PR 5 — the answer of the sending was lost
+| id | scenario | expected | result |
+|---|---|---|---|
+| L1 | a contract whose document Vanep does not know is cancelled | 200 | PASS |
+| L2 | the cancellation reached Autentique | 0 | PASS |
+| L3 | the document was found at Autentique and blocked again | yes | PASS |
+
+### PR 5 — each party has its own deadline (2 min here)
+| id | scenario | expected | result |
+|---|---|---|---|
+| D1 | in time, the contract waits for the client | AWAITING_SIGNATURES/ | PASS |
+| D2 | the client's deadline cancels it | CANCELLED/SIGNATURE_EXPIRED | PASS |
+| D3 | the cancellation reached Autentique | 0 | PASS |
+| D4 | long after the sending, the driver still has their own time | AWAITING_SIGNATURES/ | PASS |
+| D5 | the driver's deadline cancels it | CANCELLED/SIGNATURE_EXPIRED | PASS |
+| D6 | the cancellation reached Autentique | 0 | PASS |
+
+### PR 5 — Autentique does not answer
+| id | scenario | expected | result |
+|---|---|---|---|
+| N1 | nobody refuses | 503 | PASS |
+| N2 | the admin does not cancel | 503 | PASS |
+| N3 | an overdue contract is kept and tried again | AWAITING_SIGNATURES/ | PASS |
+| N4 | the sweep cancels it once Autentique answers | CANCELLED/SIGNATURE_EXPIRED | PASS |
+| N5 | the cancellation reached Autentique | 0 | PASS |
+
+### PR 5 — the document is gone from Autentique
+| id | scenario | expected | result |
+|---|---|---|---|
+| G1 | the document is deleted there | true | PASS |
+| G2 | the sweep does not cancel it | AWAITING_SIGNATURES/ | PASS |
+| G3 | the next rounds do not ask Autentique again | 1 | PASS |
+| G4 | after the interval, they ask once more | 2 | PASS |
+| G5 | nobody refuses it | 503 | PASS |
+| G6 | the admin cancels it | 200 | PASS |
+| G7 | the cancellation reached Autentique | 0 | PASS |
+
+### PR 5 — signing off
+| id | scenario | expected | result |
+|---|---|---|---|
+| O1 | nobody refuses in the app | 409 | PASS |
+| O2 | no deadline runs | AWAITING_SIGNATURES/ | PASS |
+| O3 | a contract sent before is not deleted | 409 | PASS |
+| O4 | the admin still signs | 200 | PASS |
+| O5 | the admin cancels a contract sent before | 200 | PASS |
+| O6 | the cancellation reached Autentique | 0 | PASS |
+| O7 | Autentique blocked the document again | yes | PASS |
+| O8 | the admin cancels a contract never sent | 200 | PASS |
+| O9 | nobody is told and nothing is cancelled at Autentique | 21/0 | PASS |
+
+### PR 4 — production with signing off and no webhook secret
+| id | scenario | expected | result |
+|---|---|---|---|
+| P1 | an event without a signature | 401 | PASS |
+| P2 | nothing is recorded | 0 | PASS |
+
+### PR 5 — with a real signature: only the sweep tells Vanep
+Signed by both parties in the browser, with no webhook: 19/19 in `signing.sh sweep`.
+
+| id | scenario | expected | result |
+|---|---|---|---|
+| F1 | the link is ACTIVE | ACTIVE | PASS |
+| F2 | no webhook arrived: the sweep found the signatures | 0 | PASS |
+| F3 | both files are stored | 2 | PASS |
+| F4 | the signed PDF on disk has the recorded hash | same hash | PASS |
+| F5 | the PAdES file has an embedded digital signature | yes | PASS |
+| F6 | the client sees the contract signed | 200 | PASS |
+| F7.CLIENT | opens the signed PDF | 200, same hash | PASS |
+| F7.DRIVER | opens the signed PDF | 200, same hash | PASS |
+| F7.ADMIN | opens the signed PDF | 200, same hash | PASS |
+| F8 | another client is refused | 403 | PASS |
+| F9 | no token is refused | 401 | PASS |
+| F10 | no route serves the PAdES file | 404 | PASS |
+| F11 | the original PDF is the same | 200, same hash | PASS |
+| F12 | what the webhooks carry about the signers is not in the log | 0 | PASS |
+| F13 | a late event stores nothing again | 2/SIGNED | PASS |
+| C1 | the stored signed PDF is the one Autentique serves 5 min later | same hash | PASS |
+| C2 | the stored PAdES file is the one Autentique serves 5 min later | same hash | PASS |
+| S1 | the second contract is cancelled for the taken slot | 200 | PASS |
+| S2 | its signed PDF is kept and opens | 200, same hash | PASS |
+
+### PR 5 — with a real signature: the driver refuses after the client signed
+Signed only as the client: 8/8 in `refusing.sh`. After the refusal, the driver's link at Autentique opens a page that says the document does not exist, with no button to sign. The client, who had already signed, still sees the document.
+
+| id | scenario | expected | result |
+|---|---|---|---|
+| R1 | Vanep has not heard of the signature yet | (empty) | PASS |
+| R2 | the client can no longer refuse | 409 | PASS |
+| R3 | the denied refusal recorded the signature | 200 | PASS |
+| R4 | the driver refuses | 200 | PASS |
+| R5 | Autentique no longer takes signatures | yes | PASS |
+| L1 | the driver did not manage to sign | no | PASS |
+| L2 | late news is accepted | 200 | PASS |
+| L3 | the contract is still refused, without the driver's signature | CANCELLED/DRIVER_REFUSED/ | PASS |

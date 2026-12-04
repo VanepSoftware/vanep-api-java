@@ -8,9 +8,11 @@ import br.com.vanep.signature.gateway.SignatureEnvelopeState.SignerState;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public class FakeContractSignatureGateway implements ContractSignatureGateway {
 
@@ -22,12 +24,15 @@ public class FakeContractSignatureGateway implements ContractSignatureGateway {
   private boolean sandbox = true;
   private boolean answerLost;
   private SignedFileKind missingFile;
-  private int reads;
+  private final List<String> reads = new ArrayList<>();
+  private final Set<String> unreadable = new HashSet<>();
+  private Runnable duringCreate = () -> {};
 
   @Override
   public SignatureEnvelope create(SignatureRequest request) {
     failIfProgrammed();
     requests.add(request);
+    duringCreate.run();
     String id = "fake-document-" + requests.size();
     documents.put(id, new FakeDocument(id, request, sandbox));
     if (answerLost) {
@@ -60,7 +65,10 @@ public class FakeContractSignatureGateway implements ContractSignatureGateway {
   @Override
   public SignatureEnvelopeState find(String providerDocumentId) {
     failIfProgrammed();
-    reads++;
+    reads.add(providerDocumentId);
+    if (unreadable.contains(providerDocumentId)) {
+      throw SignatureProviderException.ofTransient("No answer for " + providerDocumentId, null);
+    }
     FakeDocument document = documents.get(providerDocumentId);
     return document == null ? SignatureEnvelopeState.ofDeleted() : document.toState();
   }
@@ -104,11 +112,25 @@ public class FakeContractSignatureGateway implements ContractSignatureGateway {
     sandbox = true;
     answerLost = false;
     missingFile = null;
-    reads = 0;
+    reads.clear();
+    unreadable.clear();
+    duringCreate = () -> {};
   }
 
-  public int reads() {
-    return reads;
+  public List<String> reads() {
+    return List.copyOf(reads);
+  }
+
+  public void stopAnsweringFor(String providerDocumentId) {
+    unreadable.add(providerDocumentId);
+  }
+
+  public void runDuringCreate(Runnable action) {
+    duringCreate = action;
+  }
+
+  public boolean isCancelled(String providerDocumentId) {
+    return documents.get(providerDocumentId).cancelled;
   }
 
   public void withholdFile(SignedFileKind kind) {

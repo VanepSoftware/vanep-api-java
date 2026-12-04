@@ -58,6 +58,15 @@ class JobTypeTest {
         .contains(Duration.ofHours(6));
   }
 
+  @Test
+  void theProviderCancellationIsReplayedAfter15MinutesThen1HourAndNoMore() {
+    assertThat(JobType.CANCEL_SIGNATURE_DOCUMENT.maxAttempts()).isEqualTo(5);
+    assertThat(JobType.CANCEL_SIGNATURE_DOCUMENT.replayDelayAfter(0))
+        .contains(Duration.ofMinutes(15));
+    assertThat(JobType.CANCEL_SIGNATURE_DOCUMENT.replayDelayAfter(1)).contains(Duration.ofHours(1));
+    assertThat(JobType.CANCEL_SIGNATURE_DOCUMENT.replayDelayAfter(2)).isEmpty();
+  }
+
   // A provider document takes a few seconds to show up in the search that avoids a second one.
   @Test
   void theSignatureSendingWaitsThirtySecondsBeforeTheFirstRetry() {

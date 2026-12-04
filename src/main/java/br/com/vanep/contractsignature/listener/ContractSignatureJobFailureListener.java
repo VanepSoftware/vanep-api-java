@@ -19,11 +19,19 @@ public class ContractSignatureJobFailureListener {
   }
 
   void logGivenUp(JobType type, JobEvent.GaveUp event) {
-    if (type == JobType.RECONCILE_CONTRACT_SIGNATURE) {
-      log.error(
-          "contract_signature_reconciliation_failed document={} permanent={}",
-          event.payload().get("providerDocumentId"),
-          event.permanent());
+    switch (type) {
+      case RECONCILE_CONTRACT_SIGNATURE ->
+          log.error(
+              "contract_signature_reconciliation_failed document={} permanent={}",
+              event.payload().get("providerDocumentId"),
+              event.permanent());
+      case CANCEL_SIGNATURE_DOCUMENT ->
+          log.error(
+              "contract_signature_cancellation_failed contract={} document={} permanent={}",
+              event.payload().get("contractToken"),
+              event.payload().get("providerDocumentId"),
+              event.permanent());
+      default -> {}
     }
   }
 }

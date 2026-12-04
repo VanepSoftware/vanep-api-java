@@ -27,6 +27,20 @@ public class SignatureDeadlinePolicy {
     };
   }
 
+  // A turn that started before this instant is overdue.
+  public Instant findOverdueCutoff(Instant now) {
+    return now.minus(deadline);
+  }
+
+  public boolean isOverdue(ContractDocumentModel document, Instant now) {
+    Instant turnStartedAt =
+        document.getSignatureClientSignedAt() == null
+            ? document.getSignatureSentAt()
+            : document.getSignatureClientSignedAt();
+    return document.getSignatureDriverSignedAt() == null
+        && turnStartedAt.isBefore(findOverdueCutoff(now));
+  }
+
   // Enough for both turns: at the provider it is only a safety net, Vanep enforces each turn.
   public Instant findProviderDeadline(Instant sentAt) {
     return sentAt.plus(deadline.multipliedBy(2));

@@ -9,6 +9,7 @@ import br.com.vanep.contractdocument.enums.ContractCancelReason;
 import br.com.vanep.contractdocument.enums.ContractRefusalReason;
 import br.com.vanep.contractdocument.model.ContractDocumentModel;
 import br.com.vanep.contractdocument.repository.ContractDocumentRepository;
+import br.com.vanep.contractsignature.enums.ReconciliationResult;
 import br.com.vanep.contractsignature.event.ContractSignatureEvent;
 import br.com.vanep.contractsignature.handler.ReconcileContractSignatureJobHandler;
 import br.com.vanep.contractsignature.repository.SignatureWebhookEventRepository;
@@ -17,20 +18,28 @@ import br.com.vanep.job.service.JobService;
 import br.com.vanep.media.enums.MediaSlot;
 import br.com.vanep.media.model.MediaFileModel;
 import br.com.vanep.media.service.MediaFileService;
+import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.shared.hash.Sha256;
 import br.com.vanep.signature.enums.SignedFileKind;
+import br.com.vanep.signature.exception.SignatureProviderException;
 import br.com.vanep.signature.gateway.ContractSignatureGateway;
 import br.com.vanep.signature.gateway.SignatureEnvelopeState;
 import br.com.vanep.signature.gateway.SignatureEnvelopeState.SignerState;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+<<<<<<< HEAD
 import org.jspecify.annotations.Nullable;
+=======
+import java.util.Objects;
+>>>>>>> 0767536d (feat(VAN-32): recusa pelo app, prazo por parte e admin sem assinar por ninguém [5/7])
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class ContractSignatureReconciler {
@@ -43,32 +52,38 @@ public class ContractSignatureReconciler {
 
   private final ContractRepository contracts;
   private final ContractService contractService;
+  private final ContractCancellationService cancellations;
   private final ContractDocumentRepository documents;
   private final SignatureWebhookEventRepository webhookEvents;
   private final ContractSignatureGateway gateway;
   private final MediaFileService mediaFiles;
   private final JobService jobs;
   private final ApplicationEventPublisher events;
+  private final TransactionTemplate transactions;
   private final Clock clock;
 
   public ContractSignatureReconciler(
       ContractRepository contracts,
       ContractService contractService,
+      ContractCancellationService cancellations,
       ContractDocumentRepository documents,
       SignatureWebhookEventRepository webhookEvents,
       ContractSignatureGateway gateway,
       MediaFileService mediaFiles,
       JobService jobs,
       ApplicationEventPublisher events,
+      TransactionTemplate transactions,
       Clock clock) {
     this.contracts = contracts;
     this.contractService = contractService;
+    this.cancellations = cancellations;
     this.documents = documents;
     this.webhookEvents = webhookEvents;
     this.gateway = gateway;
     this.mediaFiles = mediaFiles;
     this.jobs = jobs;
     this.events = events;
+    this.transactions = transactions;
     this.clock = clock;
   }
 
@@ -79,40 +94,73 @@ public class ContractSignatureReconciler {
         .ifPresent(document -> documents.markDeliveryFailed(document.getId(), failedAt));
   }
 
-  // The lock lasts through the calls to the provider, so two events of the same contract never
-  // store the files or sign it twice.
-  @Transactional
-  public void reconcile(String providerDocumentId) {
-    documents
-        .lockBySignatureProviderDocumentId(providerDocumentId)
-        .ifPresent(document -> reconcile(document));
-    webhookEvents.markProcessedByProviderDocumentId(providerDocumentId, clock.instant());
+  public ReconciliationResult reconcile(String providerDocumentId) {
+    return transactions.execute(status -> lockAndReconcile(providerDocumentId));
   }
 
-  void reconcile(ContractDocumentModel document) {
+  // For a user who waits for the answer: without the provider's state nothing can be decided.
+  public ReconciliationResult reconcileForRequest(
+      String contractToken, ContractDocumentModel document) {
+    try {
+      if (document.getSignatureProviderDocumentId() != null) {
+        return reconcile(document.getSignatureProviderDocumentId());
+      }
+      return document.isSendingRequested() && isLostDocumentSigned(contractToken, document)
+          ? ReconciliationResult.LOST_DOCUMENT_SIGNED
+          : ReconciliationResult.UP_TO_DATE;
+    } catch (SignatureProviderException unavailable) {
+      log.warn("contract_signature_provider_unavailable contract={}", contractToken, unavailable);
+      throw ApiProblemException.of(
+          HttpStatus.SERVICE_UNAVAILABLE, "contract.signature.provider_unavailable", unavailable);
+    }
+  }
+
+  boolean isLostDocumentSigned(String contractToken, ContractDocumentModel document) {
+    return gateway.findByReference(contractToken, document.getRenderedAt()).stream()
+        .anyMatch(envelope -> gateway.find(envelope.providerDocumentId()).finished());
+  }
+
+  // The lock lasts through the calls to the provider, so two events of the same contract never
+  // store the files or sign it twice.
+  ReconciliationResult lockAndReconcile(String providerDocumentId) {
+    ReconciliationResult result =
+        documents
+            .lockBySignatureProviderDocumentId(providerDocumentId)
+            .map(document -> reconcile(document))
+            .orElse(ReconciliationResult.UP_TO_DATE);
+    webhookEvents.markProcessedByProviderDocumentId(providerDocumentId, clock.instant());
+    return result;
+  }
+
+  ReconciliationResult reconcile(ContractDocumentModel document) {
     String providerDocumentId = document.getSignatureProviderDocumentId();
     ContractModel contract = contracts.findById(document.getContractId()).orElse(null);
     if (contract == null || contract.getStatus() != ContractStatus.AWAITING_SIGNATURES) {
       log.info("contract_signature_news_ignored document={}", providerDocumentId);
-      return;
+      return ReconciliationResult.UP_TO_DATE;
     }
     SignatureEnvelopeState state = gateway.find(providerDocumentId);
     if (state.deleted()) {
       log.warn("contract_signature_document_missing document={}", providerDocumentId);
       documents.markDocumentMissing(document.getId(), clock.instant());
-      return;
+      return ReconciliationResult.DOCUMENT_MISSING;
     }
     documents.markDocumentFound(document.getId());
     SignerState client = findSigner(state, document.getSignatureClientSignatureId());
     SignerState driver = findSigner(state, document.getSignatureDriverSignatureId());
-    recordSignatures(document, contract.getToken(), client, driver);
+    boolean driverJustSigned = recordSignatures(document, contract.getToken(), client, driver);
     if (client.rejectedAt() != null) {
-      cancel(document, ContractCancelReason.CLIENT_REFUSED, ContractRefusalReason.OTHER);
+      cancelRejected(document, ContractCancelReason.CLIENT_REFUSED);
     } else if (driver.rejectedAt() != null) {
-      cancel(document, ContractCancelReason.DRIVER_REFUSED, ContractRefusalReason.OTHER);
+      cancelRejected(document, ContractCancelReason.DRIVER_REFUSED);
     } else if (state.finished() && client.signedAt() != null && driver.signedAt() != null) {
-      finish(document, contract.getToken(), driver.signedAt());
+      finish(document, contract.getToken(), driver.signedAt(), driverJustSigned);
     }
+    return ReconciliationResult.UP_TO_DATE;
+  }
+
+  void cancelRejected(ContractDocumentModel document, ContractCancelReason reason) {
+    cancellations.cancel(document, reason, ContractRefusalReason.OTHER, null);
   }
 
   SignerState findSigner(SignatureEnvelopeState state, String signatureId) {
@@ -123,7 +171,7 @@ public class ContractSignatureReconciler {
   }
 
   // The driver is told it is their turn, so not when they have already signed.
-  void recordSignatures(
+  boolean recordSignatures(
       ContractDocumentModel document,
       String contractToken,
       SignerState client,
@@ -133,14 +181,19 @@ public class ContractSignatureReconciler {
         && driver.signedAt() == null) {
       events.publishEvent(new ContractSignatureEvent.ClientSigned(contractToken));
     }
-    if (driver.signedAt() != null) {
-      documents.markDriverSigned(document.getId(), driver.signedAt());
-    }
+    return driver.signedAt() != null
+        && documents.markDriverSigned(document.getId(), driver.signedAt()) > 0;
   }
 
-  void finish(ContractDocumentModel document, String contractToken, Instant lastSignedAt) {
+  // The files come in a job after the one that recorded the signatures, so a failed download never
+  // undoes them.
+  void finish(
+      ContractDocumentModel document,
+      String contractToken,
+      Instant lastSignedAt,
+      boolean justRecorded) {
     Instant filesReadyAt = lastSignedAt.plus(FINAL_FILES_DELAY);
-    if (filesReadyAt.isAfter(clock.instant())) {
+    if (justRecorded || filesReadyAt.isAfter(clock.instant())) {
       jobs.enqueue(
           JobType.RECONCILE_CONTRACT_SIGNATURE,
           new ReconcileContractSignatureJobHandler.Payload(
@@ -151,7 +204,7 @@ public class ContractSignatureReconciler {
     storeFinalFiles(document, contractToken, lastSignedAt);
     ContractModel contract = requireContract(document);
     if (contractService.markSignedBySignature(contract) == SignatureOutcome.SLOT_TAKEN) {
-      cancel(document, ContractCancelReason.SLOT_TAKEN, null);
+      cancellations.cancel(document, ContractCancelReason.SLOT_TAKEN, null, null);
       return;
     }
     events.publishEvent(new ContractSignatureEvent.Signed(contract.getToken()));
@@ -179,6 +232,7 @@ public class ContractSignatureReconciler {
     }
   }
 
+<<<<<<< HEAD
   void cancel(
       ContractDocumentModel document,
       ContractCancelReason reason,
@@ -194,6 +248,8 @@ public class ContractSignatureReconciler {
         new ContractSignatureEvent.Cancelled(contract.getToken(), reason, refusalReason));
   }
 
+=======
+>>>>>>> 0767536d (feat(VAN-32): recusa pelo app, prazo por parte e admin sem assinar por ninguém [5/7])
   // Loaded again because every conditional write on the document detaches what was loaded before.
   ContractModel requireContract(ContractDocumentModel document) {
     return contracts.findById(document.getContractId()).orElseThrow();

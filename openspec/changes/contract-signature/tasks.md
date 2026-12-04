@@ -132,8 +132,8 @@
 > Depends on: PR 4 | Parallel with: —
 > Order: test → request DTO → service → handler → controller
 
-- [ ] 5.1 Criar branch `VAN-32/5-refusal-deadline-admin` de dentro da branch do PR 4
-- [ ] 5.2 Testes da recusa (spec `contract-refusal`):
+- [x] 5.1 Criar branch `VAN-32/5-refusal-deadline-admin` de dentro da branch do PR 4
+- [x] 5.2 Testes da recusa (spec `contract-refusal`):
     - **cada papel:** cada motivo do papel passa, e motivo do outro papel dá 422;
     - **"Outro":** sem nota dá 422; nota acima de 280 dá 400;
     - **o motorista** recusa antes do responsável assinar;
@@ -145,7 +145,7 @@
     - **com a assinatura desligada:** 409 `disabled`;
     - **efeito:** cancela, enfileira o cancelamento no provedor e publica `Cancelled`;
     - **depois:** a solicitação fica `CONVERTED` e uma nova solicitação ao mesmo motorista passa.
-- [ ] 5.3 Testes dos prazos (spec `contract-signature-deadline`):
+- [x] 5.3 Testes dos prazos (spec `contract-signature-deadline`):
     - o responsável vence 48 h depois do envio;
     - o motorista vence 48 h depois da assinatura do responsável, e não às 48 h do envio;
     - a reconciliação antes de cancelar salva a assinatura perdida;
@@ -157,13 +157,13 @@
     - contratos que a Autentique não responde não travam os outros;
     - contrato vencido com o documento apagado na Autentique só é consultado de novo depois de `VANEP_SIGNATURE_RECONCILE_AFTER`, e volta a vencer se o documento reaparecer;
     - propostas e solicitações seguem com o `batch-size` de hoje.
-- [ ] 5.4 Testes do admin: `PATCH` para `SIGNED` com documento dá 409 `contract.signature.required` com a assinatura ligada e passa desligada; `CANCELLED` grava `ADMIN_CANCELLED`, enfileira o cancelamento e avisa; com as duas assinaturas já feitas, dá 409 e vira `SIGNED`; com a Autentique fora do ar, 503 e nada muda; com o documento apagado na Autentique, o admin cancela, a varredura não cancela e a recusa dá 503; contrato legado sem documento segue igual; `DELETE` de contrato enviado dá 409 `contract.signature.cancel_first` e passa depois do cancelamento
-- [ ] 5.5 `ContractRefusalRequestDTO`, `ContractSignatureService.refuse`, `POST /api/contracts/{token}/refuse`; rótulos dos motivos no `MessageSource`
-- [ ] 5.6 `JobType.CANCEL_SIGNATURE_DOCUMENT` e handler (bloqueia a assinatura pelo `deadline_at`; documento inexistente ou já concluído conta como sucesso)
-- [ ] 5.7 `SignatureSweepService.sweepAwaiting` (isolado em `SignatureSweepScheduler` no 7.4), enfileirando reconciliação/expiração com `VANEP_SIGNATURE_SWEEP_LIMIT` (na propriedade e no `.env.example`)
-- [ ] 5.8 `ContractService.changeStatus` recusa `SIGNED` de contrato com documento quando a assinatura está ligada, e o cancelamento do admin passa pelo desfecho da assinatura. Testes 5.2 a 5.4 verdes
-- [ ] 5.9 `make lint` + `./mvnw verify -B`
-- [ ] 5.10 QA da regra 55, contra o sandbox real:
+- [x] 5.4 Testes do admin: `PATCH` para `SIGNED` com documento dá 409 `contract.signature.required` com a assinatura ligada e passa desligada; `CANCELLED` grava `ADMIN_CANCELLED`, enfileira o cancelamento e avisa; com as duas assinaturas já feitas, dá 409 e vira `SIGNED`; com a Autentique fora do ar, 503 e nada muda; com o documento apagado na Autentique, o admin cancela, a varredura não cancela e a recusa dá 503; contrato legado sem documento segue igual; `DELETE` de contrato enviado dá 409 `contract.signature.cancel_first` e passa depois do cancelamento
+- [x] 5.5 `ContractRefusalRequestDTO`, `ContractSignatureService.refuse`, `POST /api/contracts/{token}/refuse`; rótulos dos motivos no `MessageSource`
+- [x] 5.6 `JobType.CANCEL_SIGNATURE_DOCUMENT` e handler (bloqueia a assinatura pelo `deadline_at`; documento inexistente ou já concluído conta como sucesso)
+- [x] 5.7 `SignatureSweepService.sweepAwaiting` (isolado em `SignatureSweepScheduler` no 7.4), enfileirando reconciliação/expiração com `VANEP_SIGNATURE_SWEEP_LIMIT` (na propriedade e no `.env.example`)
+- [x] 5.8 `ContractService.changeStatus` recusa `SIGNED` de contrato com documento quando a assinatura está ligada, e o cancelamento do admin passa pelo desfecho da assinatura. Testes 5.2 a 5.4 verdes
+- [x] 5.9 `make lint` + `./mvnw verify -B`
+- [x] 5.10 QA da regra 55, contra o sandbox real:
     - **sem túnel, com `VANEP_SIGNATURE_RECONCILE_AFTER=PT1M`:** assinar os dois lados e chegar a `SIGNED` só pela varredura;
     - recusa pelo responsável e pelo motorista, com cada erro de uso;
     - prazo com `VANEP_SIGNATURE_DEADLINE=PT2M`;
