@@ -35,7 +35,9 @@ public class GoogleSignupService {
             .orElseThrow(() -> ApiProblemException.badRequest("auth.error.invalid_signup_ticket"));
 
     request.setDocument(CpfValidator.normalize(request.getDocument()));
-    registrationService.rejectDuplicates(ticket.getEmail(), request.getDocument());
+    request.setPhone(RegistrationService.normalizePhone(request.getPhone()));
+    registrationService.rejectDuplicates(
+        ticket.getEmail(), request.getDocument(), request.getPhone());
 
     return accounts.completeRegistration(
         ticket.getProvider(),

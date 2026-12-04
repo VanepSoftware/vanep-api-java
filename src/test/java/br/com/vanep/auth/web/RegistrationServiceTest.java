@@ -14,6 +14,8 @@ import br.com.vanep.assistant.repository.AssistantRepository;
 import br.com.vanep.auth.dto.AssistantSignupRequestDTO;
 import br.com.vanep.auth.dto.ClientSignupRequestDTO;
 import br.com.vanep.auth.dto.DriverSignupRequestDTO;
+import br.com.vanep.auth.exception.SignupDuplicateException;
+import br.com.vanep.auth.exception.SignupDuplicateException.DuplicateField;
 import br.com.vanep.auth.security.UserPasswordEncoder;
 import br.com.vanep.auth.security.UserPasswordService;
 import br.com.vanep.auth.verification.EmailVerificationService;
@@ -35,6 +37,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.MessageSource;
+import org.springframework.context.support.ResourceBundleMessageSource;
 
 @ExtendWith(MockitoExtension.class)
 class RegistrationServiceTest {
@@ -45,6 +49,16 @@ class RegistrationServiceTest {
   @Mock private RoleRepository roles;
   @Mock private UserPasswordEncoder passwordEncoder;
   @Mock private EmailVerificationService emailVerification;
+
+  private final MessageSource messages = messages();
+
+  private static MessageSource messages() {
+    ResourceBundleMessageSource source = new ResourceBundleMessageSource();
+    source.setBasename("messages");
+    source.setDefaultEncoding("UTF-8");
+    source.setFallbackToSystemLocale(false);
+    return source;
+  }
 
   private RoleModel roleTaggedAs(RoleName roleName, long id) {
     RoleModel role = new RoleModel();
@@ -62,7 +76,8 @@ class RegistrationServiceTest {
         assistants,
         roles,
         new UserPasswordService(passwordEncoder),
-        emailVerification);
+        emailVerification,
+        messages);
   }
 
   private RegistrationService serviceThatSaves() {
@@ -166,6 +181,21 @@ class RegistrationServiceTest {
   }
 
   @Test
+  void registerStoresPhoneDigitsAndTrimmedEmail() {
+    RegistrationService service = serviceThatSaves();
+    when(roles.findByRoleName(RoleName.CLIENT))
+        .thenReturn(Optional.of(roleTaggedAs(RoleName.CLIENT, 2L)));
+    ClientSignupRequestDTO request = clientRequest();
+    request.setPhone("(11) 98765-4321");
+    request.setEmail("  ana@example.com ");
+
+    UserModel user = service.registerClient(request);
+
+    assertThat(user.getPhone()).isEqualTo("11987654321");
+    assertThat(user.getEmail()).isEqualTo("ana@example.com");
+  }
+
+  @Test
   void registerRejectsDuplicateEmail() {
     RegistrationService service = service();
     when(users.existsByEmail("ana@vanep.com")).thenReturn(true);
@@ -198,6 +228,40 @@ class RegistrationServiceTest {
             });
 
     verify(users, never()).save(any(UserModel.class));
+  }
+
+  @Test
+  void registerRejectsEveryDuplicatedFieldAtOnce() {
+    RegistrationService service = service();
+    ClientSignupRequestDTO request = clientRequest();
+    request.setPhone("(11) 98765-4321");
+    when(users.existsByEmail("ana@vanep.com")).thenReturn(true);
+    when(users.existsByDocument("39053344705")).thenReturn(true);
+    when(users.existsByPhone("11987654321")).thenReturn(true);
+
+    assertThatThrownBy(() -> service.registerClient(request))
+        .isInstanceOfSatisfying(
+            SignupDuplicateException.class,
+            error -> {
+              assertThat(error.getCode()).isEqualTo("auth.signup.email.duplicate");
+              assertThat(error.getBody().getProperties()).containsEntry("field", "email");
+              assertThat(error.getDuplicates())
+                  .extracting(DuplicateField::field)
+                  .containsExactly("email", "document", "phone");
+            });
+
+    verify(users, never()).save(any(UserModel.class));
+  }
+
+  @Test
+  void rejectDuplicatesIgnoresMissingFields() {
+    RegistrationService service = service();
+
+    service.rejectDuplicates(null, "", "  ");
+
+    verify(users, never()).existsByEmail(anyString());
+    verify(users, never()).existsByDocument(anyString());
+    verify(users, never()).existsByPhone(anyString());
   }
 
   @Test
