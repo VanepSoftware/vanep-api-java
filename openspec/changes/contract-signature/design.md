@@ -305,6 +305,8 @@ Antes de cancelar, reconcilia o contrato: uma assinatura que chegou sem webhook 
 
 **Para o dev local sem túnel:** com `VANEP_SIGNATURE_RECONCILE_AFTER=PT1M`, a reconciliação substitui o webhook. O QA roda nos dois modos.
 
+**Documento apagado na Autentique:** o contrato vencido não é cancelado sozinho (D10) e deixa de ser consultado a cada rodada. A reconciliação grava `signature_document_missing_at`, e a próxima consulta só acontece depois de `VANEP_SIGNATURE_RECONCILE_AFTER` (6 h em produção). Se o documento voltar a aparecer, porque a chave errada foi corrigida, a marca é limpa e o prazo volta a valer (decidido em 04/12/2026).
+
 **Contrato sem link:** o contrato que ainda não foi enviado (D4) não tem prazo correndo nem consulta de reserva.
 
 **Rejeitado: `deadline_at` da Autentique como prazo de verdade.** Ele é um só por documento, e o prazo do motorista depende de quando o responsável assinou. O `deadline_at` fica como trava de segurança (2 × 48 h depois do envio).
@@ -314,6 +316,7 @@ Antes de cancelar, reconcilia o contrato: uma assinatura que chegou sem webhook 
 - **`PATCH /api/contracts/{token}` com `status: SIGNED`** passa a responder 409 `contract.signature.required` quando o contrato tem documento e a assinatura está ligada (`VANEP_SIGNATURE_ENABLED=true`), antes de qualquer outra conferência. Contrato do admin, sem documento, segue como hoje, e com a assinatura desligada nada muda (D3).
 - **Transição interna:** `ContractService.markSignedBySignature(ContractModel)` é pública em Java, porque a reconciliação fica em outro pacote, mas nenhum controller a chama. Ela segue as regras da `changeStatus(SIGNED)`: documento `READY`, vaga dos dependentes, recálculo do vínculo. A vaga é conferida antes de qualquer escrita, e o resultado volta como valor, `SIGNED` ou `SLOT_TAKEN`, em vez de exceção: não há escrita para desfazer nem savepoint.
 - **Cancelamento pelo admin (`CANCELLED`)** continua liberado. Em contrato com documento, grava `cancel_reason = ADMIN_CANCELLED`, enfileira `CANCEL_SIGNATURE_DOCUMENT` se o documento foi enviado e avisa as partes (D11).
+- **Exclusão pelo admin (`DELETE`):** um contrato `AWAITING_SIGNATURES` cujo envio já foi pedido responde 409 `contract.signature.cancel_first`. O admin cancela primeiro, o que consulta a Autentique, bloqueia o documento e avisa as partes, e depois exclui. Excluir direto deixaria o documento aberto, e só bloqueá-lo impediria a assinatura de um contrato restaurado. Vale também com a assinatura desligada. A conferência trava o documento, para não correr com um envio em andamento. Nos outros casos, a exclusão não muda (decidido em 04/12/2026).
 - **Documento que não existe mais na Autentique:** o admin pode cancelar o contrato, porque não há assinatura a consultar, e o log `WARN contract_signature_document_missing` registra. É a mesma regra no sandbox e em produção. Só o admin: a varredura não cancela sozinha e a recusa pelo app responde 503, porque uma chave de outra conta faria todos os documentos parecerem apagados. Padrão escolhido em 04/12/2026; pode mudar.
   Com o documento enviado, a API também reconcilia antes, como na recusa (D8). Se as duas partes já assinaram, o `PATCH` responde 409 `contract.signature.already_signed`, sem cancelar, e o contrato vira `SIGNED` em até 1 min (D7). Se a Autentique não responder, 503 `contract.signature.provider_unavailable` e nada muda.
 - **`POST /api/contracts/{token}/signature/retry`**, com `update_contract`, envia um contrato `AWAITING_SIGNATURES` com documento `READY` e ainda não enviado. Vale para dois casos:
@@ -371,6 +374,7 @@ Cada tipo leva `contractToken` nos dados do push. O app ainda não navega pelo t
 | `signed_pdf_sha256` | `varchar(64)` | reconciliação, junto do `signed_pdf_media_id` |
 | `signature_delivery_failed_at` | `timestamptz` | webhook |
 | `signature_last_reconciled_at` | `timestamptz` | varredura |
+| `signature_document_missing_at` | `timestamptz` | reconciliação, enquanto a Autentique responde que o documento não existe |
 | `cancel_reason` | `varchar(24)` (`CLIENT_REFUSED`, `DRIVER_REFUSED`, `SIGNATURE_EXPIRED`, `SLOT_TAKEN`, `ADMIN_CANCELLED`) | cancelamento |
 | `refusal_reason` | `varchar(32)` | recusa |
 | `refusal_note` | `varchar(280)` | recusa com "Outro" |

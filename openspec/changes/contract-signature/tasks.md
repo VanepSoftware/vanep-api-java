@@ -155,8 +155,9 @@
     - consulta de reserva no máximo uma por intervalo;
     - com mais contratos que `VANEP_SIGNATURE_SWEEP_LIMIT`, a rodada consulta só o limite, somando vencidos e sem notícia, da notícia mais antiga para a mais nova, e a seguinte pega os outros;
     - contratos que a Autentique não responde não travam os outros;
+    - contrato vencido com o documento apagado na Autentique só é consultado de novo depois de `VANEP_SIGNATURE_RECONCILE_AFTER`, e volta a vencer se o documento reaparecer;
     - propostas e solicitações seguem com o `batch-size` de hoje.
-- [ ] 5.4 Testes do admin: `PATCH` para `SIGNED` com documento dá 409 `contract.signature.required` com a assinatura ligada e passa desligada; `CANCELLED` grava `ADMIN_CANCELLED`, enfileira o cancelamento e avisa; com as duas assinaturas já feitas, dá 409 e vira `SIGNED`; com a Autentique fora do ar, 503 e nada muda; com o documento apagado na Autentique, o admin cancela, a varredura não cancela e a recusa dá 503; contrato do admin sem documento segue igual
+- [ ] 5.4 Testes do admin: `PATCH` para `SIGNED` com documento dá 409 `contract.signature.required` com a assinatura ligada e passa desligada; `CANCELLED` grava `ADMIN_CANCELLED`, enfileira o cancelamento e avisa; com as duas assinaturas já feitas, dá 409 e vira `SIGNED`; com a Autentique fora do ar, 503 e nada muda; com o documento apagado na Autentique, o admin cancela, a varredura não cancela e a recusa dá 503; contrato do admin sem documento segue igual; `DELETE` de contrato enviado dá 409 `contract.signature.cancel_first` e passa depois do cancelamento
 - [ ] 5.5 `ContractRefusalRequestDTO`, `ContractSignatureService.refuse`, `POST /api/contracts/{token}/refuse`; rótulos dos motivos no `MessageSource`
 - [ ] 5.6 `JobType.CANCEL_SIGNATURE_DOCUMENT` e handler (bloqueia a assinatura pelo `deadline_at`; documento inexistente ou já concluído conta como sucesso)
 - [ ] 5.7 `ContractSignatureService.sweepAwaiting` chamado pelo `ExpirySweepService`, com `VANEP_SIGNATURE_SWEEP_LIMIT` (na propriedade e no `.env.example`)

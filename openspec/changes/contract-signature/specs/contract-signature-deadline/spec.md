@@ -33,6 +33,12 @@ Before cancelling a contract by deadline, the sweep MUST reconcile it, so a sign
 - **THEN** the contract stays `AWAITING_SIGNATURES`
 - **AND** the next sweep tries again
 
+#### Scenario: The provider document is gone when the deadline passes
+
+- **WHEN** the deadline passes and the provider answers that the document does not exist
+- **THEN** the contract stays `AWAITING_SIGNATURES` and the provider is asked again only after `VANEP_SIGNATURE_RECONCILE_AFTER`
+- **AND** if the document is there by then, the deadline cancels the contract
+
 ### Requirement: The provider document is cancelled when the contract falls
 
 When a sent contract is cancelled for any reason, the system MUST block the pending provider document through a job, so that its signing links stop accepting signatures. Deleting the document is not enough. A provider document that no longer exists or is already finished MUST count as done. When the sending was requested but Vanep never learned the provider document, the job MUST look for documents created for that contract and block every one it finds.
@@ -70,3 +76,17 @@ With signing on, `PATCH /api/contracts/{token}` to `SIGNED` MUST answer 409 with
 
 - **WHEN** the provider answers that the document does not exist and an admin moves the contract to `CANCELLED`
 - **THEN** the contract is `CANCELLED` with `cancelReason` `ADMIN_CANCELLED`
+
+### Requirement: A contract out for signature is cancelled before it is deleted
+
+`DELETE /api/contracts/{token}` MUST answer 409 with code `contract.signature.cancel_first`, and change nothing, for a contract `AWAITING_SIGNATURES` whose sending was requested, with signing on or off. Every other contract MUST be deleted as before.
+
+#### Scenario: Admin deletes a sent contract
+
+- **WHEN** an admin deletes a contract that was sent and awaits signatures
+- **THEN** the response is 409 with code `contract.signature.cancel_first` and the contract is still there
+
+#### Scenario: Admin cancels and then deletes
+
+- **WHEN** an admin cancels a sent contract and then deletes it
+- **THEN** the response is 204 and the provider document is blocked
