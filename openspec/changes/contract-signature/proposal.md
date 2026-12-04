@@ -10,7 +10,7 @@ As 26 decisões da integração (S1 a S26) estão no **Spike — Assinatura de C
 
 - **Interface do provedor (S1):** `ContractSignatureGateway`, desenhada pelo que a Vanep precisa: criar o documento com dois signatários em ordem, ler o estado dele, cancelá-lo e baixar os arquivos finais. A primeira implementação é a Autentique (GraphQL, upload multipart). Os testes usam uma implementação falsa: nenhum teste chama a Autentique (regra 50).
 - **Sandbox por ambiente (S7):** `AUTENTIQUE_SANDBOX` liga o `sandbox: true` no dev e no QA. O profile `prod` recusa subir com o sandbox ligado. Por agora existe uma conta só, a gratuita, para o desenvolvimento local (S8).
-- **Liga-desliga:** `VANEP_SIGNATURE_ENABLED`, desligada por padrão. Desligada, tudo fica como na fase 3, inclusive o `PATCH` do admin para `SIGNED`. Produção sobe desligada até ter conta da Autentique, o Profissional Anual e a VAN-98; o dev local e o QA ligam.
+- **Liga-desliga:** `VANEP_SIGNATURE_ENABLED`, desligada por padrão. Desligada, nenhum contrato novo é enviado, e um contrato cujo envio nunca foi pedido fica como na fase 3, inclusive o `PATCH` do admin para `SIGNED`; o que já foi enviado vai até o fim pelas regras normais (D3). Produção sobe desligada até ter conta da Autentique, o Profissional Anual e a VAN-98; o dev local e o QA ligam.
 - **Envio para assinatura (S10):** quando o documento fica `READY`, o job `SEND_CONTRACT_FOR_SIGNATURE` cria o documento na Autentique com:
   - o PDF gerado pela Vanep;
   - o responsável e o motorista, nessa ordem (`sortable`);
@@ -36,7 +36,7 @@ As 26 decisões da integração (S1 a S26) estão no **Spike — Assinatura de C
 - **Admin (S22):** com a assinatura ligada, o `PATCH` para `SIGNED` passa a ser recusado para contrato com documento (409 `contract.signature.required`): a prova tem de ser a assinatura. Cancelar continua liberado; com documento, cancela também na Autentique. O admin pode mandar para assinatura um contrato cujo envio falhou ou que nunca foi enviado; contratos anteriores à assinatura ligada nunca são enviados sozinhos.
 - **Avisos (S23):**
   - ao motorista, um push quando o responsável assina ("Contrato aguardando sua assinatura"). O e-mail desse passo é o da própria Autentique;
-  - às duas partes, push e e-mail quando o contrato é assinado ("Contrato assinado") ou cancelado ("Contrato cancelado", com o motivo).
+  - às duas partes, push e e-mail quando o contrato é assinado ("Contrato assinado") ou cancelado ("Contrato cancelado", com o motivo). Na recusa, só a outra parte é avisada (D11).
 - **Resposta do contrato:** o `GET /api/contracts/{token}` ganha o bloco `signature`:
   - o estado da assinatura, quando cada parte assinou e o prazo de quem está na vez;
   - se o contrato caiu, o motivo do cancelamento e o motivo da recusa;
@@ -65,7 +65,9 @@ As 26 decisões da integração (S1 a S26) estão no **Spike — Assinatura de C
 
 ### Modified Capabilities
 
-Nenhuma em `openspec/specs/`. A `contract-generation` ainda não foi arquivada. Ao arquivar, esta change estende:
+- `job-queue`: o agendador passa de 2 para 3 threads, por causa da varredura de assinatura (D9).
+
+A `contract-generation` ainda não foi arquivada. Ao arquivar, esta change estende:
 - a transição para `SIGNED` (`contract-signed-slot-conflict`): ela passa a ser do provedor para contrato com documento;
 - o `contract-document`: o documento ganha a parte da assinatura.
 
@@ -83,14 +85,14 @@ Nenhuma em `openspec/specs/`. A `contract-generation` ainda não foi arquivada. 
   - `contract`: `ContractService` recusa o `PATCH` para `SIGNED` de contrato com documento e expõe a transição interna usada pela reconciliação; `ContractResponseDTO` ganha `signature`;
   - `contractdocument`: model, repositório (escritas condicionais da assinatura) e o ouvinte do `Ready` que enfileira o envio;
   - `job`: tipos `SEND_CONTRACT_FOR_SIGNATURE`, `RECONCILE_CONTRACT_SIGNATURE` e `CANCEL_SIGNATURE_DOCUMENT`;
-  - `shared.service.ExpirySweepService`: prazos de assinatura e consulta de reserva;
+  - `config.SchedulingConfig`: 3 threads no agendador, para a varredura de assinatura (prazos e consulta de reserva) não atrasar as outras;
   - `notification`: tipos `CONTRACT_AWAITING_DRIVER_SIGNATURE`, `CONTRACT_SIGNED` e `CONTRACT_CANCELLED`, e os e-mails;
   - `media`: slots `CONTRACT_SIGNED_PDF` e `CONTRACT_PADES_PDF`, privados e só PDF;
   - `auth.config.SecurityConfig`: cadeia própria, pública, para o webhook.
 - **Configuração** (`.env` e `.env.example`, regra 4):
   - `AUTENTIQUE_API_URL`, `AUTENTIQUE_API_TOKEN`, `AUTENTIQUE_WEBHOOK_SECRETS`;
   - `AUTENTIQUE_SANDBOX`, `AUTENTIQUE_REQUIRE_CPF`, `AUTENTIQUE_SCROLLING_REQUIRED`;
-  - `VANEP_SIGNATURE_ENABLED` (padrão `false`), `VANEP_SIGNATURE_DEADLINE` (padrão `PT48H`), `VANEP_SIGNATURE_RECONCILE_AFTER` (padrão `PT6H`), `VANEP_SIGNATURE_SWEEP_LIMIT` (padrão `5`).
+  - `VANEP_SIGNATURE_ENABLED` (padrão `false`), `VANEP_SIGNATURE_DEADLINE` (padrão `PT48H`), `VANEP_SIGNATURE_RECONCILE_AFTER` (padrão `PT6H`), `VANEP_SIGNATURE_SWEEP_LIMIT` (padrão `5`), `VANEP_SIGNATURE_SWEEP_INTERVAL` (padrão `PT1M`).
 - **API:**
   - novas `GET /api/contracts/{token}/signature-link`, `POST /api/contracts/{token}/refuse`, `POST /api/contracts/{token}/signature/retry` (admin), `GET /api/contracts/{token}/document/signed` (o PDF assinado, para as partes e o admin) e `POST /api/webhooks/autentique`;
   - o `GET /api/contracts/{token}` e a lista ganham `signature`;

@@ -66,9 +66,32 @@ Reconciling a provider document whose contract is no longer `AWAITING_SIGNATURES
 - **WHEN** the client refused a contract and the provider later reports the driver signed
 - **THEN** the contract stays `CANCELLED` and nobody is notified
 
+### Requirement: Reading the provider never holds the contract locked
+
+Reconciliation MUST read the provider and download the final files without holding the contract document locked. The lock MUST last only the writes, each in a short transaction of its own that checks the contract again, so a refusal or an admin action never waits for the provider. The signatures MUST be recorded before the final files are downloaded, so a failed download never undoes them.
+
+#### Scenario: A slow provider
+
+- **WHEN** a reconciliation waits for a slow provider and the client refuses the same contract
+- **THEN** the refusal does not wait for that reading
+
+#### Scenario: Two reconciliations at once
+
+- **WHEN** two reconciliations of a finished document run at the same time
+- **THEN** the files are stored once and the contract becomes `SIGNED` once
+
+### Requirement: The signature sweep runs apart from the expiry sweep
+
+The signature sweep MUST have its own schedule (`VANEP_SIGNATURE_SWEEP_INTERVAL`, default one minute), under the same switch as the expiry sweep, so a slow provider never delays the expiry of proposals and service requests.
+
+#### Scenario: A slow provider during the sweep
+
+- **WHEN** the signature sweep waits for a slow provider
+- **THEN** proposals and service requests keep expiring on time
+
 ### Requirement: Stale contracts are reconciled by the sweep
 
-The expiry sweep MUST enqueue the reconciliation of each sent contract still `AWAITING_SIGNATURES` whose latest news (sending, a signature or the last reconciliation) is older than `VANEP_SIGNATURE_RECONCILE_AFTER`, and record when it did, so each contract is read at most once per interval.
+The signature sweep MUST enqueue the reconciliation of each sent contract still `AWAITING_SIGNATURES` whose latest news (sending, a signature or the last reconciliation) is older than `VANEP_SIGNATURE_RECONCILE_AFTER`, and record when it did, so each contract is read at most once per interval.
 
 #### Scenario: A lost webhook
 

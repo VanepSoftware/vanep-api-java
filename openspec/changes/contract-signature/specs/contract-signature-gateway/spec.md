@@ -56,7 +56,7 @@ Every document MUST be created with `sandbox` set from `AUTENTIQUE_SANDBOX`, and
 
 ### Requirement: Signing can be switched off
 
-With `VANEP_SIGNATURE_ENABLED=false` (the default), the system MUST behave as in phase 3: no contract is sent for signature, the signature link and the refusal answer 409 `contract.signature.disabled`, the admin can still move a generated contract to `SIGNED`, and cancelling a contract that was never sent changes its status without notifying anyone. With it on, the application MUST refuse to start without the API token, and with the `prod` profile it MUST also refuse to start without the webhook secret.
+With `VANEP_SIGNATURE_ENABLED=false` (the default), no new contract MUST be sent for signature. A contract whose sending was never requested MUST behave as in phase 3: its link and its refusal answer 409 `contract.signature.disabled`, the admin can move it to `SIGNED`, and cancelling it notifies nobody. With it on, the application MUST refuse to start without the API token, and with the `prod` profile also without the webhook secret.
 
 #### Scenario: Disabled signing keeps the admin path
 
@@ -75,3 +75,25 @@ With `VANEP_SIGNATURE_ENABLED=false` (the default), the system MUST behave as in
 - **THEN** startup fails with a message naming the missing setting
 - **WHEN** the application starts with the `prod` profile, signing on and an empty `AUTENTIQUE_WEBHOOK_SECRETS`
 - **THEN** startup fails with a message naming the missing setting
+
+### Requirement: Turning signing off stops new sendings only
+
+A contract sent before signing was turned off MUST go on to the end under the normal rules: its link, its refusal, its deadlines, the reconciliation and the admin's 409 on `SIGNED`. Anyone who must stop the pending ones cancels them explicitly.
+
+#### Scenario: A contract sent before signing was turned off
+
+- **WHEN** signing is turned off after a contract was sent
+- **THEN** the client still gets the link and can refuse
+- **AND** the sweep still cancels it when the turn expires
+- **AND** the admin `PATCH` to `SIGNED` answers 409 with code `contract.signature.required`
+
+### Requirement: A sending that never finished leaves only the cancellation
+
+When signing is turned off after the sending of a contract was requested and before it finished, the provider may already have the document. The admin MUST be able to cancel that contract, and MUST NOT move it to `SIGNED`.
+
+#### Scenario: Signing is turned off before the sending finishes
+
+- **WHEN** signing is turned off after the sending was requested and before it finished
+- **THEN** the link and the refusal answer 409 with code `contract.signature.disabled`
+- **AND** the admin `PATCH` to `SIGNED` answers 409 with code `contract.signature.required`
+- **AND** the admin can cancel the contract

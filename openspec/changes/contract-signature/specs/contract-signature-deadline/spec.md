@@ -6,7 +6,7 @@ Each party has 48 hours on their turn. Vanep's sweep is the source of truth: the
 
 ### Requirement: An unanswered turn cancels the contract
 
-The expiry sweep MUST cancel, with `cancelReason` `SIGNATURE_EXPIRED`, each contract `AWAITING_SIGNATURES` whose client has not signed `VANEP_SIGNATURE_DEADLINE` after sending, or whose driver has not signed `VANEP_SIGNATURE_DEADLINE` after the client's signature. Cancelling MUST enqueue the provider document cancellation and notify both parties. A contract not sent yet MUST have no running deadline.
+The signature sweep MUST cancel, with `cancelReason` `SIGNATURE_EXPIRED`, each contract `AWAITING_SIGNATURES` whose client has not signed `VANEP_SIGNATURE_DEADLINE` after sending, or whose driver has not signed `VANEP_SIGNATURE_DEADLINE` after the client's signature. Cancelling MUST enqueue the provider document cancellation and notify both parties. A contract not sent yet MUST have no running deadline.
 
 #### Scenario: The client lets the deadline pass
 
@@ -55,17 +55,25 @@ When a sent contract is cancelled for any reason, the system MUST block the pend
 
 ### Requirement: The admin does not sign generated contracts
 
-With signing on, `PATCH /api/contracts/{token}` to `SIGNED` MUST answer 409 with code `contract.signature.required` for a contract that has a document. Moving to `CANCELLED` MUST still be allowed; for a contract with a document it MUST record `cancelReason` `ADMIN_CANCELLED`, cancel the provider document if sent, and notify both parties. Before cancelling a sent contract, the system MUST reconcile it: if both parties already signed, it MUST NOT be cancelled, it MUST become `SIGNED` and the answer MUST be 409 with code `contract.signature.already_signed`; if the provider cannot be read, the answer MUST be 503 with code `contract.signature.provider_unavailable` and nothing changes; if the provider answers that the document does not exist, the admin's cancellation MUST go through. When the sending answer was lost, the same checks MUST use the documents found for that contract. Contracts created by an admin MUST keep today's transitions.
+With signing on, or for a contract whose sending was already requested, `PATCH /api/contracts/{token}` to `SIGNED` MUST answer 409 with code `contract.signature.required` for a contract that has a document. Contracts created by an admin MUST keep today's transitions.
 
 #### Scenario: Admin tries to sign
 
 - **WHEN** an admin moves a generated contract to `SIGNED`
 - **THEN** the response is 409 with code `contract.signature.required` and the contract stays `AWAITING_SIGNATURES`
 
+### Requirement: The admin cancels a generated contract
+
+Moving to `CANCELLED` MUST still be allowed. For a contract with a document it MUST record `cancelReason` `ADMIN_CANCELLED`, cancel the provider document if sent, and notify both parties.
+
 #### Scenario: Admin cancels
 
 - **WHEN** an admin moves a sent generated contract to `CANCELLED`
 - **THEN** the contract is `CANCELLED` with `cancelReason` `ADMIN_CANCELLED` and a provider cancellation job is enqueued
+
+### Requirement: The admin's cancellation checks the signatures first
+
+Before cancelling a sent contract, the system MUST reconcile it. If both parties already signed, it MUST NOT be cancelled and the answer MUST be 409 `contract.signature.already_signed`. If the provider cannot be read, the answer MUST be 503 `contract.signature.provider_unavailable` and nothing changes. If the provider answers that the document does not exist, the cancellation MUST go through. When the sending answer was lost, the same checks MUST use the documents found for that contract.
 
 #### Scenario: Admin cancels a contract both parties just signed
 

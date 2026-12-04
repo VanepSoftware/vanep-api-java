@@ -104,12 +104,16 @@ Por agora há uma conta só, a gratuita, para o desenvolvimento local (S8). A co
 
 **Liga-desliga da assinatura: `VANEP_SIGNATURE_ENABLED`** (padrão `false`). Produção não tem conta da Autentique ainda, e esta change não pode deixar contratos presos lá.
 
-Com `false`, vale o comportamento da fase 3:
-- nenhum envio é enfileirado;
-- a rota do link responde 409 `contract.signature.disabled`;
-- o `PATCH` do admin para `SIGNED` continua liberado;
-- a recusa pelo app e os prazos de assinatura não rodam, porque não há link enviado;
-- o admin cancela um contrato nunca enviado como na fase 3, sem desfecho gravado nem aviso. Um contrato enviado antes de a assinatura ser desligada ainda passa pelo cancelamento do D10, para o documento ser bloqueado.
+**O interruptor controla só o envio de contratos novos** (decidido em 04/12/2026, na revisão da implementação). O que já foi enviado segue até o fim pelas regras normais, mesmo depois de a assinatura ser desligada: link, recusa, prazos, consulta de reserva, webhook e bloqueio do `PATCH` para `SIGNED`. Se o motivo de desligar for grave (um problema jurídico, por exemplo), o admin cancela os pendentes de forma explícita.
+
+Com `false`:
+- nenhum envio novo é enfileirado, nem pelo documento pronto nem pelo `retry` do admin;
+- para um contrato cujo **envio nunca foi pedido**, vale a fase 3: a rota do link e a recusa respondem 409 `contract.signature.disabled`, o `PATCH` do admin para `SIGNED` continua liberado e o cancelamento do admin não grava desfecho nem avisa ninguém;
+- para um contrato **enviado** antes (`signature_sent_at` preenchido), tudo continua como com `true`;
+- para um contrato com o **envio pedido, mas não concluído** quando a assinatura foi desligada, só resta o cancelamento pelo admin. O documento pode já existir na Autentique, então o `PATCH` para `SIGNED` responde 409 `contract.signature.required`; o link e a recusa respondem 409 `contract.signature.disabled`. Teste: `SigningDisabledTest.aContractWhoseSendingNeverFinishedIsOnlyCancelled`;
+- a varredura roda nos dois casos: a consulta só acha contratos enviados, então, sem nenhum, ela é uma consulta leve num índice parcial a cada rodada.
+
+**Rejeitado: desligar congela tudo.** Os contratos enviados ficariam sem prazo e sem recusa, abertos para sempre, e o admin poderia marcar `SIGNED` com o documento ainda aberto na Autentique.
 
 Com `true`, vale tudo desta change. O dev local e o QA ligam; produção liga quando tiver a conta, o Profissional e a VAN-98.
 
@@ -159,15 +163,18 @@ Um `ContractSignatureDispatchListener` ouve `ContractDocumentEvent.Ready` com `@
 
 ### D5 — Link no app e volta ao app (S2, S17, S18)
 
-`GET /api/contracts/{token}/signature-link`, com `@sec.isContractParty`, devolve `{ url, deadlineAt }` só para a parte da vez:
+`GET /api/contracts/{token}/signature-link`, só com `@sec.isContractParty`, devolve `{ url, deadlineAt }` só para a parte da vez:
 - o **responsável**, enquanto `signature_client_signed_at` é nulo;
 - o **motorista**, depois que o responsável assinou e enquanto ele não assinou.
+
+**Só as partes, nunca o admin** (decidido em 04/12/2026). O link sozinho não assina, porque a Autentique pede o código do e-mail ou a senha de quem assina, mas o suporte não repassa link de assinatura (S5): se a regra é "assinatura só pelo app ou pelo e-mail do serviço de assinatura", um link no WhatsApp é suspeito por definição. Para quem não consegue assinar, o caminho futuro é um "Reenviar e-mail de assinatura" no painel, pedido à Autentique; o link nunca passa pelo suporte.
 
 **Erros (todos com `code`):**
 - 404 `contract.not_found`;
 - 409 `contract.signature.not_awaiting`, quando o contrato não está `AWAITING_SIGNATURES`;
-- 409 `contract.signature.not_sent`, quando o documento ainda não foi enviado;
-- 409 `contract.signature.not_your_turn`.
+- 409 `contract.signature.not_sent`, quando o documento ainda não foi enviado, ou `contract.signature.disabled`, se além disso a assinatura está desligada (D3);
+- 409 `contract.signature.not_your_turn`;
+- 409 `contract.signature.already_signed`, quando as duas partes já assinaram e o contrato está finalizando (`FINISHING`, D12).
 
 O app abre o `url` no navegador do sistema (Custom Tabs, `SFSafariViewController`). Não há redirecionamento de volta: ao voltar, o app lê o `GET /api/contracts/{token}` e mostra "Confirmando sua assinatura" até o bloco `signature` mudar. Nunca chama a Autentique.
 
@@ -199,29 +206,40 @@ O payload inteiro **não** é guardado: ele traz CPF, IP e geolocalização de q
 
 ### D7 — Reconciliação: um caminho só (S13, S14, S15, S16)
 
-`ContractSignatureReconciler.reconcile(providerDocumentId)`, chamado pelo job e pela varredura (D9):
+`ContractSignatureReconciler.reconcile(providerDocumentId)`, chamado pelo job e pela varredura (D9).
 
-1. Acha o documento por `signature_provider_document_id`. Se não existir (documento órfão do D4, ou de outro ambiente), não faz nada e marca o evento como processado.
-2. Trava o documento. Se o contrato não está `AWAITING_SIGNATURES`, só marca os eventos processados: assinatura tardia de contrato cancelado não muda nada e é logada (`INFO`).
-3. Chama `gateway.find`.
+**A trava só dura a gravação** (decidido em 04/12/2026, na revisão da implementação). A Autentique é consultada sem nenhuma trava; cada gravação acontece numa transação curta e própria (`REQUIRES_NEW`), que trava o documento, confere o estado de novo e grava. Antes, a trava do `contract_document` durava as chamadas à Autentique, até 30 s cada, e a recusa, o cancelamento e a exclusão do admin esperavam atrás dela sem limite. As escritas já eram condicionais, então a trava longa não protegia nada a mais.
+- As transações são próprias porque o worker já abre uma em volta de cada job: dentro dela, a trava ficaria presa até o fim do job. Pelo mesmo motivo, a marca do `delivery_failed` (D6) também grava na sua.
+- **Rejeitado: `lock_timeout` nas rotas que esperam.** Só trocaria a espera por um 503 depois de alguns segundos; a causa, uma trava presa durante uma chamada de rede, continuaria.
+- **O envio (D4) continua com a trava longa:** ali ela impede dois documentos para o mesmo contrato, e a espera é desejada (um cancelamento durante o envio precisa saber qual documento bloquear). Isso acontece uma vez por contrato.
+
+Os passos:
+
+1. Lê o documento e o contrato, sem trava. Se o documento não existir (órfão do D4, ou de outro ambiente) ou o contrato não estiver `AWAITING_SIGNATURES`, só marca os eventos processados, sem consultar a Autentique: assinatura tardia de contrato cancelado não muda nada e é logada (`INFO`).
+2. Chama `gateway.find`, sem trava.
+3. **Primeira transação curta:** trava o documento, marca os eventos processados e confere de novo o contrato. Então:
 4. Grava `signature_client_signed_at` e `signature_driver_signed_at` que ainda estejam nulos (escrita condicional `where ... is null`). Quando o do responsável é gravado agora, publica `ContractSignatureEvent.ClientSigned` (aviso ao motorista, D11).
 5. Se algum signatário recusou na Autentique, o que só aconteceria se o `refusable` fosse ligado no painel, trata como recusa sem motivo da lista: `cancel_reason = CLIENT_REFUSED | DRIVER_REFUSED`, `refusal_reason = OTHER`.
-6. Se o documento terminou (`finished`), espera 1 min depois da última assinatura, em outro job, e então:
-   1. baixa o `SIGNED_PDF` e o `PADES` e os grava nos slots `CONTRACT_SIGNED_PDF` e `CONTRACT_PADES_PDF`, se ainda não estiverem gravados;
+6. Se o documento terminou (`finished`) e a última assinatura tem menos de 1 min, enfileira um job para esse momento e para aqui. A primeira transação termina; as assinaturas já ficam gravadas, e o contrato aparece como `FINISHING` (D12).
+7. Se já passou 1 min: baixa o `SIGNED_PDF` e o `PADES`, sem trava, os dois antes de guardar qualquer um.
+8. **Segunda transação curta:** trava o documento e confere que o contrato ainda está `AWAITING_SIGNATURES` e sem `signature_finished_at` (outra reconciliação pode ter terminado enquanto os arquivos baixavam). Então:
+   1. grava os arquivos nos slots `CONTRACT_SIGNED_PDF` e `CONTRACT_PADES_PDF`;
    2. grava `signature_finished_at`;
    3. chama `ContractService.markSignedBySignature(contract)`, a mesma `changeStatus(SIGNED)` sem a recusa do admin (D10);
    4. se a resposta for `SLOT_TAKEN`, cancela o contrato com `cancel_reason = SLOT_TAKEN` (S15), na mesma transação. Os arquivos assinados ficam gravados como registro;
    5. publica `ContractSignatureEvent.Signed` ou `Cancelled`.
-7. Marca os eventos do documento como processados.
+
+Um download que falha não desfaz nada: as assinaturas já foram gravadas na primeira transação, e o job tenta de novo.
 
 **Por que esperar 1 min:** a API da Autentique não diz quando os arquivos finais já trazem a última assinatura, e um arquivo incompleto guardado não teria volta. No teste real de 04/12/2026, eles já estavam completos segundos depois, mas uma amostra não prova que é sempre assim. As assinaturas são gravadas na hora; só o `SIGNED` leva cerca de 1 min.
 
-**Arquivo final que não baixa:** o contrato continua `AWAITING_SIGNATURES`, porque um contrato assinado sem os arquivos guardados não teria prova. A varredura tenta de novo (D9). Quando as tentativas de um job de reconciliação ou de cancelamento no provedor acabam, o log `ERROR` avisa quem opera.
+**Arquivo final que não baixa:** o contrato continua `AWAITING_SIGNATURES` (`FINISHING` no bloco `signature`), porque um contrato assinado sem os arquivos guardados não teria prova. A varredura tenta de novo (D9). Quando as tentativas de um job de reconciliação ou de cancelamento no provedor acabam, o log `ERROR` avisa quem opera.
 
 **Idempotência:**
 - cada escrita é condicional;
 - a transição de status só anda de `AWAITING_SIGNATURES`;
-- rodar duas vezes não muda nada nem baixa os arquivos de novo.
+- rodar duas vezes não muda nada nem baixa os arquivos de novo: com o contrato fechado, nem consulta a Autentique;
+- duas reconciliações ao mesmo tempo podem baixar os arquivos as duas, mas só a primeira que travar guarda e assina; a outra vê o contrato terminado e descarta o que baixou.
 
 **`JobType.RECONCILE_CONTRACT_SIGNATURE`:**
 - 5 tentativas (backoff de 10 s até 2 min);
@@ -288,7 +306,13 @@ O rótulo de cada motivo vem do `MessageSource` (`contract.refusal.reason.<MOTIV
 
 ### D9 — Prazo de 48 h e consulta de reserva na varredura (S13, S20)
 
-O `ExpirySweepService` ganha uma chamada por rodada, `ContractSignatureService.sweepAwaiting(now, limit)`, depois das de proposta e solicitação, que não mudam. Ela busca os contratos `AWAITING_SIGNATURES` enviados que venceram ou que estão há muito tempo sem notícia. A última notícia é o maior entre `signature_sent_at`, as assinaturas e `signature_last_reconciled_at`.
+**Agendamento próprio** (decidido em 04/12/2026, na revisão da implementação): o `SignatureSweepScheduler` chama `SignatureSweepService.sweepAwaiting(now, limit)` a cada `VANEP_SIGNATURE_SWEEP_INTERVAL` (padrão `PT1M`), com o mesmo interruptor da varredura de expiração (`vanep.expiry-sweep.enabled`), para rodar na mesma instância só. O `ExpirySweepService` volta a cuidar só de propostas e solicitações.
+- **Por quê:** um contrato vencido consulta a Autentique antes de ser cancelado, até 5 × 30 s numa rodada com a Autentique lenta. Na mesma varredura, isso atrasava a expiração das propostas e das solicitações, porque a rodada seguinte só começa quando a anterior termina.
+- **Pool do agendador de 2 para 3 threads:** o worker de jobs, o replay de jobs que falharam e a varredura de assinatura podem esperar um provedor lento ao mesmo tempo; a varredura de expiração usa a que estiver livre. Uma thread parada custa quase nada, o que importa com servidores pequenos.
+- **Custo:** uma consulta por minuto num índice parcial (`contract_document_awaiting_signature_idx`); sem contrato enviado, ela não acha nada e não chama a Autentique.
+- **Rejeitado: a varredura só enfileirar jobs.** Perderia o freio natural de hoje (cada rodada espera a anterior): com a Autentique fora, enfileiraria um job novo por minuto para o mesmo contrato vencido, e precisaria de controle de duplicados.
+
+`sweepAwaiting` busca os contratos `AWAITING_SIGNATURES` enviados que venceram ou que estão há muito tempo sem notícia. A última notícia é o maior entre `signature_sent_at`, as assinaturas e `signature_last_reconciled_at`.
 
 **Limite próprio:** cada contrato custa uma consulta à Autentique, que aceita 10 por minuto no plano gratuito. Por isso a chamada não usa o `batch-size` da varredura (200), e sim `VANEP_SIGNATURE_SWEEP_LIMIT` (padrão 5):
 - o limite vale para a soma dos vencidos e dos sem notícia;
@@ -313,7 +337,7 @@ Antes de cancelar, reconcilia o contrato: uma assinatura que chegou sem webhook 
 
 ### D10 — Admin e a transição para `SIGNED` (S22)
 
-- **`PATCH /api/contracts/{token}` com `status: SIGNED`** passa a responder 409 `contract.signature.required` quando o contrato tem documento e a assinatura está ligada (`VANEP_SIGNATURE_ENABLED=true`), antes de qualquer outra conferência. Contrato do admin, sem documento, segue como hoje, e com a assinatura desligada nada muda (D3).
+- **`PATCH /api/contracts/{token}` com `status: SIGNED`** passa a responder 409 `contract.signature.required` quando o contrato tem documento e a assinatura está ligada (`VANEP_SIGNATURE_ENABLED=true`), ou quando o envio daquele contrato já foi pedido, antes de qualquer outra conferência. Contrato do admin, sem documento, segue como hoje, e com a assinatura desligada um contrato cujo envio nunca foi pedido também (D3).
 - **Transição interna:** `ContractService.markSignedBySignature(ContractModel)` é pública em Java, porque a reconciliação fica em outro pacote, mas nenhum controller a chama. Ela segue as regras da `changeStatus(SIGNED)`: documento `READY`, vaga dos dependentes, recálculo do vínculo. A vaga é conferida antes de qualquer escrita, e o resultado volta como valor, `SIGNED` ou `SLOT_TAKEN`, em vez de exceção: não há escrita para desfazer nem savepoint.
 - **Cancelamento pelo admin (`CANCELLED`)** continua liberado. Em contrato com documento, grava `cancel_reason = ADMIN_CANCELLED`, enfileira `CANCEL_SIGNATURE_DOCUMENT` se o documento foi enviado e avisa as partes (D11).
 - **Exclusão pelo admin (`DELETE`):** um contrato `AWAITING_SIGNATURES` cujo envio já foi pedido responde 409 `contract.signature.cancel_first`. O admin cancela primeiro, o que consulta a Autentique, bloqueia o documento e avisa as partes, e depois exclui. Excluir direto deixaria o documento aberto, e só bloqueá-lo impediria a assinatura de um contrato restaurado. Vale também com a assinatura desligada. A conferência trava o documento, para não correr com um envio em andamento. Nos outros casos, a exclusão não muda (decidido em 04/12/2026).
@@ -338,18 +362,20 @@ Antes de cancelar, reconcilia o contrato: uma assinatura que chegou sem webhook 
 |---|---|---|---|---|---|
 | `ClientSigned` | motorista | push | `CONTRACT_AWAITING_DRIVER_SIGNATURE` | Contrato aguardando sua assinatura | {Responsável} assinou o contrato de transporte de {alunos}. Revise e assine até {data e hora} para confirmar a vaga. |
 | `Signed` | as duas partes | push e e-mail | `CONTRACT_SIGNED` | Contrato assinado | O contrato com {outra parte} foi assinado pelas duas partes. O transporte começa em {data de início}. |
-| `Cancelled` | as duas partes | push e e-mail | `CONTRACT_CANCELLED` | Contrato cancelado | O contrato com {outra parte} foi cancelado: {motivo}. |
+| `Cancelled` | as duas partes; na recusa, só a outra parte | push e e-mail | `CONTRACT_CANCELLED` | Contrato cancelado | O contrato com {outra parte} foi cancelado. Motivo: {motivo}. |
 
 **Como o texto é montado:**
 - {alunos} são os primeiros nomes da foto, juntados como "Ana" ou "Ana e Pedro";
 - {data e hora} é o prazo do motorista no fuso de São Paulo ("05/12 às 14:30");
 - {motivo} vem do `MessageSource`:
-  - recusa: "recusado por {quem}: {motivo da lista}";
+  - recusa: o motivo da lista ("não há mais vaga na van");
   - prazo: "o prazo para assinar terminou";
   - vaga: "a vaga já foi preenchida por outro contrato";
-  - admin: "cancelado pela equipe Vanep".
+  - admin: "decisão da equipe Vanep".
 
-  O texto livre do "Outro" nunca entra no aviso.
+**Na recusa, quem recusou não recebe nada** (decidido em 04/12/2026): fez isso no app e já vê o contrato cancelado. Só a outra parte recebe, e o {outra parte} do texto é quem recusou: "O contrato com Carlos foi cancelado. Motivo: não há mais vaga na van." Antes, o texto era "cancelado: recusado por Carlos: …", com dois-pontos dobrados, e quem recusou lia o próprio nome.
+
+**Recusa por "Outro":** "O contrato com {outra parte} foi cancelado.", sem motivo (`notification.contract_cancelled.body_without_reason`). O texto livre do "Outro" nunca entra no aviso, e "Motivo: outro motivo" não diria nada.
 
 **Por que o motorista não recebe e-mail no `ClientSigned`:** a Autentique já manda o e-mail de assinatura a ele quando chega a vez (S5, `sortable`). Um e-mail nosso no mesmo minuto seria duplicado.
 
@@ -407,7 +433,9 @@ A varredura filtra também pelo status do contrato no `join`.
 
 **O resto da resposta e do mapeamento:**
 - **O motivo da recusa fica no documento, não no contrato.** Recusa, prazo e vaga tomada são desfechos da assinatura, e só o contrato gerado tem documento. O `cancel_reason` do admin também vai para o documento quando ele existe.
-- **Bloco `signature` na resposta**, lido junto do `document` na mesma consulta em lote (regra 17): `status` (`NOT_SENT`, `AWAITING_CLIENT`, `AWAITING_DRIVER`, `SIGNED`, `CANCELLED`), `sentAt`, `clientSignedAt`, `driverSignedAt`, `deadlineAt` (da parte da vez), `signedPdfSha256`, `cancelReason`, `refusalReason` e `refusalNote` (só admin). Os links nunca saem nessa resposta, só pela rota do D5.
+- **Bloco `signature` na resposta**, lido junto do `document` na mesma consulta em lote (regra 17): `status` (`NOT_SENT`, `AWAITING_CLIENT`, `AWAITING_DRIVER`, `FINISHING`, `SIGNED`, `CANCELLED`), `sentAt`, `clientSignedAt`, `driverSignedAt`, `deadlineAt` (da parte da vez), `signedPdfSha256`, `cancelReason`, `refusalReason` e `refusalNote` (só admin). Os links nunca saem nessa resposta, só pela rota do D5.
+- **`FINISHING`** (decidido em 04/12/2026, na revisão da implementação): as duas partes assinaram, e a Vanep ainda guarda os arquivos finais e confere a vaga (D7). Vale enquanto o contrato está `AWAITING_SIGNATURES` com `signature_driver_signed_at` preenchido; dura cerca de 1 min, ou mais se a Autentique não entregar os arquivos. Sem `deadlineAt`. O app mostra "Assinaturas concluídas. Estamos finalizando o contrato.", sem botão, e o estado vira `SIGNED` (ou `CANCELLED` por vaga tomada) sozinho. Antes, esse intervalo aparecia como `AWAITING_DRIVER`, e o motorista que acabara de assinar via o botão "Assinar" de novo.
+  **Rejeitado: mostrar `SIGNED` direto.** O PDF assinado ainda não existe, e a vaga pode ter sido tomada: o contrato iria de "assinado" para "cancelado".
 
 **Rejeitado:**
 - **Tabela `contract_signature` por signatário.** O spike prevê dois signatários fixos; colunas por parte bastam até existir um terceiro (os dois responsáveis, por exemplo).
@@ -499,6 +527,7 @@ main
                      └─ VAN-32/4-webhook-and-reconciliation
                           └─ VAN-32/5-refusal-deadline-admin
                                └─ VAN-32/6-notifications
+                                    └─ VAN-32/7-signature-review-adjustments
 ```
 
 | PR | Conteúdo | Depends on | Parallel with |
@@ -510,5 +539,6 @@ main
 | 4 | Cadeia de segurança do webhook; `AutentiqueWebhookController` e `SignatureWebhookService` (HMAC, dedupe, filtro de sandbox); `JobType.RECONCILE_CONTRACT_SIGNATURE`; `ContractSignatureReconciler`; `markSignedBySignature`; vaga tomada; arquivos finais e a rota do PDF assinado | 3 | — |
 | 5 | `POST /refuse` e motivos; `JobType.CANCEL_SIGNATURE_DOCUMENT`; prazos e consulta de reserva no `ExpirySweepService`; `PATCH` do admin para `SIGNED` recusado e cancelamento com motivo | 4 | — |
 | 6 | `ContractSignatureEvent` nos avisos: tipos, mensagens, push e e-mails | 5 | — |
+| 7 | Ajustes da revisão de 04/12/2026: status `FINISHING` (D12); reconciliação com a trava só na gravação (D7); `SignatureSweepScheduler` e pool de 3 (D9); aviso de recusa só à outra parte (D11); link só para as partes (D5); interruptor só para envios novos (D3) | 6 | — |
 
 **Pilha linear**, como nas fases 2 e 3. **Tamanho:** teto de ~600 linhas produtivas e 10 arquivos novos por PR (regra 41). O PR 4 é o maior; se passar, os arquivos finais (download e slots) saem para um PR próprio entre o 4 e o 5.

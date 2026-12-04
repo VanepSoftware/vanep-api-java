@@ -12,7 +12,7 @@ Either party can refuse the contract in the app before signing, with a reason fr
 
 - **WHEN** the client refuses a sent contract with `FOUND_ANOTHER_TRANSPORT`
 - **THEN** the response is 200, the contract is `CANCELLED` with `cancelReason` `CLIENT_REFUSED` and `refusalReason` `FOUND_ANOTHER_TRANSPORT`
-- **AND** the provider document cancellation is enqueued and both parties are notified
+- **AND** the provider document cancellation is enqueued and the driver is notified; the client, who refused, is not
 
 #### Scenario: The driver refuses before the client signs
 
