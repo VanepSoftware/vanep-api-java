@@ -72,7 +72,7 @@
     - o `Ready` do documento enfileira `SEND_CONTRACT_FOR_SIGNATURE` com a assinatura ligada, e não enfileira desligada nem com o contrato cancelado;
     - o handler cria pelo fake e grava tudo uma vez, e rodar duas vezes não cria outro;
     - os e-mails enviados são os das contas das duas partes;
-    - **documento duplicado (D4):** a resposta do `create` se perde e a nova tentativa usa o documento existente, sem criar outro, e enfileira a reconciliação; e-mail, ordem ou sandbox diferente, ou dois documentos, falham como permanentes sem criar; listagem com erro falha como transitória sem criar; documento de outro contrato nunca é usado;
+    - **documento duplicado (D4):** a resposta do `create` se perde e a nova tentativa usa o documento existente, sem criar outro, gerando só os links que faltam; e-mail, ordem ou sandbox diferente, ou dois documentos, falham como permanentes sem criar; listagem com erro falha como transitória sem criar; documento de outro contrato nunca é usado;
     - falha permanente e transitória pela classificação do PR 2;
     - o retry do admin reenfileira o envio que falhou e cria um envio para o contrato nunca enviado; responde 409 `already_sent`, `send_in_progress`, `disabled`, `not_awaiting` e `contract.document.not_ready`;
     - ligar a assinatura não envia sozinha os contratos com PDF já pronto.
@@ -88,8 +88,7 @@
 - [ ] 3.8 QA da regra 55, contra o sandbox real:
     - **envio:** o seed da Fernanda é enviado sozinho, e o link responde certo para cada parte e para estranhos;
     - **liga-desliga:** desligado, nada é enviado e o `PATCH` do admin continua funcionando;
-    - **retry:** reenvio depois de derrubar a rede do worker;
-    - **evidências:** prints e vídeo da regra 56 em `pr-assets/van-32/`.
+    - **retry:** reenvio depois de derrubar a rede do worker. Sem prints, por decisão do João.
 
 ## 4. PR 4 — Webhook e reconciliação
 
@@ -111,6 +110,7 @@
     - **vaga tomada:** dois contratos do mesmo dependente, o segundo a terminar cai com `SLOT_TAKEN` e guarda os arquivos;
     - **contrato fechado ou desconhecido:** não muda nada;
     - **ordem trocada:** `finished` antes do `accepted` dá o mesmo resultado;
+    - **documento reaproveitado no envio (D4):** enfileira a reconciliação, porque alguém pode já ter assinado;
     - **idempotência:** rodar duas vezes não baixa de novo;
     - **PDF assinado:** o responsável, o motorista e o admin abrem; outra pessoa recebe 403; antes das duas assinaturas, 409 `contract.signature.not_signed`; o PDF original continua igual; nenhuma rota entrega o PAdES.
 - [ ] 4.4 `SecurityConfig`: cadeia própria para `POST /api/webhooks/autentique` antes da `/api/**`, pública, sem CSRF e sem resource server; teste de segurança
