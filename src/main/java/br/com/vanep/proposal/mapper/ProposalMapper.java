@@ -12,9 +12,9 @@ import br.com.vanep.proposal.repository.ProposalRepository;
 import br.com.vanep.schedule.mapper.ScheduleMapper;
 import br.com.vanep.schedule.model.ScheduleModel;
 import br.com.vanep.schooltransportcredential.dto.SchoolTransportCredentialsDTO;
-import br.com.vanep.servicerequest.mapper.ServiceRequestMapper;
 import br.com.vanep.servicerequest.model.ServiceRequestModel;
 import br.com.vanep.shared.mapper.InstallmentMapper;
+import br.com.vanep.shared.text.PersonNames;
 import br.com.vanep.vehicle.model.VehicleModel;
 import java.util.Comparator;
 import java.util.List;
@@ -30,15 +30,10 @@ import org.springframework.util.StringUtils;
 public class ProposalMapper {
 
   private final ScheduleMapper scheduleMapper;
-  private final ServiceRequestMapper requestMapper;
   private final InstallmentMapper installmentMapper;
 
-  public ProposalMapper(
-      ScheduleMapper scheduleMapper,
-      ServiceRequestMapper requestMapper,
-      InstallmentMapper installmentMapper) {
+  public ProposalMapper(ScheduleMapper scheduleMapper, InstallmentMapper installmentMapper) {
     this.scheduleMapper = scheduleMapper;
-    this.requestMapper = requestMapper;
     this.installmentMapper = installmentMapper;
   }
 
@@ -92,7 +87,7 @@ public class ProposalMapper {
                 item,
                 dependentTokens.get(item.getDependentId()),
                 names.get(item.getDependentId()),
-                requestMapper.firstNameOf(
+                PersonNames.findFirstName(
                     Objects.requireNonNull(names.get(item.getDependentId())))));
   }
 
@@ -118,7 +113,7 @@ public class ProposalMapper {
                 item,
                 dependentTokens.get(item.getDependentId()),
                 null,
-                requestMapper.firstNameOf(
+                PersonNames.findFirstName(
                     Objects.requireNonNull(names.get(item.getDependentId())))));
   }
 

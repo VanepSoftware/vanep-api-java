@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# The throwaway environment of signing.sh, refusing.sh and closing.sh: one contract sent to the real
+# The throwaway environment of signing.sh, refusing.sh, closing.sh and notifying.sh: one contract sent to the real
 # Autentique sandbox. Source it after `set -euo pipefail`. It removes everything on exit, the Autentique
 # document included.
 #
@@ -13,6 +13,7 @@ JAR="${QA_JAR:-$REPO/target/vanep-0.0.1-SNAPSHOT.jar}"
 BASE_URL="http://localhost:8080"
 QA_DB_CONTAINER="vanep-qa-signing-db"
 REDIS_CONTAINER="vanep-qa-signing-redis"
+MAIL_CONTAINER="vanep-qa-signing-mail"
 SIGNING_TIMEOUT_SECONDS=1200
 # shellcheck source=../lib.sh
 source "$SCRIPT_DIR/../lib.sh"
@@ -54,7 +55,7 @@ cleanup() {
       echo "Autentique document $id deleted: $(autentique "{\"query\": \"mutation { deleteDocument(id: \\\"$id\\\") }\"}" | jq -r .data.deleteDocument)"
     done
   fi
-  docker rm -f "$QA_DB_CONTAINER" "$REDIS_CONTAINER" >/dev/null 2>&1
+  docker rm -f "$QA_DB_CONTAINER" "$REDIS_CONTAINER" "$MAIL_CONTAINER" >/dev/null 2>&1
   if (( exit_code == 0 )); then
     rm -rf "$WORK"
   else
@@ -162,4 +163,36 @@ signed_at_provider() {
 # blocked_at_provider: yes when the signing deadline is in the past
 blocked_at_provider() {
   provider_document | jq -r 'if (.deadline_at | sub("\\.[0-9]+"; "") | fromdate) <= now then "yes" else "no" end'
+}
+
+wait_for_rate_limit() { sleep 61; }
+
+# reopen [sent ago] [client signed ago]: as if the contract had just been sent
+reopen() {
+  local client_signed_at=null
+  if [[ -n ${2-} ]]; then client_signed_at="now() - interval '$2'"; fi
+  sql "update contract set status = 'AWAITING_SIGNATURES' where token = '$CONTRACT';
+    update contract_document set cancel_reason = null, cancelled_at = null, refusal_reason = null, refusal_note = null,
+      signature_last_reconciled_at = null, signature_client_signed_at = $client_signed_at,
+      signature_sent_at = now() - interval '${1:-0 seconds}' where signature_provider_document_id = '$PROVIDER_ID'"
+}
+
+# Another contract of the same child is signed first.
+take_slot() {
+  sql "with schedule as (insert into schedule default values returning id),
+    origin as (select c.*, i.id as item_id, i.schedule_id from contract c join contract_item i on i.contract_id = c.id where c.token = '$CONTRACT' limit 1),
+    slots as (insert into schedule_slot (schedule_id, weekday, leg, shift, pickup_time)
+      select schedule.id, s.weekday, s.leg, s.shift, s.pickup_time from schedule, schedule_slot s where s.schedule_id = (select schedule_id from origin)),
+    other as (insert into contract (token, client_driver_id, status, starts_on, ends_on, total_amount, installments, due_day)
+      select 'qaslottaken', client_driver_id, 'SIGNED', starts_on, ends_on, total_amount, installments, due_day from origin returning id)
+    insert into contract_item (token, contract_id, dependent_id, school_id, pickup_city_id, pickup_street, schedule_id, snapshot)
+      select 'qaslottaken', other.id, i.dependent_id, i.school_id, i.pickup_city_id, i.pickup_street, schedule.id, i.snapshot
+      from other, schedule, contract_item i where i.id = (select item_id from origin)"
+}
+
+# As if Vanep had not heard of the signatures of the document yet.
+forget_signatures() {
+  sql "update contract set status = 'AWAITING_SIGNATURES' where token = '$CONTRACT';
+    update contract_document set signature_client_signed_at = null, signature_driver_signed_at = null, signature_finished_at = null,
+      signed_pdf_media_id = null, signed_pdf_sha256 = null, pades_media_id = null where signature_provider_document_id = '$PROVIDER_ID'"
 }

@@ -145,20 +145,9 @@ table "PR 4 — the stored files are the final ones"
 check C1 "the signed PDF" "$(sha "$WORK/later-signed.pdf")" "$(sha "$WORK/media/contract/$CONTRACT"/signed/*.pdf)"
 check C2 "the PAdES file" "$(sha "$WORK/later-certified.pdf")" "$(sha "$WORK/media/contract/$CONTRACT"/pades/*.pdf)"
 
-# The same signed document again, as if another contract of the same child had finished first.
 table "PR 4 — the slot was taken by another contract"
-sql "with schedule as (insert into schedule default values returning id),
-  origin as (select c.*, i.id as item_id, i.schedule_id from contract c join contract_item i on i.contract_id = c.id where c.token = '$CONTRACT' limit 1),
-  slots as (insert into schedule_slot (schedule_id, weekday, leg, shift, pickup_time)
-    select schedule.id, s.weekday, s.leg, s.shift, s.pickup_time from schedule, schedule_slot s where s.schedule_id = (select schedule_id from origin)),
-  other as (insert into contract (token, client_driver_id, status, starts_on, ends_on, total_amount, installments, due_day)
-    select 'qaslottaken', client_driver_id, 'SIGNED', starts_on, ends_on, total_amount, installments, due_day from origin returning id)
-  insert into contract_item (token, contract_id, dependent_id, school_id, pickup_city_id, pickup_street, schedule_id, snapshot)
-    select 'qaslottaken', other.id, i.dependent_id, i.school_id, i.pickup_city_id, i.pickup_street, schedule.id, i.snapshot
-    from other, schedule, contract_item i where i.id = (select item_id from origin)"
-sql "update contract set status = 'AWAITING_SIGNATURES' where token = '$CONTRACT';
-  update contract_document set signature_client_signed_at = null, signature_driver_signed_at = null, signature_finished_at = null,
-    signed_pdf_media_id = null, signed_pdf_sha256 = null, pades_media_id = null where signature_provider_document_id = '$PROVIDER_ID'"
+take_slot
+forget_signatures
 webhook qa-7 document.finished "{\"object\": \"document\", \"id\": \"$PROVIDER_ID\", \"sandbox\": true}" "$SECRET"
 wait_until "the cancellation" 120 "select status = 'CANCELLED' from contract where token = '$CONTRACT'"
 request GET "/api/contracts/$CONTRACT" "$CLIENT"

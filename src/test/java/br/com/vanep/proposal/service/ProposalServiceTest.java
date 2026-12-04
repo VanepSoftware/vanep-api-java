@@ -64,7 +64,6 @@ import br.com.vanep.schooltransportcredential.dto.SchoolTransportCredentialsDTO;
 import br.com.vanep.schooltransportcredential.enums.CredentialRequirement;
 import br.com.vanep.schooltransportcredential.service.SchoolTransportCredentialService;
 import br.com.vanep.servicerequest.enums.ServiceRequestStatus;
-import br.com.vanep.servicerequest.mapper.ServiceRequestMapper;
 import br.com.vanep.servicerequest.model.ServiceRequestDayModel;
 import br.com.vanep.servicerequest.model.ServiceRequestItemModel;
 import br.com.vanep.servicerequest.model.ServiceRequestModel;
@@ -176,8 +175,7 @@ class ProposalServiceTest {
             new ContractTermsPolicy(),
             new ProposalAcceptancePolicy(),
             new ProposalSlotsPolicy(),
-            new ProposalMapper(
-                new ScheduleMapper(), new ServiceRequestMapper(), new InstallmentMapper()),
+            new ProposalMapper(new ScheduleMapper(), new InstallmentMapper()),
             transactions,
             events);
     ContractModel generated = new ContractModel();

@@ -12,18 +12,7 @@ source "$(dirname "$0")/environment.sh"
 refuse() { request POST "/api/contracts/$CONTRACT/refuse" "$1" "$2"; }
 admin_deletes() { request DELETE "/api/contracts/$CONTRACT" "$ADMIN"; }
 admin_moves_to() { request PATCH "/api/contracts/$CONTRACT" "$ADMIN" "{\"status\": \"$1\"}"; }
-wait_for_rate_limit() { sleep 61; }
 outcome() { echo "$(contract_status)/$(column cancel_reason)"; }
-
-# reopen [sent ago] [client signed ago]: as if the contract had just been sent
-reopen() {
-  local client_signed_at=null
-  if [[ -n ${2-} ]]; then client_signed_at="now() - interval '$2'"; fi
-  sql "update contract set status = 'AWAITING_SIGNATURES' where token = '$CONTRACT';
-    update contract_document set cancel_reason = null, cancelled_at = null, refusal_reason = null, refusal_note = null,
-      signature_last_reconciled_at = null, signature_client_signed_at = $client_signed_at,
-      signature_sent_at = now() - interval '${1:-0 seconds}' where signature_provider_document_id = '$PROVIDER_ID'"
-}
 
 wait_for_provider_cancellation() {
   wait_until "the cancellation at Autentique" 180 "select count(*) = 0 from jobs where type = 'CANCEL_SIGNATURE_DOCUMENT'"

@@ -177,16 +177,16 @@
 > Depends on: PR 5 | Parallel with: —
 > Order: test → enums → listener → mensagens → e-mail
 
-- [ ] 6.1 Criar branch `VAN-32/6-notifications` de dentro da branch do PR 5
-- [ ] 6.2 Testes (spec `contract-signature-notifications`):
+- [x] 6.1 Criar branch `VAN-32/6-notifications` de dentro da branch do PR 5
+- [x] 6.2 Testes (spec `contract-signature-notifications`):
     - **`ClientSigned`:** um push ao motorista com o prazo no fuso de São Paulo e os primeiros nomes dos alunos ("Ana" e "Ana e Pedro"), e nenhum e-mail;
     - **`Signed`:** push e e-mail às duas partes, com a data de início;
     - **`Cancelled`:** push e e-mail às duas partes, com o texto de cada motivo; nunca a nota do "Outro";
     - **dados:** `contractToken` em todos.
-- [ ] 6.3 `NotificationType.CONTRACT_AWAITING_DRIVER_SIGNATURE`, `CONTRACT_SIGNED` e `CONTRACT_CANCELLED`; títulos e textos do D11 em `messages*.properties`; métodos no `NotificationEventListener`
-- [ ] 6.4 E-mails `contract-signed.html` e `contract-cancelled.html` no padrão dos e-mails da proposta. Testes 6.2 verdes
-- [ ] 6.5 `make lint` + `./mvnw verify -B`
-- [ ] 6.6 QA da regra 55: o fluxo inteiro no sandbox com o app de teste e o Mailpit, conferindo cada push e cada e-mail; regressão do QA da `fcm-push`
+- [x] 6.3 `NotificationType.CONTRACT_AWAITING_DRIVER_SIGNATURE`, `CONTRACT_SIGNED` e `CONTRACT_CANCELLED`; títulos e textos do D11 em `messages*.properties`; métodos no `NotificationEventListener`
+- [x] 6.4 E-mails `contract-signed.html` e `contract-cancelled.html` no padrão dos e-mails da proposta. Testes 6.2 verdes
+- [x] 6.5 `make lint` + `./mvnw verify -B`
+- [x] 6.6 QA da regra 55: o fluxo inteiro no sandbox com o app de teste e o Mailpit, conferindo cada push e cada e-mail; regressão do QA da `fcm-push`
 
 ## 7. PR 7 — Ajustes da revisão da implementação
 

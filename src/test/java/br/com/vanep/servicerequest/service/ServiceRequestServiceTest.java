@@ -169,8 +169,7 @@ class ServiceRequestServiceTest {
             new ServiceRequestItemsPolicy(),
             new ServiceRequestTransitionPolicy(),
             new ServiceRequestMapper(),
-            new ProposalMapper(
-                new ScheduleMapper(), new ServiceRequestMapper(), new InstallmentMapper()),
+            new ProposalMapper(new ScheduleMapper(), new InstallmentMapper()),
             credentials,
             transactions,
             events);

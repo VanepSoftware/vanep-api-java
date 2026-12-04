@@ -1,6 +1,6 @@
 # QA — contract-signature (constitution rule 55)
 
-Run from `VAN-32/5-refusal-deadline-admin`. Run date: 2026-12-04. Result, against the real sandbox: **65/65 passed** in `closing.sh`, **19/19** in `signing.sh sweep` and **8/8** in `refusing.sh`, the last two signed by a person. `closing.sh` ran from the top of the stack, after the review corrections. The earlier results below ran on PRs 1 to 4.
+Run from `VAN-32/6-notifications`. Run date: 2026-12-04. Result: **20/20 passed** in `notifying.sh cancelled` and **11/11** in `notifying.sh signed`, signed by both parties in the browser, against the real sandbox, with every e-mail in Mailpit and every push stopped before leaving the host. Delivery to a device was not tested. The earlier results below ran on PRs 1 to 5; what needs no signature ran again on PR 6.
 
 ## How to run
 
@@ -51,13 +51,24 @@ scripts/qa/contract-signature/signing.sh sweep   # a person signs as both partie
 scripts/qa/contract-signature/refusing.sh        # a person signs as the client, then tries to sign as the driver
 ```
 
+PR 6 checks every push and e-mail. It also needs ports 1036 and 8036, for a throwaway Mailpit. The pushes go to a Firebase account that does not exist, as in the `fcm-push` QA, so the script checks the stored notification and that its push was tried:
+
+```bash
+scripts/qa/contract-signature/notifying.sh cancelled   # nobody signs; about 5 min
+scripts/qa/contract-signature/notifying.sh signed      # a person signs as the client and then as the driver
+```
+
 ## Regression and PostgreSQL checks
 
 | Check | Result |
 |---|---|
-| `scripts/qa/contract-generation/qa.sh`, on the same database after V90 (seeded from V86) | 173/173, again on PR 4 |
-| `scripts/qa/service-request-proposal/qa.sh`, on PR 4 | 563/563 |
-| API startup on an empty PostgreSQL 17 | V1 to V90 applied |
+| `scripts/qa/contract-generation/qa.sh`, on the same database after V91 (seeded from V86) | 173/173, again on PR 6 |
+| `scripts/qa/service-request-proposal/qa.sh`, on PRs 4 and 6 | 563/563 |
+| `scripts/qa/fcm-push/qa.sh`, on PR 6, with push disabled and with FCM unreachable | 61/61 and 62/62 |
+| `qa.sh`, on PR 6 | 38/38 |
+| `qa.sh sending-*`, on PR 6, against the real sandbox | 28/28 |
+| `closing.sh`, on PR 6 after the review corrections, against the real sandbox | 65/65 |
+| API startup on an empty PostgreSQL 17 | V1 to V91 applied |
 | `ContractDocumentRepositoryTest` and `SignatureWebhookEventRepositoryTest` on PostgreSQL 17 instead of H2 | 22/22 |
 
 ## Results
@@ -356,3 +367,56 @@ Signed only as the client: 8/8 in `refusing.sh`. After the refusal, the driver's
 | L1 | the driver did not manage to sign | no | PASS |
 | L2 | late news is accepted | 200 | PASS |
 | L3 | the contract is still refused, without the driver's signature | CANCELLED/DRIVER_REFUSED/ | PASS |
+
+### PR 6 — both parties learn that the contract fell, and why
+| id | scenario | expected | result |
+|---|---|---|---|
+| C1 | the client refuses with a note | 200 | PASS |
+| C1.1 | the client gets one push: Contrato cancelado | O contrato com Helena Costa foi cancelado: recusado por Fernanda Dias: outro motivo. | PASS |
+| C1.2 | the driver gets one push: Contrato cancelado | O contrato com Fernanda Dias foi cancelado: recusado por Fernanda Dias: outro motivo. | PASS |
+| C1.3 | the client gets one e-mail: Contrato cancelado | O contrato com Helena Costa foi cancelado: recusado por Fernanda Dias: outro motivo. | PASS |
+| C1.4 | the driver gets one e-mail: Contrato cancelado | O contrato com Fernanda Dias foi cancelado: recusado por Fernanda Dias: outro motivo. | PASS |
+| C2 | a second refusal is denied | 409 | PASS |
+| C2.1 | and tells nobody again | 2/2 | PASS |
+| C3 | the driver refuses | 200 | PASS |
+| C3.1 | the client gets one push: Contrato cancelado | O contrato com Helena Costa foi cancelado: recusado por Helena Costa: não há mais vaga na van. | PASS |
+| C3.2 | the driver gets one push: Contrato cancelado | O contrato com Fernanda Dias foi cancelado: recusado por Helena Costa: não há mais vaga na van. | PASS |
+| C3.3 | the client gets one e-mail: Contrato cancelado | O contrato com Helena Costa foi cancelado: recusado por Helena Costa: não há mais vaga na van. | PASS |
+| C3.4 | the driver gets one e-mail: Contrato cancelado | O contrato com Fernanda Dias foi cancelado: recusado por Helena Costa: não há mais vaga na van. | PASS |
+| C4.1 | the client gets one push: Contrato cancelado | O contrato com Helena Costa foi cancelado: o prazo para assinar terminou. | PASS |
+| C4.2 | the driver gets one push: Contrato cancelado | O contrato com Fernanda Dias foi cancelado: o prazo para assinar terminou. | PASS |
+| C4.3 | the client gets one e-mail: Contrato cancelado | O contrato com Helena Costa foi cancelado: o prazo para assinar terminou. | PASS |
+| C4.4 | the driver gets one e-mail: Contrato cancelado | O contrato com Fernanda Dias foi cancelado: o prazo para assinar terminou. | PASS |
+
+### PR 6 — a notice that fails never holds the contract
+| id | scenario | expected | result |
+|---|---|---|---|
+| E1 | the admin cancels while no e-mail can be sent | 200 | PASS |
+| E2.CLIENT | the client gets one push: Contrato cancelado | O contrato com Helena Costa foi cancelado: cancelado pela equipe Vanep. | PASS |
+| E2.DRIVER | the driver gets one push: Contrato cancelado | O contrato com Fernanda Dias foi cancelado: cancelado pela equipe Vanep. | PASS |
+| E3 | both e-mails wait for a new attempt | 2 | PASS |
+
+### PR 6 — with a real signature: the driver learns that it is their turn
+Signed by both parties in the browser: 11/11 in `notifying.sh signed`, with the two tables below.
+
+| id | scenario | expected | result |
+|---|---|---|---|
+| T1 | the driver gets one push: Contrato aguardando sua assinatura | Fernanda Dias assinou o contrato de transporte de Pedro. Revise e assine até 06/12 às 06:52 para confirmar a vaga. | PASS |
+| T2 | no e-mail from Vanep, and nothing for the client | 1/0 | PASS |
+
+### PR 6 — with a real signature: both parties learn that the contract is signed
+| id | scenario | expected | result |
+|---|---|---|---|
+| S1.1 | the client gets one push: Contrato assinado | O contrato com Helena Costa foi assinado pelas duas partes. O transporte começa em 01/01/2027. | PASS |
+| S1.2 | the driver gets one push: Contrato assinado | O contrato com Fernanda Dias foi assinado pelas duas partes. O transporte começa em 01/01/2027. | PASS |
+| S1.3 | the client gets one e-mail: Contrato assinado | O contrato com Helena Costa foi assinado pelas duas partes. O transporte começa em 01/01/2027. | PASS |
+| S1.4 | the driver gets one e-mail: Contrato assinado | O contrato com Fernanda Dias foi assinado pelas duas partes. O transporte começa em 01/01/2027. | PASS |
+| S2 | a repeated event tells nobody again | 3/2 | PASS |
+
+### PR 6 — with a real signature: the slot was taken by another contract
+| id | scenario | expected | result |
+|---|---|---|---|
+| L1.1 | the client gets one push: Contrato cancelado | O contrato com Helena Costa foi cancelado: a vaga já foi preenchida por outro contrato. | PASS |
+| L1.2 | the driver gets one push: Contrato cancelado | O contrato com Fernanda Dias foi cancelado: a vaga já foi preenchida por outro contrato. | PASS |
+| L1.3 | the client gets one e-mail: Contrato cancelado | O contrato com Helena Costa foi cancelado: a vaga já foi preenchida por outro contrato. | PASS |
+| L1.4 | the driver gets one e-mail: Contrato cancelado | O contrato com Fernanda Dias foi cancelado: a vaga já foi preenchida por outro contrato. | PASS |
