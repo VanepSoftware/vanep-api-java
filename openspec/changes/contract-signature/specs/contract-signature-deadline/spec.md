@@ -35,7 +35,12 @@ Before cancelling a contract by deadline, the sweep MUST reconcile it, so a sign
 
 ### Requirement: The provider document is cancelled when the contract falls
 
-When a sent contract is cancelled for any reason, the system MUST block the pending provider document through a job, so that its signing links stop accepting signatures. Deleting the document is not enough. A provider document that no longer exists or is already finished MUST count as done.
+When a sent contract is cancelled for any reason, the system MUST block the pending provider document through a job, so that its signing links stop accepting signatures. Deleting the document is not enough. A provider document that no longer exists or is already finished MUST count as done. When the sending was requested but Vanep never learned the provider document, the job MUST look for documents created for that contract and block every one it finds.
+
+#### Scenario: The sending answer was lost
+
+- **WHEN** the provider created the document, its answer was lost and the contract is cancelled before the next attempt
+- **THEN** the job finds the document by the contract token and blocks it
 
 #### Scenario: Cancelled by deadline
 

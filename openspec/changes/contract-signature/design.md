@@ -276,6 +276,7 @@ O rótulo de cada motivo vem do `MessageSource` (`contract.refusal.reason.<MOTIV
 
 **`JobType.CANCEL_SIGNATURE_DOCUMENT`:** chama `gateway.cancel`, com 5 tentativas e replay em 15 min e 1 h.
 - **Cancelar é bloquear a assinatura:** o adaptador muda o `deadline_at` do documento para o horário atual (`updateDocument`), no formato `2026-12-04T04:11:53.000Z`; sem os milésimos, a Autentique recusa a data. O `deleteDocument` não serve: segundo a documentação da Autentique, ele não bloqueia o documento, e a família ainda poderia assinar pelo e-mail.
+- **Envio sem resposta:** se o envio foi pedido e a Vanep não sabe o id do documento, a resposta do `create` pode ter se perdido. O job espera 30 s, procura pelo token do contrato (`findByReference`, D4) e bloqueia todos os documentos que achar. Sem isso, a família poderia assinar pelo e-mail um documento de um contrato cancelado.
 - **Documento já concluído:** não há o que bloquear, e conta como sucesso.
 - **Assinatura que chegou antes do bloqueio:** cai no passo 2 do D7 e não muda o contrato cancelado.
 - **Documento já excluído no provedor:** conta como sucesso.

@@ -148,6 +148,7 @@
     - a reconciliação antes de cancelar salva a assinatura perdida;
     - com a Autentique fora do ar, o contrato vencido não é cancelado e a varredura seguinte tenta de novo;
     - contrato não enviado não vence;
+    - contrato cancelado com o envio sem resposta: o documento que ficou na Autentique é achado e bloqueado (D8);
     - consulta de reserva no máximo uma por intervalo;
     - com mais contratos que `VANEP_SIGNATURE_SWEEP_LIMIT`, a rodada consulta só o limite, somando vencidos e sem notícia, da notícia mais antiga para a mais nova, e a seguinte pega os outros;
     - contratos que a Autentique não responde não travam os outros;
