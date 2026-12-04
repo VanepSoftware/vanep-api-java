@@ -15,11 +15,11 @@ Reconciling a provider document MUST read its current state through the gateway 
 
 ### Requirement: Both signatures make the contract SIGNED
 
-When the provider reports the document finished, reconciliation MUST store the signed PDF and the PAdES PDF privately, record the finishing time and move the contract to `SIGNED` through the same rules as before (document `READY`, dependents' slots free, link recomputed to `ACTIVE`). Both parties MUST be notified.
+When the provider reports the document finished, reconciliation MUST wait one minute after the last signature, so the final files are complete, and then store the signed PDF and the PAdES PDF privately, record the finishing time and move the contract to `SIGNED` through the same rules as before (document `READY`, dependents' slots free, link recomputed to `ACTIVE`). Both parties MUST be notified.
 
 #### Scenario: Both parties signed
 
-- **WHEN** the provider reports the document finished and the contract is reconciled
+- **WHEN** the provider reports the document finished and one minute passes after the last signature
 - **THEN** the contract is `SIGNED`, `signature.status` is `SIGNED`, the client–driver link is `ACTIVE`
 - **AND** the signed PDF and the PAdES PDF are stored privately
 

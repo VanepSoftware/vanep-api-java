@@ -118,10 +118,9 @@
 - [ ] 4.6 `JobType.RECONCILE_CONTRACT_SIGNATURE`, `ReconcileContractSignatureJobHandler`, `ContractSignatureReconciler`; `ContractService.markSignedBySignature` (pública, sem rota, com as regras da `changeStatus`, devolvendo `SIGNED` ou `SLOT_TAKEN`); cancelamento por vaga tomada na mesma transação; `ContractSignatureEvent` (`ClientSigned`, `Signed`, `Cancelled`) publicado, ainda sem ouvinte de aviso. Testes 4.2 e 4.3 verdes
 - [ ] 4.7 `GET /api/contracts/{token}/document/signed` e `signature.signedPdfSha256` (D7)
 - [ ] 4.8 `make lint` + `./mvnw verify -B` + `make audit-n-plus-one-suite`
-- [ ] 4.9 QA da regra 55, contra o sandbox real, nos dois modos:
-    - **com túnel e webhook cadastrado:** assinar os dois lados pelo celular, e o contrato fica `SIGNED` com os arquivos no slot;
-    - **sem túnel, com `VANEP_SIGNATURE_RECONCILE_AFTER=PT1M`:** o mesmo resultado pela varredura;
-    - **webhook falso e repetido:** evento com HMAC errado dá 401; o mesmo evento reenviado pelo painel não duplica;
+- [ ] 4.9 QA da regra 55, contra o sandbox real:
+    - **com túnel e webhook cadastrado:** assinar os dois lados pelo navegador, e o contrato fica `SIGNED` com os arquivos no slot;
+    - **webhook falso e repetido:** evento com HMAC errado dá 401; o mesmo evento reenviado não duplica;
     - **vaga tomada:** com dois contratos do mesmo filho;
     - **regressões:** QA da `contract-generation` e da `service-request-proposal`.
 
@@ -137,7 +136,7 @@
     - **"Outro":** sem nota dá 422; nota acima de 280 dá 400;
     - **o motorista** recusa antes do responsável assinar;
     - **quem já assinou** recebe 409, mesmo quando o aviso da Autentique ainda não chegou, e a assinatura fica gravada;
-    - **as duas partes já assinaram** sem o aviso chegar: o contrato vira `SIGNED` e a recusa dá 409;
+    - **as duas partes já assinaram** sem o aviso chegar: a recusa dá 409 e o contrato vira `SIGNED`;
     - **Autentique fora do ar:** 503 e nada muda;
     - **fora de `AWAITING_SIGNATURES`:** 409;
     - **com a assinatura desligada:** 409 `disabled`;
@@ -153,13 +152,14 @@
     - com mais contratos que `VANEP_SIGNATURE_SWEEP_LIMIT`, a rodada consulta só o limite, somando vencidos e sem notícia, da notícia mais antiga para a mais nova, e a seguinte pega os outros;
     - contratos que a Autentique não responde não travam os outros;
     - propostas e solicitações seguem com o `batch-size` de hoje.
-- [ ] 5.4 Testes do admin: `PATCH` para `SIGNED` com documento dá 409 `contract.signature.required` com a assinatura ligada e passa desligada; `CANCELLED` grava `ADMIN_CANCELLED`, enfileira o cancelamento e avisa; com as duas assinaturas já feitas, vira `SIGNED` e dá 409; com a Autentique fora do ar, 503 e nada muda; com o documento apagado na Autentique, o admin cancela, a varredura não cancela e a recusa dá 503; contrato do admin sem documento segue igual
+- [ ] 5.4 Testes do admin: `PATCH` para `SIGNED` com documento dá 409 `contract.signature.required` com a assinatura ligada e passa desligada; `CANCELLED` grava `ADMIN_CANCELLED`, enfileira o cancelamento e avisa; com as duas assinaturas já feitas, dá 409 e vira `SIGNED`; com a Autentique fora do ar, 503 e nada muda; com o documento apagado na Autentique, o admin cancela, a varredura não cancela e a recusa dá 503; contrato do admin sem documento segue igual
 - [ ] 5.5 `ContractRefusalRequestDTO`, `ContractSignatureService.refuse`, `POST /api/contracts/{token}/refuse`; rótulos dos motivos no `MessageSource`
 - [ ] 5.6 `JobType.CANCEL_SIGNATURE_DOCUMENT` e handler (bloqueia a assinatura pelo `deadline_at`; documento inexistente ou já concluído conta como sucesso)
 - [ ] 5.7 `ContractSignatureService.sweepAwaiting` chamado pelo `ExpirySweepService`, com `VANEP_SIGNATURE_SWEEP_LIMIT` (na propriedade e no `.env.example`)
 - [ ] 5.8 `ContractService.changeStatus` recusa `SIGNED` de contrato com documento quando a assinatura está ligada, e o cancelamento do admin passa pelo desfecho da assinatura. Testes 5.2 a 5.4 verdes
 - [ ] 5.9 `make lint` + `./mvnw verify -B`
 - [ ] 5.10 QA da regra 55, contra o sandbox real:
+    - **sem túnel, com `VANEP_SIGNATURE_RECONCILE_AFTER=PT1M`:** assinar os dois lados e chegar a `SIGNED` só pela varredura;
     - recusa pelo responsável e pelo motorista, com cada erro de uso;
     - prazo com `VANEP_SIGNATURE_DEADLINE=PT2M`;
     - assinatura feita depois do cancelamento não muda nada;

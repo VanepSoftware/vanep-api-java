@@ -51,7 +51,7 @@ Before refusing a sent contract, the system MUST reconcile it with the provider 
 #### Scenario: Both already signed
 
 - **WHEN** both parties signed at the provider, no webhook arrived yet and the driver refuses
-- **THEN** the response is 409 with code `contract.signature.not_awaiting` and the contract is `SIGNED`
+- **THEN** the response is 409 with code `contract.refusal.already_signed` and the contract becomes `SIGNED`
 
 #### Scenario: The provider is down
 

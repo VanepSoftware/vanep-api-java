@@ -205,13 +205,15 @@ O payload inteiro **não** é guardado: ele traz CPF, IP e geolocalização de q
 3. Chama `gateway.find`.
 4. Grava `signature_client_signed_at` e `signature_driver_signed_at` que ainda estejam nulos (escrita condicional `where ... is null`). Quando o do responsável é gravado agora, publica `ContractSignatureEvent.ClientSigned` (aviso ao motorista, D11).
 5. Se algum signatário recusou na Autentique, o que só aconteceria se o `refusable` fosse ligado no painel, trata como recusa sem motivo da lista: `cancel_reason = CLIENT_REFUSED | DRIVER_REFUSED`, `refusal_reason = OTHER`.
-6. Se o documento terminou (`finished`):
+6. Se o documento terminou (`finished`), espera 1 min depois da última assinatura, em outro job, e então:
    1. baixa o `SIGNED_PDF` e o `PADES` e os grava nos slots `CONTRACT_SIGNED_PDF` e `CONTRACT_PADES_PDF`, se ainda não estiverem gravados;
    2. grava `signature_finished_at`;
    3. chama `ContractService.markSignedBySignature(contract)`, a mesma `changeStatus(SIGNED)` sem a recusa do admin (D10);
    4. se a resposta for `SLOT_TAKEN`, cancela o contrato com `cancel_reason = SLOT_TAKEN` (S15), na mesma transação. Os arquivos assinados ficam gravados como registro;
    5. publica `ContractSignatureEvent.Signed` ou `Cancelled`.
 7. Marca os eventos do documento como processados.
+
+**Por que esperar 1 min:** a API da Autentique não diz quando os arquivos finais já trazem a última assinatura, e um arquivo incompleto guardado não teria volta. No teste real de 04/12/2026, eles já estavam completos segundos depois, mas uma amostra não prova que é sempre assim. As assinaturas são gravadas na hora; só o `SIGNED` leva cerca de 1 min.
 
 **Idempotência:**
 - cada escrita é condicional;
@@ -252,7 +254,7 @@ O payload inteiro **não** é guardado: ele traz CPF, IP e geolocalização de q
 
 **Consulta a Autentique antes.** Se o contrato já foi enviado, a API reconcilia (D7) antes de recusar, porque o aviso de uma assinatura pode estar atrasado:
 - quem está recusando já assinou: 409 `contract.refusal.already_signed`;
-- as duas partes já assinaram: o contrato vira `SIGNED`, e a recusa responde 409 `contract.signature.not_awaiting`;
+- as duas partes já assinaram: a recusa responde 409 `contract.refusal.already_signed`, e o contrato vira `SIGNED` em até 1 min (D7);
 - a Autentique não respondeu: 503 `contract.signature.provider_unavailable`, nada muda, e o app pede para tentar de novo.
 
 A reconciliação roda na própria transação, antes da transação da recusa: assim, a recusa negada não desfaz a assinatura que acabou de ser gravada.
@@ -307,7 +309,7 @@ Antes de cancelar, reconcilia o contrato: uma assinatura que chegou sem webhook 
 - **Transição interna:** `ContractService.markSignedBySignature(ContractModel)` é pública em Java, porque a reconciliação fica em outro pacote, mas nenhum controller a chama. Ela segue as regras da `changeStatus(SIGNED)`: documento `READY`, vaga dos dependentes, recálculo do vínculo. A vaga é conferida antes de qualquer escrita, e o resultado volta como valor, `SIGNED` ou `SLOT_TAKEN`, em vez de exceção: não há escrita para desfazer nem savepoint.
 - **Cancelamento pelo admin (`CANCELLED`)** continua liberado. Em contrato com documento, grava `cancel_reason = ADMIN_CANCELLED`, enfileira `CANCEL_SIGNATURE_DOCUMENT` se o documento foi enviado e avisa as partes (D11).
 - **Documento que não existe mais na Autentique:** o admin pode cancelar o contrato, porque não há assinatura a consultar, e o log `WARN contract_signature_document_missing` registra. É a mesma regra no sandbox e em produção. Só o admin: a varredura não cancela sozinha e a recusa pelo app responde 503, porque uma chave de outra conta faria todos os documentos parecerem apagados. Padrão escolhido em 04/12/2026; pode mudar.
-  Com o documento enviado, a API também reconcilia antes, como na recusa (D8). Se as duas partes já assinaram, o contrato vira `SIGNED` e o `PATCH` responde 409 `contract.signature.already_signed`, sem cancelar. Se a Autentique não responder, 503 `contract.signature.provider_unavailable` e nada muda.
+  Com o documento enviado, a API também reconcilia antes, como na recusa (D8). Se as duas partes já assinaram, o `PATCH` responde 409 `contract.signature.already_signed`, sem cancelar, e o contrato vira `SIGNED` em até 1 min (D7). Se a Autentique não responder, 503 `contract.signature.provider_unavailable` e nada muda.
 - **`POST /api/contracts/{token}/signature/retry`**, com `update_contract`, envia um contrato `AWAITING_SIGNATURES` com documento `READY` e ainda não enviado. Vale para dois casos:
   - **o envio falhou:** reenfileira o job pelo `FailedJobService.replayNow` da fase 3;
   - **o contrato nunca foi enviado**, porque o PDF ficou pronto com a assinatura desligada: enfileira um envio novo, como o `replayOrEnqueue` do documento. Ligar a assinatura **não** envia contratos antigos sozinha: o admin escolhe cada um, e manda assinar ou cancela (decidido em 04/12/2026).

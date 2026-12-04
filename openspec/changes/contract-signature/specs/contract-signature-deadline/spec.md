@@ -44,7 +44,7 @@ When a sent contract is cancelled for any reason, the system MUST block the pend
 
 ### Requirement: The admin does not sign generated contracts
 
-With signing on, `PATCH /api/contracts/{token}` to `SIGNED` MUST answer 409 with code `contract.signature.required` for a contract that has a document. Moving to `CANCELLED` MUST still be allowed; for a contract with a document it MUST record `cancelReason` `ADMIN_CANCELLED`, cancel the provider document if sent, and notify both parties. Before cancelling a sent contract, the system MUST reconcile it: if both parties already signed, it MUST become `SIGNED` and the answer MUST be 409 with code `contract.signature.already_signed`; if the provider cannot be read, the answer MUST be 503 with code `contract.signature.provider_unavailable` and nothing changes; if the provider answers that the document does not exist, the admin's cancellation MUST go through. Contracts created by an admin MUST keep today's transitions.
+With signing on, `PATCH /api/contracts/{token}` to `SIGNED` MUST answer 409 with code `contract.signature.required` for a contract that has a document. Moving to `CANCELLED` MUST still be allowed; for a contract with a document it MUST record `cancelReason` `ADMIN_CANCELLED`, cancel the provider document if sent, and notify both parties. Before cancelling a sent contract, the system MUST reconcile it: if both parties already signed, it MUST NOT be cancelled, it MUST become `SIGNED` and the answer MUST be 409 with code `contract.signature.already_signed`; if the provider cannot be read, the answer MUST be 503 with code `contract.signature.provider_unavailable` and nothing changes; if the provider answers that the document does not exist, the admin's cancellation MUST go through. Contracts created by an admin MUST keep today's transitions.
 
 #### Scenario: Admin tries to sign
 
@@ -59,7 +59,7 @@ With signing on, `PATCH /api/contracts/{token}` to `SIGNED` MUST answer 409 with
 #### Scenario: Admin cancels a contract both parties just signed
 
 - **WHEN** both parties signed at the provider, no webhook arrived yet and an admin moves the contract to `CANCELLED`
-- **THEN** the response is 409 with code `contract.signature.already_signed` and the contract is `SIGNED`
+- **THEN** the response is 409 with code `contract.signature.already_signed` and the contract becomes `SIGNED`
 
 #### Scenario: Admin cancels a contract whose provider document is gone
 
