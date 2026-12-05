@@ -87,9 +87,11 @@ O documento é criado com:
 Os nomes exatos dos campos e da resposta são conferidos no schema (Altair) no PR 2, antes de escrever o adaptador, e os testes do adaptador fixam o JSON enviado (`MockRestServiceServer`).
 
 **Erros:**
-- 401/403 da Autentique viram `PermanentJobFailureException`: a chave está errada e tentar de novo não resolve;
-- 429 e 5xx viram falha transitória, que volta à fila;
-- um erro GraphQL no corpo (`errors` com 200) é permanente, salvo os de limite de requisições e o `Internal server error`, que a Autentique manda com HTTP 200 e é passageiro;
+- 401/403 da Autentique viram falha permanente com código `AUTH_FAILED`: a chave está errada e tentar de novo não resolve;
+- 429 e 5xx viram falha transitória (`UNAVAILABLE`), que volta à fila;
+- um erro GraphQL no corpo (`errors` com 200) é permanente (`REJECTED`), salvo os de limite de requisições e o `Internal server error`, que a Autentique manda com HTTP 200 e são passageiros (`UNAVAILABLE`);
+- o adaptador preserva `extensions` (incluindo o mapa `validation` com campos e regras rejeitados) na mensagem da exceção, para diagnóstico em `failed_jobs` e log sem precisar de debug;
+- quando `extensions.validation` aponta erro em `signers.<idx>.email` (por exemplo, `format_is_invalid` em e-mails com `+`, que a Autentique rejeita), o adaptador classifica a falha permanente como `INVALID_SIGNER_EMAIL` e carrega os índices rejeitados (`invalidSignerIndexes`, mantendo o gateway neutro de provedor e de papéis); o domínio de contratos traduz `{0}` → `INVALID_CLIENT_EMAIL`, `{1}` → `INVALID_DRIVER_EMAIL` e ambos/vazio → `INVALID_SIGNER_EMAIL`;
 - `document_not_found` volta como um resultado próprio, "não existe", separado de erro e de "fora do ar" (D10).
 
 **Rejeitado: cliente GraphQL (Spring GraphQL client, Apollo).** Três operações não pagam uma dependência, e o upload multipart não é padrão nesses clientes.
@@ -157,9 +159,9 @@ Um `ContractSignatureDispatchListener` ouve `ContractDocumentEvent.Ready` com `@
 **`JobType.SEND_CONTRACT_FOR_SIGNATURE`:**
 - 5 tentativas na fila (backoff de 30 s até 2 min), o que respeita o limite de 10 requisições por minuto do plano gratuito;
 - depois, replay em 15 min, 1 h e 6 h;
-- quando a fila desiste, o contrato continua `AWAITING_SIGNATURES` sem link, e o log `ERROR contract_signature_send_failed` registra;
+- quando a fila desiste (`JobEvent.GaveUp`), o listener grava `signature_send_failed_at` e `signature_send_failure_code` no documento (via savepoint JDBC na mesma transação do `failed_jobs`, com `UPDATE` condicional por `signature_provider_document_id is null` e `signature_send_job_token`), e o log `ERROR contract_signature_send_failed` registra contrato, código, permanência e motivo. O contrato continua `AWAITING_SIGNATURES`, e `signature.status` passa a `SEND_FAILED` para tirar o app do estado "Preparando";
 - o prazo da família só começa no envio (S20), então ela não perde tempo por falha nossa;
-- o admin cancela pelo `PATCH`, ou reenfileira pelo `POST /api/contracts/{token}/signature/retry` (D12).
+- o admin cancela pelo `PATCH`, ou reenfileira pelo `POST /api/contracts/{token}/signature/retry` (D12), que limpa as colunas de falha; um replay automático bem-sucedido (`markSent`) também as limpa.
 
 ### D5 — Link no app e volta ao app (S2, S17, S18)
 
@@ -172,7 +174,7 @@ Um `ContractSignatureDispatchListener` ouve `ContractDocumentEvent.Ready` com `@
 **Erros (todos com `code`):**
 - 404 `contract.not_found`;
 - 409 `contract.signature.not_awaiting`, quando o contrato não está `AWAITING_SIGNATURES`;
-- 409 `contract.signature.not_sent`, quando o documento ainda não foi enviado, ou `contract.signature.disabled`, se além disso a assinatura está desligada (D3);
+- 409 `contract.signature.not_sent`, quando o documento ainda não foi enviado, `contract.signature.send_failed`, quando o envio falhou, ou `contract.signature.disabled`, se a assinatura está desligada (D3);
 - 409 `contract.signature.not_your_turn`;
 - 409 `contract.signature.already_signed`, quando as duas partes já assinaram e o contrato está finalizando (`FINISHING`, D12).
 
@@ -388,6 +390,8 @@ Cada tipo leva `contractToken` nos dados do push. O app ainda não navega pelo t
 | Coluna | Tipo | Quando é gravada |
 |---|---|---|
 | `signature_send_job_token` | `varchar(32)` | pedido de envio (listener ou admin) |
+| `signature_send_failure_code` | `varchar(32)` (`INVALID_CLIENT_EMAIL`, `INVALID_DRIVER_EMAIL`, `INVALID_SIGNER_EMAIL`, `DUPLICATE_DOCUMENT`, `PROVIDER_AUTH_FAILED`, `PROVIDER_REJECTED`, `PROVIDER_UNAVAILABLE`, `UNKNOWN`) | falha de envio (`GaveUp`); limpo no retry ou no envio |
+| `signature_send_failed_at` | `timestamptz` | falha de envio (`GaveUp`); limpo no retry ou no envio |
 | `signature_provider` | `varchar(16)` (`AUTENTIQUE`) | envio |
 | `signature_provider_document_id` | `varchar(64)` | envio |
 | `signature_sandbox` | `boolean` | envio |
@@ -408,6 +412,8 @@ Cada tipo leva `contractToken` nos dados do push. O app ainda não navega pelo t
 
 **`CHECK`s:**
 - as colunas do envio são todas nulas ou todas preenchidas (o `signature_send_job_token` fica fora da regra);
+- `signature_send_failure_code` se e só se `signature_send_failed_at`;
+- `signature_send_failed_at` só enquanto `signature_sent_at` é nulo;
 - `signature_driver_signed_at` só com `signature_client_signed_at`;
 - `signature_finished_at` só com as duas assinaturas;
 - `refusal_reason` só com `cancel_reason` de recusa;
@@ -433,7 +439,7 @@ A varredura filtra também pelo status do contrato no `join`.
 
 **O resto da resposta e do mapeamento:**
 - **O motivo da recusa fica no documento, não no contrato.** Recusa, prazo e vaga tomada são desfechos da assinatura, e só o contrato gerado tem documento. O `cancel_reason` do admin também vai para o documento quando ele existe.
-- **Bloco `signature` na resposta**, lido junto do `document` na mesma consulta em lote (regra 17): `status` (`NOT_SENT`, `AWAITING_CLIENT`, `AWAITING_DRIVER`, `FINISHING`, `SIGNED`, `CANCELLED`), `sentAt`, `clientSignedAt`, `driverSignedAt`, `deadlineAt` (da parte da vez), `signedPdfSha256`, `cancelReason`, `refusalReason` e `refusalNote` (só admin). Os links nunca saem nessa resposta, só pela rota do D5.
+- **Bloco `signature` na resposta**, lido junto do `document` na mesma consulta em lote (regra 17): `status` (`NOT_SENT`, `SEND_FAILED`, `AWAITING_CLIENT`, `AWAITING_DRIVER`, `FINISHING`, `SIGNED`, `CANCELLED`), `sentAt`, `clientSignedAt`, `driverSignedAt`, `deadlineAt` (da parte da vez), `signedPdfSha256`, `sendFailureCode` (nulo fora de `SEND_FAILED`; para as partes só saem os códigos de e-mail `INVALID_CLIENT_EMAIL`, `INVALID_DRIVER_EMAIL` e `INVALID_SIGNER_EMAIL`, para `show_contract` sai o código completo), `cancelReason`, `refusalReason` e `refusalNote` (só admin). Os links nunca saem nessa resposta, só pela rota do D5.
 - **`FINISHING`** (decidido em 04/12/2026, na revisão da implementação): as duas partes assinaram, e a Vanep ainda guarda os arquivos finais e confere a vaga (D7). Vale enquanto o contrato está `AWAITING_SIGNATURES` com `signature_driver_signed_at` preenchido; dura cerca de 1 min, ou mais se a Autentique não entregar os arquivos. Sem `deadlineAt`. O app mostra "Assinaturas concluídas. Estamos finalizando o contrato.", sem botão, e o estado vira `SIGNED` (ou `CANCELLED` por vaga tomada) sozinho. Antes, esse intervalo aparecia como `AWAITING_DRIVER`, e o motorista que acabara de assinar via o botão "Assinar" de novo.
   **Rejeitado: mostrar `SIGNED` direto.** O PDF assinado ainda não existe, e a vaga pode ter sido tomada: o contrato iria de "assinado" para "cancelado".
 
@@ -475,6 +481,7 @@ Respondido em 04/12/2026, no sandbox da conta gratuita:
 | O arquivo é ICP-Brasil? | O `certificado.pdf` tem assinatura digital válida no padrão PAdES, com o certificado ICP-Brasil da Autentique, e não o das partes. O `assinado.pdf` não tem assinatura digital. Conferido com `openssl`, sem enviar o arquivo ao validar.iti.gov.br |
 | O que volta para um documento apagado? | `document_not_found`, igual ao de um id que nunca existiu. Chave errada dá 401 |
 | O que o signatário precisa fazer? | Na primeira vez, confirmar um código do e-mail e criar a conta com senha, CPF e nascimento. Depois, entrar com a senha. A tela de assinar não ofereceu login Google |
+| Quais e-mails a Autentique aceita? | Rejeita endereços com `+` (plus addressing) devolvendo `errors[0].message = "validation"` com `extensions.validation["signers.<i>.email"] = ["format_is_invalid"]`. A Vanep mantém o cadastro livre (`@Email`) e classifica essa falha por signatário (`INVALID_CLIENT_EMAIL` para índice 0, `INVALID_DRIVER_EMAIL` para índice 1, `INVALID_SIGNER_EMAIL` para ambos ou indeterminado) para orientar a troca do e-mail no perfil e posterior retry (05/12/2026) |
 
 Não testado: a assinatura num celular de verdade e o evento `signature.delivery_failed`.
 

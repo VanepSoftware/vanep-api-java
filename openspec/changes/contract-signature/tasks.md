@@ -33,9 +33,9 @@
 - [ ] 1.2 Testes do repositório do documento: cada escrita condicional (`markSent`, `markClientSigned`, `markDriverSigned`, `markFinished`, `markCancelled`, `markReconciled`, `markDeliveryFailed`) muda a linha só a partir do estado de origem e devolve 0 na segunda vez; `findBySignatureProviderDocumentId`; a busca da varredura (enviados, sem desfecho, contrato `AWAITING_SIGNATURES`, da notícia mais antiga para a mais nova) sem N+1
 - [ ] 1.3 Testes do `SignatureWebhookEventRepository`: `insertIfAbsent` devolve 1 e depois 0 para o mesmo `(provider, event_id)`; `markProcessedByProviderDocumentId`
 - [ ] 1.4 Migration `V90__contract_document_signature.sql`: colunas do D12 em `contract_document`, com os `CHECK`s e os índices; tabela `signature_webhook_event` com o único `(provider, event_id)` e o índice dos não processados; comments. Conferir que sobe contra um PostgreSQL limpo e sobre um banco com documentos da fase 3
-- [ ] 1.5 `ContractDocumentModel` com as colunas novas (fora de `updatable = false`); enums `SignatureProvider`, `ContractCancelReason`, `ContractRefusalReason` (com o papel de cada motivo) e `SignatureStatus` (derivado: `NOT_SENT`, `AWAITING_CLIENT`, `AWAITING_DRIVER`, `SIGNED`, `CANCELLED`); `SignatureWebhookEventModel`
+- [ ] 1.5 `ContractDocumentModel` com as colunas novas (fora de `updatable = false`, incluindo `signature_send_failure_code` e `signature_send_failed_at`); enums `SignatureProvider`, `SignatureProviderErrorCode`, `SignatureSendFailureCode`, `ContractCancelReason`, `ContractRefusalReason` (com o papel de cada motivo) e `SignatureStatus` (derivado: `NOT_SENT`, `SEND_FAILED`, `AWAITING_CLIENT`, `AWAITING_DRIVER`, `SIGNED`, `CANCELLED`); `SignatureWebhookEventModel`
 - [ ] 1.6 `ContractDocumentRepository` com as escritas condicionais e `SignatureWebhookEventRepository`. Testes 1.2 e 1.3 verdes
-- [ ] 1.7 Pacote `signature`: `ContractSignatureGateway` e os records (`SignatureRequest`, `Signer`, `SignatureEnvelope`, `SignatureEnvelopeState`, `SignedFileKind`), `SignatureProviderException` (transitória ou permanente); `FakeContractSignatureGateway` em `src/test` com estado programável
+- [ ] 1.7 Pacote `signature`: `ContractSignatureGateway` e os records (`SignatureRequest`, `Signer`, `SignatureEnvelope`, `SignatureEnvelopeState`, `SignedFileKind`), `SignatureProviderException` (transitória ou permanente, com `SignatureProviderErrorCode`); `FakeContractSignatureGateway` em `src/test` com estado programável
 - [ ] 1.8 `MediaSlot.CONTRACT_SIGNED_PDF` (`contract/signed`) e `CONTRACT_PADES_PDF` (`contract/pades`), `Kind.PDF`, privados; teste do slot
 - [ ] 1.9 `make lint` + `./mvnw verify -B` + `make audit-n-plus-one-suite`
 - [ ] 1.10 QA da regra 55 (`scripts/qa/contract-signature/qa.sh`, resultado no `qa.md`): `V90` sobre um banco com contratos da fase 3; cada `CHECK` recusa a combinação proibida (envio pela metade, motorista assinado sem o responsável, nota sem `OTHER`, `cancel_reason` sem `cancelled_at`); o único do webhook recusa o evento repetido; regressão do QA da `contract-generation`
@@ -53,7 +53,7 @@
     - **`findByReference`:** lê todas as páginas necessárias, inclui sandbox quando ligado, compara o token completo e falha como transitória se uma página falhar;
     - **`find`:** lê as assinaturas e o término;
     - **`cancel` e `download`:** pelo que o experimento mostrar;
-    - **classificação dos erros:** 401/403 e erro GraphQL são permanentes; 429 e 5xx são transitórios; `document_not_found` volta como "não existe";
+    - **classificação dos erros:** 401/403 (`AUTH_FAILED`), erro de validação em `signers.*.email` (`INVALID_SIGNER_EMAIL`), demais erros GraphQL (`REJECTED`, preservando `extensions`), e 429/5xx/transitórios (`UNAVAILABLE`); `document_not_found` volta como "não existe";
     - **links:** `createLinkToSignature` para cada signatário, e só para os que faltam num documento reaproveitado; a assinatura sem ação do dono da conta é ignorada.
 - [ ] 2.4 Testes do `AutentiqueConfigGuard`: `prod` com sandbox ligado não sobe; assinatura ligada sem token não sobe; `prod` sem segredo do webhook não sobe; fora de `prod`, sem segredo, sobe; assinatura desligada sobe sem nada
 - [ ] 2.5 Propriedades `vanep.signature.*` e `vanep.signature.autentique.*` no `application.properties` (do ambiente, regra 1); `application-prod.properties` com `sandbox=false`; `.env.example` com as variáveis vazias e um comentário de onde achar cada uma
@@ -73,14 +73,14 @@
     - o handler cria pelo fake e grava tudo uma vez, e rodar duas vezes não cria outro;
     - os e-mails enviados são os das contas das duas partes;
     - **documento duplicado (D4):** a resposta do `create` se perde e a nova tentativa usa o documento existente, sem criar outro, gerando só os links que faltam; e-mail, ordem ou sandbox diferente, ou dois documentos, falham como permanentes sem criar; listagem com erro falha como transitória sem criar; documento de outro contrato nunca é usado;
-    - falha permanente e transitória pela classificação do PR 2;
+    - falha permanente e transitória pela classificação do PR 2, marcando `signature_send_failed_at` e `signature_send_failure_code` no `GaveUp` (via savepoint) e limpando no retry/envio;
     - o retry do admin reenfileira o envio que falhou e cria um envio para o contrato nunca enviado; responde 409 `already_sent`, `send_in_progress`, `disabled`, `not_awaiting` e `contract.document.not_ready`;
     - ligar a assinatura não envia sozinha os contratos com PDF já pronto.
 - [ ] 3.3 Testes do link:
     - **a vez certa:** responsável antes de assinar; motorista só depois, com o prazo certo de cada um;
-    - **erros 409:** `not_your_turn`, `not_sent`, `not_awaiting` e `disabled`;
+    - **erros 409:** `not_your_turn`, `not_sent`, `send_failed`, `not_awaiting` e `disabled`;
     - **acesso:** 403 para quem não é parte;
-    - **na resposta do contrato:** nunca sai o link, e o bloco `signature` tem cada estado, com `refusalNote` só para o admin, lido em lote (`SqlStatementCounter`).
+    - **na resposta do contrato:** nunca sai o link, e o bloco `signature` tem cada estado (incluindo `SEND_FAILED` e `sendFailureCode` filtrado por papel), com `refusalNote` só para o admin, lido em lote (`SqlStatementCounter`).
 - [ ] 3.4 `JobType.SEND_CONTRACT_FOR_SIGNATURE` (D4), `ContractSignatureDispatchListener`, `SendContractForSignatureJobHandler`, `ContractSignatureService.send`
 - [ ] 3.5 `ContractSignatureController`: `GET /api/contracts/{token}/signature-link` (`@sec.isContractParty` ou `show_contract`) e `POST /api/contracts/{token}/signature/retry` (`update_contract`); `SignatureLinkResponseDTO`
 - [ ] 3.6 `ContractSignatureResponseDTO` no `ContractResponseDTO`, montado do documento já lido em lote; mensagens novas em `messages*.properties`. Testes 3.2 e 3.3 verdes
@@ -204,7 +204,7 @@
 - [ ] 7.8 Scripts de QA: `sending.sh` (U5 e U9), `signing.sh` (F0, `FINISHING`), `notifying.sh` (C1 a C3, E2, só a outra parte na recusa), `closing.sh` (bloco "signing off"); `VANEP_SIGNATURE_SWEEP_INTERVAL=PT15S` onde a varredura é acelerada
 - [ ] 7.9 Testes inteiros verdes e `spotless:check`
 - [ ] 7.10 QA da regra 55 no sandbox: `signing.sh` (F0), `notifying.sh cancelled`, `sending.sh` e `closing.sh`
-- [ ] 7.11 App (vanep-mobile): tratar `FINISHING` como no estudo "Finalizando" do canvas, e não pedir mais o link como admin
+- [ ] 7.11 App (vanep-mobile): tratar `FINISHING` como no estudo "Finalizando" do canvas, tratar `SEND_FAILED` (+ `sendFailureCode` `INVALID_CLIENT_EMAIL` / `INVALID_DRIVER_EMAIL` / `INVALID_SIGNER_EMAIL`), e não pedir mais o link como admin
 
 ## Depois do merge
 

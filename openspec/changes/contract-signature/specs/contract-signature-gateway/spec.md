@@ -36,14 +36,18 @@ Each signer MUST be identified only by the e-mail of their account: never a phon
 
 ### Requirement: Provider failures are transient or permanent
 
-The adapter MUST report authentication failures and GraphQL errors other than rate limiting as permanent, and rate limiting and server errors as transient, so the queue retries only what can succeed.
+The adapter MUST report authentication failures and GraphQL errors other than rate limiting as permanent, and rate limiting and server errors as transient, so the queue retries only what can succeed. GraphQL error details (`extensions`, including field validation entries) MUST be preserved in the exception message, and signer e-mail validation rejections (`signers.<idx>.email`) MUST be classified with the provider-neutral `INVALID_SIGNER_EMAIL` code carrying the rejected signer indexes (`invalidSignerIndexes`), with authentication failures classified as `AUTH_FAILED`, other permanent errors as `REJECTED`, and transient errors as `UNAVAILABLE`.
 
 #### Scenario: Provider errors are classified
 
-- **WHEN** the provider answers 401 or 403, or a GraphQL error other than rate limiting
-- **THEN** the call fails permanently
-- **WHEN** the provider answers 429 or 5xx
-- **THEN** the call fails transiently, so the job is retried
+- **WHEN** the provider answers 401 or 403
+- **THEN** the call fails permanently with `AUTH_FAILED`
+- **WHEN** the provider answers a GraphQL validation error on `signers.<idx>.email`
+- **THEN** the call fails permanently with `INVALID_SIGNER_EMAIL`, reports the rejected signer indexes, and keeps the rejected field and rule in the exception message
+- **WHEN** the provider answers any other GraphQL error other than rate limiting or internal server error
+- **THEN** the call fails permanently with `REJECTED` and preserves its `extensions` detail when present
+- **WHEN** the provider answers 429 or 5xx, or a transient GraphQL error
+- **THEN** the call fails transiently with `UNAVAILABLE`, so the job is retried
 
 ### Requirement: Sandbox follows the environment
 

@@ -28,10 +28,13 @@ Sending a document that was already sent, or whose contract is no longer `AWAITI
 - **WHEN** the admin cancels a contract before its PDF is ready and the PDF then becomes ready
 - **THEN** nothing is sent to the provider
 
-#### Scenario: A failed sending can be retried by the admin
+#### Scenario: A failed sending marks the document and can be retried by the admin
 
-- **WHEN** the queue gives up sending a contract and an admin calls `POST /api/contracts/{token}/signature/retry`
-- **THEN** the response is 202 and the sending is enqueued again
+- **WHEN** the queue gives up sending a contract (permanently or after exhausting attempts)
+- **THEN** `signature.status` becomes `SEND_FAILED`, and `signature_send_failed_at` and `signature_send_failure_code` are recorded atomically with `failed_jobs`
+- **AND** `GET /api/contracts/{token}/signature-link` answers 409 with code `contract.signature.send_failed` (while signing is enabled)
+- **WHEN** an admin calls `POST /api/contracts/{token}/signature/retry`
+- **THEN** the response is 202, the failure markers are cleared (`signature.status` returns to `NOT_SENT`), and the sending is enqueued again
 - **WHEN** the contract was already sent
 - **THEN** the response is 409 with code `contract.signature.already_sent`
 
@@ -104,7 +107,7 @@ When the lookup for an existing document fails or is incomplete, the job MUST fa
 
 ### Requirement: The contract shows where the signing stands
 
-The contract response MUST include a `signature` block for generated contracts with: `status` (`NOT_SENT`, `AWAITING_CLIENT`, `AWAITING_DRIVER`, `FINISHING`, `SIGNED`, `CANCELLED`), `sentAt`, `clientSignedAt`, `driverSignedAt`, the `deadlineAt` of the turn, `signedPdfSha256`, `cancelReason`, `refusalReason` and, for `show_contract` only, `refusalNote`. Admin-created contracts MUST have `signature` null. It MUST be read in batch, with no query per contract.
+The contract response MUST include a `signature` block for generated contracts with: `status` (`NOT_SENT`, `SEND_FAILED`, `AWAITING_CLIENT`, `AWAITING_DRIVER`, `FINISHING`, `SIGNED`, `CANCELLED`), `sentAt`, `clientSignedAt`, `driverSignedAt`, the `deadlineAt` of the turn, `signedPdfSha256`, `sendFailureCode`, `cancelReason`, `refusalReason` and, for `show_contract` only, `refusalNote`. While `status` is `SEND_FAILED`, `sendFailureCode` MUST expose the full failure code to `show_contract`, expose `INVALID_CLIENT_EMAIL` (signer 0), `INVALID_DRIVER_EMAIL` (signer 1), or `INVALID_SIGNER_EMAIL` (both or unspecified) to contract parties when the provider rejected a signer's e-mail, and stay null for contract parties on internal or operational failure codes; outside `SEND_FAILED`, `sendFailureCode` MUST be null. Admin-created contracts MUST have `signature` null. It MUST be read in batch, with no query per contract.
 
 #### Scenario: The client sees the driver's turn
 
