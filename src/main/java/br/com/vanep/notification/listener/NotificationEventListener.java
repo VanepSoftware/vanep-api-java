@@ -1,8 +1,6 @@
 package br.com.vanep.notification.listener;
 
-import br.com.vanep.clientdriver.repository.ClientDriverRepository;
 import br.com.vanep.contract.enums.ContractStatus;
-import br.com.vanep.contract.event.ContractCreatedEvent;
 import br.com.vanep.contract.repository.ContractRepository;
 import br.com.vanep.contractdocument.event.ContractDocumentEvent;
 import br.com.vanep.contractdocument.repository.ContractDocumentRepository;
@@ -38,7 +36,6 @@ public class NotificationEventListener {
   private final NotificationService notifications;
   private final UserRepository users;
   private final ConversationRepository conversations;
-  private final ClientDriverRepository links;
   private final DriverRepository drivers;
   private final ContractRepository contracts;
   private final ContractDocumentRepository contractDocuments;
@@ -48,7 +45,6 @@ public class NotificationEventListener {
       NotificationService notifications,
       UserRepository users,
       ConversationRepository conversations,
-      ClientDriverRepository links,
       DriverRepository drivers,
       ContractRepository contracts,
       ContractDocumentRepository contractDocuments,
@@ -56,7 +52,6 @@ public class NotificationEventListener {
     this.notifications = notifications;
     this.users = users;
     this.conversations = conversations;
-    this.links = links;
     this.drivers = drivers;
     this.contracts = contracts;
     this.contractDocuments = contractDocuments;
@@ -103,19 +98,6 @@ public class NotificationEventListener {
   @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
   public void notifyProposalDeclined(ProposalEvent.Declined event) {
     send(event.driverUid(), NotificationType.PROPOSAL_DECLINED, proposalData(event));
-  }
-
-  @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-  public void notifyContractCreated(ContractCreatedEvent event) {
-    Map<String, String> data = Map.of("contractToken", event.contractToken());
-    links
-        .findByToken(event.clientDriverToken())
-        .ifPresentOrElse(
-            link -> {
-              send(link.getClient().getUser(), NotificationType.CONTRACT_CREATED, data);
-              send(link.getDriver().getUser(), NotificationType.CONTRACT_CREATED, data);
-            },
-            () -> logSkipped("client-driver link", event.clientDriverToken()));
   }
 
   // Only notify when printing took longer than usual or recovered from a failure: in the normal

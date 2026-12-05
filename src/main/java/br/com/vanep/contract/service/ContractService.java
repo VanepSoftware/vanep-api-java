@@ -8,14 +8,11 @@ import br.com.vanep.clientdriver.enums.RelationshipStatus;
 import br.com.vanep.clientdriver.model.ClientDriverModel;
 import br.com.vanep.clientdriver.repository.ClientDriverRepository;
 import br.com.vanep.clientdriver.service.LinkStatusPolicy;
-import br.com.vanep.contract.dto.ContractCreateRequestDTO;
-import br.com.vanep.contract.dto.ContractItemRequestDTO;
 import br.com.vanep.contract.dto.ContractResponseDTO;
 import br.com.vanep.contract.dto.ContractTokensDTO;
 import br.com.vanep.contract.dto.ContractUpdateRequestDTO;
 import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contract.enums.ContractTermsViolation;
-import br.com.vanep.contract.event.ContractCreatedEvent;
 import br.com.vanep.contract.mapper.ContractMapper;
 import br.com.vanep.contract.model.ContractItemModel;
 import br.com.vanep.contract.model.ContractModel;
@@ -46,7 +43,6 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -71,7 +67,6 @@ public class ContractService {
   private final ContractMapper mapper;
   private final UnlinkedPassengerService unlinkedPassengers;
   private final ContractDocumentService documents;
-  private final ApplicationEventPublisher events;
 
   public ContractService(
       ContractRepository contracts,
@@ -88,8 +83,7 @@ public class ContractService {
       LinkStatusPolicy linkStatusPolicy,
       ContractMapper mapper,
       UnlinkedPassengerService unlinkedPassengers,
-      ContractDocumentService documents,
-      ApplicationEventPublisher events) {
+      ContractDocumentService documents) {
     this.contracts = contracts;
     this.items = items;
     this.links = links;
@@ -105,37 +99,6 @@ public class ContractService {
     this.mapper = mapper;
     this.unlinkedPassengers = unlinkedPassengers;
     this.documents = documents;
-    this.events = events;
-  }
-
-  @Transactional
-  public ContractResponseDTO create(ContractCreateRequestDTO request) {
-    // The lock makes a block of the same link wait for the contract, or the contract see it.
-    ClientDriverModel link =
-        links
-            .lockByToken(request.clientDriverToken())
-            .orElseThrow(() -> ApiProblemException.notFound("client_driver.not_found"));
-    ensureLinkCanBeContracted(link);
-    ensureValidTerms(
-        request.startsOn(), request.endsOn(), request.totalAmount(), request.installments());
-    ensureDistinctDependents(request.items());
-    ensureNoActiveContract(link);
-
-    ContractModel contract = new ContractModel();
-    contract.setClientDriver(link);
-    contract.setStatus(ContractStatus.ACTIVE);
-    contract.setStartsOn(request.startsOn());
-    contract.setEndsOn(request.endsOn());
-    contract.setTotalAmount(request.totalAmount());
-    contract.setInstallments(request.installments());
-    contract.setDueDay(request.dueDay());
-    request.items().forEach(itemRequest -> contract.addItem(createItem(link, itemRequest)));
-
-    ContractModel saved = writeKeepingOneActiveContract(() -> contracts.save(contract));
-    recomputeLinkStatus(link);
-    retireMergedPassengers(saved, saved.getItems());
-    events.publishEvent(new ContractCreatedEvent(saved.getToken(), link.getToken()));
-    return toResponse(saved, saved.getItems());
   }
 
   @Transactional(readOnly = true)
@@ -269,16 +232,6 @@ public class ContractService {
     }
   }
 
-  ContractItemModel createItem(ClientDriverModel link, ContractItemRequestDTO request) {
-    DependentModel dependent =
-        dependents
-            .lockByToken(request.dependentToken())
-            .orElseThrow(() -> ApiProblemException.notFound("dependent.not_found"));
-    ContractItemModel item = buildItem(link, dependent, request.slots());
-    ensureNoSlotConflict(item);
-    return item;
-  }
-
   // The dependent must be locked by the caller: the item copies its school and address.
   ContractItemModel buildItem(
       ClientDriverModel link, DependentModel dependent, List<ScheduleSlotRequestDTO> slots) {
@@ -359,14 +312,6 @@ public class ContractService {
       case PERIOD_TOO_LONG -> "contract.period.too_long";
       case INSTALLMENT_BELOW_ONE_CENT -> "contract.installments.below_one_cent";
     };
-  }
-
-  void ensureDistinctDependents(List<ContractItemRequestDTO> itemRequests) {
-    long distinctDependents =
-        itemRequests.stream().map(itemRequest -> itemRequest.dependentToken()).distinct().count();
-    if (distinctDependents < itemRequests.size()) {
-      throw ApiProblemException.badRequest("contract.item.duplicate_dependent");
-    }
   }
 
   void ensureNoActiveContract(ClientDriverModel link) {

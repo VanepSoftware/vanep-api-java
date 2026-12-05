@@ -112,6 +112,14 @@ public class ServiceRequestSeeder {
 
   public ServiceRequestCreateRequestDTO createRequest(
       DriverModel driver, DependentModel dependent, List<DependentSchoolDayModel> grid) {
+    return createRequest(driver, dependent, grid, LocalDate.now().plusMonths(1).withDayOfMonth(1));
+  }
+
+  public ServiceRequestCreateRequestDTO createRequest(
+      DriverModel driver,
+      DependentModel dependent,
+      List<DependentSchoolDayModel> grid,
+      LocalDate desiredStartDate) {
     List<ServiceRequestDayRequestDTO> roundTripOnSchoolDays =
         grid.stream()
             .map(day -> day.getWeekday())
@@ -120,7 +128,7 @@ public class ServiceRequestSeeder {
             .toList();
     return new ServiceRequestCreateRequestDTO(
         driver.getToken(),
-        LocalDate.now().plusMonths(1).withDayOfMonth(1),
+        desiredStartDate,
         "Portão azul, tocar o interfone.",
         List.of(new ServiceRequestItemRequestDTO(dependent.getToken(), roundTripOnSchoolDays)));
   }

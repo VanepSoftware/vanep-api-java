@@ -1,6 +1,5 @@
 package br.com.vanep.contract.controller;
 
-import br.com.vanep.contract.dto.ContractCreateRequestDTO;
 import br.com.vanep.contract.dto.ContractResponseDTO;
 import br.com.vanep.contract.dto.ContractUpdateRequestDTO;
 import br.com.vanep.contract.service.ContractService;
@@ -30,13 +29,6 @@ public class ContractController {
 
   public ContractController(ContractService service) {
     this.service = service;
-  }
-
-  @PostMapping
-  @ResponseStatus(HttpStatus.CREATED)
-  @PreAuthorize("hasAuthority('create_contract')")
-  public ContractResponseDTO create(@Valid @RequestBody ContractCreateRequestDTO request) {
-    return service.create(request);
   }
 
   @GetMapping
