@@ -154,9 +154,9 @@ public class DataSeeder implements ApplicationRunner {
     vehicleDocumentSeeder.seed();
     driverUnderReviewSeeder.seed();
     clientDriverSeeder.seed();
-    contractSeeder.seed();
     serviceRequestSeeder.seed();
     proposalSeeder.seed();
+    contractSeeder.seed();
     proposalSeeder.seedAcceptedProposal();
     driverRatingSeeder.seed();
     clientRatingSeeder.seed();

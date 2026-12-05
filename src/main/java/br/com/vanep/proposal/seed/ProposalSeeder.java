@@ -214,7 +214,8 @@ public class ProposalSeeder {
         .orElse(null);
   }
 
-  ProposalCreateRequestDTO createProposal(ServiceRequestModel request, VehicleModel vehicle) {
+  public ProposalCreateRequestDTO createProposal(
+      ServiceRequestModel request, VehicleModel vehicle) {
     List<ServiceRequestItemModel> items =
         request.getItems().stream().sorted(Comparator.comparing(item -> item.getId())).toList();
     Map<Long, String> tokens =

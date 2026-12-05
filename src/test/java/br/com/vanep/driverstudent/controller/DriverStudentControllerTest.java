@@ -14,33 +14,44 @@ import br.com.vanep.clientdriver.enums.LinkOrigin;
 import br.com.vanep.clientdriver.enums.RelationshipStatus;
 import br.com.vanep.clientdriver.model.ClientDriverModel;
 import br.com.vanep.clientdriver.repository.ClientDriverRepository;
+import br.com.vanep.contract.dto.ContractUpdateRequestDTO;
+import br.com.vanep.contract.enums.ContractStatus;
+import br.com.vanep.contract.model.ContractItemModel;
+import br.com.vanep.contract.model.ContractModel;
+import br.com.vanep.contract.repository.ContractRepository;
+import br.com.vanep.contract.service.ContractService;
 import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.driverstudent.service.DriverStudentService;
 import br.com.vanep.familyinvite.StudentFamilyFixtures;
+import br.com.vanep.schedule.dto.ScheduleSlotRequestDTO;
+import br.com.vanep.schedule.service.ScheduleService;
 import br.com.vanep.school.model.SchoolModel;
 import br.com.vanep.shared.SqlStatementCounter;
+import br.com.vanep.shared.enums.OperationShift;
+import br.com.vanep.shared.enums.RouteLeg;
 import br.com.vanep.vehicle.model.VehicleModel;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManagerFactory;
 import java.math.BigDecimal;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
-import java.util.LinkedHashMap;
+import java.time.LocalTime;
 import java.util.List;
-import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.openapitools.jackson.nullable.JsonNullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.WebApplicationContext;
 
 @SpringBootTest
@@ -56,6 +67,10 @@ class DriverStudentControllerTest {
   @Autowired private WebApplicationContext context;
   @Autowired private StudentFamilyFixtures fixtures;
   @Autowired private ClientDriverRepository links;
+  @Autowired private ContractRepository contracts;
+  @Autowired private ContractService contractService;
+  @Autowired private ScheduleService schedules;
+  @Autowired private TransactionTemplate transactions;
   @Autowired private DriverStudentService service;
   @Autowired private EntityManagerFactory entityManagerFactory;
 
@@ -223,44 +238,60 @@ class DriverStudentControllerTest {
         .andExpect(jsonPath("$[0].source").value("CONTRACT_ITEM"));
   }
 
-  private void createActiveContract(DependentModel dependent) throws Exception {
-    ClientDriverModel link =
-        links
-            .findByPair(maria.getId(), carlos.getId())
-            .orElseGet(
-                () -> {
-                  ClientDriverModel created = new ClientDriverModel();
-                  created.setClient(maria);
-                  created.setDriver(carlos);
-                  created.setOrigin(LinkOrigin.CLIENT_SEARCH);
-                  created.setStatus(RelationshipStatus.PENDING);
-                  return links.save(created);
-                });
-    Map<String, Object> item = new LinkedHashMap<>();
-    item.put("dependentToken", dependent.getToken());
-    item.put(
-        "slots",
-        List.of(
-            Map.of(
-                "weekday",
-                "MONDAY",
-                "leg",
-                "OUTBOUND",
-                "shift",
-                "MORNING",
-                "pickupTime",
-                "06:40")));
-    Map<String, Object> request = new LinkedHashMap<>();
-    request.put("clientDriverToken", link.getToken());
-    request.put("startsOn", LocalDate.now().minusMonths(1).toString());
-    request.put("endsOn", LocalDate.now().plusMonths(6).toString());
-    request.put("totalAmount", new BigDecimal("4200.00"));
-    request.put("installments", 12);
-    request.put("dueDay", 5);
-    request.put("items", List.of(item));
-    mockMvc
-        .perform(postJson("/api/contracts", request).with(admin()))
-        .andExpect(status().isCreated());
+  private void createActiveContract(DependentModel dependent) {
+    String contractToken =
+        transactions.execute(
+            status -> {
+              ClientDriverModel link =
+                  links
+                      .findByPair(maria.getId(), carlos.getId())
+                      .orElseGet(
+                          () -> {
+                            ClientDriverModel created = new ClientDriverModel();
+                            created.setClient(maria);
+                            created.setDriver(carlos);
+                            created.setOrigin(LinkOrigin.CLIENT_SEARCH);
+                            created.setStatus(RelationshipStatus.PENDING);
+                            return links.save(created);
+                          });
+              ContractModel contract = new ContractModel();
+              contract.setClientDriver(link);
+              contract.setStatus(ContractStatus.SIGNED);
+              contract.setStartsOn(LocalDate.now().minusMonths(1));
+              contract.setEndsOn(LocalDate.now().plusMonths(6));
+              contract.setTotalAmount(new BigDecimal("4200.00"));
+              contract.setInstallments(12);
+              contract.setDueDay(5);
+
+              ContractItemModel item = new ContractItemModel();
+              item.setDependentId(dependent.getId());
+              item.setSchoolId(school.getId());
+              item.setPickupCityId(city.getId());
+              item.setPickupZipCode("01001000");
+              item.setPickupStreet("Rua A");
+              item.setPickupNumber("10");
+              item.setSnapshot(
+                  new ContractItemModel.Snapshot(
+                      ContractItemModel.Snapshot.CURRENT_VERSION,
+                      new ContractItemModel.Snapshot.Dependent(
+                          dependent.getName(), dependent.getBirthDate()),
+                      new ContractItemModel.Snapshot.School(school.getName()),
+                      new ContractItemModel.Snapshot.Pickup(
+                          city.getName(), city.getState().getUf())));
+              item.setSchedule(
+                  schedules.create(
+                      List.of(
+                          new ScheduleSlotRequestDTO(
+                              DayOfWeek.MONDAY,
+                              RouteLeg.OUTBOUND,
+                              OperationShift.MORNING,
+                              LocalTime.of(6, 40)))));
+              contract.addItem(item);
+
+              return contracts.save(contract).getToken();
+            });
+    contractService.update(
+        contractToken, new ContractUpdateRequestDTO(JsonNullable.of(ContractStatus.ACTIVE)));
   }
 
   private String createPassenger(String name, String vehicleToken) throws Exception {
@@ -296,13 +327,5 @@ class DriverStudentControllerTest {
 
   private JwtRequestPostProcessor as(String uid) {
     return jwt().jwt(token -> token.claim("uid", uid).subject(uid));
-  }
-
-  private JwtRequestPostProcessor admin() {
-    return jwt()
-        .jwt(token -> token.claim("roles", List.of("ROLE_ADMIN")).subject("admin@vanep.com"))
-        .authorities(
-            new SimpleGrantedAuthority("ROLE_ADMIN"),
-            new SimpleGrantedAuthority("create_contract"));
   }
 }

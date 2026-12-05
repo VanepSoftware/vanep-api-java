@@ -9,9 +9,7 @@ import static org.mockito.Mockito.when;
 
 import br.com.vanep.client.model.ClientModel;
 import br.com.vanep.clientdriver.model.ClientDriverModel;
-import br.com.vanep.clientdriver.repository.ClientDriverRepository;
 import br.com.vanep.contract.enums.ContractStatus;
-import br.com.vanep.contract.event.ContractCreatedEvent;
 import br.com.vanep.contract.model.ContractModel;
 import br.com.vanep.contract.repository.ContractRepository;
 import br.com.vanep.contractdocument.event.ContractDocumentEvent;
@@ -47,7 +45,6 @@ class NotificationEventListenerTest {
   @Mock private NotificationService notifications;
   @Mock private UserRepository users;
   @Mock private ConversationRepository conversations;
-  @Mock private ClientDriverRepository links;
   @Mock private DriverRepository drivers;
   @Mock private ContractRepository contracts;
   @Mock private ContractDocumentRepository contractDocuments;
@@ -66,14 +63,7 @@ class NotificationEventListenerTest {
     messages.setFallbackToSystemLocale(false);
     listener =
         new NotificationEventListener(
-            notifications,
-            users,
-            conversations,
-            links,
-            drivers,
-            contracts,
-            contractDocuments,
-            messages);
+            notifications, users, conversations, drivers, contracts, contractDocuments, messages);
 
     maria = user(1L, "maria-uid", "Maria");
     carlos = user(2L, "carlos-uid", "Carlos");
@@ -169,23 +159,6 @@ class NotificationEventListenerTest {
   }
 
   @Test
-  void aCreatedContractNotifiesBothParties() {
-    ClientDriverModel link = new ClientDriverModel();
-    link.setClient(mariaClient);
-    link.setDriver(carlosDriver);
-    when(links.findByToken("link-1")).thenReturn(Optional.of(link));
-
-    listener.notifyContractCreated(new ContractCreatedEvent("contract-1", "link-1"));
-
-    Map<String, String> data = Map.of("contractToken", "contract-1");
-    String body = "Um novo contrato foi criado. Toque para ver os detalhes.";
-    verify(notifications)
-        .notifyUser(1L, NotificationType.CONTRACT_CREATED, "Contrato criado", body, data);
-    verify(notifications)
-        .notifyUser(2L, NotificationType.CONTRACT_CREATED, "Contrato criado", body, data);
-  }
-
-  @Test
   void anApprovedDriverIsNotified() {
     when(drivers.findByToken("driver-1")).thenReturn(Optional.of(carlosDriver));
 
@@ -220,15 +193,6 @@ class NotificationEventListenerTest {
     when(users.findByToken("ghost-uid")).thenReturn(Optional.empty());
 
     listener.notifyProposalSent(new ProposalEvent.Sent("prop-1", "ghost-uid"));
-
-    verify(notifications, never()).notifyUser(anyLong(), any(), any(), any(), any());
-  }
-
-  @Test
-  void aContractOfAVanishedLinkNotifiesNoOne() {
-    when(links.findByToken("link-1")).thenReturn(Optional.empty());
-
-    listener.notifyContractCreated(new ContractCreatedEvent("contract-1", "link-1"));
 
     verify(notifications, never()).notifyUser(anyLong(), any(), any(), any(), any());
   }

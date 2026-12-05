@@ -24,12 +24,9 @@ import br.com.vanep.clientdriver.enums.RelationshipStatus;
 import br.com.vanep.clientdriver.model.ClientDriverModel;
 import br.com.vanep.clientdriver.repository.ClientDriverRepository;
 import br.com.vanep.clientdriver.service.LinkStatusPolicy;
-import br.com.vanep.contract.dto.ContractCreateRequestDTO;
-import br.com.vanep.contract.dto.ContractItemRequestDTO;
 import br.com.vanep.contract.dto.ContractResponseDTO;
 import br.com.vanep.contract.dto.ContractUpdateRequestDTO;
 import br.com.vanep.contract.enums.ContractStatus;
-import br.com.vanep.contract.event.ContractCreatedEvent;
 import br.com.vanep.contract.mapper.ContractMapper;
 import br.com.vanep.contract.model.ContractItemModel;
 import br.com.vanep.contract.model.ContractModel;
@@ -68,15 +65,12 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Captor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.openapitools.jackson.nullable.JsonNullable;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -101,9 +95,6 @@ class ContractServiceTest {
   @Mock private ScheduleRepository scheduleRepository;
   @Mock private UnlinkedPassengerService unlinkedPassengers;
   @Mock private ContractDocumentService documents;
-  @Mock private ApplicationEventPublisher events;
-
-  @Captor private ArgumentCaptor<ContractModel> savedContract;
 
   private ContractService service;
   private ClientDriverModel link;
@@ -139,8 +130,7 @@ class ContractServiceTest {
             new LinkStatusPolicy(),
             new ContractMapper(new ScheduleMapper(), new InstallmentMapper()),
             unlinkedPassengers,
-            documents,
-            events);
+            documents);
 
     StateModel saoPaulo = new StateModel();
     saoPaulo.setUf("SP");
@@ -179,42 +169,18 @@ class ContractServiceTest {
   }
 
   @Test
-  void createsAnActiveContractForTwoSiblingsWithTheirSchoolAndAddressCopied() {
-    when(contracts.findStatusesByClientDriverId(3L)).thenReturn(List.of(ContractStatus.ACTIVE));
+  void buildingAnItemCopiesTheDependentsSchoolAddressAndSnapshot() {
+    DependentModel lucas = dependents.findByToken("lucas").orElseThrow();
+    lucas.setBirthDate(LocalDate.of(2018, 5, 10));
 
-    ContractResponseDTO response =
-        service.create(createRequest(item("lucas", outbound()), item("ana", outbound())));
+    ContractItemModel built = service.buildItem(link, lucas, List.of(outbound()));
 
-    verify(contracts).save(savedContract.capture());
-    ContractModel contract = savedContract.getValue();
-    assertThat(contract.getStatus()).isEqualTo(ContractStatus.ACTIVE);
-    assertThat(contract.getClientDriver()).isSameAs(link);
-    assertThat(contract.getItems())
-        .extracting(
-            item -> item.getDependentId(),
-            item -> item.getSchoolId(),
-            item -> item.getPickupStreet(),
-            item -> item.getPickupNumber(),
-            item -> item.getPickupCityId())
-        .containsExactly(tuple(11L, 7L, "Rua A", "10", 9L), tuple(12L, 7L, "Rua B", "20", 9L));
-    assertThat(response.status()).isEqualTo(ContractStatus.ACTIVE);
-    assertThat(response.totalAmount()).isEqualByComparingTo("4200.00");
-    assertThat(response.items()).hasSize(2);
-    verify(links).updateStatusUnlessBlocked(3L, "ACTIVE");
-    verify(links, never()).save(any());
-  }
-
-  @Test
-  void creatingAContractWritesTheSnapshotOfWhatWasContracted() {
-    when(contracts.findStatusesByClientDriverId(3L)).thenReturn(List.of(ContractStatus.ACTIVE));
-    dependents.findByToken("lucas").orElseThrow().setBirthDate(LocalDate.of(2018, 5, 10));
-
-    service.create(createRequest(item("lucas", outbound())));
-
-    verify(contracts).save(savedContract.capture());
-    assertThat(savedContract.getValue().getItems())
-        .extracting(item -> item.getSnapshot())
-        .containsExactly(snapshot("lucas", "Escola Municipal", "Campinas"));
+    assertThat(built.getDependentId()).isEqualTo(11L);
+    assertThat(built.getSchoolId()).isEqualTo(7L);
+    assertThat(built.getPickupStreet()).isEqualTo("Rua A");
+    assertThat(built.getPickupNumber()).isEqualTo("10");
+    assertThat(built.getPickupCityId()).isEqualTo(9L);
+    assertThat(built.getSnapshot()).isEqualTo(snapshot("lucas", "Escola Municipal", "Campinas"));
   }
 
   @Test
@@ -317,44 +283,18 @@ class ContractServiceTest {
   }
 
   @Test
-  void creatingAContractAnnouncesItWithItsLink() {
-    when(contracts.findStatusesByClientDriverId(3L)).thenReturn(List.of(ContractStatus.ACTIVE));
-    when(contracts.save(any()))
-        .thenAnswer(
-            call -> {
-              ContractModel contract = call.getArgument(0);
-              contract.setToken("contract-token");
-              return contract;
-            });
-
-    service.create(createRequest(item("lucas", outbound())));
-
-    verify(events).publishEvent(new ContractCreatedEvent("contract-token", link.getToken()));
-  }
-
-  @Test
-  void aRejectedContractIsNotAnnounced() {
-    when(contracts.findStatusesByClientDriverId(3L)).thenReturn(List.of(ContractStatus.ACTIVE));
-    when(contracts.findActiveByClientDriverId(anyLong()))
-        .thenReturn(Optional.of(new ContractModel()));
-
-    assertThatThrownBy(() -> service.create(createRequest(item("lucas", outbound()))))
-        .isInstanceOf(ApiProblemException.class);
-
-    verify(events, never()).publishEvent(any());
-  }
-
-  @Test
   void activatingAContractRetiresTheMergedPassengersOfItsDependents() {
-    when(contracts.findStatusesByClientDriverId(3L)).thenReturn(List.of(ContractStatus.ACTIVE));
     LocalDate today = LocalDate.now(TripService.SERVICE_ZONE);
+    ContractModel contract = contract(ContractStatus.SIGNED);
+    contract.setStartsOn(today.minusDays(1));
+    contract.setEndsOn(today.plusMonths(6));
+    ContractItemModel lucasItem = restoredItem(contract);
+    ContractItemModel anaItem = restoredItem(contract);
+    anaItem.setDependentId(12L);
+    when(items.findByContractIdIn(List.of(30L))).thenReturn(List.of(lucasItem, anaItem));
+    when(contracts.findStatusesByClientDriverId(3L)).thenReturn(List.of(ContractStatus.ACTIVE));
 
-    service.create(
-        createRequest(
-            today.minusDays(1),
-            today.plusMonths(6),
-            item("lucas", outbound()),
-            item("ana", outbound())));
+    service.update("contract", statusPatch(ContractStatus.ACTIVE));
 
     verify(unlinkedPassengers)
         .retireMergedPassengers(
@@ -363,49 +303,36 @@ class ContractServiceTest {
 
   @Test
   void aContractThatHasNotStartedYetKeepsTheMergedPassenger() {
-    when(contracts.findStatusesByClientDriverId(3L)).thenReturn(List.of(ContractStatus.ACTIVE));
     LocalDate today = LocalDate.now(TripService.SERVICE_ZONE);
+    ContractModel contract = contract(ContractStatus.SIGNED);
+    contract.setStartsOn(today.plusDays(10));
+    contract.setEndsOn(today.plusMonths(6));
+    when(items.findByContractIdIn(List.of(30L))).thenReturn(List.of(restoredItem(contract)));
+    when(contracts.findStatusesByClientDriverId(3L)).thenReturn(List.of(ContractStatus.ACTIVE));
 
-    service.create(
-        createRequest(today.plusDays(10), today.plusMonths(6), item("lucas", outbound())));
+    service.update("contract", statusPatch(ContractStatus.ACTIVE));
 
     verify(unlinkedPassengers, never()).retireMergedPassengers(anyLong(), any());
   }
 
   @Test
-  void creatingLocksTheLinkSoABlockCannotInterleave() {
-    service.create(createRequest(item("lucas", outbound())));
-
-    verify(links).lockByToken("link");
-    verify(links, never()).findByToken(anyString());
-  }
-
-  @Test
-  void eachItemLocksItsDependentSoARemovalCannotInterleave() {
-    service.create(createRequest(item("lucas", outbound()), item("ana", outbound())));
-
-    verify(dependents).lockByToken("lucas");
-    verify(dependents).lockByToken("ana");
-    verify(dependents, never()).findByToken(anyString());
-  }
-
-  @Test
   void aDependentOfAnotherClientIsRefused() {
     registerDependent("stranger", 13L, 99L, 7L, address(23L, "Rua C", "30"));
+    DependentModel stranger = dependents.findByToken("stranger").orElseThrow();
 
     assertRefused(
-        () -> service.create(createRequest(item("stranger", outbound()))),
+        () -> service.buildItem(link, stranger, List.of(outbound())),
         "422",
         "contract.item.dependent_not_in_link");
-    verify(contracts, never()).save(any());
   }
 
   @Test
   void aDependentWithoutSchoolIsRefused() {
     registerDependent("noschool", 14L, 1L, null, address(24L, "Rua D", "40"));
+    DependentModel noSchool = dependents.findByToken("noschool").orElseThrow();
 
     assertRefused(
-        () -> service.create(createRequest(item("noschool", outbound()))),
+        () -> service.buildItem(link, noSchool, List.of(outbound())),
         "422",
         "contract.item.school_required");
   }
@@ -413,64 +340,22 @@ class ContractServiceTest {
   @Test
   void aDependentWithoutAddressIsRefused() {
     registerDependent("noaddress", 15L, 1L, 7L, null);
+    DependentModel noAddress = dependents.findByToken("noaddress").orElseThrow();
 
     assertRefused(
-        () -> service.create(createRequest(item("noaddress", outbound()))),
+        () -> service.buildItem(link, noAddress, List.of(outbound())),
         "422",
         "contract.item.address_required");
   }
 
   @Test
-  void theSameDependentTwiceInOneContractIsRefused() {
-    assertRefused(
-        () -> service.create(createRequest(item("lucas", outbound()), item("lucas", outbound()))),
-        "400",
-        "contract.item.duplicate_dependent");
-  }
-
-  @Test
-  void aSlotTheDependentAlreadyHasInAnotherSignedContractNotEndedIsRefused() {
-    when(items.findSlotsByDependentIdAndContractStatusIn(11L, ContractStatus.SIGNED_AND_NOT_ENDED))
-        .thenReturn(List.of(takenSlot(DayOfWeek.MONDAY, RouteLeg.OUTBOUND)));
-
-    assertRefused(
-        () -> service.create(createRequest(item("lucas", outbound()))),
-        "409",
-        "contract.item.slot_conflict");
-    verify(contracts, never()).save(any());
-  }
-
-  @Test
-  void anOutboundWithOneDriverAndAReturnWithAnotherIsAccepted() {
-    when(items.findSlotsByDependentIdAndContractStatusIn(11L, ContractStatus.SIGNED_AND_NOT_ENDED))
-        .thenReturn(List.of(takenSlot(DayOfWeek.MONDAY, RouteLeg.OUTBOUND)));
-    ScheduleSlotRequestDTO mondayReturn =
-        new ScheduleSlotRequestDTO(
-            DayOfWeek.MONDAY, RouteLeg.RETURN, OperationShift.AFTERNOON, LocalTime.of(17, 0));
-
-    service.create(createRequest(item("lucas", mondayReturn)));
-
-    verify(contracts).save(any());
-  }
-
-  @Test
-  void aLinkThatAlreadyHasAnActiveContractIsRefused() {
-    ContractModel active = contract(ContractStatus.ACTIVE);
-    when(contracts.findActiveByClientDriverId(3L)).thenReturn(Optional.of(active));
-
-    assertRefused(
-        () -> service.create(createRequest(item("lucas", outbound()))),
-        "409",
-        "contract.active_conflict");
-  }
-
-  @Test
-  void aConcurrentCreateThatWinsTheActiveIndexIsAConflict() {
-    when(contracts.save(any()))
+  void aConcurrentActivationThatWinsTheActiveIndexIsAConflict() {
+    contract(ContractStatus.SIGNED);
+    when(contracts.saveAndFlush(any()))
         .thenThrow(new DataIntegrityViolationException("contract_client_driver_active_key"));
 
     assertRefused(
-        () -> service.create(createRequest(item("lucas", outbound()))),
+        () -> service.update("contract", statusPatch(ContractStatus.ACTIVE)),
         "409",
         "contract.active_conflict");
   }
@@ -480,25 +365,20 @@ class ContractServiceTest {
     carlos.setApprovalStatus(DriverApprovalStatus.PENDING);
 
     assertRefused(
-        () -> service.create(createRequest(item("lucas", outbound()))),
-        "422",
-        "contract.driver.not_approved");
+        () -> service.ensureLinkCanBeContracted(link), "422", "contract.driver.not_approved");
   }
 
   @Test
   void aBlockedLinkCannotBeContracted() {
     link.setStatus(RelationshipStatus.BLOCKED);
 
-    assertRefused(
-        () -> service.create(createRequest(item("lucas", outbound()))),
-        "422",
-        "contract.link.blocked");
+    assertRefused(() -> service.ensureLinkCanBeContracted(link), "422", "contract.link.blocked");
   }
 
   @Test
   void anInvertedPeriodIsRefusedWithTheTermsPolicyKey() {
     assertRefused(
-        () -> service.create(createRequest(ENDS_ON, STARTS_ON, item("lucas", outbound()))),
+        () -> service.ensureValidTerms(ENDS_ON, STARTS_ON, new BigDecimal("4200.00"), 12),
         "422",
         "contract.period.invalid");
   }
@@ -507,9 +387,8 @@ class ContractServiceTest {
   void aPeriodLongerThanTwelveMonthsIsRefusedWithTheTermsPolicyKey() {
     assertRefused(
         () ->
-            service.create(
-                createRequest(
-                    STARTS_ON, STARTS_ON.plusMonths(12).plusDays(1), item("lucas", outbound()))),
+            service.ensureValidTerms(
+                STARTS_ON, STARTS_ON.plusMonths(12).plusDays(1), new BigDecimal("4200.00"), 12),
         "422",
         "contract.period.too_long");
   }
@@ -517,16 +396,7 @@ class ContractServiceTest {
   @Test
   void aTotalBelowOneCentPerInstallmentIsRefusedWithTheTermsPolicyKey() {
     assertRefused(
-        () ->
-            service.create(
-                new ContractCreateRequestDTO(
-                    "link",
-                    STARTS_ON,
-                    ENDS_ON,
-                    new BigDecimal("0.11"),
-                    12,
-                    5,
-                    List.of(item("lucas", outbound())))),
+        () -> service.ensureValidTerms(STARTS_ON, ENDS_ON, new BigDecimal("0.11"), 12),
         "422",
         "contract.installments.below_one_cent");
   }
@@ -801,20 +671,6 @@ class ContractServiceTest {
     Page<ContractResponseDTO> unfiltered = service.findAll(pageable);
     assertThat(unfiltered.getContent()).hasSize(1);
     verify(contracts).findPage(pageable);
-  }
-
-  private ContractCreateRequestDTO createRequest(ContractItemRequestDTO... contractItems) {
-    return createRequest(STARTS_ON, ENDS_ON, contractItems);
-  }
-
-  private ContractCreateRequestDTO createRequest(
-      LocalDate startsOn, LocalDate endsOn, ContractItemRequestDTO... contractItems) {
-    return new ContractCreateRequestDTO(
-        "link", startsOn, endsOn, new BigDecimal("4200.00"), 12, 5, List.of(contractItems));
-  }
-
-  private ContractItemRequestDTO item(String dependentToken, ScheduleSlotRequestDTO slot) {
-    return new ContractItemRequestDTO(dependentToken, List.of(slot));
   }
 
   private ScheduleSlotRequestDTO outbound() {
