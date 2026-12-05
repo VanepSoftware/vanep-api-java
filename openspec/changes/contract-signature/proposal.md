@@ -73,11 +73,11 @@ A `contract-generation` ainda não foi arquivada. Ao arquivar, esta change esten
 
 ## Impact
 
-- **Schema:** `V89`:
+- **Schema:** `V90`:
   - `contract_document` ganha as colunas da assinatura e do cancelamento: provedor, id do documento, sandbox, links e ids das assinaturas, envio, assinaturas, conclusão, arquivos finais, motivo do cancelamento, motivo e texto da recusa;
   - tabela nova `signature_webhook_event`.
 
-  A `main` está em `V88`; reconfirmar o número antes do merge (`make check-migrations`).
+  A `main` está em `V89`; reconfirmar o número antes do merge (`make check-migrations`).
 - **Pacotes novos:**
   - `br.com.vanep.signature`: gateway, adaptador da Autentique, config, DTOs do provedor;
   - `br.com.vanep.contractsignature`: serviço de assinatura, recusa, prazos, reconciliação, jobs, controller da rota do link e da recusa, controller do webhook, DTOs.

@@ -18,7 +18,7 @@
 - [ ] Ler `constitution.md` inteiro antes de qualquer trabalho (`openspec/rules.md` regra 1)
 - [ ] Revisar `proposal.md`, `design.md` e os sete specs (`contract-signature-gateway`, `contract-signature-request`, `contract-signature-webhook`, `contract-signature-reconciliation`, `contract-refusal`, `contract-signature-deadline`, `contract-signature-notifications`)
 - [ ] Atualizar a `main` local (`git pull`): ela precisa da VAN-89 (#358) e da `contract-generation` (#369)
-- [ ] **Confirmar o número de Flyway** na `main` e nas branches remotas (`git ls-tree`) e com `make check-migrations`. Esta change usa `V89`, com a `main` em `V88`. **Reconfirmar antes do merge do PR 1** (R10)
+- [ ] **Confirmar o número de Flyway** na `main` e nas branches remotas (`git ls-tree`) e com `make check-migrations`. Esta change usa `V90` e `V91`, com a `main` em `V89`. **Reconfirmar antes do merge do PR 1** (R10)
 - [ ] Pôr no `.env` local `AUTENTIQUE_API_TOKEN` (a chave de sandbox de 03/12), `AUTENTIQUE_WEBHOOK_SECRETS` (os segredos dos dois endpoints, separados por vírgula), `AUTENTIQUE_SANDBOX=true`, `VANEP_SIGNATURE_ENABLED=true` e `VANEP_SIGNATURE_RECONCILE_AFTER=PT1M`; nunca no Git (regra 4)
 - [ ] Atualizar a descrição da VAN-32 no Genwork com o escopo desta change, o liga-desliga e as decisões S1 a S26
 - [ ] Branch `VAN-32/spec-contract-signature` a partir da `main`, só com `openspec/changes/contract-signature/`. É a base da pilha
@@ -32,13 +32,13 @@
 - [ ] 1.1 Criar branch `VAN-32/1-signature-schema-and-gateway` a partir da `VAN-32/spec-contract-signature`
 - [ ] 1.2 Testes do repositório do documento: cada escrita condicional (`markSent`, `markClientSigned`, `markDriverSigned`, `markFinished`, `markCancelled`, `markReconciled`, `markDeliveryFailed`) muda a linha só a partir do estado de origem e devolve 0 na segunda vez; `findBySignatureProviderDocumentId`; a busca da varredura (enviados, sem desfecho, contrato `AWAITING_SIGNATURES`, da notícia mais antiga para a mais nova) sem N+1
 - [ ] 1.3 Testes do `SignatureWebhookEventRepository`: `insertIfAbsent` devolve 1 e depois 0 para o mesmo `(provider, event_id)`; `markProcessedByProviderDocumentId`
-- [ ] 1.4 Migration `V89__contract_document_signature.sql`: colunas do D12 em `contract_document`, com os `CHECK`s e os índices; tabela `signature_webhook_event` com o único `(provider, event_id)` e o índice dos não processados; comments. Conferir que sobe contra um PostgreSQL limpo e sobre um banco com documentos da fase 3
+- [ ] 1.4 Migration `V90__contract_document_signature.sql`: colunas do D12 em `contract_document`, com os `CHECK`s e os índices; tabela `signature_webhook_event` com o único `(provider, event_id)` e o índice dos não processados; comments. Conferir que sobe contra um PostgreSQL limpo e sobre um banco com documentos da fase 3
 - [ ] 1.5 `ContractDocumentModel` com as colunas novas (fora de `updatable = false`); enums `SignatureProvider`, `ContractCancelReason`, `ContractRefusalReason` (com o papel de cada motivo) e `SignatureStatus` (derivado: `NOT_SENT`, `AWAITING_CLIENT`, `AWAITING_DRIVER`, `SIGNED`, `CANCELLED`); `SignatureWebhookEventModel`
 - [ ] 1.6 `ContractDocumentRepository` com as escritas condicionais e `SignatureWebhookEventRepository`. Testes 1.2 e 1.3 verdes
 - [ ] 1.7 Pacote `signature`: `ContractSignatureGateway` e os records (`SignatureRequest`, `Signer`, `SignatureEnvelope`, `SignatureEnvelopeState`, `SignedFileKind`), `SignatureProviderException` (transitória ou permanente); `FakeContractSignatureGateway` em `src/test` com estado programável
 - [ ] 1.8 `MediaSlot.CONTRACT_SIGNED_PDF` (`contract/signed`) e `CONTRACT_PADES_PDF` (`contract/pades`), `Kind.PDF`, privados; teste do slot
 - [ ] 1.9 `make lint` + `./mvnw verify -B` + `make audit-n-plus-one-suite`
-- [ ] 1.10 QA da regra 55 (`scripts/qa/contract-signature/qa.sh`, resultado no `qa.md`): `V89` sobre um banco com contratos da fase 3; cada `CHECK` recusa a combinação proibida (envio pela metade, motorista assinado sem o responsável, nota sem `OTHER`, `cancel_reason` sem `cancelled_at`); o único do webhook recusa o evento repetido; regressão do QA da `contract-generation`
+- [ ] 1.10 QA da regra 55 (`scripts/qa/contract-signature/qa.sh`, resultado no `qa.md`): `V90` sobre um banco com contratos da fase 3; cada `CHECK` recusa a combinação proibida (envio pela metade, motorista assinado sem o responsável, nota sem `OTHER`, `cancel_reason` sem `cancelled_at`); o único do webhook recusa o evento repetido; regressão do QA da `contract-generation`
 
 ## 2. PR 2 — Experimento E3 e o adaptador da Autentique
 

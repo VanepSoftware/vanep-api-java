@@ -337,7 +337,7 @@ Antes de cancelar, reconcilia o contrato: uma assinatura que chegou sem webhook 
 
 ### D10 — Admin e a transição para `SIGNED` (S22)
 
-- **`PATCH /api/contracts/{token}` com `status: SIGNED`** passa a responder 409 `contract.signature.required` quando o contrato tem documento e a assinatura está ligada (`VANEP_SIGNATURE_ENABLED=true`), ou quando o envio daquele contrato já foi pedido, antes de qualquer outra conferência. Contrato do admin, sem documento, segue como hoje, e com a assinatura desligada um contrato cujo envio nunca foi pedido também (D3).
+- **`PATCH /api/contracts/{token}` com `status: SIGNED`** passa a responder 409 `contract.signature.required` quando o contrato tem documento e a assinatura está ligada (`VANEP_SIGNATURE_ENABLED=true`), ou quando o envio daquele contrato já foi pedido, antes de qualquer outra conferência. A criação direta de contrato pelo admin foi removida na `V89`; eventuais contratos legados sem documento mantêm o comportamento defensivo, e com a assinatura desligada um contrato cujo envio nunca foi pedido também (D3).
 - **Transição interna:** `ContractService.markSignedBySignature(ContractModel)` é pública em Java, porque a reconciliação fica em outro pacote, mas nenhum controller a chama. Ela segue as regras da `changeStatus(SIGNED)`: documento `READY`, vaga dos dependentes, recálculo do vínculo. A vaga é conferida antes de qualquer escrita, e o resultado volta como valor, `SIGNED` ou `SLOT_TAKEN`, em vez de exceção: não há escrita para desfazer nem savepoint.
 - **Cancelamento pelo admin (`CANCELLED`)** continua liberado. Em contrato com documento, grava `cancel_reason = ADMIN_CANCELLED`, enfileira `CANCEL_SIGNATURE_DOCUMENT` se o documento foi enviado e avisa as partes (D11).
 - **Exclusão pelo admin (`DELETE`):** um contrato `AWAITING_SIGNATURES` cujo envio já foi pedido responde 409 `contract.signature.cancel_first`. O admin cancela primeiro, o que consulta a Autentique, bloqueia o documento e avisa as partes, e depois exclui. Excluir direto deixaria o documento aberto, e só bloqueá-lo impediria a assinatura de um contrato restaurado. Vale também com a assinatura desligada. A conferência trava o documento, para não correr com um envio em andamento. Nos outros casos, a exclusão não muda (decidido em 04/12/2026).
@@ -381,7 +381,7 @@ Antes de cancelar, reconcilia o contrato: uma assinatura que chegou sem webhook 
 
 Cada tipo leva `contractToken` nos dados do push. O app ainda não navega pelo toque (VAN-100).
 
-### D12 — Modelo de dados (`V89`)
+### D12 — Modelo de dados (`V90`)
 
 **`contract_document` ganha** (todas anuláveis; o documento nasce na fase 3 sem elas):
 
@@ -506,9 +506,10 @@ Não testado: a assinatura num celular de verdade e o evento `signature.delivery
 
 | Migration | PR | Conteúdo |
 |---|---|---|
-| **V89** | 1 | Colunas da assinatura e do desfecho em `contract_document`, com os `CHECK`s e índices do D12; tabela `signature_webhook_event`; comments |
+| **V90** | 1 | Colunas da assinatura e do desfecho em `contract_document`, com os `CHECK`s e índices do D12; tabela `signature_webhook_event`; comments |
+| **V91** | 6 | Amplia `notification.type` para `varchar(64)` (comporta `CONTRACT_AWAITING_DRIVER_SIGNATURE`) |
 
-A `main` está em `V88`. A migration só acrescenta colunas anuláveis e uma tabela: nenhum documento existente muda.
+A `main` está em `V89`. A migration só acrescenta colunas anuláveis e uma tabela: nenhum documento existente muda.
 
 **Rollback:** voltar o código antes do PR 3 mantém o contrato em `AWAITING_SIGNATURES`, movido pelo admin, como na fase 3. Depois do PR 5, voltar o código deixaria o `PATCH` do admin liberado de novo para `SIGNED`.
 
@@ -533,7 +534,7 @@ main
 | PR | Conteúdo | Depends on | Parallel with |
 |---|---|---|---|
 | 0 | `VAN-32/spec-contract-signature`: só `openspec/changes/contract-signature/` | — | — |
-| 1 | `V89`; colunas e escritas condicionais em `ContractDocumentModel`/`Repository`; `SignatureWebhookEventModel`/`Repository`; interface `ContractSignatureGateway` e records; enums (`ContractCancelReason`, `ContractRefusalReason`, `SignatureStatus`); `FakeContractSignatureGateway` de teste; slots `CONTRACT_SIGNED_PDF` e `CONTRACT_PADES_PDF` | 0 | — |
+| 1 | `V90`; colunas e escritas condicionais em `ContractDocumentModel`/`Repository`; `SignatureWebhookEventModel`/`Repository`; interface `ContractSignatureGateway` e records; enums (`ContractCancelReason`, `ContractRefusalReason`, `SignatureStatus`); `FakeContractSignatureGateway` de teste; slots `CONTRACT_SIGNED_PDF` e `CONTRACT_PADES_PDF` | 0 | — |
 | 2 | Experimento E3 (D13) e as respostas no `design.md`; `AutentiqueRestClientConfig`, `AutentiqueSignatureGateway` (create, find, cancel, download) com `MockRestServiceServer`; `AutentiqueConfigGuard`; propriedades e `.env.example` | 1 | — |
 | 3 | `ContractSignatureDispatchListener`; `JobType.SEND_CONTRACT_FOR_SIGNATURE` e handler; `GET /signature-link`; bloco `signature` na resposta do contrato; retry do admin | 2 | — |
 | 4 | Cadeia de segurança do webhook; `AutentiqueWebhookController` e `SignatureWebhookService` (HMAC, dedupe, filtro de sandbox); `JobType.RECONCILE_CONTRACT_SIGNATURE`; `ContractSignatureReconciler`; `markSignedBySignature`; vaga tomada; arquivos finais e a rota do PDF assinado | 3 | — |
