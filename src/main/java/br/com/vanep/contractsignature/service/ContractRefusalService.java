@@ -58,7 +58,7 @@ public class ContractRefusalService {
             .findByContractId(contract.getId())
             .orElseThrow(() -> ApiProblemException.notFound("contract.document.not_found"));
     // Turning signing off stops new sendings only: a contract already sent can still be refused.
-    if (!enabled && document.getSignatureSentAt() == null) {
+    if (!enabled && !document.isSent()) {
       throw ApiProblemException.conflict("contract.signature.disabled");
     }
     ensureNotSigned(document, role);

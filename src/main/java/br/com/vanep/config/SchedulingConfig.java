@@ -11,10 +11,9 @@ import org.springframework.scheduling.config.ScheduledTaskRegistrar;
 @EnableScheduling
 public class SchedulingConfig implements SchedulingConfigurer {
 
-  // One thread each for the job worker, the failed-job replayer and the signature sweep, which may
-  // all wait on a slow provider; the expiry sweep shares them. An idle thread costs next to
-  // nothing.
-  static final int POOL_SIZE = 3;
+  // One thread per @Scheduled task (job worker, failed-job replayer, expiry sweep and signature
+  // sweep) when all run in the same JVM. An idle thread costs next to nothing.
+  static final int POOL_SIZE = 4;
 
   // Without its own scheduler, @Scheduled takes the STOMP broker's, the only TaskScheduler in the
   // context, and shares its threads with the chat heartbeats.

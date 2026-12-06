@@ -9,6 +9,7 @@ import br.com.vanep.proposal.service.ProposalService;
 import br.com.vanep.servicerequest.service.ServiceRequestService;
 import br.com.vanep.shared.service.ExpirySweepService;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -16,6 +17,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.convert.ApplicationConversionService;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
+import org.springframework.scheduling.config.FixedDelayTask;
+import org.springframework.scheduling.config.ScheduledTaskHolder;
 
 class SchedulingConfigTest {
 
@@ -53,16 +56,24 @@ class SchedulingConfigTest {
   @Test
   void theExpirySweepRunsOnlyWhenItsOwnSwitchIsOn() {
     context
-        .withPropertyValues("vanep.expiry-sweep.enabled=true")
+        .withPropertyValues(
+            "vanep.expiry-sweep.enabled=true", "vanep.signature.sweep-interval=PT2M")
         .run(
             started -> {
               assertThat(started).hasSingleBean(ExpirySweepService.class);
               assertThat(started).hasSingleBean(SignatureSweepScheduler.class);
+              ScheduledTaskHolder holder = started.getBean(ScheduledTaskHolder.class);
+              assertThat(holder.getScheduledTasks())
+                  .extracting(task -> task.getTask())
+                  .filteredOn(FixedDelayTask.class::isInstance)
+                  .map(task -> (FixedDelayTask) task)
+                  .extracting(FixedDelayTask::getIntervalDuration)
+                  .containsExactlyInAnyOrder(Duration.ofMinutes(1), Duration.ofMinutes(2));
             });
   }
 
   @Test
-  void theSchedulerHasThreeThreads() {
+  void theSchedulerHasFourThreads() {
     context
         .withPropertyValues("vanep.expiry-sweep.enabled=false")
         .run(
@@ -72,7 +83,7 @@ class SchedulingConfigTest {
                             .getBean(ThreadPoolTaskScheduler.class)
                             .getScheduledThreadPoolExecutor()
                             .getCorePoolSize())
-                    .isEqualTo(3));
+                    .isEqualTo(4));
   }
 
   @Test

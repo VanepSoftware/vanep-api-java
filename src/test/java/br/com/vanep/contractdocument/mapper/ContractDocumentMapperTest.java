@@ -79,4 +79,18 @@ class ContractDocumentMapperTest {
     assertThat(mapper.toSignatureResponse(document, ContractStatus.SIGNED, false).signedPdfSha256())
         .isEqualTo("b".repeat(64));
   }
+
+  @Test
+  void finishingStatusHasNoRunningDeadline() {
+    Instant sentAt = Instant.parse("2027-01-11T12:00:00Z");
+    ContractDocumentModel document = new ContractDocumentModel();
+    document.setSignatureSentAt(sentAt);
+    document.setSignatureClientSignedAt(sentAt.plusSeconds(60));
+    document.setSignatureDriverSignedAt(sentAt.plusSeconds(120));
+
+    ContractSignatureResponseDTO response =
+        mapper.toSignatureResponse(document, ContractStatus.AWAITING_SIGNATURES, false);
+    assertThat(response.status()).isEqualTo(SignatureStatus.FINISHING);
+    assertThat(response.deadlineAt()).isNull();
+  }
 }

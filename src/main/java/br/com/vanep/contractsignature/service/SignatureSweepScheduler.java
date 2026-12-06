@@ -8,8 +8,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-// Apart from the expiry sweep: an overdue contract asks Autentique before it is cancelled, so a
-// slow provider delays only this sweep. Same switch, so it runs on the same single instance.
+// Runs on its own schedule under the same expiry-sweep switch, so it stays on one instance.
 @Component
 @ConditionalOnProperty(name = "vanep.expiry-sweep.enabled", havingValue = "true")
 public class SignatureSweepScheduler {
@@ -31,9 +30,9 @@ public class SignatureSweepScheduler {
 
   @Scheduled(fixedDelayString = "${vanep.signature.sweep-interval}")
   public void sweep() {
-    int expired = signatures.sweepAwaiting(clock.instant(), limit);
-    if (expired > 0) {
-      log.info("Signature sweep: {} contracts expired without a signature.", expired);
+    int queued = signatures.sweepAwaiting(clock.instant(), limit);
+    if (queued > 0) {
+      log.info("Signature sweep: {} contracts queued for reconciliation.", queued);
     }
   }
 }

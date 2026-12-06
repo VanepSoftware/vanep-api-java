@@ -76,6 +76,7 @@ class SigningDisabledTest extends SignatureFlowTestBase {
     sendForRealBefore();
 
     assertThat(sweep.sweepAwaiting(Instant.now().plus(Duration.ofDays(30)), 5)).isEqualTo(1);
+    runDueJobs();
 
     assertThat(findDocument().getCancelReason()).isEqualTo(ContractCancelReason.SIGNATURE_EXPIRED);
   }

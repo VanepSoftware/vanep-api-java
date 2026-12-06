@@ -42,6 +42,11 @@ public class ReconcileContractSignatureJobHandler
   }
 
   @Override
+  public boolean transactional() {
+    return false;
+  }
+
+  @Override
   void callProvider(Payload payload) {
     if (payload.deliveryFailedAt() != null) {
       reconciler.recordDeliveryFailure(payload.providerDocumentId(), payload.deliveryFailedAt());
