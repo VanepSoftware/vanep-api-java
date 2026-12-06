@@ -20,7 +20,7 @@ The signature sweep MUST cancel, with `cancelReason` `SIGNATURE_EXPIRED`, each c
 
 ### Requirement: The deadline never beats a signature
 
-Before cancelling a contract by deadline, the sweep MUST reconcile it, so a signature that arrived without a webhook is never cancelled. If the provider cannot be read, the sweep MUST leave the contract as it is and try again on the next run.
+Before cancelling a contract by deadline, the sweep MUST enqueue a reconciliation job so a signature that arrived without a webhook is never cancelled. If the provider cannot be read, the contract MUST stay as it is while the queue retries with backoff and replays, and a subsequent sweep after `VANEP_SIGNATURE_RECONCILE_AFTER` tries again if still awaiting.
 
 #### Scenario: A signature the webhook missed
 
@@ -31,7 +31,7 @@ Before cancelling a contract by deadline, the sweep MUST reconcile it, so a sign
 
 - **WHEN** the deadline passes and the provider does not answer
 - **THEN** the contract stays `AWAITING_SIGNATURES`
-- **AND** the next sweep tries again
+- **AND** the reconciliation job retries with backoff (and replays from `failed_jobs`) until the provider answers
 
 #### Scenario: The provider document is gone when the deadline passes
 
@@ -55,7 +55,7 @@ When a sent contract is cancelled for any reason, the system MUST block the pend
 
 ### Requirement: The admin does not sign generated contracts
 
-With signing on, or for a contract whose sending was already requested, `PATCH /api/contracts/{token}` to `SIGNED` MUST answer 409 with code `contract.signature.required` for a contract that has a document. Contracts created by an admin MUST keep today's transitions.
+With signing on, or for a contract whose sending was already requested, `PATCH /api/contracts/{token}` to `SIGNED` MUST answer 409 with code `contract.signature.required` for a contract that has a document. Legacy contracts without a document MUST keep today's transitions.
 
 #### Scenario: Admin tries to sign
 

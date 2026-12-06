@@ -1,7 +1,7 @@
-> **Fase 4 do spike "Propostas e Contratos" (V2).** Esta change é dividida em 6 PRs pelas regras 36 a 43, **em sequência** sobre a branch `VAN-32/spec-contract-signature`, que só traz esta change do openspec: cada branch nasce da anterior e cada PR aponta a anterior como `--base`. Ver o grafo no fim do `design.md`. A task no Genwork é a **VAN-32**: a chave vai no título e na branch de cada PR (regra 47).
+> **Fase 4 do spike "Propostas e Contratos" (V2).** Esta change é dividida em 7 PRs pelas regras 36 a 43, **em sequência** sobre a branch `VAN-32/spec-contract-signature`, que só traz esta change do openspec: cada branch nasce da anterior e cada PR aponta a anterior como `--base`. Ver o grafo no fim do `design.md`. A task no Genwork é a **VAN-32**: a chave vai no título e na branch de cada PR (regra 47).
 >
 > ```
-> main ─ spec ─ PR 1 ─ PR 2 ─ PR 3 ─ PR 4 ─ PR 5 ─ PR 6
+> main ─ spec ─ PR 1 ─ PR 2 ─ PR 3 ─ PR 4 ─ PR 5 ─ PR 6 ─ PR 7
 > ```
 
 > [!IMPORTANT]
@@ -33,7 +33,7 @@
 - [ ] 1.2 Testes do repositório do documento: cada escrita condicional (`markSent`, `markClientSigned`, `markDriverSigned`, `markFinished`, `markCancelled`, `markReconciled`, `markDeliveryFailed`) muda a linha só a partir do estado de origem e devolve 0 na segunda vez; `findBySignatureProviderDocumentId`; a busca da varredura (enviados, sem desfecho, contrato `AWAITING_SIGNATURES`, da notícia mais antiga para a mais nova) sem N+1
 - [ ] 1.3 Testes do `SignatureWebhookEventRepository`: `insertIfAbsent` devolve 1 e depois 0 para o mesmo `(provider, event_id)`; `markProcessedByProviderDocumentId`
 - [ ] 1.4 Migration `V90__contract_document_signature.sql`: colunas do D12 em `contract_document`, com os `CHECK`s e os índices; tabela `signature_webhook_event` com o único `(provider, event_id)` e o índice dos não processados; comments. Conferir que sobe contra um PostgreSQL limpo e sobre um banco com documentos da fase 3
-- [ ] 1.5 `ContractDocumentModel` com as colunas novas (fora de `updatable = false`, incluindo `signature_send_failure_code` e `signature_send_failed_at`); enums `SignatureProvider`, `SignatureProviderErrorCode`, `SignatureSendFailureCode`, `ContractCancelReason`, `ContractRefusalReason` (com o papel de cada motivo) e `SignatureStatus` (derivado: `NOT_SENT`, `SEND_FAILED`, `AWAITING_CLIENT`, `AWAITING_DRIVER`, `SIGNED`, `CANCELLED`); `SignatureWebhookEventModel`
+- [ ] 1.5 `ContractDocumentModel` com as colunas novas (fora de `updatable = false`, incluindo `signature_send_failure_code` e `signature_send_failed_at`); enums `SignatureProvider`, `SignatureProviderErrorCode`, `SignatureSendFailureCode`, `ContractCancelReason`, `ContractRefusalReason` (com o papel de cada motivo) e `SignatureStatus` (derivado: `NOT_SENT`, `SEND_FAILED`, `AWAITING_CLIENT`, `AWAITING_DRIVER`, `FINISHING` — este incluído no 7.2 — `SIGNED`, `CANCELLED`); `SignatureWebhookEventModel`
 - [ ] 1.6 `ContractDocumentRepository` com as escritas condicionais e `SignatureWebhookEventRepository`. Testes 1.2 e 1.3 verdes
 - [ ] 1.7 Pacote `signature`: `ContractSignatureGateway` e os records (`SignatureRequest`, `Signer`, `SignatureEnvelope`, `SignatureEnvelopeState`, `SignedFileKind`), `SignatureProviderException` (transitória ou permanente, com `SignatureProviderErrorCode`); `FakeContractSignatureGateway` em `src/test` com estado programável
 - [ ] 1.8 `MediaSlot.CONTRACT_SIGNED_PDF` (`contract/signed`) e `CONTRACT_PADES_PDF` (`contract/pades`), `Kind.PDF`, privados; teste do slot
@@ -82,7 +82,7 @@
     - **acesso:** 403 para quem não é parte;
     - **na resposta do contrato:** nunca sai o link, e o bloco `signature` tem cada estado (incluindo `SEND_FAILED` e `sendFailureCode` filtrado por papel), com `refusalNote` só para o admin, lido em lote (`SqlStatementCounter`).
 - [ ] 3.4 `JobType.SEND_CONTRACT_FOR_SIGNATURE` (D4), `ContractSignatureDispatchListener`, `SendContractForSignatureJobHandler`, `ContractSignatureService.send`
-- [ ] 3.5 `ContractSignatureController`: `GET /api/contracts/{token}/signature-link` (`@sec.isContractParty` ou `show_contract`) e `POST /api/contracts/{token}/signature/retry` (`update_contract`); `SignatureLinkResponseDTO`
+- [ ] 3.5 `ContractSignatureController`: `GET /api/contracts/{token}/signature-link` (`@sec.isContractParty`, ajustado de `show_contract` no 7.6) e `POST /api/contracts/{token}/signature/retry` (`update_contract`); `SignatureLinkResponseDTO`
 - [ ] 3.6 `ContractSignatureResponseDTO` no `ContractResponseDTO`, montado do documento já lido em lote; mensagens novas em `messages*.properties`. Testes 3.2 e 3.3 verdes
 - [ ] 3.7 `make lint` + `./mvnw verify -B` + `make audit-n-plus-one-suite`
 - [ ] 3.8 QA da regra 55, contra o sandbox real:
@@ -157,10 +157,10 @@
     - contratos que a Autentique não responde não travam os outros;
     - contrato vencido com o documento apagado na Autentique só é consultado de novo depois de `VANEP_SIGNATURE_RECONCILE_AFTER`, e volta a vencer se o documento reaparecer;
     - propostas e solicitações seguem com o `batch-size` de hoje.
-- [ ] 5.4 Testes do admin: `PATCH` para `SIGNED` com documento dá 409 `contract.signature.required` com a assinatura ligada e passa desligada; `CANCELLED` grava `ADMIN_CANCELLED`, enfileira o cancelamento e avisa; com as duas assinaturas já feitas, dá 409 e vira `SIGNED`; com a Autentique fora do ar, 503 e nada muda; com o documento apagado na Autentique, o admin cancela, a varredura não cancela e a recusa dá 503; contrato do admin sem documento segue igual; `DELETE` de contrato enviado dá 409 `contract.signature.cancel_first` e passa depois do cancelamento
+- [ ] 5.4 Testes do admin: `PATCH` para `SIGNED` com documento dá 409 `contract.signature.required` com a assinatura ligada e passa desligada; `CANCELLED` grava `ADMIN_CANCELLED`, enfileira o cancelamento e avisa; com as duas assinaturas já feitas, dá 409 e vira `SIGNED`; com a Autentique fora do ar, 503 e nada muda; com o documento apagado na Autentique, o admin cancela, a varredura não cancela e a recusa dá 503; contrato legado sem documento segue igual; `DELETE` de contrato enviado dá 409 `contract.signature.cancel_first` e passa depois do cancelamento
 - [ ] 5.5 `ContractRefusalRequestDTO`, `ContractSignatureService.refuse`, `POST /api/contracts/{token}/refuse`; rótulos dos motivos no `MessageSource`
 - [ ] 5.6 `JobType.CANCEL_SIGNATURE_DOCUMENT` e handler (bloqueia a assinatura pelo `deadline_at`; documento inexistente ou já concluído conta como sucesso)
-- [ ] 5.7 `ContractSignatureService.sweepAwaiting` chamado pelo `ExpirySweepService`, com `VANEP_SIGNATURE_SWEEP_LIMIT` (na propriedade e no `.env.example`)
+- [ ] 5.7 `SignatureSweepService.sweepAwaiting` (isolado em `SignatureSweepScheduler` no 7.4), enfileirando reconciliação/expiração com `VANEP_SIGNATURE_SWEEP_LIMIT` (na propriedade e no `.env.example`)
 - [ ] 5.8 `ContractService.changeStatus` recusa `SIGNED` de contrato com documento quando a assinatura está ligada, e o cancelamento do admin passa pelo desfecho da assinatura. Testes 5.2 a 5.4 verdes
 - [ ] 5.9 `make lint` + `./mvnw verify -B`
 - [ ] 5.10 QA da regra 55, contra o sandbox real:
@@ -197,7 +197,7 @@
 - [ ] 7.1 Criar branch `VAN-32/7-signature-review-adjustments` de dentro da branch do PR 6
 - [ ] 7.2 **`FINISHING` (D12):** `SignatureStatus.FINISHING` quando o motorista já assinou e o contrato ainda está `AWAITING_SIGNATURES`; sem prazo no `SignatureDeadlinePolicy`; o link responde 409 `contract.signature.already_signed`. Testes no `SignatureStatusTest` e no `ContractSignatureControllerTest`
 - [ ] 7.3 **Trava curta na reconciliação (D7):** a Autentique é consultada sem trava; as assinaturas gravam numa transação própria, e os arquivos finais, a conclusão e a vaga em outra, que confere de novo o contrato; o `delivery_failed` grava na sua. Os testes da reconciliação continuam verdes, inclusive as duas reconciliações ao mesmo tempo
-- [ ] 7.4 **Varredura própria (D9):** `SignatureSweepScheduler` com `VANEP_SIGNATURE_SWEEP_INTERVAL` (propriedade e `.env.example`), ligado por `vanep.expiry-sweep.enabled`; o `ExpirySweepService` sem a assinatura; `SchedulingConfig.POOL_SIZE = 3`. Testes no `SchedulingConfigTest`, `ExpirySweepServiceTest` e `SignatureSweepSchedulerTest`
+- [ ] 7.4 **Varredura própria (D9):** `SignatureSweepScheduler` com `VANEP_SIGNATURE_SWEEP_INTERVAL` (propriedade e `.env.example`), ligado por `vanep.expiry-sweep.enabled`; o `ExpirySweepService` sem a assinatura; `SchedulingConfig.POOL_SIZE = 4`. Testes no `SchedulingConfigTest`, `ExpirySweepServiceTest` e `SignatureSweepSchedulerTest`
 - [ ] 7.5 **Aviso de recusa (D11):** só a outra parte recebe; "O contrato com {quem recusou} foi cancelado. Motivo: {motivo da lista}."; sem motivo no "Outro"; sai a chave `contract.cancel.reason.REFUSED`. Testes no `ContractNoticeServiceTest` e no `ContractSignatureNotificationTest`
 - [ ] 7.6 **Link só para as partes (D5):** sai o `show_contract` da rota do link
 - [ ] 7.7 **Interruptor só para envios novos (D3):** link e recusa de contrato já enviado funcionam com a assinatura desligada; a varredura roda sempre; o `PATCH` para `SIGNED` é recusado em contrato enviado. Testes no `SigningDisabledTest`

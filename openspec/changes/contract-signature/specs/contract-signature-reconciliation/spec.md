@@ -31,7 +31,7 @@ When the provider reports the document finished, reconciliation MUST wait one mi
 
 ### Requirement: The parties can open the signed contract
 
-`GET /api/contracts/{token}/document/signed` MUST return the signed PDF to the parties of the contract and to callers with `show_contract`. `signature.signedPdfSha256` MUST be filled once the signed PDF is stored and null before that. The original PDF MUST stay available at its current route. The PAdES PDF MUST NOT be served by any route.
+`GET /api/contracts/{token}/document/signed` MUST return the signed PDF to the parties of the contract and to callers with `show_contract`, except when the contract is `CANCELLED` (which MUST answer 409 `contract.signature.not_signed`, even if signed files were kept as an internal record on `SLOT_TAKEN`). `signature.signedPdfSha256` MUST be filled once the signed PDF is stored and null before that. The original PDF MUST stay available at its current route. The PAdES PDF MUST NOT be served by any route.
 
 #### Scenario: A party opens the signed contract
 
@@ -50,7 +50,7 @@ When the provider reports the document finished, reconciliation MUST wait one mi
 
 ### Requirement: A slot taken by another contract cancels at the end
 
-If moving to `SIGNED` fails because a dependent already has the same (weekday, leg) in another signed contract, reconciliation MUST cancel the contract with `cancelReason` `SLOT_TAKEN`, keep the signed files as record, and notify both parties.
+If moving to `SIGNED` fails because a dependent already has the same (weekday, leg) in another signed contract, reconciliation MUST cancel the contract with `cancelReason` `SLOT_TAKEN`, keep the signed files as an internal record (not served by `/document/signed`), and notify both parties.
 
 #### Scenario: Two contracts for the same child
 
