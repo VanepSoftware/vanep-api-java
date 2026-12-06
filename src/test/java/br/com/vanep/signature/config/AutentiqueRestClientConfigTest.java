@@ -17,6 +17,7 @@ import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 
 class AutentiqueRestClientConfigTest {
@@ -39,7 +40,9 @@ class AutentiqueRestClientConfigTest {
           exchange.close();
         });
     server.start();
-    url = "http://localhost:" + server.getAddress().getPort();
+    String host = server.getAddress().getAddress().getHostAddress();
+    String formattedHost = host.contains(":") ? "[" + host + "]" : host;
+    url = "http://" + formattedHost + ":" + server.getAddress().getPort();
   }
 
   @AfterEach
@@ -72,7 +75,8 @@ class AutentiqueRestClientConfigTest {
   void theFileClientNeverCarriesTheToken() {
     RestClient files = config.autentiqueFileRestClient(2, 2);
 
-    assertThatThrownBy(() -> files.get().uri(url).retrieve().toBodilessEntity()).isNotNull();
+    assertThatThrownBy(() -> files.get().uri(url).retrieve().toBodilessEntity())
+        .isInstanceOf(HttpClientErrorException.Unauthorized.class);
     assertThat(authorizations).containsExactly("null");
   }
 }

@@ -18,7 +18,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -26,6 +25,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
@@ -118,7 +118,8 @@ public class AutentiqueSignatureGateway implements ContractSignatureGateway {
   @Override
   public SignatureEnvelope create(SignatureRequest request) {
     if (!isNamedAfter(request.documentName(), request.reference())) {
-      throw new IllegalArgumentException("The document name must carry the reference");
+      throw SignatureProviderException.ofPermanent(
+          "The document name must carry the reference", null);
     }
     Map<String, Object> variables = new HashMap<>();
     variables.put("sandbox", sandbox);
@@ -148,10 +149,19 @@ public class AutentiqueSignatureGateway implements ContractSignatureGateway {
           matches.put(document.id(), document);
         }
       }
-    } while (page.hasMorePages() && !page.data().getLast().createdAt().isBefore(oldest));
+    } while (page.hasMorePages() && !requireLastCreatedAt(page).isBefore(oldest));
     return matches.values().stream().map(this::toEnvelope).toList();
   }
 
+  Instant requireLastCreatedAt(DocumentPage page) {
+    Instant createdAt = page.data().getLast().createdAt();
+    if (createdAt == null) {
+      throw SignatureProviderException.ofTransient("Incomplete document list", null);
+    }
+    return createdAt;
+  }
+
+  // Autentique identifies signatures globally by public_id, so providerDocumentId is unused here.
   @Override
   public String createSignUrl(String providerDocumentId, String signatureId) {
     Link link =
@@ -210,8 +220,13 @@ public class AutentiqueSignatureGateway implements ContractSignatureGateway {
     return page;
   }
 
-  boolean isNamedAfter(String documentName, String reference) {
-    return Arrays.asList(documentName.split("[^\\p{Alnum}]+")).contains(reference);
+  boolean isNamedAfter(@Nullable String documentName, @Nullable String reference) {
+    if (documentName == null || reference == null || reference.isBlank()) {
+      return false;
+    }
+    return Pattern.compile("(?<![\\p{Alnum}_-])" + Pattern.quote(reference) + "(?![\\p{Alnum}_-])")
+        .matcher(documentName)
+        .find();
   }
 
   Map<String, Object> buildDocument(SignatureRequest request) {
@@ -233,6 +248,9 @@ public class AutentiqueSignatureGateway implements ContractSignatureGateway {
     input.put("email", signer.email());
     input.put("action", "SIGN");
     if (requireCpf) {
+      if (signer.cpf() == null || signer.cpf().isBlank()) {
+        throw SignatureProviderException.ofPermanent("Signer CPF is required", null);
+      }
       input.put("configs", Map.of("cpf", signer.cpf()));
     }
     return input;
@@ -263,6 +281,9 @@ public class AutentiqueSignatureGateway implements ContractSignatureGateway {
   }
 
   SignatureEnvelope toEnvelope(Document document) {
+    if (document.sandbox() == null) {
+      throw SignatureProviderException.ofTransient("Autentique gave an incomplete answer", null);
+    }
     boolean expired =
         document.deadlineAt() != null && !document.deadlineAt().isAfter(Instant.now());
     return new SignatureEnvelope(
@@ -308,11 +329,12 @@ public class AutentiqueSignatureGateway implements ContractSignatureGateway {
 
   // The link opens the signed contract by itself, so it never goes into an exception message.
   byte[] downloadFile(String url, SignedFileKind kind) {
+    URI target = parseDownloadUri(url, kind);
     try {
       byte[] file =
           files
               .get()
-              .uri(URI.create(url))
+              .uri(target)
               .retrieve()
               .onStatus(
                   HttpStatusCode::isError,
@@ -327,6 +349,20 @@ public class AutentiqueSignatureGateway implements ContractSignatureGateway {
       return file;
     } catch (RestClientException ex) {
       throw SignatureProviderException.ofTransient(kind + " download failed", ex.getCause());
+    }
+  }
+
+  URI parseDownloadUri(String url, SignedFileKind kind) {
+    try {
+      URI uri = URI.create(url);
+      String scheme = uri.getScheme();
+      boolean supportedScheme = "https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme);
+      if (!supportedScheme || uri.getHost() == null || uri.getHost().isBlank()) {
+        throw SignatureProviderException.ofTransient(kind + " download URL is invalid", null);
+      }
+      return uri;
+    } catch (IllegalArgumentException invalid) {
+      throw SignatureProviderException.ofTransient(kind + " download URL is invalid", null);
     }
   }
 
@@ -358,7 +394,9 @@ public class AutentiqueSignatureGateway implements ContractSignatureGateway {
 
   SignatureProviderException classifyStatus(HttpStatusCode status) {
     String message = "Autentique answered " + status;
-    if (status.is5xxServerError() || status.isSameCodeAs(HttpStatus.TOO_MANY_REQUESTS)) {
+    if (status.is5xxServerError()
+        || status.isSameCodeAs(HttpStatus.TOO_MANY_REQUESTS)
+        || status.isSameCodeAs(HttpStatus.REQUEST_TIMEOUT)) {
       return SignatureProviderException.ofTransient(message, null);
     }
     if (status.isSameCodeAs(HttpStatus.UNAUTHORIZED) || status.isSameCodeAs(HttpStatus.FORBIDDEN)) {

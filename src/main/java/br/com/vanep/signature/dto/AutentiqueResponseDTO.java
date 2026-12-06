@@ -20,7 +20,9 @@ public record AutentiqueResponseDTO(Data data, List<Error> errors) {
   }
 
   public boolean isDocumentNotFound() {
-    return hasErrors() && "document_not_found".equals(errors.getFirst().message());
+    return hasErrors()
+        && errors.stream()
+            .anyMatch(error -> error != null && "document_not_found".equals(error.message()));
   }
 
   public Set<Integer> findInvalidSignerIndexes() {
@@ -137,12 +139,17 @@ public record AutentiqueResponseDTO(Data data, List<Error> errors) {
 
     // The account owner appears as an extra signature without action when they are not a signer.
     public List<Signature> findSigners() {
+      if (signatures == null) {
+        return List.of();
+      }
       return signatures.stream().filter(signature -> signature.action() != null).toList();
     }
 
     public boolean isSignedByEveryone() {
       List<Signature> signers = findSigners();
-      return !signers.isEmpty() && signers.stream().allMatch(signer -> signer.signed() != null);
+      return !signers.isEmpty()
+          && signers.stream()
+              .allMatch(signer -> signer.signed() != null && signer.signed().createdAt() != null);
     }
 
     public boolean isRejected() {

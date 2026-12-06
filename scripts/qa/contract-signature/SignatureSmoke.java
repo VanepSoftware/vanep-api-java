@@ -7,10 +7,13 @@ import br.com.vanep.signature.gateway.SignatureEnvelope;
 import br.com.vanep.signature.gateway.SignatureEnvelopeState;
 import br.com.vanep.signature.gateway.SignatureRequest;
 import br.com.vanep.signature.gateway.Signer;
+import java.io.IOException;
+import java.io.InputStream;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.UUID;
 import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;
@@ -82,7 +85,26 @@ public class SignatureSmoke {
   }
 
   private static RestClient createClient(String token) {
-    return CONFIG.autentiqueRestClient("https://api.autentique.com.br/v2/graphql", token, 5, 30);
+    return CONFIG.autentiqueRestClient(resolveApiUrl(), token, 5, 30);
+  }
+
+  private static String resolveApiUrl() {
+    String fromEnv = System.getenv("AUTENTIQUE_API_URL");
+    if (fromEnv != null && !fromEnv.isBlank()) {
+      return fromEnv;
+    }
+    try (InputStream stream = SignatureSmoke.class.getResourceAsStream("/application.properties")) {
+      Properties properties = new Properties();
+      properties.load(stream);
+      String value = properties.getProperty("vanep.signature.autentique.api-url", "");
+      int colon = value.indexOf(':');
+      if (value.startsWith("${") && value.endsWith("}") && colon > 0) {
+        return value.substring(colon + 1, value.length() - 1);
+      }
+      return value;
+    } catch (IOException ex) {
+      throw new IllegalStateException("Could not resolve AUTENTIQUE_API_URL", ex);
+    }
   }
 
   private static void delete(RestClient api, String documentId) {

@@ -134,8 +134,34 @@ class AutentiqueSignatureGatewayTest {
         new SignatureRequest(
             REFERENCE, "Contrato", "Assine", new byte[] {1}, request().signersInOrder(), DEADLINE);
 
-    assertThatThrownBy(() -> gateway.create(unnamed)).isInstanceOf(IllegalArgumentException.class);
+    assertFailure(() -> gateway.create(unnamed), true, SignatureProviderErrorCode.REJECTED);
     api.verify();
+  }
+
+  @Test
+  void findByReferenceMatchesReferencesWithHyphensAndUnderscores() {
+    String token = "contract-token_42";
+    respondWithJson(
+        documentsPage(false, document("a", "Contrato " + token, "2026-12-04T06:00:00Z")));
+
+    assertThat(gateway.findByReference(token, READY_AT))
+        .extracting(SignatureEnvelope::providerDocumentId)
+        .containsExactly("a");
+  }
+
+  @Test
+  void createWithRequireCpfRefusesANullCpfAsPermanent() {
+    gateway = createGateway(true, true, false);
+    SignatureRequest missingCpf =
+        new SignatureRequest(
+            REFERENCE,
+            "Contrato " + REFERENCE,
+            "Assine",
+            new byte[] {1},
+            List.of(new Signer("client@example.com", "Maria", null)),
+            DEADLINE);
+
+    assertFailure(() -> gateway.create(missingCpf), true, SignatureProviderErrorCode.REJECTED);
   }
 
   @Test
@@ -257,6 +283,46 @@ class AutentiqueSignatureGatewayTest {
     respondWith("document-not-found");
 
     assertThat(gateway.find(DOCUMENT_ID)).isEqualTo(SignatureEnvelopeState.ofDeleted());
+
+    api.reset();
+    respondWithJson(
+        "{\"errors\": [{\"message\": \"other_error\"}, {\"message\": \"document_not_found\"}], \"data\": null}");
+    assertThat(gateway.find(DOCUMENT_ID)).isEqualTo(SignatureEnvelopeState.ofDeleted());
+  }
+
+  @Test
+  void incompleteDocumentPayloadsFailTransientlyInsteadOfThrowingNpe() {
+    respondWithJson(
+        "{\"data\": {\"document\": {\"id\": \""
+            + DOCUMENT_ID
+            + "\", \"signatures\": null, \"sandbox\": null}}}");
+    SignatureEnvelopeState state = gateway.find(DOCUMENT_ID);
+    assertThat(state.signersInOrder()).isEmpty();
+    assertThat(state.finished()).isFalse();
+
+    api.reset();
+    respondWithJson(
+        "{\"data\": {\"document\": {\"id\": \""
+            + DOCUMENT_ID
+            + "\", \"signatures\": [{\"public_id\": \"s1\", \"action\": {\"name\": \"SIGN\"}, \"signed\": {}}]}}}");
+    assertThat(gateway.find(DOCUMENT_ID).finished()).isFalse();
+
+    api.reset();
+    respondWithJson(
+        "{\"data\": {\"createDocument\": {\"id\": \""
+            + DOCUMENT_ID
+            + "\", \"name\": \"Contrato "
+            + REFERENCE
+            + "\", \"sandbox\": null, \"signatures\": null}}}");
+    assertFailure(() -> gateway.create(request()), false, SignatureProviderErrorCode.UNAVAILABLE);
+
+    api.reset();
+    respondWithJson(
+        "{\"data\": {\"documents\": {\"has_more_pages\": true, \"data\": [{\"id\": \"a\", \"name\": null, \"created_at\": null}]}}}");
+    assertFailure(
+        () -> gateway.findByReference(REFERENCE, READY_AT),
+        false,
+        SignatureProviderErrorCode.UNAVAILABLE);
   }
 
   @Test
@@ -328,6 +394,37 @@ class AutentiqueSignatureGatewayTest {
     respondAfterReset("files");
     files.expect(method(HttpMethod.GET)).andRespond(withStatus(HttpStatus.NOT_FOUND));
     assertFailure(() -> gateway.download(DOCUMENT_ID, SignedFileKind.PADES), false);
+
+    files.reset();
+    respondAfterReset("files");
+    files
+        .expect(method(HttpMethod.GET))
+        .andRespond(withSuccess(new byte[0], MediaType.APPLICATION_PDF));
+    assertFailure(() -> gateway.download(DOCUMENT_ID, SignedFileKind.PADES), false);
+
+    files.reset();
+    respondAfterReset("files");
+    files.expect(method(HttpMethod.GET)).andRespond(withStatus(HttpStatus.UNAUTHORIZED));
+    assertFailure(() -> gateway.download(DOCUMENT_ID, SignedFileKind.PADES), false);
+
+    api.reset();
+    respondWithJson(
+        "{\"data\": {\"document\": {\"id\": \"" + DOCUMENT_ID + "\", \"files\": null}}}");
+    assertFailure(() -> gateway.download(DOCUMENT_ID, SignedFileKind.PADES), false);
+
+    api.reset();
+    respondWithJson(
+        "{\"data\": {\"document\": {\"id\": \""
+            + DOCUMENT_ID
+            + "\", \"files\": {\"certified\": \"https://bad host/secret-certificado.pdf\"}}}}");
+    assertThatThrownBy(() -> gateway.download(DOCUMENT_ID, SignedFileKind.PADES))
+        .isInstanceOfSatisfying(
+            SignatureProviderException.class,
+            exception -> {
+              assertThat(exception.isPermanent()).isFalse();
+              assertThat(exception.getMessage()).doesNotContain("secret-certificado.pdf");
+              assertThat(exception.getCause()).isNull();
+            });
   }
 
   @ParameterizedTest
@@ -335,6 +432,7 @@ class AutentiqueSignatureGatewayTest {
     "401, true, AUTH_FAILED",
     "403, true, AUTH_FAILED",
     "400, true, REJECTED",
+    "408, false, UNAVAILABLE",
     "429, false, UNAVAILABLE",
     "500, false, UNAVAILABLE",
     "503, false, UNAVAILABLE"
