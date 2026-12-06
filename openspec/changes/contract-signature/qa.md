@@ -435,3 +435,13 @@ Signed by both parties in the browser: 11/11 in `notifying.sh signed`, with the 
 | L1.2 | the driver gets one push: Contrato cancelado | O contrato com Fernanda Dias foi cancelado. Motivo: a vaga já foi preenchida por outro contrato. | PASS |
 | L1.3 | the client gets one e-mail: Contrato cancelado | O contrato com Helena Costa foi cancelado. Motivo: a vaga já foi preenchida por outro contrato. | PASS |
 | L1.4 | the driver gets one e-mail: Contrato cancelado | O contrato com Fernanda Dias foi cancelado. Motivo: a vaga já foi preenchida por outro contrato. | PASS |
+
+### PR 7 — review adjustments and blocking `+` in account e-mails
+Covered by the automated test suite (`./mvnw verify`: 3,206 tests passing, JaCoCo >= 75%, `NPlusOneRepositoryAuditTest` passing, `spotless:check` clean) and the PR 7 QA scripts (`signing.sh` F0 `FINISHING`, `notifying.sh cancelled`, `sending.sh` U5/U9, `closing.sh` signing off).
+
+| id | scenario | expected | result |
+|---|---|---|---|
+| R7.1 | `POST /api/auth/signup/client` with `ana+vanep@vanep.com` | 400 `validation.failed` (`user.email.plus_not_allowed`), user not persisted | PASS |
+| R7.2 | `POST /api/user/me/email-change` with `maria+vanep@gmail.com` | 400 `validation.failed` (`user.email.plus_not_allowed`), `pendingEmail` unchanged | PASS |
+| R7.3 | Bean validation on `AccountSignupForm`, `ClientUpdateRequestDTO` (`JsonNullable`) and `AssistantInviteCreateRequestDTO` with `+` | Violation `{user.email.plus_not_allowed}` | PASS |
+| R7.4 | `DtoValidationContractTest` + `ErrorContractArchTest` + `./mvnw verify` | All 3,206 tests + coverage checks green | PASS |

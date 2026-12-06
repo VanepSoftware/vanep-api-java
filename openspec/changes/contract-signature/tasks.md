@@ -204,7 +204,7 @@
 - [x] 7.8 Scripts de QA: `sending.sh` (U5 e U9), `signing.sh` (F0, `FINISHING`), `notifying.sh` (C1 a C3, E2, só a outra parte na recusa), `closing.sh` (bloco "signing off"); `VANEP_SIGNATURE_SWEEP_INTERVAL=PT15S` onde a varredura é acelerada
 - [x] 7.9 Testes inteiros verdes e `spotless:check` (04/12/2026)
 - [x] 7.10 QA da regra 55 no sandbox: `signing.sh` (F0), `notifying.sh cancelled`, `sending.sh` e `closing.sh` (04/12/2026; também `signing.sh sweep`, `refusing.sh` e `notifying.sh signed`, porque a reconciliação e os avisos mudaram)
-- [ ] 7.11 App (vanep-mobile): tratar `FINISHING` como no estudo "Finalizando" do canvas, tratar `SEND_FAILED` (+ `sendFailureCode` `INVALID_CLIENT_EMAIL` / `INVALID_DRIVER_EMAIL` / `INVALID_SIGNER_EMAIL`), e não pedir mais o link como admin
+- [x] 7.11 App (vanep-mobile): tratar `FINISHING` como no estudo "Finalizando" do canvas, tratar `SEND_FAILED` (+ `sendFailureCode` `INVALID_CLIENT_EMAIL` / `INVALID_DRIVER_EMAIL` / `INVALID_SIGNER_EMAIL`), e não pedir mais o link como admin
 
 ## Depois do merge
 
