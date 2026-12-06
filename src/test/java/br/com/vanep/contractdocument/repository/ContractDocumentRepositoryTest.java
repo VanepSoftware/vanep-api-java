@@ -59,6 +59,7 @@ class ContractDocumentRepositoryTest {
   private static final Instant DRIVER_SIGNED_AT = SENT_AT.plusSeconds(7200);
   private static final Instant FINISHED_AT = SENT_AT.plusSeconds(7260);
   private static final Instant LONG_BEFORE_SENDING = SENT_AT.minusSeconds(86_400);
+  private static final long DEADLINE_SECONDS = 48L * 3600L;
 
   @Autowired private ContractDocumentRepository documents;
   @Autowired private ContractTemplateRepository templates;
@@ -300,6 +301,15 @@ class ContractDocumentRepositoryTest {
   }
 
   @Test
+  void markSentRefusesACancelledDocument() {
+    Long id = savePendingDocument(10L);
+    markCancelled(id, ContractCancelReason.ADMIN_CANCELLED, null, null);
+
+    assertThat(markSent(id, "provider-document-1", SENT_AT)).isZero();
+    assertThat(documents.findById(id).orElseThrow().isSent()).isFalse();
+  }
+
+  @Test
   void markClientSignedNeedsASentDocumentAndKeepsTheFirstSignature() {
     Long id = savePendingDocument(10L);
     assertThat(update(repository -> repository.markClientSigned(id, CLIENT_SIGNED_AT))).isZero();
@@ -469,8 +479,40 @@ class ContractDocumentRepositoryTest {
     update(repository -> repository.markClientSigned(driverOverdue, SENT_AT));
     update(repository -> repository.markReconciled(driverOverdue, FINISHED_AT.plusSeconds(1)));
 
-    assertThat(findDueIds(SENT_AT.plusSeconds(1), SENT_AT.plusSeconds(1), 10))
+    Instant now = SENT_AT.plusSeconds(DEADLINE_SECONDS + 1);
+    assertThat(findDueIds(now.minusSeconds(DEADLINE_SECONDS), FINISHED_AT, 10))
         .containsExactly(clientOverdue, driverOverdue);
+  }
+
+  @Test
+  void theSweepSkipsAnOverdueDocumentAlreadyReconciledAfterItsDeadlineUntilStale() {
+    Long overdue = saveSentDocument(1, SENT_AT);
+    Instant deadline = SENT_AT.plusSeconds(DEADLINE_SECONDS);
+    update(repository -> repository.markReconciled(overdue, deadline.plusSeconds(10)));
+
+    Instant rightAfter = deadline.plusSeconds(60);
+    assertThat(
+            findDueIds(
+                rightAfter.minusSeconds(DEADLINE_SECONDS), rightAfter.minusSeconds(3600), 10))
+        .isEmpty();
+
+    Instant staleAfter = deadline.plusSeconds(3600 + 60);
+    assertThat(
+            findDueIds(
+                staleAfter.minusSeconds(DEADLINE_SECONDS), staleAfter.minusSeconds(3600), 10))
+        .containsExactly(overdue);
+  }
+
+  @Test
+  void theSweepSkipsADocumentMarkedMissingUntilStale() {
+    Long missing = saveSentDocument(1, SENT_AT);
+    ContractDocumentModel doc = documents.findById(missing).orElseThrow();
+    doc.setSignatureDocumentMissingAt(FINISHED_AT);
+    documents.save(doc);
+
+    assertThat(findDueIds(SENT_AT.plusSeconds(1), FINISHED_AT, 10)).isEmpty();
+    assertThat(findDueIds(SENT_AT.plusSeconds(1), FINISHED_AT.plusSeconds(1), 10))
+        .containsExactly(missing);
   }
 
   @Test
@@ -545,7 +587,9 @@ class ContractDocumentRepositoryTest {
   }
 
   private List<Long> findDueIds(Instant deadlineCutoff, Instant staleCutoff, int limit) {
-    return documents.findDueForSignatureSweep(deadlineCutoff, staleCutoff, Limit.of(limit)).stream()
+    return documents
+        .findDueForSignatureSweep(deadlineCutoff, DEADLINE_SECONDS, staleCutoff, Limit.of(limit))
+        .stream()
         .map(document -> document.getId())
         .toList();
   }

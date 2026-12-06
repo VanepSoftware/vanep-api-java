@@ -93,10 +93,17 @@ public interface ContractDocumentRepository extends JpaRepository<ContractDocume
         and document.signatureFinishedAt is null
         and document.cancelReason is null
         and contract.status = br.com.vanep.contract.enums.ContractStatus.AWAITING_SIGNATURES
+        and (document.signatureDocumentMissingAt is null
+          or document.signatureDocumentMissingAt < :staleCutoff)
         and (
-          (document.signatureClientSignedAt is null and document.signatureSentAt < :deadlineCutoff)
+          (document.signatureClientSignedAt is null
+            and document.signatureSentAt < :deadlineCutoff
+            and (document.signatureLastReconciledAt is null
+              or document.signatureLastReconciledAt < timestampadd(SECOND, :deadlineSeconds, document.signatureSentAt)))
           or (document.signatureDriverSignedAt is null
-            and document.signatureClientSignedAt < :deadlineCutoff)
+            and document.signatureClientSignedAt < :deadlineCutoff
+            and (document.signatureLastReconciledAt is null
+              or document.signatureLastReconciledAt < timestampadd(SECOND, :deadlineSeconds, document.signatureClientSignedAt)))
       """
           + " or "
           + LAST_SIGNATURE_NEWS
@@ -104,7 +111,7 @@ public interface ContractDocumentRepository extends JpaRepository<ContractDocume
           + LAST_SIGNATURE_NEWS
           + ", document.id")
   List<ContractDocumentModel> findDueForSignatureSweep(
-      Instant deadlineCutoff, Instant staleCutoff, Limit limit);
+      Instant deadlineCutoff, long deadlineSeconds, Instant staleCutoff, Limit limit);
 
   @Modifying(flushAutomatically = true, clearAutomatically = true)
   @Query(
@@ -120,7 +127,9 @@ public interface ContractDocumentRepository extends JpaRepository<ContractDocume
         document.signatureSentAt = :sentAt,
         document.signatureSendFailureCode = null,
         document.signatureSendFailedAt = null
-      where document.id = :id and document.signatureProviderDocumentId is null
+      where document.id = :id
+        and document.signatureProviderDocumentId is null
+        and document.cancelReason is null
       """)
   int markSent(
       Long id,

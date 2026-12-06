@@ -1,3 +1,5 @@
 package br.com.vanep.signature.gateway;
 
-public record Signer(String email, String name, String cpf) {}
+import org.jspecify.annotations.Nullable;
+
+public record Signer(String email, String name, @Nullable String cpf) {}

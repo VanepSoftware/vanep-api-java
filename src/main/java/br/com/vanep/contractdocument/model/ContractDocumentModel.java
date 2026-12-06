@@ -163,6 +163,10 @@ public class ContractDocumentModel {
   @Column(name = "created_at", nullable = false, updatable = false)
   private Instant createdAt;
 
+  public boolean isSent() {
+    return signatureSentAt != null;
+  }
+
   @JsonIgnoreProperties(ignoreUnknown = true)
   public record TermsSnapshot(
       int version,
