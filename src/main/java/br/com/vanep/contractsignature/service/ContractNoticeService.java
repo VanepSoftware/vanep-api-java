@@ -14,6 +14,7 @@ import br.com.vanep.notification.enums.NotificationType;
 import br.com.vanep.shared.text.PersonNames;
 import br.com.vanep.trip.service.TripService;
 import br.com.vanep.user.model.UserModel;
+import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
@@ -82,6 +83,10 @@ public class ContractNoticeService {
     if (contract.getStatus() != ContractStatus.AWAITING_SIGNATURES) {
       return List.of();
     }
+    Instant deadline = deadlines.findTurnDeadline(document, SignatureStatus.AWAITING_DRIVER);
+    if (deadline == null) {
+      return List.of();
+    }
     TermsSnapshot terms = document.getTermsSnapshot();
     List<String> students =
         terms.items().stream()
@@ -93,8 +98,7 @@ public class ContractNoticeService {
             NotificationType.CONTRACT_AWAITING_DRIVER_SIGNATURE,
             terms.client().name(),
             PersonNames.join(students),
-            DAY_AND_TIME.format(
-                deadlines.findTurnDeadline(document, SignatureStatus.AWAITING_DRIVER))));
+            DAY_AND_TIME.format(deadline)));
   }
 
   List<Notice> writeToBoth(

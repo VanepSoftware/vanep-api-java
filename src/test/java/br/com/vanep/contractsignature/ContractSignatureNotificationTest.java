@@ -2,6 +2,7 @@ package br.com.vanep.contractsignature;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 
 import br.com.vanep.auth.mail.MailService;
@@ -9,6 +10,7 @@ import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contractdocument.enums.ContractCancelReason;
 import br.com.vanep.contractdocument.enums.ContractRefusalReason;
 import br.com.vanep.contractsignature.service.ContractCancellationService;
+import br.com.vanep.contractsignature.service.ContractNoticeService;
 import br.com.vanep.contractsignature.service.ContractSignatureReconciler;
 import br.com.vanep.job.enums.JobType;
 import br.com.vanep.notification.enums.NotificationType;
@@ -35,6 +37,7 @@ class ContractSignatureNotificationTest extends SignatureFlowTestBase {
   @Autowired private NotificationRepository notifications;
   @Autowired private SpringTemplateEngine templates;
   @MockitoSpyBean private MailService mail;
+  @MockitoSpyBean private ContractNoticeService contractNotices;
 
   @BeforeEach
   void send() {
@@ -93,6 +96,34 @@ class ContractSignatureNotificationTest extends SignatureFlowTestBase {
     reconcileTwice();
 
     assertThat(findStatus(contractToken)).isEqualTo(ContractStatus.SIGNED);
+  }
+
+  @Test
+  void oneFailingRecipientEmailDoesNotStopTheOtherRecipient() {
+    doThrow(new IllegalStateException("First recipient failed"))
+        .when(mail)
+        .send(eq("ana@vanep.com"), any(), any(), any());
+    signAsClient(signedAt);
+    signAsDriver(signedAt);
+
+    reconcileTwice();
+
+    assertThat(findStatus(contractToken)).isEqualTo(ContractStatus.SIGNED);
+    assertThat(findEmails())
+        .extracting(email -> email.get("to"))
+        .containsExactly("carlos@vanep.com");
+  }
+
+  @Test
+  void aNoticeFormattingErrorDoesNotRollBackTheSignature() {
+    doThrow(new IllegalStateException("Missing message key")).when(contractNotices).write(any());
+    signAsClient(signedAt);
+    signAsDriver(signedAt);
+
+    reconcileTwice();
+
+    assertThat(findStatus(contractToken)).isEqualTo(ContractStatus.SIGNED);
+    assertThat(findNotifications(NotificationType.CONTRACT_SIGNED)).isEmpty();
   }
 
   private void assertBothPartiesWereTold(NotificationType type, String title, String template) {
