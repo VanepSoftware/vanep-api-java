@@ -13,13 +13,15 @@ public enum SignatureStatus {
 
   public static SignatureStatus deriveFrom(
       ContractDocumentModel document, ContractStatus contractStatus) {
-    if (contractStatus == ContractStatus.CANCELLED) {
-      return CANCELLED;
-    }
-    if (contractStatus != ContractStatus.AWAITING_SIGNATURES) {
-      return SIGNED;
-    }
-    if (document.getSignatureSentAt() == null) {
+    return switch (contractStatus) {
+      case CANCELLED -> CANCELLED;
+      case SIGNED, ACTIVE, SUSPENDED, ENDED, TERMINATED, SUPERSEDED -> SIGNED;
+      case AWAITING_SIGNATURES -> deriveAwaiting(document);
+    };
+  }
+
+  private static SignatureStatus deriveAwaiting(ContractDocumentModel document) {
+    if (!document.isSent()) {
       return document.getSignatureSendFailedAt() != null ? SEND_FAILED : NOT_SENT;
     }
     return document.getSignatureClientSignedAt() == null ? AWAITING_CLIENT : AWAITING_DRIVER;

@@ -52,7 +52,7 @@ public class SignatureLinkService {
         documents
             .findByContractId(contract.getId())
             .orElseThrow(() -> ApiProblemException.conflict("contract.signature.not_sent"));
-    if (document.getSignatureSentAt() == null) {
+    if (!document.isSent()) {
       throw ApiProblemException.conflict(
           document.getSignatureSendFailedAt() != null
               ? "contract.signature.send_failed"

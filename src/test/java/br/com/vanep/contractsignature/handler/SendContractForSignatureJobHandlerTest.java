@@ -7,6 +7,7 @@ import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contractdocument.enums.SignatureSendFailureCode;
 import br.com.vanep.contractdocument.model.ContractDocumentModel;
 import br.com.vanep.contractsignature.SignatureFlowTestBase;
+import br.com.vanep.contractsignature.service.ContractSignatureService;
 import br.com.vanep.job.enums.JobType;
 import br.com.vanep.job.model.FailedJobModel;
 import br.com.vanep.job.repository.FailedJobRepository;
@@ -40,6 +41,7 @@ class SendContractForSignatureJobHandlerTest extends SignatureFlowTestBase {
 
   @Autowired private FailedJobRepository failedJobs;
   @Autowired private FailedJobService failedJobService;
+  @Autowired private ContractSignatureService contractSignatures;
   @Autowired private PlatformTransactionManager transactionManager;
 
   @Test
@@ -98,6 +100,21 @@ class SendContractForSignatureJobHandlerTest extends SignatureFlowTestBase {
     runSendJob();
 
     assertThat(gateway.createdRequests()).isEmpty();
+    assertThat(sendJobs()).isEmpty();
+  }
+
+  @Test
+  void aDocumentNotReadyYetIsNotSentAndRequestSendingSkipsQueuedOrSentDocuments() {
+    transaction.executeWithoutResult(status -> contractSignatures.send(contractToken));
+    assertThat(gateway.createdRequests()).isEmpty();
+
+    printDocument();
+    assertThat(sendJobs()).hasSize(1);
+    transaction.executeWithoutResult(status -> contractSignatures.requestSending(contractToken));
+    assertThat(sendJobs()).hasSize(1);
+
+    runSendJob();
+    transaction.executeWithoutResult(status -> contractSignatures.requestSending(contractToken));
     assertThat(sendJobs()).isEmpty();
   }
 

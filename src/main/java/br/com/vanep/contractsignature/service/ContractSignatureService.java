@@ -95,6 +95,11 @@ public class ContractSignatureService {
         .findByToken(contractToken)
         .filter(contract -> contract.getStatus() == ContractStatus.AWAITING_SIGNATURES)
         .flatMap(contract -> documents.findByContractId(contract.getId()))
+        .filter(
+            document ->
+                document.getStatus() == ContractDocumentStatus.READY
+                    && !document.isSent()
+                    && !jobs.isQueued(document.getSignatureSendJobToken()))
         .ifPresent(
             document ->
                 documents.markSendRequested(
@@ -133,7 +138,7 @@ public class ContractSignatureService {
                 () ->
                     new PermanentJobFailureException(
                         "Contract document not found for contract " + contractToken));
-    if (!enabled || document.getSignatureProviderDocumentId() != null) {
+    if (!enabled || document.isSent() || document.getStatus() != ContractDocumentStatus.READY) {
       return;
     }
     contracts
@@ -147,16 +152,21 @@ public class ContractSignatureService {
     SignatureEnvelope envelope = findOrCreate(request, document.getRenderedAt());
     SignerLink client = envelope.signersInOrder().getFirst();
     SignerLink driver = envelope.signersInOrder().getLast();
-    documents.markSent(
-        document.getId(),
-        envelope.provider(),
-        envelope.providerDocumentId(),
-        envelope.sandbox(),
-        client.signatureId(),
-        driver.signatureId(),
-        findOrCreateUrl(envelope, client),
-        findOrCreateUrl(envelope, driver),
-        clock.instant());
+    int updated =
+        documents.markSent(
+            document.getId(),
+            envelope.provider(),
+            envelope.providerDocumentId(),
+            envelope.sandbox(),
+            client.signatureId(),
+            driver.signatureId(),
+            findOrCreateUrl(envelope, client),
+            findOrCreateUrl(envelope, driver),
+            clock.instant());
+    if (updated == 0) {
+      throw new IllegalStateException(
+          "Could not record sending for contract document " + document.getId());
+    }
   }
 
   // An earlier attempt may have created the document without Vanep knowing. The family already
@@ -230,7 +240,7 @@ public class ContractSignatureService {
   }
 
   void ensureCanBeSent(ContractModel contract, ContractDocumentModel document) {
-    if (document.getSignatureProviderDocumentId() != null) {
+    if (document.isSent()) {
       throw ApiProblemException.conflict("contract.signature.already_sent");
     }
     if (contract.getStatus() != ContractStatus.AWAITING_SIGNATURES) {

@@ -120,7 +120,9 @@ public interface ContractDocumentRepository extends JpaRepository<ContractDocume
       set document.signatureSendJobToken = :sendJobToken,
         document.signatureSendFailureCode = null,
         document.signatureSendFailedAt = null
-      where document.id = :id and document.signatureProviderDocumentId is null
+      where document.id = :id
+        and document.signatureProviderDocumentId is null
+        and document.cancelReason is null
       """)
   int markSendRequested(Long id, String sendJobToken);
 

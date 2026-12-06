@@ -327,6 +327,14 @@ class ContractDocumentRepositoryTest {
   }
 
   @Test
+  void markSendRequestedRefusesACancelledDocument() {
+    Long id = savePendingDocument(10L);
+    markCancelled(id, ContractCancelReason.ADMIN_CANCELLED, null, null);
+
+    assertThat(update(repository -> repository.markSendRequested(id, "newjobtoken"))).isZero();
+  }
+
+  @Test
   void markClientSignedNeedsASentDocumentAndKeepsTheFirstSignature() {
     Long id = savePendingDocument(10L);
     assertThat(update(repository -> repository.markClientSigned(id, CLIENT_SIGNED_AT))).isZero();
