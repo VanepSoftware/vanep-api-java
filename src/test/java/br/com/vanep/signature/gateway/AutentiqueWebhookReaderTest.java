@@ -82,6 +82,42 @@ class AutentiqueWebhookReaderTest {
             problem -> assertThat(problem.getCode()).isEqualTo("request.body_unreadable"));
   }
 
+  @Test
+  void readsRejectedEventAndRejectsOversizedIdsOrBody() {
+    AutentiqueWebhookReader reader = createReader("", true);
+
+    assertThat(
+            reader.read(
+                event("signature.rejected", "\"object\": \"signature\", \"document\": \"doc-1\""),
+                null))
+        .get()
+        .extracting(event -> event.type())
+        .isEqualTo("signature.rejected");
+
+    byte[] oversizedEventId =
+        ("{\"event\": {\"id\": \""
+                + "e".repeat(65)
+                + "\", \"type\": \"signature.accepted\", \"data\": {\"document\": \"doc-1\"}}}")
+            .getBytes(StandardCharsets.UTF_8);
+    assertThatThrownBy(() -> reader.read(oversizedEventId, null))
+        .isInstanceOfSatisfying(
+            ApiProblemException.class,
+            problem -> assertThat(problem.getStatusCode().value()).isEqualTo(400));
+
+    byte[] oversizedDocumentId =
+        event("signature.accepted", "\"document\": \"" + "d".repeat(65) + "\"");
+    assertThatThrownBy(() -> reader.read(oversizedDocumentId, null))
+        .isInstanceOfSatisfying(
+            ApiProblemException.class,
+            problem -> assertThat(problem.getStatusCode().value()).isEqualTo(400));
+
+    byte[] oversizedBody = new byte[262_145];
+    assertThatThrownBy(() -> reader.read(oversizedBody, null))
+        .isInstanceOfSatisfying(
+            ApiProblemException.class,
+            problem -> assertThat(problem.getStatusCode().value()).isEqualTo(400));
+  }
+
   private static byte[] event(String type, String data) {
     return "{\"event\": {\"id\": \"event-1\", \"type\": \"%s\", \"data\": {%s}}}"
         .formatted(type, data)

@@ -25,7 +25,6 @@ import br.com.vanep.signature.gateway.SignatureEnvelopeState.SignerState;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -111,8 +110,8 @@ public class ContractSignatureReconciler {
       cancel(document, ContractCancelReason.CLIENT_REFUSED, ContractRefusalReason.OTHER);
     } else if (driver.rejectedAt() != null) {
       cancel(document, ContractCancelReason.DRIVER_REFUSED, ContractRefusalReason.OTHER);
-    } else if (state.finished()) {
-      finish(document, contract.getToken(), Objects.requireNonNull(driver.signedAt()));
+    } else if (state.finished() && client.signedAt() != null && driver.signedAt() != null) {
+      finish(document, contract.getToken(), driver.signedAt());
     }
   }
 
@@ -167,19 +166,28 @@ public class ContractSignatureReconciler {
         mediaFiles.store(MediaSlot.CONTRACT_SIGNED_PDF, contractToken, signedPdf, null);
     MediaFileModel padesFile =
         mediaFiles.store(MediaSlot.CONTRACT_PADES_PDF, contractToken, pades, null);
-    documents.markFinished(
-        document.getId(),
-        signedPdfFile.getId(),
-        Sha256.hexOf(signedPdf),
-        padesFile.getId(),
-        finishedAt);
+    int updated =
+        documents.markFinished(
+            document.getId(),
+            signedPdfFile.getId(),
+            Sha256.hexOf(signedPdf),
+            padesFile.getId(),
+            finishedAt);
+    if (updated == 0) {
+      throw new IllegalStateException(
+          "Could not record finished files for contract document " + document.getId());
+    }
   }
 
   void cancel(
       ContractDocumentModel document,
       ContractCancelReason reason,
       @Nullable ContractRefusalReason refusalReason) {
-    documents.markCancelled(document.getId(), reason, refusalReason, null, clock.instant());
+    if (documents.markCancelled(document.getId(), reason, refusalReason, null, clock.instant())
+        == 0) {
+      throw new IllegalStateException(
+          "Could not record cancellation for contract document " + document.getId());
+    }
     ContractModel contract = requireContract(document);
     contractService.cancelBySignature(contract);
     events.publishEvent(

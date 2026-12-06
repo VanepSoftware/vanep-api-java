@@ -20,8 +20,8 @@ public class AutentiqueWebhookController {
   // The signature covers the exact bytes, so the body is not parsed here.
   @PostMapping
   public void receive(
-      @RequestBody byte[] body,
+      @RequestBody(required = false) byte[] body,
       @RequestHeader(name = "x-autentique-signature", required = false) String signature) {
-    service.receive(body, signature);
+    service.receive(body == null ? new byte[0] : body, signature);
   }
 }

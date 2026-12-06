@@ -71,8 +71,24 @@ class AutentiqueWebhookControllerTest extends SignatureFlowTestBase {
         .andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.code").value("webhook.signature.invalid"));
     mockMvc.perform(webhook(body)).andExpect(status().isUnauthorized());
+    mockMvc.perform(post("/api/webhooks/autentique")).andExpect(status().isUnauthorized());
 
     assertNothingRecorded();
+  }
+
+  @Test
+  void aRejectedEventIsRecordedAndReconciled() throws Exception {
+    byte[] rejected =
+        replace("webhook-signature-accepted", "signature.accepted", "signature.rejected");
+
+    deliver(rejected, "first-secret").andExpect(status().isOk());
+
+    assertThat(
+            jdbc.queryForList(
+                "select provider_document_id || ' ' || event_type from signature_webhook_event",
+                String.class))
+        .containsExactly("fake-document-1 signature.rejected");
+    assertThat(findJobs(JobType.RECONCILE_CONTRACT_SIGNATURE)).hasSize(1);
   }
 
   @Test

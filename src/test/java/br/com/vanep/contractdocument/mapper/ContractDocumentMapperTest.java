@@ -67,4 +67,16 @@ class ContractDocumentMapperTest {
     assertThat(cancelled.status()).isEqualTo(SignatureStatus.CANCELLED);
     assertThat(cancelled.sendFailureCode()).isNull();
   }
+
+  @Test
+  void hidesSignedPdfHashOnCancelledContractsEvenWhenStoredAsRecord() {
+    ContractDocumentModel document = new ContractDocumentModel();
+    document.setSignedPdfSha256("b".repeat(64));
+
+    assertThat(
+            mapper.toSignatureResponse(document, ContractStatus.CANCELLED, true).signedPdfSha256())
+        .isNull();
+    assertThat(mapper.toSignatureResponse(document, ContractStatus.SIGNED, false).signedPdfSha256())
+        .isEqualTo("b".repeat(64));
+  }
 }

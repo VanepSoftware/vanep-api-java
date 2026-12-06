@@ -197,10 +197,23 @@ class ReconcileContractSignatureJobHandlerTest extends SignatureFlowTestBase {
 
     assertThat(findStatus(contractToken)).isEqualTo(ContractStatus.SIGNED);
     assertThat(countSignedFiles()).isEqualTo(2);
+    assertThat(findDocument().getSignatureFinishedAt()).isNotNull();
   }
 
   @Test
-  void theSecondContractOfTheSameSlotIsCancelledAndKeepsItsFiles() throws IOException {
+  void finishingTwiceOnTheSameThreadPublishesSignedOnce() throws IOException {
+    signBoth(providerId());
+
+    reconcile(providerId());
+    reconcile(providerId());
+
+    assertThat(findStatus(contractToken)).isEqualTo(ContractStatus.SIGNED);
+    assertThat(countSignedFiles()).isEqualTo(2);
+    assertThat(signatureEvents()).containsExactly(new ContractSignatureEvent.Signed(contractToken));
+  }
+
+  @Test
+  void theSecondContractOfTheSameSlotIsCancelledAndKeepsItsFiles() throws Exception {
     String first = contractToken;
     String second = sendContractForTheSameChild();
     String secondId = findDocument(second).getSignatureProviderDocumentId();
@@ -219,6 +232,10 @@ class ReconcileContractSignatureJobHandlerTest extends SignatureFlowTestBase {
         .containsExactly(
             new ContractSignatureEvent.Signed(first),
             new ContractSignatureEvent.Cancelled(second, ContractCancelReason.SLOT_TAKEN, null));
+    mockMvc
+        .perform(get("/api/contracts/" + second + "/document/signed").with(admin("show_contract")))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("contract.signature.not_signed"));
   }
 
   @Test
@@ -229,6 +246,17 @@ class ReconcileContractSignatureJobHandlerTest extends SignatureFlowTestBase {
 
     assertThat(findStatus(contractToken)).isEqualTo(ContractStatus.CANCELLED);
     assertThat(findDocument().getCancelReason()).isEqualTo(ContractCancelReason.DRIVER_REFUSED);
+    assertThat(findDocument().getRefusalReason()).isEqualTo(ContractRefusalReason.OTHER);
+  }
+
+  @Test
+  void aClientRejectionAtTheProviderCancelsTheContract() {
+    gateway.reject(providerId(), ANA, clientSignedAt);
+
+    reconcile(providerId());
+
+    assertThat(findStatus(contractToken)).isEqualTo(ContractStatus.CANCELLED);
+    assertThat(findDocument().getCancelReason()).isEqualTo(ContractCancelReason.CLIENT_REFUSED);
     assertThat(findDocument().getRefusalReason()).isEqualTo(ContractRefusalReason.OTHER);
   }
 

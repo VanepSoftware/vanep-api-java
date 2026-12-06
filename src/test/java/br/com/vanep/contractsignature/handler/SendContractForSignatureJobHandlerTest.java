@@ -114,7 +114,7 @@ class SendContractForSignatureJobHandlerTest extends SignatureFlowTestBase {
     transaction.executeWithoutResult(status -> contractSignatures.requestSending(contractToken));
     assertThat(sendJobs()).hasSize(1);
 
-    runSendJob();
+    runDueJobs();
     transaction.executeWithoutResult(status -> contractSignatures.requestSending(contractToken));
     assertThat(sendJobs()).isEmpty();
   }

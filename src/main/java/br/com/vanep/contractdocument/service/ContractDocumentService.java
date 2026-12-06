@@ -4,6 +4,7 @@ import br.com.vanep.address.model.AddressModel;
 import br.com.vanep.address.repository.AddressRepository;
 import br.com.vanep.clientdriver.model.ClientDriverModel;
 import br.com.vanep.contract.dto.ContractGenerationRequestDTO;
+import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contract.model.ContractModel;
 import br.com.vanep.contract.repository.ContractRepository;
 import br.com.vanep.contractdocument.dto.ContractDocumentResponseDTO;
@@ -122,13 +123,21 @@ public class ContractDocumentService {
 
   @Transactional(readOnly = true)
   public ContractPdfDTO findSignedPdf(String contractToken) {
-    ContractDocumentModel document = requireDocument(contractToken);
-    if (document.getSignedPdfMediaId() == null) {
+    ContractModel contract =
+        contracts
+            .findByToken(contractToken)
+            .orElseThrow(() -> ApiProblemException.notFound("contract.not_found"));
+    ContractDocumentModel document =
+        documents
+            .findByContractId(contract.getId())
+            .orElseThrow(() -> ApiProblemException.notFound("contract.document.not_found"));
+    if (contract.getStatus() == ContractStatus.CANCELLED
+        || document.getSignedPdfMediaId() == null) {
       throw ApiProblemException.conflict("contract.signature.not_signed");
     }
     return new ContractPdfDTO(
         mediaFiles.requireById(document.getSignedPdfMediaId()),
-        pdfFileNameOf(document.getTermsSnapshot()).replace(".pdf", "-assinado.pdf"));
+        pdfFileNameOf(document.getTermsSnapshot()).replaceFirst("\\.pdf$", "-assinado.pdf"));
   }
 
   // A name the family recognizes and any phone opens: contrato-maria-silva-carlos-ribeiro-2027.pdf

@@ -26,6 +26,8 @@ public class AutentiqueWebhookReader {
 
   private static final String HMAC_ALGORITHM = "HmacSHA256";
   private static final String DELIVERY_FAILED = "signature.delivery_failed";
+  private static final int MAX_BODY_BYTES = 262_144;
+  private static final int MAX_ID_LENGTH = 64;
   private static final Set<String> EVENT_TYPES =
       Set.of("signature.accepted", "signature.rejected", "document.finished", DELIVERY_FAILED);
 
@@ -53,6 +55,9 @@ public class AutentiqueWebhookReader {
   // whoever signs, so only the fields below leave this class (LGPD).
   public Optional<SignatureWebhookEvent> read(byte[] body, String signature) {
     ensureAuthentic(body, signature);
+    if (body.length > MAX_BODY_BYTES) {
+      throw ApiProblemException.badRequest("request.body_unreadable");
+    }
     JsonNode event = parse(body).path("event");
     JsonNode data = event.path("data");
     String id = event.path("id").asString("");
@@ -63,6 +68,9 @@ public class AutentiqueWebhookReader {
         || documentId.isEmpty()
         || data.path("sandbox").asBoolean(sandbox) != sandbox) {
       return Optional.empty();
+    }
+    if (id.length() > MAX_ID_LENGTH || documentId.length() > MAX_ID_LENGTH) {
+      throw ApiProblemException.badRequest("request.body_unreadable");
     }
     return Optional.of(
         new SignatureWebhookEvent(
