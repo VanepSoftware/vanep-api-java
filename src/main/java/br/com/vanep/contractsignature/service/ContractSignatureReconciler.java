@@ -9,6 +9,7 @@ import br.com.vanep.contractdocument.enums.ContractCancelReason;
 import br.com.vanep.contractdocument.enums.ContractRefusalReason;
 import br.com.vanep.contractdocument.model.ContractDocumentModel;
 import br.com.vanep.contractdocument.repository.ContractDocumentRepository;
+import br.com.vanep.contractdocument.service.SignatureDeadlinePolicy;
 import br.com.vanep.contractsignature.enums.ReconciliationResult;
 import br.com.vanep.contractsignature.event.ContractSignatureEvent;
 import br.com.vanep.contractsignature.handler.ReconcileContractSignatureJobHandler;
@@ -28,11 +29,6 @@ import br.com.vanep.signature.gateway.SignatureEnvelopeState.SignerState;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-<<<<<<< HEAD
-import org.jspecify.annotations.Nullable;
-=======
-import java.util.Objects;
->>>>>>> 0767536d (feat(VAN-32): recusa pelo app, prazo por parte e admin sem assinar por ninguém [5/7])
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -54,6 +50,7 @@ public class ContractSignatureReconciler {
   private final ContractService contractService;
   private final ContractCancellationService cancellations;
   private final ContractDocumentRepository documents;
+  private final SignatureDeadlinePolicy deadlines;
   private final SignatureWebhookEventRepository webhookEvents;
   private final ContractSignatureGateway gateway;
   private final MediaFileService mediaFiles;
@@ -67,6 +64,7 @@ public class ContractSignatureReconciler {
       ContractService contractService,
       ContractCancellationService cancellations,
       ContractDocumentRepository documents,
+      SignatureDeadlinePolicy deadlines,
       SignatureWebhookEventRepository webhookEvents,
       ContractSignatureGateway gateway,
       MediaFileService mediaFiles,
@@ -78,6 +76,7 @@ public class ContractSignatureReconciler {
     this.contractService = contractService;
     this.cancellations = cancellations;
     this.documents = documents;
+    this.deadlines = deadlines;
     this.webhookEvents = webhookEvents;
     this.gateway = gateway;
     this.mediaFiles = mediaFiles;
@@ -96,6 +95,31 @@ public class ContractSignatureReconciler {
 
   public ReconciliationResult reconcile(String providerDocumentId) {
     return transactions.execute(status -> lockAndReconcile(providerDocumentId));
+  }
+
+  public boolean cancelIfStillOverdue(String providerDocumentId, Instant checkedAt) {
+    return Boolean.TRUE.equals(
+        transactions.execute(
+            status -> {
+              ContractDocumentModel document =
+                  documents.lockBySignatureProviderDocumentId(providerDocumentId).orElse(null);
+              if (document == null) {
+                return false;
+              }
+              boolean stillAwaiting =
+                  contracts
+                      .findById(document.getContractId())
+                      .filter(
+                          contract -> contract.getStatus() == ContractStatus.AWAITING_SIGNATURES)
+                      .isPresent();
+              Instant effectiveNow =
+                  clock.instant().isAfter(checkedAt) ? clock.instant() : checkedAt;
+              if (!stillAwaiting || !deadlines.isOverdue(document, effectiveNow)) {
+                return false;
+              }
+              cancellations.cancel(document, ContractCancelReason.SIGNATURE_EXPIRED, null, null);
+              return true;
+            }));
   }
 
   // For a user who waits for the answer: without the provider's state nothing can be decided.
@@ -232,24 +256,6 @@ public class ContractSignatureReconciler {
     }
   }
 
-<<<<<<< HEAD
-  void cancel(
-      ContractDocumentModel document,
-      ContractCancelReason reason,
-      @Nullable ContractRefusalReason refusalReason) {
-    if (documents.markCancelled(document.getId(), reason, refusalReason, null, clock.instant())
-        == 0) {
-      throw new IllegalStateException(
-          "Could not record cancellation for contract document " + document.getId());
-    }
-    ContractModel contract = requireContract(document);
-    contractService.cancelBySignature(contract);
-    events.publishEvent(
-        new ContractSignatureEvent.Cancelled(contract.getToken(), reason, refusalReason));
-  }
-
-=======
->>>>>>> 0767536d (feat(VAN-32): recusa pelo app, prazo por parte e admin sem assinar por ninguém [5/7])
   // Loaded again because every conditional write on the document detaches what was loaded before.
   ContractModel requireContract(ContractDocumentModel document) {
     return contracts.findById(document.getContractId()).orElseThrow();

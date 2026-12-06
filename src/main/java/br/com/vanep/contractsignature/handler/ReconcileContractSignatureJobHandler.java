@@ -1,5 +1,6 @@
 package br.com.vanep.contractsignature.handler;
 
+import br.com.vanep.contractsignature.enums.ReconciliationResult;
 import br.com.vanep.contractsignature.service.ContractSignatureReconciler;
 import br.com.vanep.job.enums.JobType;
 import java.time.Instant;
@@ -10,11 +11,17 @@ import org.springframework.stereotype.Component;
 public class ReconcileContractSignatureJobHandler
     extends SignatureProviderJobHandler<ReconcileContractSignatureJobHandler.Payload> {
 
-  // Only a job asked by a failed e-mail delivery has deliveryFailedAt.
-  public record Payload(String providerDocumentId, @Nullable Instant deliveryFailedAt) {
+  // Only a job asked by a failed e-mail delivery has deliveryFailedAt; only an overdue sweep job
+  // sets expireAsOf.
+  public record Payload(
+      String providerDocumentId, @Nullable Instant deliveryFailedAt, @Nullable Instant expireAsOf) {
 
     public Payload(String providerDocumentId) {
-      this(providerDocumentId, null);
+      this(providerDocumentId, null, null);
+    }
+
+    public Payload(String providerDocumentId, @Nullable Instant deliveryFailedAt) {
+      this(providerDocumentId, deliveryFailedAt, null);
     }
   }
 
@@ -39,6 +46,9 @@ public class ReconcileContractSignatureJobHandler
     if (payload.deliveryFailedAt() != null) {
       reconciler.recordDeliveryFailure(payload.providerDocumentId(), payload.deliveryFailedAt());
     }
-    reconciler.reconcile(payload.providerDocumentId());
+    ReconciliationResult result = reconciler.reconcile(payload.providerDocumentId());
+    if (payload.expireAsOf() != null && result != ReconciliationResult.DOCUMENT_MISSING) {
+      reconciler.cancelIfStillOverdue(payload.providerDocumentId(), payload.expireAsOf());
+    }
   }
 }

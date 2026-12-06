@@ -32,6 +32,10 @@ public class SignatureDeadlinePolicy {
     return now.minus(deadline);
   }
 
+  public long deadlineSeconds() {
+    return deadline.toSeconds();
+  }
+
   public boolean isOverdue(ContractDocumentModel document, Instant now) {
     Instant turnStartedAt =
         document.getSignatureClientSignedAt() == null

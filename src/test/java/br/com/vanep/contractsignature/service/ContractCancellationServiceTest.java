@@ -18,7 +18,10 @@ class ContractCancellationServiceTest extends SignatureFlowTestBase {
   @Autowired private ContractCancellationService cancellations;
 
   @ParameterizedTest
-  @EnumSource(ContractCancelReason.class)
+  @EnumSource(
+      value = ContractCancelReason.class,
+      mode = EnumSource.Mode.EXCLUDE,
+      names = "SLOT_TAKEN")
   void everyDocumentOfASendingWithoutAnAnswerIsFoundAndBlocked(ContractCancelReason reason) {
     printDocument();
     gateway.loseNextCreateAnswer();
@@ -52,6 +55,15 @@ class ContractCancellationServiceTest extends SignatureFlowTestBase {
   @Test
   void nothingIsSearchedWhenTheSendingWasNeverRequested() {
     cancel(ContractCancelReason.CLIENT_REFUSED);
+
+    assertThat(findStatus(contractToken)).isEqualTo(ContractStatus.CANCELLED);
+    assertThat(findJobs(JobType.CANCEL_SIGNATURE_DOCUMENT)).isEmpty();
+  }
+
+  @Test
+  void aFinishedOrSlotTakenContractDoesNotEnqueueProviderCancellation() {
+    sendContract();
+    cancel(ContractCancelReason.SLOT_TAKEN);
 
     assertThat(findStatus(contractToken)).isEqualTo(ContractStatus.CANCELLED);
     assertThat(findJobs(JobType.CANCEL_SIGNATURE_DOCUMENT)).isEmpty();

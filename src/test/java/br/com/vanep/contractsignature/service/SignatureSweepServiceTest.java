@@ -35,10 +35,12 @@ class SignatureSweepServiceTest extends SignatureFlowTestBase {
     sendContract();
     sentAgo(DEADLINE.minusMinutes(1));
     sweep.sweepAwaiting(now, LIMIT);
+    runDueJobs();
     assertThat(findStatus(contractToken)).isEqualTo(ContractStatus.AWAITING_SIGNATURES);
 
     sentAgo(DEADLINE.plusMinutes(1));
     assertThat(sweep.sweepAwaiting(now, LIMIT)).isEqualTo(1);
+    runDueJobs();
 
     assertExpired(contractToken);
     assertThat(applicationEvents.stream(ContractSignatureEvent.class))
@@ -56,9 +58,11 @@ class SignatureSweepServiceTest extends SignatureFlowTestBase {
     signAsClient(now.minus(DEADLINE).plusSeconds(60));
 
     sweep.sweepAwaiting(now, LIMIT);
+    runDueJobs();
     assertThat(findStatus(contractToken)).isEqualTo(ContractStatus.AWAITING_SIGNATURES);
 
     sweep.sweepAwaiting(now.plusSeconds(120), LIMIT);
+    runDueJobs();
     assertExpired(contractToken);
   }
 
@@ -69,7 +73,8 @@ class SignatureSweepServiceTest extends SignatureFlowTestBase {
     signAsClient(now.minus(Duration.ofHours(3)));
     signAsDriver(now.minus(Duration.ofHours(2)));
 
-    assertThat(sweep.sweepAwaiting(now, LIMIT)).isZero();
+    assertThat(sweep.sweepAwaiting(now, LIMIT)).isEqualTo(1);
+    runDueJobs();
     runDueJobs();
 
     assertThat(findStatus(contractToken)).isEqualTo(ContractStatus.SIGNED);
@@ -100,17 +105,22 @@ class SignatureSweepServiceTest extends SignatureFlowTestBase {
   }
 
   @Test
-  void anOverdueContractIsKeptUntilTheProviderAnswers() {
+  void anOverdueContractIsEnqueuedOnceAndRetriedByTheQueueUntilTheProviderAnswers() {
     sendContract();
     sentAgo(DEADLINE.plusMinutes(1));
     gateway.failWith(SignatureProviderException.ofTransient("Down", null));
 
-    assertThat(sweep.sweepAwaiting(now, LIMIT)).isZero();
-    assertThat(findStatus(contractToken)).isEqualTo(ContractStatus.AWAITING_SIGNATURES);
+    assertThat(sweep.sweepAwaiting(now, LIMIT)).isEqualTo(1);
+    assertThat(sweep.sweepAwaiting(now.plusSeconds(60), LIMIT)).isZero();
+    assertThat(findJobs(JobType.RECONCILE_CONTRACT_SIGNATURE)).hasSize(1);
     assertThat(findDocument().getSignatureLastReconciledAt()).isEqualTo(now);
 
+    runDueJobs();
+    assertThat(findStatus(contractToken)).isEqualTo(ContractStatus.AWAITING_SIGNATURES);
+    assertThat(findJobs(JobType.RECONCILE_CONTRACT_SIGNATURE)).hasSize(1);
+
     gateway.recover();
-    sweep.sweepAwaiting(now.plusSeconds(60), LIMIT);
+    runDueJobs();
     assertExpired(contractToken);
   }
 
@@ -121,7 +131,8 @@ class SignatureSweepServiceTest extends SignatureFlowTestBase {
     sentAgo(DEADLINE.plusMinutes(1));
     gateway.delete(findProviderId(contractToken));
 
-    assertThat(sweep.sweepAwaiting(now, LIMIT)).isZero();
+    assertThat(sweep.sweepAwaiting(now, LIMIT)).isEqualTo(1);
+    runDueJobs();
     assertThat(findStatus(contractToken)).isEqualTo(ContractStatus.AWAITING_SIGNATURES);
   }
 
@@ -133,16 +144,19 @@ class SignatureSweepServiceTest extends SignatureFlowTestBase {
     gateway.delete(providerId);
 
     sweep.sweepAwaiting(now, LIMIT);
+    runDueJobs();
     sweep.sweepAwaiting(now.plusSeconds(60), LIMIT);
+    runDueJobs();
     assertThat(gateway.reads()).containsExactly(providerId);
 
-    // An outage is no answer, so the next round tries again and finds the document back.
+    // An outage is retried by the queue until the document reappears.
     Instant nextRead = now.plus(RECONCILE_AFTER).plusSeconds(60);
     gateway.failWith(SignatureProviderException.ofTransient("Down", null));
     sweep.sweepAwaiting(nextRead, LIMIT);
+    runDueJobs();
     gateway.recover();
     gateway.restore(providerId);
-    sweep.sweepAwaiting(nextRead.plusSeconds(60), LIMIT);
+    runDueJobs();
     assertExpired(contractToken);
   }
 
@@ -177,31 +191,32 @@ class SignatureSweepServiceTest extends SignatureFlowTestBase {
     sentAgo(second, DEADLINE.plusMinutes(3));
     sentAgo(third, RECONCILE_AFTER.plusMinutes(1));
 
-    sweep.sweepAwaiting(now, 1);
+    assertThat(sweep.sweepAwaiting(now, 1)).isEqualTo(1);
+    runDueJobs();
     assertExpired(second);
     assertThat(findStatus(contractToken)).isEqualTo(ContractStatus.AWAITING_SIGNATURES);
 
-    sweep.sweepAwaiting(now, 2);
+    assertThat(sweep.sweepAwaiting(now, 2)).isEqualTo(2);
+    runDueJobs();
     assertExpired(contractToken);
     assertThat(findDocument(third).getSignatureLastReconciledAt()).isEqualTo(now);
   }
 
   @Test
-  void aContractTheProviderCannotReadGoesBehindTheOthers() {
+  void aContractTheProviderCannotReadDoesNotBlockTheOthers() {
     String second = acceptContractOf(createClient("Bruno Lima", "bruno@vanep.com", "12345678909"));
     sendContract();
     sentAgo(contractToken, DEADLINE.plusMinutes(3));
     sentAgo(second, DEADLINE.plusMinutes(1));
     gateway.stopAnsweringFor(findProviderId(contractToken));
 
-    sweep.sweepAwaiting(now, 1);
-    sweep.sweepAwaiting(now.plusSeconds(60), 1);
-    assertExpired(second);
+    assertThat(sweep.sweepAwaiting(now, 1)).isEqualTo(1);
+    assertThat(sweep.sweepAwaiting(now.plusSeconds(60), 1)).isEqualTo(1);
+    runDueJobs();
 
-    sweep.sweepAwaiting(now.plusSeconds(120), 1);
-    assertThat(gateway.reads())
-        .containsExactly(
-            findProviderId(contractToken), findProviderId(second), findProviderId(contractToken));
+    assertExpired(second);
+    assertThat(findStatus(contractToken)).isEqualTo(ContractStatus.AWAITING_SIGNATURES);
+    assertThat(findJobs(JobType.RECONCILE_CONTRACT_SIGNATURE)).hasSize(1);
   }
 
   private void assertExpired(String token) {

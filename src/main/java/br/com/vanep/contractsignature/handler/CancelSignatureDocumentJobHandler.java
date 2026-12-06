@@ -30,6 +30,11 @@ public class CancelSignatureDocumentJobHandler
   }
 
   @Override
+  public boolean transactional() {
+    return false;
+  }
+
+  @Override
   void callProvider(Payload payload) {
     findDocumentIds(payload).forEach(id -> gateway.cancel(id));
   }

@@ -228,7 +228,8 @@ class ReconcileContractSignatureJobHandlerTest extends SignatureFlowTestBase {
     assertThat(findStatus(second)).isEqualTo(ContractStatus.CANCELLED);
     assertThat(findDocument(second).getCancelReason()).isEqualTo(ContractCancelReason.SLOT_TAKEN);
     assertThat(findDocument(second).getSignedPdfMediaId()).isNotNull();
-    assertThat(findJobs(JobType.CANCEL_SIGNATURE_DOCUMENT)).hasSize(1);
+    assertThat(gateway.isCancelled(secondId)).isFalse();
+    assertThat(findJobs(JobType.CANCEL_SIGNATURE_DOCUMENT)).isEmpty();
     assertThat(signatureEvents())
         .containsExactly(
             new ContractSignatureEvent.Signed(first),

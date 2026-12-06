@@ -52,17 +52,25 @@ public class ContractCancellationService {
       ContractCancelReason reason,
       @Nullable ContractRefusalReason refusalReason,
       @Nullable String refusalNote) {
-    documents.markCancelled(
-        lockedDocument.getId(), reason, refusalReason, refusalNote, clock.instant());
     ContractModel contract = contracts.findById(lockedDocument.getContractId()).orElseThrow();
     contractService.cancelBySignature(contract);
-    enqueueProviderCancellation(contract.getToken(), lockedDocument);
+    int updated =
+        documents.markCancelled(
+            lockedDocument.getId(), reason, refusalReason, refusalNote, clock.instant());
+    if (updated == 0) {
+      throw new IllegalStateException(
+          "Could not record cancellation for contract document " + lockedDocument.getId());
+    }
+    enqueueProviderCancellation(contract.getToken(), lockedDocument, reason);
     events.publishEvent(
         new ContractSignatureEvent.Cancelled(contract.getToken(), reason, refusalReason));
   }
 
-  void enqueueProviderCancellation(String contractToken, ContractDocumentModel document) {
-    if (!document.isSendingRequested()) {
+  void enqueueProviderCancellation(
+      String contractToken, ContractDocumentModel document, ContractCancelReason reason) {
+    if (!document.isSendingRequested()
+        || document.getSignatureFinishedAt() != null
+        || reason == ContractCancelReason.SLOT_TAKEN) {
       return;
     }
     jobs.enqueue(
