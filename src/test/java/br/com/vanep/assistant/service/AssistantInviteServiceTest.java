@@ -3,7 +3,6 @@ package br.com.vanep.assistant.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
@@ -28,11 +27,13 @@ import br.com.vanep.user.repository.UserRepository;
 import br.com.vanep.user.service.UserService;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.MessageSource;
@@ -49,6 +50,8 @@ class AssistantInviteServiceTest {
   @Mock private MailService mail;
   @Mock private AssistantMapper mapper;
   @Mock private MessageSource messages;
+
+  @Captor private ArgumentCaptor<Map<String, Object>> variables;
 
   private AssistantInviteService service;
 
@@ -69,7 +72,8 @@ class AssistantInviteServiceTest {
             mail,
             mapper,
             messages,
-            72L);
+            72L,
+            "https://vanep.com.br/assistente/convite");
 
     lenient()
         .when(messages.getMessage(any(), any(), any()))
@@ -132,7 +136,28 @@ class AssistantInviteServiceTest {
             eq("assistant@vanep.com"),
             eq("assistant.invite.email.subject"),
             eq("email/assistant-invite"),
-            anyMap());
+            variables.capture());
+    assertThat(variables.getValue())
+        .containsEntry("inviteUrl", "https://vanep.com.br/assistente/convite/invite-token");
+  }
+
+  @Test
+  void inviteUrlOfDoesNotDuplicateTrailingSlash() {
+    AssistantInviteService withSlash =
+        new AssistantInviteService(
+            inviteRepository,
+            assistantRepository,
+            driverRepository,
+            userRepository,
+            userService,
+            mail,
+            mapper,
+            messages,
+            72L,
+            "https://dev.vanep.com.br/assistente/convite/");
+
+    assertThat(withSlash.inviteUrlOf("abc"))
+        .isEqualTo("https://dev.vanep.com.br/assistente/convite/abc");
   }
 
   @Test
