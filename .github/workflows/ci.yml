@@ -68,7 +68,7 @@ jobs:
 
   ci:
     needs: changes
-    runs-on: ubuntu-slim
+    runs-on: ubuntu-latest
     steps:
       - name: Docs-only PR — skip
         if: needs.changes.outputs.code != 'true'
