@@ -1,6 +1,9 @@
 package br.com.vanep.driverstudent.service;
 
+import br.com.vanep.contract.enums.ContractStatus;
+import br.com.vanep.contract.model.ContractModel;
 import br.com.vanep.contract.repository.ContractItemRepository;
+import br.com.vanep.contract.repository.ContractRepository;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.driver.service.DriverService;
 import br.com.vanep.driverstudent.dto.ContractStudentRowDTO;
@@ -11,9 +14,11 @@ import br.com.vanep.routepassenger.enums.PassengerSource;
 import br.com.vanep.schedule.dto.ScheduleSlotResponseDTO;
 import br.com.vanep.schedule.mapper.ScheduleMapper;
 import br.com.vanep.schedule.repository.ScheduleRepository;
+import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.trip.service.TripService;
 import br.com.vanep.unlinkedpassenger.dto.UnlinkedPassengerFamilyDTO;
 import br.com.vanep.unlinkedpassenger.dto.UnlinkedPassengerFamilyKeyDTO;
+import br.com.vanep.unlinkedpassenger.model.UnlinkedPassengerModel;
 import br.com.vanep.unlinkedpassenger.repository.UnlinkedPassengerRepository;
 import br.com.vanep.unlinkedpassenger.service.UnlinkedPassengerFamilyService;
 import br.com.vanep.unlinkedpassenger.service.UnlinkedPassengerService;
@@ -25,6 +30,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
@@ -48,6 +54,7 @@ public class DriverStudentService {
   private final ScheduleMapper scheduleMapper;
   private final FamilyStatusPolicy statusPolicy;
   private final VehicleRepository vehicles;
+  private final ContractRepository contracts;
 
   public DriverStudentService(
       DriverService drivers,
@@ -59,7 +66,8 @@ public class DriverStudentService {
       ScheduleRepository schedules,
       ScheduleMapper scheduleMapper,
       FamilyStatusPolicy statusPolicy,
-      VehicleRepository vehicles) {
+      VehicleRepository vehicles,
+      ContractRepository contracts) {
     this.drivers = drivers;
     this.passengerService = passengerService;
     this.ownVehicles = ownVehicles;
@@ -70,6 +78,7 @@ public class DriverStudentService {
     this.scheduleMapper = scheduleMapper;
     this.statusPolicy = statusPolicy;
     this.vehicles = vehicles;
+    this.contracts = contracts;
   }
 
   @Transactional(readOnly = true)
@@ -96,6 +105,28 @@ public class DriverStudentService {
                                 row.id(), UnlinkedPassengerFamilyDTO.NONE))))
         .sorted(BY_NAME)
         .toList();
+  }
+
+  // Sets the van of a student left without one: an unlinked passenger, or the whole contract of
+  // an item. A contract's van is part of what was agreed, so it is only filled, never replaced.
+  @Transactional
+  public void assignVehicle(String callerUid, String token, String vehicleToken) {
+    DriverModel driver = drivers.requireCallerDriver(callerUid);
+    Optional<ContractModel> contract =
+        contracts.findByItemTokenAndDriverIdAndStatusIn(
+            token, driver.getId(), ContractStatus.IN_PROGRESS);
+    if (contract.isEmpty()) {
+      UnlinkedPassengerModel passenger =
+          passengers
+              .findByTokenAndDriverId(token, driver.getId())
+              .orElseThrow(() -> ApiProblemException.notFound("driver_student.not_found"));
+      passenger.setVehicleId(ownVehicles.requireOwnActiveVehicle(driver, vehicleToken).getId());
+      return;
+    }
+    Long vehicleId = ownVehicles.requireOwnActiveVehicle(driver, vehicleToken).getId();
+    if (contracts.fillVehicle(contract.get().getId(), vehicleId) == 0) {
+      throw ApiProblemException.conflict("driver_student.vehicle.already_set");
+    }
   }
 
   Map<Long, List<ScheduleSlotResponseDTO>> findSlots(

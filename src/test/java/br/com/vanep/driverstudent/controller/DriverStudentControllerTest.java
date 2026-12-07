@@ -5,6 +5,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -240,6 +241,100 @@ class DriverStudentControllerTest {
         .perform(get(STUDENTS).with(as(carlosUid)))
         .andExpect(jsonPath("$.length()").value(1))
         .andExpect(jsonPath("$[0].source").value("CONTRACT_ITEM"));
+  }
+
+  @Test
+  void aStudentLeftWithoutAVanGetsOne() throws Exception {
+    VehicleModel vanA = fixtures.createVehicle(carlos, "AAA1A11");
+    String caio = createPassenger("Caio", carlosVan);
+    leaveWithoutAVan(caio);
+
+    mockMvc
+        .perform(putVehicle(caio, vanA.getToken()).with(as(carlosUid)))
+        .andExpect(status().isNoContent());
+
+    mockMvc
+        .perform(get(STUDENTS).with(as(carlosUid)))
+        .andExpect(jsonPath("$[0].vehicleToken").value(vanA.getToken()));
+  }
+
+  @Test
+  void aContractWithoutAVanGetsOneOnlyOnce() throws Exception {
+    createActiveContract(bruno);
+    String item = firstStudentToken();
+    VehicleModel vanA = fixtures.createVehicle(carlos, "AAA1A11");
+
+    mockMvc
+        .perform(putVehicle(item, vanA.getToken()).with(as(carlosUid)))
+        .andExpect(status().isNoContent());
+    mockMvc
+        .perform(get(STUDENTS).with(as(carlosUid)))
+        .andExpect(jsonPath("$[0].source").value("CONTRACT_ITEM"))
+        .andExpect(jsonPath("$[0].vehicleToken").value(vanA.getToken()));
+    mockMvc
+        .perform(get(STUDENTS).param("vehicleToken", carlosVan).with(as(carlosUid)))
+        .andExpect(jsonPath("$.length()").value(0));
+
+    mockMvc
+        .perform(putVehicle(item, carlosVan).with(as(carlosUid)))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("driver_student.vehicle.already_set"));
+  }
+
+  @Test
+  void aContractNoLongerInProgressIsNotFound() throws Exception {
+    createActiveContract(bruno);
+    String item = firstStudentToken();
+    jdbc.update("update contract set status = 'ENDED'");
+
+    mockMvc
+        .perform(putVehicle(item, carlosVan).with(as(carlosUid)))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("driver_student.not_found"));
+  }
+
+  @Test
+  void onlyTheDriverChoosesOneOfTheirVansForTheirStudent() throws Exception {
+    String caio = createPassenger("Caio", carlosVan);
+    DriverModel joana = fixtures.createDriver("Joana Lima", "joana@vanep.com", "11144477735");
+    String joanasVan = fixtures.createVehicle(joana, "JJJ3J33").getToken();
+
+    mockMvc.perform(putVehicle(caio, carlosVan)).andExpect(status().isUnauthorized());
+    mockMvc
+        .perform(putVehicle(caio, carlosVan).with(as(maria.getUser().getToken())))
+        .andExpect(status().isForbidden());
+    mockMvc
+        .perform(putVehicle(caio, joanasVan).with(as(joana.getUser().getToken())))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("driver_student.not_found"));
+    mockMvc
+        .perform(putVehicle(caio, joanasVan).with(as(carlosUid)))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("unlinked_passenger.vehicle.not_owned"));
+    mockMvc
+        .perform(
+            put(STUDENTS + "/" + caio + "/vehicle")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}")
+                .with(as(carlosUid)))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.errors[0].code").value("driver_student.vehicle_token.required"));
+  }
+
+  private MockHttpServletRequestBuilder putVehicle(String student, String vehicleToken) {
+    return put(STUDENTS + "/" + student + "/vehicle")
+        .contentType(MediaType.APPLICATION_JSON)
+        .content("{\"vehicleToken\":\"" + vehicleToken + "\"}");
+  }
+
+  private String firstStudentToken() throws Exception {
+    String body =
+        mockMvc
+            .perform(get(STUDENTS).with(as(carlosUid)))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    return objectMapper.readTree(body).get(0).get("token").asText();
   }
 
   private void createActiveContract(DependentModel dependent) {

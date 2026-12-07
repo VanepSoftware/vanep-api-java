@@ -99,6 +99,25 @@ public interface ContractRepository extends JpaRepository<ContractModel, Long> {
 
   boolean existsByVehicleIdAndStatusIn(Long vehicleId, Collection<ContractStatus> statuses);
 
+  // vehicle_id is not updatable through the entity: a contract's van is only ever filled in.
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(
+      "update ContractModel contract set contract.vehicleId = :vehicleId"
+          + " where contract.id = :id and contract.vehicleId is null")
+  int fillVehicle(@Param("id") Long id, @Param("vehicleId") Long vehicleId);
+
+  @Query(
+      """
+      select contract from ContractModel contract join contract.items item
+      where item.token = :itemToken
+        and contract.clientDriver.driver.id = :driverId
+        and contract.status in :statuses
+      """)
+  Optional<ContractModel> findByItemTokenAndDriverIdAndStatusIn(
+      @Param("itemToken") String itemToken,
+      @Param("driverId") Long driverId,
+      @Param("statuses") Collection<ContractStatus> statuses);
+
   @Query(
       value =
           """

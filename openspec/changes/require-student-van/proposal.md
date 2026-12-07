@@ -12,8 +12,9 @@ Todo aluno do motorista deveria estar ligado a uma van, mas alguns ficam sem: o 
 
 **Fase 2 — os que já existem** (empilhada na fase 1)
 
-- Migração: aluno ou contrato apontando para uma van excluída fica sem van; quando o motorista tem uma única van ativa, os sem van recebem essa van.
-- O motorista escolhe a van de um contrato sem van; a lista de alunos mostra quem está sem van.
+- Migração `V92`: aluno avulso ou contrato em andamento apontando para uma van excluída fica sem van; quando o motorista tem uma única van ativa, os sem van recebem essa van. Contratos encerrados e cancelados ficam como estão.
+- `PUT /api/drivers/me/students/{token}/vehicle` (`{"vehicleToken": "..."}`, 204): o motorista escolhe a van de um aluno da lista. Para o aluno avulso, a van muda; para o aluno de contrato (token do item), a van vale para o contrato inteiro e só é preenchida quando está vazia (409 `driver_student.vehicle.already_set`), porque a van faz parte do que foi combinado.
+- A lista `GET /api/drivers/me/students` já responde `vehicleToken: null` para quem está sem van; nada muda nela.
 
 **Fora de escopo:** o app (change própria no `vanep-mobile`); desativar van (`is_active` não muda em nenhum fluxo hoje).
 
@@ -22,3 +23,6 @@ Todo aluno do motorista deveria estar ligado a uma van, mas alguns ficam sem: o 
 - **Código (fase 1):** `UnlinkedPassengerCreateRequestDTO`, `UnlinkedPassengerService`, `VehicleService.delete`, `UnlinkedPassengerRepository.existsByVehicleId` (sai `clearVehicleId`), `ContractRepository.existsByVehicleIdAndStatusIn`, mensagens novas nos dois idiomas.
 - **Schema (fase 1):** nenhum.
 - **Contrato da API (fase 1):** `vehicleToken` obrigatório na criação; `DELETE /api/vehicles/{token}` pode responder 409. O app já manda a van ao cadastrar e não tem botão de excluir van.
+- **Código (fase 2):** `DriverStudentController`, `DriverStudentService.assignVehicle`, `DriverStudentVehicleRequestDTO`, `ContractRepository.findByItemTokenAndDriverIdAndStatusIn` e `fillVehicle`, mensagens novas.
+- **Schema (fase 2):** `V92__students_without_a_van.sql`, só dados e o comentário de `contract.vehicle_id`. A V92 também é usada pela branch `feat/VAN-127-keep-current-proposal`: a que entrar depois na `main` renumera (o `make check-migrations` acusa).
+- **Contrato da API (fase 2):** rota nova; nenhuma resposta existente muda.

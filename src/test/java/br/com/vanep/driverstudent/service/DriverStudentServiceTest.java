@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import br.com.vanep.contract.repository.ContractItemRepository;
+import br.com.vanep.contract.repository.ContractRepository;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.driver.service.DriverService;
 import br.com.vanep.driverstudent.dto.ContractStudentRowDTO;
@@ -42,6 +43,7 @@ class DriverStudentServiceTest {
   @Mock private UnlinkedPassengerFamilyService families;
   @Mock private ScheduleRepository schedules;
   @Mock private VehicleRepository vehicles;
+  @Mock private ContractRepository contracts;
 
   private DriverStudentService service;
   private DriverModel driver;
@@ -66,7 +68,8 @@ class DriverStudentServiceTest {
             schedules,
             new ScheduleMapper(),
             new FamilyStatusPolicy(),
-            vehicles);
+            vehicles,
+            contracts);
   }
 
   @Test
