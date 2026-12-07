@@ -194,8 +194,26 @@ public class SecurityConfig {
     return http.build();
   }
 
+  /**
+   * Ahead of the {@code /api/**} chain and without a resource server: Autentique has no user token,
+   * and the webhook checks its signature itself.
+   */
   @Bean
   @Order(4)
+  public SecurityFilterChain autentiqueWebhookSecurityFilterChain(HttpSecurity http)
+      throws Exception {
+    http.securityMatcher(
+            PathPatternRequestMatcher.withDefaults()
+                .matcher(HttpMethod.POST, "/api/webhooks/autentique"))
+        .authorizeHttpRequests(authorize -> authorize.anyRequest().permitAll())
+        .csrf(csrf -> csrf.disable())
+        .sessionManagement(
+            session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
+    return http.build();
+  }
+
+  @Bean
+  @Order(5)
   public SecurityFilterChain apiSecurityFilterChain(
       HttpSecurity http,
       JwtAuthenticationConverter jwtAuthenticationConverter,
@@ -223,7 +241,7 @@ public class SecurityConfig {
   }
 
   @Bean
-  @Order(5)
+  @Order(6)
   public SecurityFilterChain defaultSecurityFilterChain(
       HttpSecurity http,
       @Value("${vanep.remember-me.key}") String rememberMeKey,

@@ -4,6 +4,9 @@ import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contract.repository.ContractRepository;
 import br.com.vanep.contractdocument.event.ContractDocumentEvent;
 import br.com.vanep.contractdocument.repository.ContractDocumentRepository;
+import br.com.vanep.contractsignature.event.ContractSignatureEvent;
+import br.com.vanep.contractsignature.service.ContractNoticeService;
+import br.com.vanep.contractsignature.service.ContractNoticeService.Notice;
 import br.com.vanep.conversation.enums.ConversationParticipant;
 import br.com.vanep.conversation.event.ConversationMessageSentEvent;
 import br.com.vanep.conversation.repository.ConversationRepository;
@@ -14,6 +17,7 @@ import br.com.vanep.notification.service.NotificationService;
 import br.com.vanep.proposal.event.ProposalEvent;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import org.slf4j.Logger;
@@ -39,6 +43,7 @@ public class NotificationEventListener {
   private final DriverRepository drivers;
   private final ContractRepository contracts;
   private final ContractDocumentRepository contractDocuments;
+  private final ContractNoticeService contractNotices;
   private final MessageSource messages;
 
   public NotificationEventListener(
@@ -48,6 +53,7 @@ public class NotificationEventListener {
       DriverRepository drivers,
       ContractRepository contracts,
       ContractDocumentRepository contractDocuments,
+      ContractNoticeService contractNotices,
       MessageSource messages) {
     this.notifications = notifications;
     this.users = users;
@@ -55,6 +61,7 @@ public class NotificationEventListener {
     this.drivers = drivers;
     this.contracts = contracts;
     this.contractDocuments = contractDocuments;
+    this.contractNotices = contractNotices;
     this.messages = messages;
   }
 
@@ -123,6 +130,23 @@ public class NotificationEventListener {
                                 document.getTermsSnapshot().driver().name()),
                         () -> logSkipped("contract document", event.contractToken())),
             () -> logSkipped("contract", event.contractToken()));
+  }
+
+  @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+  public void notifyContractSignature(ContractSignatureEvent event) {
+    List<Notice> notices;
+    try {
+      notices = contractNotices.write(event);
+    } catch (RuntimeException failure) {
+      log.error(
+          "Could not format contract signature notice for {}.", event.contractToken(), failure);
+      return;
+    }
+    Map<String, String> data = Map.of("contractToken", event.contractToken());
+    for (Notice notice : notices) {
+      notifications.notifyUser(
+          notice.recipient().getId(), notice.type(), notice.title(), notice.body(), data);
+    }
   }
 
   @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)

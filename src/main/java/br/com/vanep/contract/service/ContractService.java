@@ -13,13 +13,14 @@ import br.com.vanep.contract.dto.ContractTokensDTO;
 import br.com.vanep.contract.dto.ContractUpdateRequestDTO;
 import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contract.enums.ContractTermsViolation;
+import br.com.vanep.contract.enums.SignatureOutcome;
 import br.com.vanep.contract.mapper.ContractMapper;
 import br.com.vanep.contract.model.ContractItemModel;
 import br.com.vanep.contract.model.ContractModel;
 import br.com.vanep.contract.repository.ContractItemRepository;
 import br.com.vanep.contract.repository.ContractRepository;
-import br.com.vanep.contractdocument.dto.ContractDocumentResponseDTO;
 import br.com.vanep.contractdocument.enums.ContractDocumentStatus;
+import br.com.vanep.contractdocument.model.ContractDocumentModel;
 import br.com.vanep.contractdocument.service.ContractDocumentService;
 import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.dependent.repository.DependentRepository;
@@ -47,6 +48,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -102,8 +104,10 @@ public class ContractService {
   }
 
   @Transactional(readOnly = true)
-  public ContractResponseDTO findByToken(String token) {
-    return toResponse(requireContract(token));
+  public ContractResponseDTO findByToken(String token, boolean showRefusalNote) {
+    ContractModel contract = requireContract(token);
+    return toResponse(
+        contract, items.findByContractIdIn(List.of(contract.getId())), showRefusalNote);
   }
 
   @Transactional(readOnly = true)
@@ -126,7 +130,7 @@ public class ContractService {
             : contracts.findPageByDocumentStatus(documentStatus, pageable);
     Map<Long, List<ContractItemModel>> itemsByContract = findItemsByContract(page.getContent());
     ContractTokensDTO tokens = findTokens(page.getContent(), itemsByContract);
-    Map<Long, ContractDocumentResponseDTO> documentsByContract = findDocuments(page.getContent());
+    Map<Long, ContractDocumentModel> documentsByContract = findDocuments(page.getContent());
     return page.map(contract -> toResponse(contract, itemsByContract, tokens, documentsByContract));
   }
 
@@ -170,6 +174,22 @@ public class ContractService {
     return toResponse(contract, restoredItems);
   }
 
+  // No route calls it: only both signatures at the provider make a contract signed this way.
+  @Transactional(propagation = Propagation.MANDATORY)
+  public SignatureOutcome markSignedBySignature(ContractModel contract) {
+    links.lockByToken(contract.getClientDriver().getToken());
+    if (!lockAndCheckSlots(items.findByContractIdIn(List.of(contract.getId())))) {
+      return SignatureOutcome.SLOT_TAKEN;
+    }
+    changeStatus(contract, ContractStatus.SIGNED);
+    return SignatureOutcome.SIGNED;
+  }
+
+  @Transactional(propagation = Propagation.MANDATORY)
+  public void cancelBySignature(ContractModel contract) {
+    changeStatus(contract, ContractStatus.CANCELLED);
+  }
+
   void changeStatus(ContractModel contract, ContractStatus target) {
     if (target == null) {
       throw ApiProblemException.badRequest("contract.status.required");
@@ -180,12 +200,13 @@ public class ContractService {
     if (!transitionPolicy.allows(contract.getStatus(), target)) {
       throw ApiProblemException.conflict("contract.status.invalid_transition");
     }
+    // Every transition ends by updating the link, so it is locked before the contract is written.
+    links.lockByToken(contract.getClientDriver().getToken());
     if (target == ContractStatus.ACTIVE) {
       ensureNoActiveContract(contract.getClientDriver());
     }
     if (target == ContractStatus.SIGNED) {
       ensureDocumentReady(contract);
-      links.lockByToken(contract.getClientDriver().getToken());
       ensureSlotsFree(items.findByContractIdIn(List.of(contract.getId())));
     }
     contract.setStatus(target);
@@ -209,11 +230,17 @@ public class ContractService {
     documents.ensureReadyForSigning(contract.getId());
   }
 
+  void ensureSlotsFree(List<ContractItemModel> contractItems) {
+    if (!lockAndCheckSlots(contractItems)) {
+      throw ApiProblemException.conflict("contract.item.slot_conflict");
+    }
+  }
+
   // A signed contract reserves the slot, so two contracts of the same dependent can never both get
   // there by signing or restoring at once: the lock makes the second one see the first.
-  void ensureSlotsFree(List<ContractItemModel> contractItems) {
+  boolean lockAndCheckSlots(List<ContractItemModel> contractItems) {
     dependents.lockByIdIn(contractItems.stream().map(item -> item.getDependentId()).toList());
-    contractItems.forEach(item -> ensureNoSlotConflict(item));
+    return contractItems.stream().noneMatch(item -> collidesWithSignedContract(item));
   }
 
   boolean inForce(ContractModel contract) {
@@ -358,17 +385,25 @@ public class ContractService {
 
   ContractResponseDTO toResponse(
       ContractModel contract, Collection<ContractItemModel> contractItems) {
+    return toResponse(contract, contractItems, false);
+  }
+
+  ContractResponseDTO toResponse(
+      ContractModel contract,
+      Collection<ContractItemModel> contractItems,
+      boolean showRefusalNote) {
     return mapper.toResponse(
         contract,
         contractItems,
         findTokens(List.of(contract), List.copyOf(contractItems)),
-        findDocuments(List.of(contract)).get(contract.getId()));
+        findDocuments(List.of(contract)).get(contract.getId()),
+        showRefusalNote);
   }
 
   List<ContractResponseDTO> toResponses(List<ContractModel> contractList) {
     Map<Long, List<ContractItemModel>> itemsByContract = findItemsByContract(contractList);
     ContractTokensDTO tokens = findTokens(contractList, itemsByContract);
-    Map<Long, ContractDocumentResponseDTO> documentsByContract = findDocuments(contractList);
+    Map<Long, ContractDocumentModel> documentsByContract = findDocuments(contractList);
     return contractList.stream()
         .map(contract -> toResponse(contract, itemsByContract, tokens, documentsByContract))
         .toList();
@@ -378,16 +413,17 @@ public class ContractService {
       ContractModel contract,
       Map<Long, List<ContractItemModel>> itemsByContract,
       ContractTokensDTO tokens,
-      Map<Long, ContractDocumentResponseDTO> documentsByContract) {
+      Map<Long, ContractDocumentModel> documentsByContract) {
     return mapper.toResponse(
         contract,
         itemsByContract.getOrDefault(contract.getId(), List.of()),
         tokens,
-        documentsByContract.get(contract.getId()));
+        documentsByContract.get(contract.getId()),
+        false);
   }
 
-  Map<Long, ContractDocumentResponseDTO> findDocuments(List<ContractModel> contractList) {
-    return documents.findResponsesByContractIdIn(
+  Map<Long, ContractDocumentModel> findDocuments(List<ContractModel> contractList) {
+    return documents.findByContractIdIn(
         contractList.stream().map(contract -> contract.getId()).toList());
   }
 

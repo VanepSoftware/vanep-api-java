@@ -81,6 +81,17 @@ class NotificationServiceTest {
     assertThat(notification.getReadAt()).isNull();
   }
 
+  // The longest names still fit, so a notification never undoes the change it tells about.
+  @Test
+  void aTextTooLongForTheNotificationIsShortened() {
+    NotificationModel notification =
+        service.newNotification(
+            7L, NotificationType.CONTRACT_CANCELLED, "t".repeat(121), "b".repeat(501), Map.of());
+
+    assertThat(notification.getTitle()).isEqualTo("t".repeat(119) + "…");
+    assertThat(notification.getBody()).isEqualTo("b".repeat(499) + "…");
+  }
+
   @Test
   void thePushDataCarriesTheTypeAndTheNotificationToken() {
     NotificationModel stored = notification("n-1", NotificationType.CHAT_MESSAGE);

@@ -117,6 +117,26 @@ class SignupApiControllerTest {
   }
 
   @Test
+  void signupRejectsEmailContainingPlus() throws Exception {
+    mockMvc
+        .perform(
+            post("/api/auth/signup/client")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"name":"Ana","email":"ana+vanep@vanep.com","password":"Secret@1",
+                     "document":"390.533.447-05","acceptTerms":true}
+                    """))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("validation.failed"))
+        .andExpect(
+            jsonPath(
+                "$.errors[?(@.field == 'email')].code", contains("user.email.plus_not_allowed")));
+
+    assertThat(users.findByEmail("ana+vanep@vanep.com")).isEmpty();
+  }
+
+  @Test
   void invalidFieldsAreReportedOneByOne() throws Exception {
     mockMvc
         .perform(
