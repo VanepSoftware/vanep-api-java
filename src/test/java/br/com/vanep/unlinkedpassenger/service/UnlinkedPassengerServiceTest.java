@@ -110,6 +110,7 @@ class UnlinkedPassengerServiceTest {
     carlos.setApprovalStatus(DriverApprovalStatus.APPROVED);
     carlos.setUser(new UserModel());
     when(drivers.requireCallerDriver(CALLER)).thenReturn(carlos);
+    when(vehicles.findByToken("van-a")).thenReturn(Optional.of(van(30L, carlos, true)));
 
     school = new SchoolModel();
     school.setId(7L);
@@ -184,7 +185,7 @@ class UnlinkedPassengerServiceTest {
             addressRequest("Rua das Flores"),
             null,
             slots(),
-            null);
+            "van-a");
 
     assertThatThrownBy(() -> service.create(CALLER, request))
         .isInstanceOfSatisfying(
@@ -206,7 +207,7 @@ class UnlinkedPassengerServiceTest {
             addressRequest("Rua das Flores"),
             null,
             List.of(),
-            null);
+            "van-a");
 
     assertThatThrownBy(() -> service.create(CALLER, request))
         .isInstanceOfSatisfying(
@@ -468,14 +469,16 @@ class UnlinkedPassengerServiceTest {
   }
 
   @Test
-  void aNullVehicleClearsTheVan() {
+  void aNullVehicleIsRefusedAndTheVanKept() {
     UnlinkedPassengerModel passenger = passenger("lucas");
     passenger.setVehicleId(30L);
     when(passengers.findByTokenAndDriverId("lucas", 2L)).thenReturn(Optional.of(passenger));
 
-    service.update(CALLER, "lucas", patch().withVehicleToken(JsonNullable.of(null)));
+    assertBadRequest(
+        patch().withVehicleToken(JsonNullable.of(null)), "unlinked_passenger.field.null");
 
-    assertThat(passenger.getVehicleId()).isNull();
+    assertThat(passenger.getVehicleId()).isEqualTo(30L);
+    verify(passengers, never()).save(any());
   }
 
   VehicleModel van(Long id, DriverModel owner, boolean active) {
@@ -519,7 +522,7 @@ class UnlinkedPassengerServiceTest {
         addressRequest("Rua das Flores"),
         null,
         slots(),
-        null);
+        "van-a");
   }
 
   PatchBuilder patch() {

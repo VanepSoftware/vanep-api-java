@@ -60,6 +60,8 @@ public interface ContractRepository extends JpaRepository<ContractModel, Long> {
       nativeQuery = true)
   boolean existsDeletedByToken(@Param("token") String token);
 
+  boolean existsByVehicleIdAndStatusIn(Long vehicleId, Collection<ContractStatus> statuses);
+
   @Query(
       value =
           """
