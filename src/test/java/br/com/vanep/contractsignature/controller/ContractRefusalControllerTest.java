@@ -140,7 +140,8 @@ class ContractRefusalControllerTest extends SignatureFlowTestBase {
         () -> {
           refusal.set(CompletableFuture.runAsync(this::refuseAsClient));
           CompletableFuture.runAsync(
-                  () -> {}, CompletableFuture.delayedExecutor(300, TimeUnit.MILLISECONDS))
+                  () -> {},
+                  CompletableFuture.delayedExecutor(300, TimeUnit.MILLISECONDS, Runnable::run))
               .join();
         });
 

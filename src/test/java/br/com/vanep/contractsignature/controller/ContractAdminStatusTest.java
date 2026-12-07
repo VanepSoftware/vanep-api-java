@@ -118,7 +118,8 @@ class ContractAdminStatusTest extends SignatureFlowTestBase {
         () -> {
           deletion.set(CompletableFuture.supplyAsync(() -> findDeletionStatus()));
           CompletableFuture.runAsync(
-                  () -> {}, CompletableFuture.delayedExecutor(300, TimeUnit.MILLISECONDS))
+                  () -> {},
+                  CompletableFuture.delayedExecutor(300, TimeUnit.MILLISECONDS, Runnable::run))
               .join();
         });
 
