@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
@@ -63,6 +64,11 @@ public class JobService {
     return jobs.save(job);
   }
 
+  @Transactional(readOnly = true)
+  public boolean isQueued(String token) {
+    return jobs.existsByToken(token);
+  }
+
   Map<String, Object> toPayloadMap(Object payload) {
     return jsonMapper.convertValue(payload, PAYLOAD_MAP);
   }
@@ -100,11 +106,12 @@ public class JobService {
   }
 
   @Transactional
-  public void registerFailedAttempt(Long jobId, Throwable failure, Object replacementPayload) {
+  public void registerFailedAttempt(
+      Long jobId, Throwable failure, @Nullable Object replacementPayload) {
     jobs.findById(jobId).ifPresent(job -> registerFailedAttempt(job, failure, replacementPayload));
   }
 
-  void registerFailedAttempt(JobModel job, Throwable failure, Object replacementPayload) {
+  void registerFailedAttempt(JobModel job, Throwable failure, @Nullable Object replacementPayload) {
     int attempts = job.getAttempts() + 1;
     if (replacementPayload != null) {
       job.setPayload(toPayloadMap(replacementPayload));

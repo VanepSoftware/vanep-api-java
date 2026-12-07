@@ -23,6 +23,7 @@ import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -100,7 +101,7 @@ public class ServiceRequestSeeder {
         > 0;
   }
 
-  DriverModel findDriverNotLinkedTo(ClientModel client) {
+  @Nullable DriverModel findDriverNotLinkedTo(ClientModel client) {
     return drivers.findAll().stream()
         .filter(driver -> driver.getApprovalStatus() == DriverApprovalStatus.APPROVED)
         .filter(driver -> driver.isActive() && driver.isAvailable())
@@ -111,6 +112,14 @@ public class ServiceRequestSeeder {
 
   public ServiceRequestCreateRequestDTO createRequest(
       DriverModel driver, DependentModel dependent, List<DependentSchoolDayModel> grid) {
+    return createRequest(driver, dependent, grid, LocalDate.now().plusMonths(1).withDayOfMonth(1));
+  }
+
+  public ServiceRequestCreateRequestDTO createRequest(
+      DriverModel driver,
+      DependentModel dependent,
+      List<DependentSchoolDayModel> grid,
+      LocalDate desiredStartDate) {
     List<ServiceRequestDayRequestDTO> roundTripOnSchoolDays =
         grid.stream()
             .map(day -> day.getWeekday())
@@ -119,7 +128,7 @@ public class ServiceRequestSeeder {
             .toList();
     return new ServiceRequestCreateRequestDTO(
         driver.getToken(),
-        LocalDate.now().plusMonths(1).withDayOfMonth(1),
+        desiredStartDate,
         "Portão azul, tocar o interfone.",
         List.of(new ServiceRequestItemRequestDTO(dependent.getToken(), roundTripOnSchoolDays)));
   }

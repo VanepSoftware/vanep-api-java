@@ -5,6 +5,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 // pendingCredentials is null for the client, as in ProposalResponseDTO.
 public record ProposalSummaryResponseDTO(
@@ -19,4 +20,4 @@ public record ProposalSummaryResponseDTO(
     LocalDate startsOn,
     boolean hasPendingAdjustment,
     boolean awaitingCredentials,
-    List<PendingCredentialResponseDTO> pendingCredentials) {}
+    @Nullable List<PendingCredentialResponseDTO> pendingCredentials) {}

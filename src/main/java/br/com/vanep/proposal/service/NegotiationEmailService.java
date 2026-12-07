@@ -6,15 +6,14 @@ import br.com.vanep.proposal.event.ProposalEvent;
 import br.com.vanep.servicerequest.dto.ServiceRequestClientResponseDTO;
 import br.com.vanep.servicerequest.dto.ServiceRequestDriverResponseDTO;
 import br.com.vanep.servicerequest.event.ServiceRequestEvent;
-import br.com.vanep.servicerequest.mapper.ServiceRequestMapper;
 import br.com.vanep.servicerequest.service.ServiceRequestService;
+import br.com.vanep.shared.text.PersonNames;
 import br.com.vanep.trip.service.TripService;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.service.UserService;
 import java.text.NumberFormat;
 import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import org.springframework.context.MessageSource;
@@ -37,7 +36,6 @@ public class NegotiationEmailService {
   private final UserService users;
   private final ServiceRequestService requests;
   private final ProposalService proposals;
-  private final ServiceRequestMapper requestMapper;
   private final MessageSource messages;
 
   public NegotiationEmailService(
@@ -45,13 +43,11 @@ public class NegotiationEmailService {
       UserService users,
       ServiceRequestService requests,
       ProposalService proposals,
-      ServiceRequestMapper requestMapper,
       MessageSource messages) {
     this.mail = mail;
     this.users = users;
     this.requests = requests;
     this.proposals = proposals;
-    this.requestMapper = requestMapper;
     this.messages = messages;
   }
 
@@ -64,7 +60,7 @@ public class NegotiationEmailService {
     variables.put("clientFirstName", request.clientFirstName());
     variables.put(
         "dependents",
-        joinNames(request.items().stream().map(item -> item.dependentFirstName()).toList()));
+        PersonNames.join(request.items().stream().map(item -> item.dependentFirstName()).toList()));
     variables.put("desiredStartDate", DATE.format(request.desiredStartDate()));
     variables.put("expiresAt", DATE_TIME.format(request.expiresAt()));
     send(
@@ -101,7 +97,7 @@ public class NegotiationEmailService {
     variables.put("version", proposal.version());
     variables.put(
         "dependents",
-        joinNames(proposal.items().stream().map(item -> item.dependentName()).toList()));
+        PersonNames.join(proposal.items().stream().map(item -> item.dependentName()).toList()));
     variables.put(
         "totalAmount", NumberFormat.getCurrencyInstance(PT_BR).format(proposal.totalAmount()));
     variables.put("installments", proposal.installments());
@@ -134,7 +130,8 @@ public class NegotiationEmailService {
     Map<String, Object> variables = driverVariables(event.driverUid(), proposal);
     variables.put(
         "dependents",
-        joinNames(proposal.items().stream().map(item -> item.dependentFirstName()).toList()));
+        PersonNames.join(
+            proposal.items().stream().map(item -> item.dependentFirstName()).toList()));
     send(
         event.driverUid(), "proposal.accepted.email.subject", "email/proposal-accepted", variables);
   }
@@ -162,15 +159,8 @@ public class NegotiationEmailService {
   void send(
       String recipientUid, String subjectKey, String template, Map<String, Object> variables) {
     UserModel recipient = users.requireByToken(recipientUid);
-    variables.put("name", requestMapper.firstNameOf(recipient.getName()));
+    variables.put("name", PersonNames.findFirstName(recipient.getName()));
     mail.send(recipient.getEmail(), message(subjectKey), template, variables);
-  }
-
-  String joinNames(List<String> names) {
-    if (names.size() == 1) {
-      return names.getFirst();
-    }
-    return String.join(", ", names.subList(0, names.size() - 1)) + " e " + names.getLast();
   }
 
   String message(String key) {

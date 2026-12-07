@@ -8,11 +8,9 @@ import jakarta.persistence.EntityManager;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
-import java.sql.Savepoint;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
-import org.hibernate.Session;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
@@ -42,8 +40,7 @@ public class ContractDocumentFailureListener {
   }
 
   // Runs inside JobService.moveToFailedJobs's transaction so failed_jobs and FAILED commit
-  // together. Uses a JDBC savepoint directly instead of a @Transactional repository proxy so a
-  // SQL error rolls back only this update and never aborts the outer transaction.
+  // together.
   @EventListener
   public void onJobGaveUp(JobEvent.GaveUp event) {
     if (!JobType.GENERATE_CONTRACT_PDF.name().equals(event.type())) {
@@ -58,7 +55,12 @@ public class ContractDocumentFailureListener {
       ContractDocumentFailureCode code = ContractDocumentRenderException.codeOf(event.failure());
       Instant failedAt = clock.instant();
       entityManager.flush();
-      int updated = markFailedInSavepoint(contractToken, code, failedAt);
+      int updated =
+          SavepointSqlExecutor.run(
+              entityManager,
+              "contract_doc_fail",
+              "contract " + contractToken,
+              connection -> executeMarkFailed(connection, contractToken, code, failedAt));
       if (updated > 0) {
         // TODO(VAN-126): replace log-only signal with automated alert once observability (VAN-85)
         // is available.
@@ -66,32 +68,6 @@ public class ContractDocumentFailureListener {
       }
     } catch (RuntimeException unexpected) {
       log.error("Could not mark contract document FAILED for job {}", event.token(), unexpected);
-    }
-  }
-
-  int markFailedInSavepoint(
-      String contractToken, ContractDocumentFailureCode code, Instant failedAt) {
-    return entityManager
-        .unwrap(Session.class)
-        .doReturningWork(
-            connection -> updateWithSavepoint(connection, contractToken, code, failedAt));
-  }
-
-  int updateWithSavepoint(
-      Connection connection,
-      String contractToken,
-      ContractDocumentFailureCode code,
-      Instant failedAt) {
-    Savepoint savepoint = null;
-    try {
-      savepoint = connection.setSavepoint("contract_doc_fail");
-      int updated = executeMarkFailed(connection, contractToken, code, failedAt);
-      releaseQuietly(connection, savepoint);
-      return updated;
-    } catch (SQLException | RuntimeException failure) {
-      rollbackQuietly(connection, savepoint);
-      log.error("Could not mark contract document FAILED for contract {}", contractToken, failure);
-      return 0;
     }
   }
 
@@ -106,28 +82,6 @@ public class ContractDocumentFailureListener {
       update.setTimestamp(2, Timestamp.from(failedAt));
       update.setString(3, contractToken);
       return update.executeUpdate();
-    }
-  }
-
-  static void releaseQuietly(Connection connection, Savepoint savepoint) {
-    if (savepoint == null) {
-      return;
-    }
-    try {
-      connection.releaseSavepoint(savepoint);
-    } catch (SQLException ignored) {
-      // H2 does not require explicit release; ignore if unsupported.
-    }
-  }
-
-  static void rollbackQuietly(Connection connection, Savepoint savepoint) {
-    if (savepoint == null) {
-      return;
-    }
-    try {
-      connection.rollback(savepoint);
-    } catch (SQLException rollbackFailure) {
-      log.error("Could not roll back contract_document savepoint", rollbackFailure);
     }
   }
 }

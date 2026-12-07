@@ -1,0 +1,30 @@
+{
+  "id": "webhook-1",
+  "object": "webhook",
+  "name": "Vanep",
+  "format": "json",
+  "url": "https://example.com/api/webhooks/autentique",
+  "event": {
+    "id": "event-finished",
+    "object": "event",
+    "organization": 1,
+    "type": "document.finished",
+    "data": {
+      "object": "document",
+      "id": "fake-document-1",
+      "name": "Contrato",
+      "sandbox": true,
+      "signatures": [
+        {
+          "user": {
+            "name": "Ana Souza",
+            "cpf": "11144477735",
+            "birthday": "1990-01-01"
+          }
+        }
+      ]
+    },
+    "previous_attributes": {},
+    "created_at": "2026-12-04T05:56:02.000000Z"
+  }
+}

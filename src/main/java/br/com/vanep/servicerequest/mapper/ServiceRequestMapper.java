@@ -14,11 +14,13 @@ import br.com.vanep.servicerequest.model.ServiceRequestDayModel;
 import br.com.vanep.servicerequest.model.ServiceRequestItemModel;
 import br.com.vanep.servicerequest.model.ServiceRequestModel;
 import br.com.vanep.shared.enums.SchoolShift;
+import br.com.vanep.shared.text.PersonNames;
 import java.time.LocalDate;
 import java.time.Period;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -60,8 +62,8 @@ public class ServiceRequestMapper {
   public ServiceRequestClientResponseDTO toClientResponse(
       ServiceRequestModel request,
       Map<Long, String> dependentTokens,
-      ProposalSummaryResponseDTO currentProposal,
-      String conversationToken) {
+      @Nullable ProposalSummaryResponseDTO currentProposal,
+      @Nullable String conversationToken) {
     return new ServiceRequestClientResponseDTO(
         request.getToken(),
         request.getClientDriver().getToken(),
@@ -86,13 +88,13 @@ public class ServiceRequestMapper {
       ServiceRequestModel request,
       Map<Long, String> dependentTokens,
       LocalDate today,
-      ProposalSummaryResponseDTO currentProposal,
-      String conversationToken) {
+      @Nullable ProposalSummaryResponseDTO currentProposal,
+      @Nullable String conversationToken) {
     return new ServiceRequestDriverResponseDTO(
         request.getToken(),
         request.getClientDriver().getToken(),
         conversationToken,
-        firstNameOf(request.getClientDriver().getClient().getUser().getName()),
+        PersonNames.findFirstName(request.getClientDriver().getClient().getUser().getName()),
         request.getStatus(),
         request.getDesiredStartDate(),
         request.getNotes(),
@@ -125,7 +127,7 @@ public class ServiceRequestMapper {
     ServiceRequestItemModel.Snapshot snapshot = item.getSnapshot();
     return new ServiceRequestDriverItemResponseDTO(
         dependentTokens.get(item.getDependentId()),
-        firstNameOf(snapshot.dependent().name()),
+        PersonNames.findFirstName(snapshot.dependent().name()),
         ageOn(snapshot.dependent().birthDate(), today),
         snapshot.school().name(),
         snapshot.pickup().cityName(),
@@ -151,11 +153,7 @@ public class ServiceRequestMapper {
         .toList();
   }
 
-  public String firstNameOf(String name) {
-    return name.strip().split("\\s+", 2)[0];
-  }
-
-  Integer ageOn(LocalDate birthDate, LocalDate today) {
+  @Nullable Integer ageOn(LocalDate birthDate, LocalDate today) {
     return birthDate == null ? null : Period.between(birthDate, today).getYears();
   }
 }

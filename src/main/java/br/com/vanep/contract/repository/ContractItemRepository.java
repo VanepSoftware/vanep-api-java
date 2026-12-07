@@ -11,6 +11,7 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -100,7 +101,7 @@ public interface ContractItemRepository extends JpaRepository<ContractItemModel,
       group by slot.shift
       """)
   List<ShiftOccupancyDTO> countActivePassengersByShift(
-      Long driverId, Long vehicleId, LocalDate today);
+      Long driverId, @Nullable Long vehicleId, LocalDate today);
 
   @Query(
       """
@@ -118,7 +119,7 @@ public interface ContractItemRepository extends JpaRepository<ContractItemModel,
             select vehicle.id from VehicleModel vehicle
             where vehicle.id = contract.vehicleId and vehicle.active = true))
       """)
-  long countActiveDependents(Long driverId, Long vehicleId, LocalDate today);
+  long countActiveDependents(Long driverId, @Nullable Long vehicleId, LocalDate today);
 
   @Query(
       """
@@ -151,7 +152,7 @@ public interface ContractItemRepository extends JpaRepository<ContractItemModel,
             where vehicle.id = contract.vehicleId and vehicle.active = true))
       """)
   List<ContractStudentRowDTO> findActiveStudentsOfDriver(
-      Long driverId, Long vehicleId, LocalDate today);
+      Long driverId, @Nullable Long vehicleId, LocalDate today);
 
   @Modifying
   @Query(

@@ -8,6 +8,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -51,7 +52,7 @@ public class FailedJobService {
 
   // The delay grows with each failed replay; a permanent failure, an unknown type or an exhausted
   // schedule leaves retry_at null, and the row stays in failed_jobs for manual analysis.
-  static Instant nextRetryAt(JobModel job, FailedJobModel failed, Instant now) {
+  static @Nullable Instant nextRetryAt(JobModel job, FailedJobModel failed, Instant now) {
     if (failed.isPermanent()) {
       return null;
     }

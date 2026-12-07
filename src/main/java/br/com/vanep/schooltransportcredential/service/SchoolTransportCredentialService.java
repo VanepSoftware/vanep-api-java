@@ -8,6 +8,7 @@ import br.com.vanep.schooltransportcredential.dto.DriverVehicleDTO;
 import br.com.vanep.schooltransportcredential.dto.SchoolTransportCredentialsDTO;
 import br.com.vanep.schooltransportcredential.dto.SchoolTransportCredentialsResponseDTO;
 import br.com.vanep.schooltransportcredential.mapper.SchoolTransportCredentialMapper;
+import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.trip.service.TripService;
 import br.com.vanep.vehicle.model.VehicleModel;
 import br.com.vanep.vehicle.repository.VehicleRepository;
@@ -17,14 +18,12 @@ import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
-import org.springframework.context.MessageSource;
-import org.springframework.context.i18n.LocaleContextHolder;
-import org.springframework.http.HttpStatus;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class SchoolTransportCredentialService {
@@ -35,7 +34,6 @@ public class SchoolTransportCredentialService {
   private final VehicleRepository vehicles;
   private final SchoolTransportCredentialPolicy policy;
   private final SchoolTransportCredentialMapper mapper;
-  private final MessageSource messages;
 
   public SchoolTransportCredentialService(
       DriverCnhRepository cnhs,
@@ -43,22 +41,20 @@ public class SchoolTransportCredentialService {
       VehicleDocumentRepository vehicleDocuments,
       VehicleRepository vehicles,
       SchoolTransportCredentialPolicy policy,
-      SchoolTransportCredentialMapper mapper,
-      MessageSource messages) {
+      SchoolTransportCredentialMapper mapper) {
     this.cnhs = cnhs;
     this.driverDocuments = driverDocuments;
     this.vehicleDocuments = vehicleDocuments;
     this.vehicles = vehicles;
     this.policy = policy;
     this.mapper = mapper;
-    this.messages = messages;
   }
 
   @Transactional(readOnly = true)
   public SchoolTransportCredentialsDTO findCredentials(
-      Long driverId, Long vehicleId, LocalDate date) {
+      Long driverId, @Nullable Long vehicleId, LocalDate date) {
     DriverVehicleDTO pair = new DriverVehicleDTO(driverId, vehicleId);
-    return findCredentials(List.of(pair), date).get(pair);
+    return Objects.requireNonNull(findCredentials(List.of(pair), date).get(pair));
   }
 
   // Three statements for the whole batch: a list answers every row with the same reads.
@@ -107,16 +103,9 @@ public class SchoolTransportCredentialService {
     VehicleModel vehicle =
         vehicles
             .findByToken(vehicleToken)
-            .orElseThrow(
-                () ->
-                    new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        messages.getMessage(
-                            "vehicle.not_found", null, LocaleContextHolder.getLocale())));
+            .orElseThrow(() -> ApiProblemException.notFound("vehicle.not_found"));
     if (!vehicle.isActive()) {
-      throw new ResponseStatusException(
-          HttpStatus.UNPROCESSABLE_CONTENT,
-          messages.getMessage("vehicle.inactive", null, LocaleContextHolder.getLocale()));
+      throw ApiProblemException.unprocessable("vehicle.inactive");
     }
     LocalDate today = today();
     SchoolTransportCredentialsDTO credentials =

@@ -1,13 +1,14 @@
 package br.com.vanep.contractdocument.exception;
 
 import br.com.vanep.contractdocument.enums.ContractDocumentFailureCode;
+import org.jspecify.annotations.Nullable;
 
 public class ContractDocumentRenderException extends RuntimeException {
 
   private final ContractDocumentFailureCode failureCode;
 
   public ContractDocumentRenderException(
-      ContractDocumentFailureCode failureCode, String message, Throwable cause) {
+      ContractDocumentFailureCode failureCode, @Nullable String message, Throwable cause) {
     super(message, cause);
     this.failureCode = failureCode;
   }

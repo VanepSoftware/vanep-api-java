@@ -10,6 +10,7 @@ import jakarta.validation.constraints.NotNull;
 import java.time.LocalDate;
 import lombok.Getter;
 import lombok.Setter;
+import org.jspecify.annotations.Nullable;
 import org.springframework.format.annotation.DateTimeFormat;
 
 @Getter
@@ -25,7 +26,7 @@ public class SignupForm implements SignupCompletionFields {
   @Cpf
   private String document;
 
-  private String phone;
+  private @Nullable String phone;
 
   @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
   private LocalDate birthDate;

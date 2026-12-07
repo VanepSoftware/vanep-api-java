@@ -35,13 +35,28 @@ class JobWorkerTest {
   @Mock private JobService jobs;
   @Mock private JobHandlerRegistry handlers;
 
+  private InlineTransaction inlineTransaction;
   private RecordingHandler handler;
   private JobWorker worker;
 
   @BeforeEach
   void setUp() {
+    inlineTransaction = new InlineTransaction();
     handler = new RecordingHandler();
-    worker = new JobWorker(jobs, handlers, new InlineTransaction(), 20, Duration.ofMinutes(5));
+    worker = new JobWorker(jobs, handlers, inlineTransaction, 20, Duration.ofMinutes(5));
+  }
+
+  @Test
+  void aNonTransactionalHandlerRunsOutsideTheWorkerTransaction() {
+    handler.transactional = false;
+    JobModel job = job(1L);
+    givenHandledWithPayload(job, "payload");
+
+    worker.runJob(job);
+
+    assertThat(handler.performed).containsExactly("payload");
+    assertThat(inlineTransaction.executions).isZero();
+    verify(jobs).completeJob(1L);
   }
 
   @Test
@@ -164,6 +179,7 @@ class JobWorkerTest {
 
     final java.util.List<String> performed = new java.util.ArrayList<>();
     Consumer<String> behavior = payload -> {};
+    boolean transactional = true;
 
     @Override
     public JobType type() {
@@ -176,6 +192,11 @@ class JobWorkerTest {
     }
 
     @Override
+    public boolean transactional() {
+      return transactional;
+    }
+
+    @Override
     public void perform(String payload) {
       performed.add(payload);
       behavior.accept(payload);
@@ -184,8 +205,11 @@ class JobWorkerTest {
 
   static class InlineTransaction extends TransactionTemplate {
 
+    int executions;
+
     @Override
     public <T> T execute(TransactionCallback<T> action) {
+      executions++;
       return action.doInTransaction(null);
     }
   }

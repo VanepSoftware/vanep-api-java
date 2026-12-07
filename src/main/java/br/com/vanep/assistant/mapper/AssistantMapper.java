@@ -11,6 +11,7 @@ import br.com.vanep.assistant.model.AssistantModel;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.media.web.MediaUrl;
 import br.com.vanep.user.dto.UserMeResponseDTO;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -52,7 +53,7 @@ public class AssistantMapper {
   public AssistantMeSummaryResponseDTO toMeSummary(
       AssistantModel assistant,
       UserMeResponseDTO user,
-      AssistantPendingInviteDTO pendingInvite,
+      @Nullable AssistantPendingInviteDTO pendingInvite,
       long formerLinkCount) {
     return new AssistantMeSummaryResponseDTO(
         assistant.getToken(),
@@ -75,7 +76,7 @@ public class AssistantMapper {
         driver.getRating());
   }
 
-  private String photoUrl(AssistantModel assistant) {
+  private @Nullable String photoUrl(AssistantModel assistant) {
     return MediaUrl.of("/api/assistants", assistant.getToken(), "photo", assistant.getPhoto());
   }
 }

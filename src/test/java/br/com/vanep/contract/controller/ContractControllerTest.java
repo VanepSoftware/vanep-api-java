@@ -21,6 +21,7 @@ import br.com.vanep.clientdriver.enums.RelationshipStatus;
 import br.com.vanep.clientdriver.model.ClientDriverModel;
 import br.com.vanep.clientdriver.repository.ClientDriverRepository;
 import br.com.vanep.contract.enums.ContractStatus;
+import br.com.vanep.contract.model.ContractItemModel;
 import br.com.vanep.contract.model.ContractModel;
 import br.com.vanep.contract.repository.ContractRepository;
 import br.com.vanep.country.model.CountryModel;
@@ -30,27 +31,27 @@ import br.com.vanep.dependent.repository.DependentRepository;
 import br.com.vanep.driver.DriverApprovalStatus;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.schedule.dto.ScheduleSlotRequestDTO;
+import br.com.vanep.schedule.service.ScheduleService;
 import br.com.vanep.school.model.SchoolModel;
 import br.com.vanep.school.repository.SchoolRepository;
+import br.com.vanep.shared.enums.OperationShift;
+import br.com.vanep.shared.enums.RouteLeg;
 import br.com.vanep.state.model.StateModel;
 import br.com.vanep.state.repository.StateRepository;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.jayway.jsonpath.JsonPath;
 import java.math.BigDecimal;
+import java.time.DayOfWeek;
 import java.time.Instant;
-import java.util.LinkedHashMap;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
-import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.MessageSource;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
@@ -59,6 +60,7 @@ import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.WebApplicationContext;
 
 @SpringBootTest
@@ -66,11 +68,10 @@ import org.springframework.web.context.WebApplicationContext;
 @Sql(scripts = "/db/clean.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 class ContractControllerTest {
 
-  private final ObjectMapper objectMapper = new ObjectMapper();
-
   @Autowired private WebApplicationContext context;
-  @Autowired private MessageSource messages;
   @Autowired private ContractRepository contracts;
+  @Autowired private ScheduleService schedules;
+  @Autowired private TransactionTemplate transactions;
   @Autowired private ClientDriverRepository links;
   @Autowired private ClientRepository clients;
   @Autowired private DriverRepository drivers;
@@ -83,6 +84,9 @@ class ContractControllerTest {
   @Autowired private CountryRepository countries;
 
   private MockMvc mockMvc;
+  private CityModel city;
+  private SchoolModel school;
+  private AddressModel address;
   private ClientDriverModel link;
   private DependentModel lucas;
   private String mariaUid;
@@ -93,7 +97,7 @@ class ContractControllerTest {
   void setUp() {
     mockMvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
 
-    CityModel city = createCity();
+    city = createCity();
     ClientModel maria = createClient("maria@vanep.com", "11144477735");
     DriverModel carlos = createDriver("carlos@vanep.com", "52998224725");
     mariaUid = maria.getUser().getToken();
@@ -101,7 +105,9 @@ class ContractControllerTest {
     strangerUid = createClient("bruno@vanep.com", "12345678909").getUser().getToken();
 
     link = createLink(maria, carlos);
-    lucas = createDependent(maria, createSchool(city), createAddress(city));
+    school = createSchool(city);
+    address = createAddress(city);
+    lucas = createDependent(maria, school, address);
   }
 
   @Test
@@ -114,27 +120,15 @@ class ContractControllerTest {
   }
 
   @Test
-  void adminCreatesAnActiveContract() throws Exception {
+  void directCreationIsNotAllowed() throws Exception {
     mockMvc
-        .perform(postContract(createRequest(), adminJwt()))
-        .andExpect(status().isCreated())
-        .andExpect(jsonPath("$.token").isNotEmpty())
-        .andExpect(jsonPath("$.status").value("ACTIVE"))
-        .andExpect(jsonPath("$.clientDriverToken").value(link.getToken()))
-        .andExpect(jsonPath("$.installmentAmount").value(350.0))
-        .andExpect(jsonPath("$.lastInstallmentAmount").value(350.0))
-        .andExpect(jsonPath("$.items.length()").value(1))
-        .andExpect(jsonPath("$.items[0].dependentToken").value(lucas.getToken()))
-        .andExpect(jsonPath("$.items[0].pickupStreet").value("Rua A"))
-        .andExpect(jsonPath("$.items[0].monthlyAmount").doesNotExist())
-        .andExpect(jsonPath("$.items[0].slots[0].leg").value("OUTBOUND"));
-  }
-
-  @Test
-  void aClientCannotCreateAContract() throws Exception {
-    mockMvc
-        .perform(postContract(createRequest(), partyJwt(mariaUid, "CLIENT")))
-        .andExpect(status().isForbidden());
+        .perform(
+            post("/api/contracts")
+                .with(adminJwt())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"))
+        .andExpect(status().isMethodNotAllowed())
+        .andExpect(jsonPath("$.code").value("request.method_not_allowed"));
 
     assertThat(contracts.count()).isZero();
   }
@@ -274,70 +268,6 @@ class ContractControllerTest {
   }
 
   @Test
-  void rejectsACreateWithoutEndDate() throws Exception {
-    Map<String, Object> request = createRequest();
-    request.remove("endsOn");
-
-    mockMvc.perform(postContract(request, adminJwt())).andExpect(status().isBadRequest());
-
-    assertThat(contracts.count()).isZero();
-  }
-
-  @Test
-  void rejectsASlotWithoutShift() throws Exception {
-    Map<String, Object> slot = mondayOutboundSlot();
-    slot.remove("shift");
-
-    mockMvc
-        .perform(postContract(createRequest(slot), adminJwt()))
-        .andExpect(status().isBadRequest());
-  }
-
-  @ParameterizedTest
-  @CsvSource({
-    "dueDay, 31, contract.due_day.invalid",
-    "installments, 13, contract.installments.invalid",
-    "totalAmount, 0, contract.amount.invalid"
-  })
-  void rejectsAnOutOfRangeTermWithTheMessageOfItsKey(String field, int value, String key)
-      throws Exception {
-    Map<String, Object> request = createRequest();
-    request.put(field, value);
-
-    mockMvc
-        .perform(postContract(request, adminJwt()))
-        .andExpect(status().isBadRequest())
-        .andExpect(jsonPath("$.detail").value(message(key)))
-        .andExpect(jsonPath("$.field").value(field))
-        .andExpect(jsonPath("$.errors.length()").value(1))
-        .andExpect(jsonPath("$.errors[0].field").value(field))
-        .andExpect(jsonPath("$.errors[0].message").value(message(key)));
-  }
-
-  @Test
-  void rejectsATotalWithMoreThanTwoDecimalPlaces() throws Exception {
-    Map<String, Object> request = createRequest();
-    request.put("totalAmount", new BigDecimal("4200.009"));
-
-    mockMvc
-        .perform(postContract(request, adminJwt()))
-        .andExpect(status().isBadRequest())
-        .andExpect(jsonPath("$.field").value("totalAmount"))
-        .andExpect(jsonPath("$.detail").value(message("contract.amount.scale")));
-  }
-
-  @Test
-  void rejectsAnEndDateOnTheStartDate() throws Exception {
-    Map<String, Object> request = createRequest();
-    request.put("endsOn", request.get("startsOn"));
-
-    mockMvc
-        .perform(postContract(request, adminJwt()))
-        .andExpect(status().isUnprocessableContent())
-        .andExpect(jsonPath("$.detail").value(message("contract.period.invalid")));
-  }
-
-  @Test
   void responsesExposeTokensAndNoNumericIdentifier() throws Exception {
     String token = createContract();
 
@@ -364,23 +294,45 @@ class ContractControllerTest {
         .allSatisfy(body -> assertThat(body).doesNotContainPattern("\"(id|[A-Za-z]+Id)\"\\s*:"));
   }
 
-  private String createContract() throws Exception {
-    String body =
-        mockMvc
-            .perform(postContract(createRequest(), adminJwt()))
-            .andExpect(status().isCreated())
-            .andReturn()
-            .getResponse()
-            .getContentAsString();
-    return JsonPath.read(body, "$.token");
-  }
+  private String createContract() {
+    return transactions.execute(
+        status -> {
+          ContractModel contract = new ContractModel();
+          contract.setClientDriver(link);
+          contract.setStatus(ContractStatus.ACTIVE);
+          contract.setStartsOn(LocalDate.of(2027, 2, 1));
+          contract.setEndsOn(LocalDate.of(2027, 12, 15));
+          contract.setTotalAmount(new BigDecimal("4200.00"));
+          contract.setInstallments(12);
+          contract.setDueDay(5);
 
-  private MockHttpServletRequestBuilder postContract(
-      Map<String, Object> request, JwtRequestPostProcessor caller) throws Exception {
-    return post("/api/contracts")
-        .with(caller)
-        .contentType(MediaType.APPLICATION_JSON)
-        .content(objectMapper.writeValueAsString(request));
+          ContractItemModel item = new ContractItemModel();
+          item.setDependentId(lucas.getId());
+          item.setSchoolId(school.getId());
+          item.setPickupCityId(city.getId());
+          item.setPickupZipCode(address.getZipCode());
+          item.setPickupStreet(address.getStreet());
+          item.setPickupNumber(address.getNumber());
+          item.setSnapshot(
+              new ContractItemModel.Snapshot(
+                  ContractItemModel.Snapshot.CURRENT_VERSION,
+                  new ContractItemModel.Snapshot.Dependent(lucas.getName(), lucas.getBirthDate()),
+                  new ContractItemModel.Snapshot.School(school.getName()),
+                  new ContractItemModel.Snapshot.Pickup(city.getName(), city.getState().getUf())));
+          item.setSchedule(
+              schedules.create(
+                  List.of(
+                      new ScheduleSlotRequestDTO(
+                          DayOfWeek.MONDAY,
+                          RouteLeg.OUTBOUND,
+                          OperationShift.MORNING,
+                          LocalTime.of(6, 40)))));
+          contract.addItem(item);
+
+          ContractModel saved = contracts.save(contract);
+          links.updateStatusUnlessBlocked(link.getId(), RelationshipStatus.ACTIVE.name());
+          return saved.getToken();
+        });
   }
 
   private MockHttpServletRequestBuilder patchContract(
@@ -393,39 +345,6 @@ class ContractControllerTest {
 
   private MockHttpServletRequestBuilder linkContracts() {
     return get("/api/client-drivers/" + link.getToken() + "/contracts");
-  }
-
-  private Map<String, Object> createRequest() {
-    return createRequest(mondayOutboundSlot());
-  }
-
-  private Map<String, Object> createRequest(Map<String, Object> slot) {
-    Map<String, Object> item = new LinkedHashMap<>();
-    item.put("dependentToken", lucas.getToken());
-    item.put("slots", List.of(slot));
-
-    Map<String, Object> request = new LinkedHashMap<>();
-    request.put("clientDriverToken", link.getToken());
-    request.put("startsOn", "2027-02-01");
-    request.put("endsOn", "2027-12-15");
-    request.put("totalAmount", new BigDecimal("4200.00"));
-    request.put("installments", 12);
-    request.put("dueDay", 5);
-    request.put("items", List.of(item));
-    return request;
-  }
-
-  private Map<String, Object> mondayOutboundSlot() {
-    Map<String, Object> slot = new LinkedHashMap<>();
-    slot.put("weekday", "MONDAY");
-    slot.put("leg", "OUTBOUND");
-    slot.put("shift", "MORNING");
-    slot.put("pickupTime", "06:40");
-    return slot;
-  }
-
-  private String message(String key) {
-    return messages.getMessage(key, null, java.util.Locale.forLanguageTag("pt-BR"));
   }
 
   private ClientDriverModel createLink(ClientModel client, DriverModel driver) {
@@ -515,7 +434,6 @@ class ContractControllerTest {
             new SimpleGrantedAuthority("ROLE_ADMIN"),
             new SimpleGrantedAuthority("list_contracts"),
             new SimpleGrantedAuthority("show_contract"),
-            new SimpleGrantedAuthority("create_contract"),
             new SimpleGrantedAuthority("update_contract"),
             new SimpleGrantedAuthority("delete_contract"),
             new SimpleGrantedAuthority("restore_contract"));

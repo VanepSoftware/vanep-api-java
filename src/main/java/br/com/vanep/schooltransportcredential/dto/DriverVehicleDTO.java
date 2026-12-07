@@ -1,3 +1,5 @@
 package br.com.vanep.schooltransportcredential.dto;
 
-public record DriverVehicleDTO(Long driverId, Long vehicleId) {}
+import org.jspecify.annotations.Nullable;
+
+public record DriverVehicleDTO(Long driverId, @Nullable Long vehicleId) {}

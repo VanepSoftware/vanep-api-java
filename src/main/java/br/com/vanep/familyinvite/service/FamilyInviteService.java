@@ -19,6 +19,7 @@ import br.com.vanep.familyinvite.model.FamilyInviteModel;
 import br.com.vanep.familyinvite.repository.FamilyInviteRepository;
 import br.com.vanep.familymatch.model.FamilyMatchModel;
 import br.com.vanep.familymatch.service.FamilyMatchService;
+import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.unlinkedpassenger.model.UnlinkedPassengerModel;
 import br.com.vanep.unlinkedpassenger.repository.UnlinkedPassengerRepository;
 import br.com.vanep.unlinkedpassenger.service.UnlinkedPassengerService;
@@ -28,14 +29,11 @@ import br.com.vanep.user.service.UserService;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.MessageSource;
-import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class FamilyInviteService {
@@ -51,7 +49,6 @@ public class FamilyInviteService {
   private final ClientDriverService links;
   private final FamilyMatchService matchService;
   private final FamilyInviteCodeGenerator codeGenerator;
-  private final MessageSource messages;
   private final String inviteBaseUrl;
 
   public FamilyInviteService(
@@ -66,7 +63,6 @@ public class FamilyInviteService {
       ClientDriverService links,
       FamilyMatchService matchService,
       FamilyInviteCodeGenerator codeGenerator,
-      MessageSource messages,
       @Value("${vanep.app.invite-base-url}") String inviteBaseUrl) {
     this.invites = invites;
     this.passengers = passengers;
@@ -79,7 +75,6 @@ public class FamilyInviteService {
     this.links = links;
     this.matchService = matchService;
     this.codeGenerator = codeGenerator;
-    this.messages = messages;
     this.inviteBaseUrl = inviteBaseUrl;
   }
 
@@ -88,7 +83,7 @@ public class FamilyInviteService {
     UnlinkedPassengerModel passenger =
         passengerService.requireOwnPassenger(callerUid, passengerToken);
     if (passenger.getDependentId() != null) {
-      throw conflict("family_invite.already_linked");
+      throw ApiProblemException.conflict("family_invite.already_linked");
     }
     FamilyInviteModel invite =
         invites
@@ -135,7 +130,7 @@ public class FamilyInviteService {
     ClientDriverModel link =
         writeOrConflict(() -> links.findOrCreate(client, driver, LinkOrigin.DRIVER_INVITE));
     if (link.getStatus() == RelationshipStatus.BLOCKED) {
-      throw conflict("family_invite.link_blocked");
+      throw ApiProblemException.conflict("family_invite.link_blocked");
     }
     Optional<FamilyMatchModel> match =
         writeOrConflict(() -> matchService.suggestMatch(invite, dependent));
@@ -149,11 +144,11 @@ public class FamilyInviteService {
     try {
       return write.get();
     } catch (DataIntegrityViolationException concurrentWrite) {
-      throw conflict("family_invite.concurrent_request");
+      throw ApiProblemException.conflict("family_invite.concurrent_request");
     }
   }
 
-  FamilyInviteModel newInvite(Long driverId, Long passengerId) {
+  FamilyInviteModel newInvite(Long driverId, @Nullable Long passengerId) {
     FamilyInviteModel invite = new FamilyInviteModel();
     invite.setDriverId(driverId);
     invite.setUnlinkedPassengerId(passengerId);
@@ -178,7 +173,7 @@ public class FamilyInviteService {
     return inviteBaseUrl.endsWith("/") ? inviteBaseUrl + code : inviteBaseUrl + "/" + code;
   }
 
-  static String firstNameOf(String name) {
+  static @Nullable String firstNameOf(@Nullable String name) {
     if (name == null || name.isBlank()) {
       return null;
     }
@@ -188,46 +183,26 @@ public class FamilyInviteService {
   FamilyInviteModel requireInvite(String code) {
     return invites
         .findByCode(code)
-        .orElseThrow(
-            () ->
-                new ResponseStatusException(
-                    HttpStatus.NOT_FOUND, message("family_invite.not_found")));
+        .orElseThrow(() -> ApiProblemException.notFound("family_invite.not_found"));
   }
 
   DriverModel requireDriverOf(FamilyInviteModel invite) {
     return drivers
         .findById(invite.getDriverId())
-        .orElseThrow(
-            () ->
-                new ResponseStatusException(
-                    HttpStatus.NOT_FOUND, message("family_invite.not_found")));
+        .orElseThrow(() -> ApiProblemException.notFound("family_invite.not_found"));
   }
 
   ClientModel requireCallerClient(String callerUid) {
     UserModel caller = users.requireByTokenAndType(callerUid, UserType.CLIENT);
     return clients
         .findByUserId(caller.getId())
-        .orElseThrow(
-            () ->
-                new ResponseStatusException(
-                    HttpStatus.NOT_FOUND, message("client.profile.not_found")));
+        .orElseThrow(() -> ApiProblemException.notFound("client.profile.not_found"));
   }
 
   DependentModel requireOwnDependent(ClientModel client, String dependentToken) {
     return dependents
         .findByToken(dependentToken)
         .filter(dependent -> dependent.getClientId().equals(client.getId()))
-        .orElseThrow(
-            () ->
-                new ResponseStatusException(
-                    HttpStatus.NOT_FOUND, message("family_invite.dependent.not_found")));
-  }
-
-  ResponseStatusException conflict(String key) {
-    return new ResponseStatusException(HttpStatus.CONFLICT, message(key));
-  }
-
-  String message(String key) {
-    return messages.getMessage(key, null, LocaleContextHolder.getLocale());
+        .orElseThrow(() -> ApiProblemException.notFound("family_invite.dependent.not_found"));
   }
 }

@@ -2,6 +2,7 @@ package br.com.vanep.auth.dto;
 
 import br.com.vanep.auth.validation.StrongPassword;
 import br.com.vanep.shared.validation.Cpf;
+import br.com.vanep.shared.validation.NoPlusEmail;
 import br.com.vanep.user.enums.Gender;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Email;
@@ -21,6 +22,7 @@ public class AccountSignupRequestDTO {
 
   @NotBlank(message = "{auth.signup.email.required}")
   @Email(message = "{auth.signup.email.invalid}")
+  @NoPlusEmail
   private String email;
 
   @NotBlank(message = "{auth.signup.password.required}")

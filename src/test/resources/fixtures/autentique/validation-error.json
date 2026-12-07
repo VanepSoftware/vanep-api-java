@@ -1,0 +1,30 @@
+{
+  "errors": [
+    {
+      "message": "validation",
+      "extensions": {
+        "category": "validation",
+        "validation": {
+          "signers.0.email": [
+            "format_is_invalid"
+          ],
+          "signers.1.email": [
+            "format_is_invalid"
+          ]
+        }
+      },
+      "locations": [
+        {
+          "line": 2,
+          "column": 3
+        }
+      ],
+      "path": [
+        "createDocument"
+      ]
+    }
+  ],
+  "data": {
+    "createDocument": null
+  }
+}

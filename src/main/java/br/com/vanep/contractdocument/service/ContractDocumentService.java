@@ -4,6 +4,7 @@ import br.com.vanep.address.model.AddressModel;
 import br.com.vanep.address.repository.AddressRepository;
 import br.com.vanep.clientdriver.model.ClientDriverModel;
 import br.com.vanep.contract.dto.ContractGenerationRequestDTO;
+import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contract.model.ContractModel;
 import br.com.vanep.contract.repository.ContractRepository;
 import br.com.vanep.contractdocument.dto.ContractDocumentResponseDTO;
@@ -38,6 +39,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -119,6 +121,25 @@ public class ContractDocumentService {
         pdfFileNameOf(document.getTermsSnapshot()));
   }
 
+  @Transactional(readOnly = true)
+  public ContractPdfDTO findSignedPdf(String contractToken) {
+    ContractModel contract =
+        contracts
+            .findByToken(contractToken)
+            .orElseThrow(() -> ApiProblemException.notFound("contract.not_found"));
+    ContractDocumentModel document =
+        documents
+            .findByContractId(contract.getId())
+            .orElseThrow(() -> ApiProblemException.notFound("contract.document.not_found"));
+    if (contract.getStatus() == ContractStatus.CANCELLED
+        || document.getSignedPdfMediaId() == null) {
+      throw ApiProblemException.conflict("contract.signature.not_signed");
+    }
+    return new ContractPdfDTO(
+        mediaFiles.requireById(document.getSignedPdfMediaId()),
+        pdfFileNameOf(document.getTermsSnapshot()).replaceFirst("\\.pdf$", "-assinado.pdf"));
+  }
+
   // A name the family recognizes and any phone opens: contrato-maria-silva-carlos-ribeiro-2027.pdf
   static String pdfFileNameOf(TermsSnapshot snapshot) {
     return "contrato-%s-%s-%d.pdf"
@@ -191,24 +212,12 @@ public class ContractDocumentService {
   }
 
   @Transactional(readOnly = true)
-  public Map<Long, ContractDocumentResponseDTO> findResponsesByContractIdIn(
-      Collection<Long> contractIds) {
+  public Map<Long, ContractDocumentModel> findByContractIdIn(Collection<Long> contractIds) {
     if (contractIds.isEmpty()) {
       return Map.of();
     }
     return documents.findByContractIdIn(contractIds).stream()
-        .collect(
-            Collectors.toMap(
-                document -> document.getContractId(), document -> toResponse(document)));
-  }
-
-  ContractDocumentResponseDTO toResponse(ContractDocumentModel document) {
-    return new ContractDocumentResponseDTO(
-        document.getStatus(),
-        document.getTemplate().getContractType(),
-        document.getTemplate().getVersion(),
-        document.getStatus() == ContractDocumentStatus.READY ? document.getPdfSha256() : null,
-        document.getTermsSnapshot().generatedAt());
+        .collect(Collectors.toMap(document -> document.getContractId(), document -> document));
   }
 
   JobModel replayOrEnqueue(String renderJobToken, String contractToken) {
@@ -264,7 +273,7 @@ public class ContractDocumentService {
     return address;
   }
 
-  String approvedCnhCategoryOf(DriverModel driver) {
+  @Nullable String approvedCnhCategoryOf(DriverModel driver) {
     return cnhs.findByDriverIdAndSupersededAtIsNull(driver.getId()).stream()
         .filter(cnh -> cnh.getReview().getStatus() == DocumentStatus.APPROVED)
         .map(cnh -> cnh.getCategory())

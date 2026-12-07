@@ -9,6 +9,7 @@ import jakarta.validation.constraints.NotNull;
 import java.time.LocalDate;
 import lombok.Getter;
 import lombok.Setter;
+import org.jspecify.annotations.Nullable;
 
 /** Name and e-mail are not accepted here: both come from the ticket, which came from Google. */
 @Getter
@@ -25,7 +26,7 @@ public class GoogleSignupCompleteRequestDTO implements SignupCompletionFields {
   @Cpf
   private String document;
 
-  private String phone;
+  private @Nullable String phone;
 
   private LocalDate birthDate;
 

@@ -3,6 +3,8 @@ package br.com.vanep.media.enums;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 class MediaSlotTest {
 
@@ -20,13 +22,21 @@ class MediaSlotTest {
     assertThat(MediaSlot.DRIVER_CNH_FILE.allows("application/pdf")).isTrue();
   }
 
+  @ParameterizedTest
+  @EnumSource(names = {"CONTRACT_PDF", "CONTRACT_SIGNED_PDF", "CONTRACT_PADES_PDF"})
+  void theContractSlotsTakeOnlyPrivatePdfs(MediaSlot slot) {
+    assertThat(slot.allows("application/pdf")).isTrue();
+    assertThat(slot.allows("image/png")).isFalse();
+    assertThat(slot.allowedMimeTypes()).containsExactly("application/pdf");
+    assertThat(slot.visibility()).isEqualTo(MediaVisibility.PRIVATE);
+    assertThat(slot.isDocument()).isTrue();
+    assertThat(slot.ownerFolder()).isEqualTo("contract");
+  }
+
   @Test
-  void theContractSlotTakesOnlyPrivatePdfs() {
-    assertThat(MediaSlot.CONTRACT_PDF.allows("application/pdf")).isTrue();
-    assertThat(MediaSlot.CONTRACT_PDF.allows("image/png")).isFalse();
-    assertThat(MediaSlot.CONTRACT_PDF.allowedMimeTypes()).containsExactly("application/pdf");
-    assertThat(MediaSlot.CONTRACT_PDF.visibility()).isEqualTo(MediaVisibility.PRIVATE);
-    assertThat(MediaSlot.CONTRACT_PDF.isDocument()).isTrue();
+  void theSignedContractFilesHaveTheirOwnFolders() {
+    assertThat(MediaSlot.CONTRACT_SIGNED_PDF.slotFolder()).isEqualTo("signed");
+    assertThat(MediaSlot.CONTRACT_PADES_PDF.slotFolder()).isEqualTo("pades");
   }
 
   @Test
