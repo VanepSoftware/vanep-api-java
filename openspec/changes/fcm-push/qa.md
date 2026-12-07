@@ -21,21 +21,39 @@ The run wipes `notification`, `device_token`, `conversation` and `conversation_m
 docker run -d --rm --name vanep-van18-qa-db -e POSTGRES_USER=vanep -e POSTGRES_PASSWORD=vanep \
   -e POSTGRES_DB=vanep -p 127.0.0.1:5436:5432 postgres:17-alpine
 
-# 2. The API from the branch, on 8083, with the seed on
+# 2. Only for "push enabled, FCM unreachable": a service account with a fresh RSA key whose token
+#    endpoint does not exist, so every send fails and nothing leaves the host
+CREDENTIALS=/tmp/vanep-van18-service-account.json
+key=$(openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 2>/dev/null | awk '{printf "%s\\n", $0}')
+cat >"$CREDENTIALS" <<JSON
+{
+  "type": "service_account",
+  "project_id": "vanep-qa",
+  "private_key_id": "qa",
+  "private_key": "$key",
+  "client_email": "push@vanep-qa.iam.gserviceaccount.com",
+  "client_id": "1",
+  "token_uri": "http://localhost:1/token"
+}
+JSON
+
+# 3. The API from the branch, on 8083, with the seed on. FIREBASE_CREDENTIALS_PATH is empty for
+#    "push disabled" and "$CREDENTIALS" for "push enabled, FCM unreachable"
 ./mvnw -DskipTests package
 set -a; . ./.env; set +a
 SPRING_PROFILES_ACTIVE=local SERVER_PORT=8083 POSTGRES_PORT=5436 POSTGRES_USER=vanep \
-  POSTGRES_PASSWORD=vanep POSTGRES_DB=vanep VANEP_MAIL_ENABLED=false VANEP_SEED_ENABLED=true \
-  VANEP_OAUTH_ISSUER= MEDIA_STORAGE_ROOT=/tmp/vanep-van18-media \
+  POSTGRES_PASSWORD=vanep POSTGRES_DB=vanep VANEP_MAIL_ENABLED=false VANEP_SIGNATURE_ENABLED=false \
+  VANEP_SEED_ENABLED=true VANEP_OAUTH_ISSUER= MEDIA_STORAGE_ROOT=/tmp/vanep-van18-media \
   FIREBASE_CREDENTIALS_PATH= java -jar target/vanep-0.0.1-SNAPSHOT.jar
 
-# 3. Run the scenarios below with curl and jq
+# 4. Run the scenarios below with curl and jq, once the log shows "Seed: trips created"
 
-# 4. Clean up
+# 5. Clean up: stop the API, then
 docker stop vanep-van18-qa-db
+rm -f "$CREDENTIALS"
 ```
 
-The run has two modes, each on a fresh database. **Push disabled:** `FIREBASE_CREDENTIALS_PATH` empty, and the app must still boot. **Push enabled, FCM unreachable:** `FIREBASE_CREDENTIALS_PATH` points to a generated service account whose `token_uri` is `http://localhost:1/token`, so every send fails without leaving the host.
+The run has two modes, each on a fresh database (steps 1 to 5 once per mode). **Push disabled:** `FIREBASE_CREDENTIALS_PATH` empty, and the app must still boot. **Push enabled, FCM unreachable:** `FIREBASE_CREDENTIALS_PATH` points to the service account of step 2.
 
 It needs curl, jq, docker and openssl.
 

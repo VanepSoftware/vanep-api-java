@@ -25,31 +25,56 @@ Google Places is replaced by a local Places stub, which serves the recorded fixt
 docker run -d --rm --name vanep-srp-qa-db -e POSTGRES_USER=vanep -e POSTGRES_PASSWORD=vanep \
   -e POSTGRES_DB=vanep -p 127.0.0.1:5433:5432 postgres:17-alpine
 
-# 2. The Places stub
-#    Any local HTTP server on 18090 that answers with those fixtures
+# 2. The Places stub, from the repository root: GET /v1/places/<name> answers
+#    src/test/resources/fixtures/places/<name>.json, anything else 404
+python3 -I - 18090 <<'PY' &
+import pathlib, re, sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+FIXTURES = pathlib.Path("src/test/resources/fixtures/places").resolve()
+class Stub(BaseHTTPRequestHandler):
+    def do_GET(self):
+        match = re.match(r"^/v1/places/([A-Za-z0-9_-]+)(\?.*)?$", self.path)
+        fixture = FIXTURES / f"{match.group(1)}.json" if match else None
+        found = fixture is not None and fixture.is_file()
+        body = fixture.read_bytes() if found else b'{"error": {"code": 404, "status": "NOT_FOUND"}}'
+        self.send_response(200 if found else 404)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+    def log_message(self, *args):
+        pass
+ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), Stub).serve_forever()
+PY
 
 # 3. The API from the branch, on 8081, with the seed on (clients, approved drivers, password "password")
 ./mvnw -DskipTests package
 set -a; . ./.env; set +a
-SPRING_PROFILES_ACTIVE=local SERVER_PORT=8081 POSTGRES_PORT=5433 POSTGRES_USER=vanep \
-  POSTGRES_PASSWORD=vanep POSTGRES_DB=vanep VANEP_MAIL_ENABLED=false VANEP_SEED_ENABLED=true \
-  EXPIRY_SWEEP_ENABLED=false VANEP_OAUTH_ISSUER= GOOGLE_PLACES_BASE_URL=http://127.0.0.1:18090 GOOGLE_PLACES_API_KEY=qa-fake-key \
-  java -Duser.timezone=Etc/GMT+12 -jar target/vanep-0.0.1-SNAPSHOT.jar
+API_ENV="SPRING_PROFILES_ACTIVE=local SERVER_PORT=8081 POSTGRES_PORT=5433 POSTGRES_USER=vanep
+  POSTGRES_PASSWORD=vanep POSTGRES_DB=vanep VANEP_MAIL_ENABLED=false VANEP_SEED_ENABLED=true
+  VANEP_OAUTH_ISSUER= GOOGLE_PLACES_BASE_URL=http://127.0.0.1:18090 GOOGLE_PLACES_API_KEY=qa-fake-key"
+env $API_ENV EXPIRY_SWEEP_ENABLED=false java -Duser.timezone=Etc/GMT+12 -jar target/vanep-0.0.1-SNAPSHOT.jar
 #    The JVM zone must give a date other than Brasília's, as the UTC container does from 21h:
 #    Etc/GMT+12 before 9h in Brasília, Pacific/Kiritimati from 7h. U9, B13, TZ1 and TZ2 then fail
 #    unless the validator compares with Brasília's today.
 
 # 4. Run the scenarios below (needs curl, jq and docker), once the seed log shows both the cities and the trips
 
-# 5. The sweep, on a new throwaway database (steps 1 to 3 again), with the API started with
-#    EXPIRY_SWEEP_BATCH_SIZE=2 instead of EXPIRY_SWEEP_ENABLED=false; it takes about three minutes
+# 5. "Expiry sweep": stop the API, steps 1 and 3 again on a new throwaway database,
+#    with the sweep on in batches of 2; it takes about three minutes
+docker stop vanep-srp-qa-db   # then step 1 again
+env $API_ENV EXPIRY_SWEEP_BATCH_SIZE=2 java -Duser.timezone=Etc/GMT+12 -jar target/vanep-0.0.1-SNAPSHOT.jar
 
-# 6. The e-mails, on a new throwaway database (steps 1 to 3 again), with the API started without
-#    EXPIRY_SWEEP_ENABLED=false and its output sent to a file (java -jar ... > app.log 2>&1)
+# 6. "Negotiation e-mails": the same, with the sweep at its default and the API output in app.log
+docker stop vanep-srp-qa-db   # then step 1 again
+env $API_ENV java -Duser.timezone=Etc/GMT+12 -jar target/vanep-0.0.1-SNAPSHOT.jar > app.log 2>&1
 
-# 7. The conversation opened by the request, on a new throwaway database (steps 1 to 3 again)
+# 7. "Conversation opened by the request": the same, with the API of step 3
+docker stop vanep-srp-qa-db   # then step 1 again
+env $API_ENV EXPIRY_SWEEP_ENABLED=false java -Duser.timezone=Etc/GMT+12 -jar target/vanep-0.0.1-SNAPSHOT.jar
 
-# 8. Clean up
+# 8. Clean up: stop the API, the stub and the database
+kill %1
 docker stop vanep-srp-qa-db
 ```
 
