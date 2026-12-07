@@ -45,6 +45,7 @@ import org.openapitools.jackson.nullable.JsonNullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
@@ -73,12 +74,14 @@ class DriverStudentControllerTest {
   @Autowired private TransactionTemplate transactions;
   @Autowired private DriverStudentService service;
   @Autowired private EntityManagerFactory entityManagerFactory;
+  @Autowired private JdbcTemplate jdbc;
 
   private MockMvc mockMvc;
   private CityModel city;
   private SchoolModel school;
   private DriverModel carlos;
   private String carlosUid;
+  private String carlosVan;
   private ClientModel maria;
   private DependentModel bruno;
 
@@ -89,6 +92,7 @@ class DriverStudentControllerTest {
     school = fixtures.createSchool(city, "Colégio Horizonte");
     carlos = fixtures.createDriver("Carlos Pereira", "carlos@vanep.com", "52998224725");
     carlosUid = carlos.getUser().getToken();
+    carlosVan = fixtures.createVehicle(carlos, "VVV0V00").getToken();
     maria = fixtures.createClient("Maria Costa", "maria@vanep.com", "12345678909");
     bruno = fixtures.createDependent(maria, "Bruno Costa", school, city, null);
   }
@@ -96,8 +100,8 @@ class DriverStudentControllerTest {
   @Test
   void listsContractedAndUnlinkedStudentsTogetherByName() throws Exception {
     createActiveContract(bruno);
-    createPassenger("Laura Mendes", null);
-    createPassenger("Ana Lima", null);
+    createPassenger("Laura Mendes", carlosVan);
+    createPassenger("Ana Lima", carlosVan);
 
     mockMvc
         .perform(get(STUDENTS).with(as(carlosUid)))
@@ -118,8 +122,8 @@ class DriverStudentControllerTest {
 
   @Test
   void eachFamilyStatusFollowsTheInviteAndTheMatch() throws Exception {
-    String invited = createPassenger("Sofia Lima", null);
-    String joined = createPassenger("Bruno", null);
+    String invited = createPassenger("Sofia Lima", carlosVan);
+    String joined = createPassenger("Bruno", carlosVan);
     mockMvc
         .perform(post(PASSENGERS + "/" + invited + "/invite").with(as(carlosUid)))
         .andExpect(status().isOk());
@@ -156,7 +160,7 @@ class DriverStudentControllerTest {
     VehicleModel vanB = fixtures.createVehicle(carlos, "BBB2B22");
     createPassenger("Ana", vanA.getToken());
     createPassenger("Bia", vanB.getToken());
-    createPassenger("Caio", null);
+    leaveWithoutAVan(createPassenger("Caio", vanB.getToken()));
 
     mockMvc
         .perform(get(STUDENTS).param("vehicleToken", vanA.getToken()).with(as(carlosUid)))
@@ -202,12 +206,12 @@ class DriverStudentControllerTest {
   void theListIssuesTheSameNumberOfStatementsWhateverTheNumberOfStudents() throws Exception {
     SqlStatementCounter counter = new SqlStatementCounter(entityManagerFactory);
     createActiveContract(bruno);
-    String first = createPassenger("Ana", null);
+    String first = createPassenger("Ana", carlosVan);
     mockMvc.perform(post(PASSENGERS + "/" + first + "/invite").with(as(carlosUid)));
     long withFew = counter.countStatements(() -> service.findMyStudents(carlosUid, null));
 
     for (String name : List.of("Bia", "Caio", "Davi", "Eva", "Fabio")) {
-      String passenger = createPassenger(name, null);
+      String passenger = createPassenger(name, carlosVan);
       mockMvc.perform(post(PASSENGERS + "/" + passenger + "/invite").with(as(carlosUid)));
     }
     long withMany = counter.countStatements(() -> service.findMyStudents(carlosUid, null));
@@ -217,7 +221,7 @@ class DriverStudentControllerTest {
 
   @Test
   void anActiveContractForTheMergedDependentDoesNotDuplicateTheStudent() throws Exception {
-    String passenger = createPassenger("Bruno", null);
+    String passenger = createPassenger("Bruno", carlosVan);
     String code = inviteCode(passenger);
     mockMvc
         .perform(
@@ -305,6 +309,11 @@ class DriverStudentControllerTest {
             .getResponse()
             .getContentAsString();
     return objectMapper.readTree(body).get("token").asText();
+  }
+
+  // A row from before the van became required.
+  private void leaveWithoutAVan(String passenger) {
+    jdbc.update("update unlinked_passenger set vehicle_id = null where token = ?", passenger);
   }
 
   private String inviteCode(String passenger) throws Exception {

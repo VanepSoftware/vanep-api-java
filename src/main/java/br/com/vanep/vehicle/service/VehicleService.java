@@ -1,5 +1,7 @@
 package br.com.vanep.vehicle.service;
 
+import br.com.vanep.contract.enums.ContractStatus;
+import br.com.vanep.contract.repository.ContractRepository;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.shared.error.ApiProblemException;
@@ -25,6 +27,7 @@ public class VehicleService {
 
   private final VehicleRepository vehicleRepository;
   private final UnlinkedPassengerRepository unlinkedPassengers;
+  private final ContractRepository contracts;
   private final DriverRepository driverRepository;
   private final UserRepository userRepository;
   private final UserService userService;
@@ -33,12 +36,14 @@ public class VehicleService {
   public VehicleService(
       VehicleRepository vehicleRepository,
       UnlinkedPassengerRepository unlinkedPassengers,
+      ContractRepository contracts,
       DriverRepository driverRepository,
       UserRepository userRepository,
       UserService userService,
       VehicleMapper mapper) {
     this.vehicleRepository = vehicleRepository;
     this.unlinkedPassengers = unlinkedPassengers;
+    this.contracts = contracts;
     this.driverRepository = driverRepository;
     this.userRepository = userRepository;
     this.userService = userService;
@@ -153,7 +158,11 @@ public class VehicleService {
   public void delete(String token) {
     VehicleModel vehicle = requireByToken(token);
     driverRepository.lockById(vehicle.getDriver().getId());
-    unlinkedPassengers.clearVehicleId(vehicle.getId());
+    // Students and contracts must always point at a van, so one still in use cannot go.
+    if (unlinkedPassengers.existsByVehicleId(vehicle.getId())
+        || contracts.existsByVehicleIdAndStatusIn(vehicle.getId(), ContractStatus.IN_PROGRESS)) {
+      throw ApiProblemException.conflict("vehicle.in_use");
+    }
     vehicleRepository.delete(vehicle);
   }
 
