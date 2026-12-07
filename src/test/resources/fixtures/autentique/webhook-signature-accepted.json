@@ -1,0 +1,32 @@
+{
+  "id": "webhook-1",
+  "object": "webhook",
+  "name": "Vanep",
+  "format": "json",
+  "url": "https://example.com/api/webhooks/autentique",
+  "event": {
+    "id": "event-accepted",
+    "object": "event",
+    "organization": 1,
+    "type": "signature.accepted",
+    "data": {
+      "object": "signature",
+      "public_id": "client-signature-id",
+      "document": "fake-document-1",
+      "user": {
+        "name": "Ana Souza",
+        "cpf": "11144477735",
+        "birthday": "1990-01-01"
+      },
+      "signed": {
+        "ip": "203.0.113.7",
+        "geolocation": {
+          "city": "Curitiba"
+        },
+        "created_at": "2026-12-04T05:56:02.000000Z"
+      }
+    },
+    "previous_attributes": {},
+    "created_at": "2026-12-04T05:56:02.000000Z"
+  }
+}

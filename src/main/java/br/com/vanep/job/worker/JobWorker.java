@@ -116,6 +116,10 @@ public class JobWorker {
 
   <T> void perform(JobHandler<T> handler, JobModel job) {
     T payload = jobs.readPayload(job, handler.payloadType());
-    transaction.executeWithoutResult(status -> handler.perform(payload));
+    if (handler.transactional()) {
+      transaction.executeWithoutResult(status -> handler.perform(payload));
+    } else {
+      handler.perform(payload);
+    }
   }
 }

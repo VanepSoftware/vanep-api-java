@@ -8,19 +8,17 @@ import br.com.vanep.media.enums.MediaVisibility;
 import br.com.vanep.media.model.MediaFileModel;
 import br.com.vanep.media.repository.MediaFileRepository;
 import br.com.vanep.media.storage.StorageService;
+import br.com.vanep.shared.error.ApiProblemException;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.MessageSource;
-import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.server.ResponseStatusException;
 
 @SpringBootTest
 @ActiveProfiles("test")
@@ -33,7 +31,6 @@ class MediaFileServiceRollbackTest {
   @Autowired private MediaFileRepository repository;
   @Autowired private StorageService storage;
   @Autowired private TransactionTemplate transactions;
-  @Autowired private MessageSource messages;
 
   @Test
   void aCommittedContractPdfKeepsItsFileAndRow() {
@@ -94,13 +91,10 @@ class MediaFileServiceRollbackTest {
 
     assertThatThrownBy(() -> media.store(MediaSlot.CONTRACT_PDF, "contract-token", png, "x.png"))
         .isInstanceOfSatisfying(
-            ResponseStatusException.class,
+            ApiProblemException.class,
             error -> {
               assertThat(error.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-              assertThat(error.getReason())
-                  .isEqualTo(
-                      messages.getMessage(
-                          "media.mime.not_allowed", null, LocaleContextHolder.getLocale()));
+              assertThat(error.getCode()).isEqualTo("media.mime.not_allowed");
             });
   }
 }

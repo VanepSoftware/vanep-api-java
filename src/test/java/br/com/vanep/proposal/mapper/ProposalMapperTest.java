@@ -8,7 +8,6 @@ import br.com.vanep.proposal.enums.ProposalStatus;
 import br.com.vanep.proposal.repository.ProposalRepository;
 import br.com.vanep.schedule.mapper.ScheduleMapper;
 import br.com.vanep.schooltransportcredential.enums.CredentialRequirement;
-import br.com.vanep.servicerequest.mapper.ServiceRequestMapper;
 import br.com.vanep.shared.mapper.InstallmentMapper;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -22,7 +21,7 @@ class ProposalMapperTest {
   private static final LocalDate STARTS_ON = LocalDate.of(2027, 2, 1);
 
   private final ProposalMapper mapper =
-      new ProposalMapper(new ScheduleMapper(), new ServiceRequestMapper(), new InstallmentMapper());
+      new ProposalMapper(new ScheduleMapper(), new InstallmentMapper());
 
   @Test
   void theSummaryCarriesTheTermsTheListShows() {

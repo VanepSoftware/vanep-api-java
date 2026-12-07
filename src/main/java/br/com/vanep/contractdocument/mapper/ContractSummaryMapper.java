@@ -8,6 +8,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Component;
@@ -63,7 +64,7 @@ public class ContractSummaryMapper {
   }
 
   ContractSummaryResponseDTO.Clause clause(
-      int version, ContractSummaryClause key, String menuOption) {
+      int version, ContractSummaryClause key, @Nullable String menuOption) {
     String prefix =
         "contract.summary.v%d.%s".formatted(version, key.name().toLowerCase(Locale.ROOT));
     String textKey = menuOption == null ? prefix + ".text" : prefix + "." + menuOption + ".text";

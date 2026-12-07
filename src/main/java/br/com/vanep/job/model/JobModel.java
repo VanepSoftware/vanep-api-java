@@ -20,6 +20,7 @@ import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
+import org.jspecify.annotations.Nullable;
 
 @Entity
 @Table(name = "jobs")
@@ -57,10 +58,10 @@ public class JobModel {
   private Instant runAt;
 
   @Column(name = "locked_at")
-  private Instant lockedAt;
+  private @Nullable Instant lockedAt;
 
   @Column(name = "locked_by", length = 128)
-  private String lockedBy;
+  private @Nullable String lockedBy;
 
   @Column(name = "last_error", columnDefinition = "text")
   private String lastError;

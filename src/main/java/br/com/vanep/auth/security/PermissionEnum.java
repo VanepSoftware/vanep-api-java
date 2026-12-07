@@ -101,7 +101,6 @@ public enum PermissionEnum {
   LIST_CLIENT_CONVERSATIONS("list_client_conversations"),
   LIST_CONTRACTS("list_contracts"),
   SHOW_CONTRACT("show_contract"),
-  CREATE_CONTRACT("create_contract"),
   UPDATE_CONTRACT("update_contract"),
   DELETE_CONTRACT("delete_contract"),
   RESTORE_CONTRACT("restore_contract");

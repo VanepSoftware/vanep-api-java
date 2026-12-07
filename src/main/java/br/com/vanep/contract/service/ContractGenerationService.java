@@ -13,6 +13,7 @@ import br.com.vanep.dependent.repository.DependentRepository;
 import br.com.vanep.shared.error.ApiProblemException;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -55,7 +56,8 @@ public class ContractGenerationService {
     Map<Long, DependentModel> locked = lockDependents(request.items());
     for (ContractGenerationRequestDTO.Item requested : request.items()) {
       ContractItemModel item =
-          contractService.buildItem(link, locked.get(requested.dependentId()), requested.slots());
+          contractService.buildItem(
+              link, Objects.requireNonNull(locked.get(requested.dependentId())), requested.slots());
       if (contractService.collidesWithSignedContract(item)) {
         throw ApiProblemException.conflict("proposal.accept.slot_taken");
       }

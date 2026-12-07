@@ -1,16 +1,30 @@
 package br.com.vanep.contractdocument.repository;
 
+import br.com.vanep.contractdocument.enums.ContractCancelReason;
+import br.com.vanep.contractdocument.enums.ContractRefusalReason;
 import br.com.vanep.contractdocument.model.ContractDocumentModel;
+import br.com.vanep.signature.enums.SignatureProvider;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface ContractDocumentRepository extends JpaRepository<ContractDocumentModel, Long> {
+  String LAST_SIGNATURE_NEWS =
+      """
+      greatest(
+        document.signatureSentAt,
+        coalesce(document.signatureClientSignedAt, document.signatureSentAt),
+        coalesce(document.signatureDriverSignedAt, document.signatureSentAt),
+        coalesce(document.signatureLastReconciledAt, document.signatureSentAt))
+      """;
+
   @Query(
       """
       select document from ContractDocumentModel document
@@ -67,4 +81,191 @@ public interface ContractDocumentRepository extends JpaRepository<ContractDocume
         and document.status = br.com.vanep.contractdocument.enums.ContractDocumentStatus.FAILED
       """)
   int markPending(Long id, String renderJobToken);
+
+  Optional<ContractDocumentModel> findBySignatureProviderDocumentId(String providerDocumentId);
+
+  @Query(
+      value =
+          """
+          SELECT * FROM contract_document
+          WHERE signature_provider_document_id = :providerDocumentId
+          FOR UPDATE
+          """,
+      nativeQuery = true)
+  Optional<ContractDocumentModel> lockBySignatureProviderDocumentId(String providerDocumentId);
+
+  // Overdue turns and contracts without recent news share one limit, oldest news first, because
+  // each one costs a call to the provider.
+  @Query(
+      """
+      select document from ContractDocumentModel document
+      join ContractModel contract on contract.id = document.contractId
+      where document.signatureSentAt is not null
+        and document.signatureFinishedAt is null
+        and document.cancelReason is null
+        and contract.status = br.com.vanep.contract.enums.ContractStatus.AWAITING_SIGNATURES
+        and (document.signatureDocumentMissingAt is null
+          or document.signatureDocumentMissingAt < :staleCutoff)
+        and (
+          (document.signatureClientSignedAt is null
+            and document.signatureSentAt < :deadlineCutoff
+            and (document.signatureLastReconciledAt is null
+              or document.signatureLastReconciledAt < timestampadd(SECOND, :deadlineSeconds, document.signatureSentAt)))
+          or (document.signatureDriverSignedAt is null
+            and document.signatureClientSignedAt < :deadlineCutoff
+            and (document.signatureLastReconciledAt is null
+              or document.signatureLastReconciledAt < timestampadd(SECOND, :deadlineSeconds, document.signatureClientSignedAt)))
+      """
+          + " or "
+          + LAST_SIGNATURE_NEWS
+          + " < :staleCutoff) order by "
+          + LAST_SIGNATURE_NEWS
+          + ", document.id")
+  List<ContractDocumentModel> findDueForSignatureSweep(
+      Instant deadlineCutoff, long deadlineSeconds, Instant staleCutoff, Limit limit);
+
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(
+      """
+      update ContractDocumentModel document
+      set document.signatureSendJobToken = :sendJobToken,
+        document.signatureSendFailureCode = null,
+        document.signatureSendFailedAt = null
+      where document.id = :id
+        and document.signatureProviderDocumentId is null
+        and document.cancelReason is null
+      """)
+  int markSendRequested(Long id, String sendJobToken);
+
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(
+      """
+      update ContractDocumentModel document
+      set document.signatureProvider = :provider,
+        document.signatureProviderDocumentId = :providerDocumentId,
+        document.signatureSandbox = :sandbox,
+        document.signatureClientSignatureId = :clientSignatureId,
+        document.signatureDriverSignatureId = :driverSignatureId,
+        document.signatureClientUrl = :clientUrl,
+        document.signatureDriverUrl = :driverUrl,
+        document.signatureSentAt = :sentAt,
+        document.signatureSendFailureCode = null,
+        document.signatureSendFailedAt = null
+      where document.id = :id
+        and document.signatureProviderDocumentId is null
+        and document.cancelReason is null
+      """)
+  int markSent(
+      Long id,
+      SignatureProvider provider,
+      String providerDocumentId,
+      boolean sandbox,
+      String clientSignatureId,
+      String driverSignatureId,
+      String clientUrl,
+      String driverUrl,
+      Instant sentAt);
+
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(
+      """
+      update ContractDocumentModel document
+      set document.signatureClientSignedAt = :signedAt
+      where document.id = :id
+        and document.signatureSentAt is not null
+        and document.signatureClientSignedAt is null
+        and document.cancelReason is null
+      """)
+  int markClientSigned(Long id, Instant signedAt);
+
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(
+      """
+      update ContractDocumentModel document
+      set document.signatureDriverSignedAt = :signedAt
+      where document.id = :id
+        and document.signatureClientSignedAt is not null
+        and document.signatureDriverSignedAt is null
+        and document.cancelReason is null
+      """)
+  int markDriverSigned(Long id, Instant signedAt);
+
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(
+      """
+      update ContractDocumentModel document
+      set document.signedPdfMediaId = :signedPdfMediaId,
+        document.signedPdfSha256 = :signedPdfSha256,
+        document.padesMediaId = :padesMediaId,
+        document.signatureFinishedAt = :finishedAt
+      where document.id = :id
+        and document.signatureDriverSignedAt is not null
+        and document.signatureFinishedAt is null
+        and document.cancelReason is null
+      """)
+  int markFinished(
+      Long id,
+      Long signedPdfMediaId,
+      String signedPdfSha256,
+      Long padesMediaId,
+      Instant finishedAt);
+
+  // A finished document can still be cancelled: another contract may have taken the slot.
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(
+      """
+      update ContractDocumentModel document
+      set document.cancelReason = :cancelReason,
+        document.refusalReason = :refusalReason,
+        document.refusalNote = :refusalNote,
+        document.cancelledAt = :cancelledAt
+      where document.id = :id and document.cancelReason is null
+      """)
+  int markCancelled(
+      Long id,
+      ContractCancelReason cancelReason,
+      @Nullable ContractRefusalReason refusalReason,
+      @Nullable String refusalNote,
+      Instant cancelledAt);
+
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(
+      """
+      update ContractDocumentModel document
+      set document.signatureLastReconciledAt = :reconciledAt
+      where document.id = :id
+        and document.signatureSentAt is not null
+        and (document.signatureLastReconciledAt is null
+          or document.signatureLastReconciledAt < :reconciledAt)
+      """)
+  int markReconciled(Long id, Instant reconciledAt);
+
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(
+      """
+      update ContractDocumentModel document
+      set document.signatureDeliveryFailedAt = :failedAt
+      where document.id = :id
+        and document.signatureSentAt is not null
+        and document.signatureDeliveryFailedAt is null
+      """)
+  int markDeliveryFailed(Long id, Instant failedAt);
+
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(
+      """
+      update ContractDocumentModel document
+      set document.signatureDocumentMissingAt = :missingAt
+      where document.id = :id
+      """)
+  int markDocumentMissing(Long id, Instant missingAt);
+
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(
+      """
+      update ContractDocumentModel document
+      set document.signatureDocumentMissingAt = null
+      where document.id = :id and document.signatureDocumentMissingAt is not null
+      """)
+  int markDocumentFound(Long id);
 }

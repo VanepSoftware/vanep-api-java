@@ -5,6 +5,7 @@ import java.math.BigDecimal;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 public record ContractSummaryResponseDTO(
     String driverName,
@@ -17,10 +18,10 @@ public record ContractSummaryResponseDTO(
     BigDecimal installmentAmount,
     BigDecimal lastInstallmentAmount,
     Integer dueDay,
-    BigDecimal enrollmentFee,
+    @Nullable BigDecimal enrollmentFee,
     List<Clause> clauses) {
 
-  public record Vehicle(String plate, String model) {}
+  public record Vehicle(@Nullable String plate, @Nullable String model) {}
 
   public record Item(String dependentName, String schoolName, List<DayOfWeek> weekdays) {}
 

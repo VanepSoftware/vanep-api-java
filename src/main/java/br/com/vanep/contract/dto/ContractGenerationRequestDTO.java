@@ -8,6 +8,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 // Internal: what an accepted proposal hands to the contract, so the contract never reads the
 // proposal. It is built by the code, never from a request body.
@@ -21,7 +22,7 @@ public record ContractGenerationRequestDTO(
     BigDecimal enrollmentFee,
     AdjustmentPolicy adjustmentPolicy,
     CancellationPolicy cancellationPolicy,
-    Long vehicleId,
+    @Nullable Long vehicleId,
     Vehicle vehicle,
     List<Item> items,
     List<CredentialDTO> credentials,
@@ -29,11 +30,11 @@ public record ContractGenerationRequestDTO(
     Instant childDataConsentAt) {
 
   public record Vehicle(
-      String plate,
-      String brand,
-      String model,
-      Integer manufactureYear,
-      String color,
+      @Nullable String plate,
+      @Nullable String brand,
+      @Nullable String model,
+      @Nullable Integer manufactureYear,
+      @Nullable String color,
       Integer capacity) {}
 
   public record Item(Long dependentId, List<ScheduleSlotRequestDTO> slots) {}

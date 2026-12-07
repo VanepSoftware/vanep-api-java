@@ -2,6 +2,7 @@ package br.com.vanep.config;
 
 import java.security.Principal;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.server.ServerHttpRequest;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -15,7 +16,7 @@ import org.springframework.web.socket.server.support.DefaultHandshakeHandler;
 public class UidHandshakeHandler extends DefaultHandshakeHandler {
 
   @Override
-  protected Principal determineUser(
+  protected @Nullable Principal determineUser(
       ServerHttpRequest request, WebSocketHandler wsHandler, Map<String, Object> attributes) {
     if (!(request.getPrincipal() instanceof JwtAuthenticationToken authentication)) {
       return null;

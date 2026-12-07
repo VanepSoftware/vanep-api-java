@@ -38,6 +38,14 @@ public class ContractDocumentController {
     return mediaResponder.respond(pdf.file(), version, pdf.fileName());
   }
 
+  @GetMapping("/document/signed")
+  @PreAuthorize("hasAuthority('show_contract') or @sec.isContractParty(#token, authentication)")
+  public ResponseEntity<InputStreamResource> downloadSignedDocument(
+      @PathVariable String token, @RequestParam(name = "v", required = false) String version) {
+    ContractPdfDTO pdf = service.findSignedPdf(token);
+    return mediaResponder.respond(pdf.file(), version, pdf.fileName());
+  }
+
   @GetMapping("/summary")
   @PreAuthorize("hasAuthority('show_contract') or @sec.isContractParty(#token, authentication)")
   public ContractSummaryResponseDTO summary(@PathVariable String token) {

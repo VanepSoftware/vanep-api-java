@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.within;
 import static org.assertj.core.groups.Tuple.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
@@ -65,7 +64,6 @@ import br.com.vanep.schooltransportcredential.dto.SchoolTransportCredentialsDTO;
 import br.com.vanep.schooltransportcredential.enums.CredentialRequirement;
 import br.com.vanep.schooltransportcredential.service.SchoolTransportCredentialService;
 import br.com.vanep.servicerequest.enums.ServiceRequestStatus;
-import br.com.vanep.servicerequest.mapper.ServiceRequestMapper;
 import br.com.vanep.servicerequest.model.ServiceRequestDayModel;
 import br.com.vanep.servicerequest.model.ServiceRequestItemModel;
 import br.com.vanep.servicerequest.model.ServiceRequestModel;
@@ -107,13 +105,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.context.MessageSource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Limit;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.server.ResponseStatusException;
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -138,7 +134,6 @@ class ProposalServiceTest {
   @Mock private ScheduleRepository scheduleRepository;
   @Mock private TransactionTemplate transactions;
   @Mock private ApplicationEventPublisher events;
-  @Mock private MessageSource messages;
   @Mock private SchoolTransportCredentialService credentials;
   @Mock private ContractGenerationService contractGeneration;
   @Mock private ContractRepository contracts;
@@ -176,16 +171,13 @@ class ProposalServiceTest {
             contractGeneration,
             contracts,
             links,
-            new ScheduleService(scheduleRepository, new ScheduleSlotPolicy(), messages),
+            new ScheduleService(scheduleRepository, new ScheduleSlotPolicy()),
             new ContractTermsPolicy(),
             new ProposalAcceptancePolicy(),
             new ProposalSlotsPolicy(),
-            new ProposalMapper(
-                new ScheduleMapper(), new ServiceRequestMapper(), new InstallmentMapper()),
+            new ProposalMapper(new ScheduleMapper(), new InstallmentMapper()),
             transactions,
-            events,
-            messages);
-    when(messages.getMessage(anyString(), any(), any())).thenAnswer(call -> call.getArgument(0));
+            events);
     ContractModel generated = new ContractModel();
     generated.setId(900L);
     generated.setToken("generated-contract");
@@ -440,7 +432,7 @@ class ProposalServiceTest {
   @Test
   void aCallerOfTheWrongTypeCannotSend() {
     when(users.requireByTokenAndType(ANA_UID, UserType.DRIVER))
-        .thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "user.type.forbidden"));
+        .thenThrow(ApiProblemException.forbidden("user.type.forbidden"));
 
     expectRefusal(
         () -> service.send(ANA_UID, "request", validBody()),
@@ -742,10 +734,10 @@ class ProposalServiceTest {
 
     assertThatThrownBy(() -> service.send(CARLOS_UID, "request", validBody()))
         .isInstanceOfSatisfying(
-            ResponseStatusException.class,
+            ApiProblemException.class,
             error -> {
               assertThat(error.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-              assertThat(error.getReason()).isEqualTo("proposal.sent_conflict");
+              assertThat(error.getCode()).isEqualTo("proposal.sent_conflict");
             });
   }
 
@@ -804,7 +796,7 @@ class ProposalServiceTest {
   @Test
   void aCallerOfTheWrongTypeIsRefusedBeforeTheConsentIsLookedAt() {
     when(users.requireByTokenAndType(CARLOS_UID, UserType.CLIENT))
-        .thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "user.type.forbidden"));
+        .thenThrow(ApiProblemException.forbidden("user.type.forbidden"));
 
     expectRefusal(
         () -> service.accept(CARLOS_UID, "sent", null),
@@ -939,8 +931,8 @@ class ProposalServiceTest {
 
     assertThatThrownBy(() -> service.accept(ANA_UID, "sent", CONSENT))
         .isInstanceOfSatisfying(
-            ResponseStatusException.class,
-            error -> assertThat(error.getReason()).isEqualTo("proposal.not_current"));
+            ApiProblemException.class,
+            error -> assertThat(error.getCode()).isEqualTo("proposal.not_current"));
   }
 
   @Test
@@ -1125,7 +1117,7 @@ class ProposalServiceTest {
   @Test
   void aDriverIsForbiddenBeforeTheAdjustmentIsChecked() {
     when(users.requireByTokenAndType(CARLOS_UID, UserType.CLIENT))
-        .thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "user.type.forbidden"));
+        .thenThrow(ApiProblemException.forbidden("user.type.forbidden"));
 
     expectRefusal(
         () ->
@@ -1296,26 +1288,13 @@ class ProposalServiceTest {
     verify(requests, never()).updateStatus(anyLong(), any(), any());
   }
 
-  // The acceptance's refusals the app decides on carry the code (ApiProblemException); the other
-  // older ones still go out as ResponseStatusException until VAN-89.
-  private static final Set<String> KEYS_WITH_CODE =
-      Set.of("proposal.expired", "proposal.accept.stale");
-
   private void expectRefusal(Runnable call, HttpStatus status, String key) {
     assertThatThrownBy(call::run)
-        .satisfies(
+        .isInstanceOfSatisfying(
+            ApiProblemException.class,
             error -> {
-              if (KEYS_WITH_CODE.contains(key)) {
-                assertThat(error).isInstanceOf(ApiProblemException.class);
-                ApiProblemException problem = (ApiProblemException) error;
-                assertThat(problem.getStatusCode()).isEqualTo(status);
-                assertThat(problem.getMessageKey()).isEqualTo(key);
-              } else {
-                assertThat(error).isInstanceOf(ResponseStatusException.class);
-                ResponseStatusException legacy = (ResponseStatusException) error;
-                assertThat(legacy.getStatusCode()).isEqualTo(status);
-                assertThat(legacy.getReason()).isEqualTo(key);
-              }
+              assertThat(error.getStatusCode()).isEqualTo(status);
+              assertThat(error.getCode()).isEqualTo(key);
             });
     verify(proposals, never()).saveAndFlush(any());
     verify(adjustments, never()).save(any());

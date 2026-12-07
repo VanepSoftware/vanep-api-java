@@ -2,6 +2,7 @@ package br.com.vanep.assistant.dto;
 
 import br.com.vanep.shared.enums.OperationShift;
 import java.time.LocalTime;
+import org.jspecify.annotations.Nullable;
 
 /**
  * One shift the assistant works with the linked driver, shown on the driver's main vehicle.
@@ -15,7 +16,7 @@ public record AssistantVanResponseDTO(
     String driverName,
     String plate,
     String model,
-    OperationShift shift,
-    LocalTime departureTime,
+    @Nullable OperationShift shift,
+    @Nullable LocalTime departureTime,
     long studentCount,
     boolean hasRouteToday) {}

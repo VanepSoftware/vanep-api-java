@@ -12,6 +12,7 @@ import br.com.vanep.routepassenger.dto.RoutePassengerDTO;
 import br.com.vanep.routepassenger.enums.PassengerSource;
 import br.com.vanep.routepassenger.service.RoutePassengerQueryService;
 import br.com.vanep.shared.enums.OperationShift;
+import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.trip.enums.TripStatus;
 import br.com.vanep.trip.repository.TripRepository;
 import br.com.vanep.trip.service.TripService;
@@ -29,12 +30,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import org.springframework.context.MessageSource;
-import org.springframework.context.i18n.LocaleContextHolder;
-import org.springframework.http.HttpStatus;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Builds the "my vans" list of an assistant: one item per shift the linked driver operates, shown
@@ -50,7 +48,6 @@ public class AssistantVansService {
   private final DriverOccupancyService occupancyService;
   private final RoutePassengerQueryService passengerService;
   private final TripRepository tripRepository;
-  private final MessageSource messages;
   private final Clock clock;
 
   public AssistantVansService(
@@ -60,7 +57,6 @@ public class AssistantVansService {
       DriverOccupancyService occupancyService,
       RoutePassengerQueryService passengerService,
       TripRepository tripRepository,
-      MessageSource messages,
       Clock clock) {
     this.assistantRepository = assistantRepository;
     this.userService = userService;
@@ -68,7 +64,6 @@ public class AssistantVansService {
     this.occupancyService = occupancyService;
     this.passengerService = passengerService;
     this.tripRepository = tripRepository;
-    this.messages = messages;
     this.clock = clock;
   }
 
@@ -113,7 +108,7 @@ public class AssistantVansService {
     if (assistant.getStatus() != AssistantStatus.ACTIVE
         || driver == null
         || !drivesVehicle(driver, vehicleToken)) {
-      throw new ResponseStatusException(HttpStatus.NOT_FOUND, message("vehicle.not_found"));
+      throw ApiProblemException.notFound("vehicle.not_found");
     }
 
     LocalDate today = LocalDate.now(clock.withZone(TripService.SERVICE_ZONE));
@@ -158,10 +153,6 @@ public class AssistantVansService {
         .isPresent();
   }
 
-  private String message(String key) {
-    return messages.getMessage(key, null, LocaleContextHolder.getLocale());
-  }
-
   private AssistantVanResponseDTO summarizeShift(
       VehicleModel vehicle, DriverModel driver, ShiftOccupancyDTO shift, LocalDate today) {
     List<RoutePassengerDTO> passengersToday =
@@ -187,8 +178,8 @@ public class AssistantVansService {
   private AssistantVanResponseDTO toItem(
       VehicleModel vehicle,
       DriverModel driver,
-      OperationShift shift,
-      LocalTime departure,
+      @Nullable OperationShift shift,
+      @Nullable LocalTime departure,
       long studentCount,
       boolean hasRouteToday) {
     return new AssistantVanResponseDTO(
@@ -207,11 +198,6 @@ public class AssistantVansService {
     UserModel user = userService.requireByTokenAndType(callerUid, UserType.ASSISTANT);
     return assistantRepository
         .findByUserId(user.getId())
-        .orElseThrow(
-            () ->
-                new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    messages.getMessage(
-                        "assistant.profile.not_found", null, LocaleContextHolder.getLocale())));
+        .orElseThrow(() -> ApiProblemException.notFound("assistant.profile.not_found"));
   }
 }

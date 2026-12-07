@@ -177,3 +177,44 @@ jobs:
             echo "Worker não confirmou a partida após o deploy"
             docker compose logs --tail=100 vanep-worker
             exit 1
+
+  notify:
+    name: Avisa no Slack
+    needs: [build, deploy]
+    if: ${{ always() && needs.build.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: "Notifica #alertas-deploys"
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_DEPLOYS }}
+          AMBIENTE: produção (API)
+          RESULTADO: ${{ contains(needs.*.result, 'failure') && 'failure' || (contains(needs.*.result, 'cancelled') && 'cancelled' || 'success') }}
+          VERSAO: ${{ env.DEPLOY_SHA }}
+          REPO: ${{ github.repository }}
+          WORKFLOW: ${{ github.workflow }}
+          ACTOR: ${{ github.actor }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SLACK_WEBHOOK_URL:-}" ]; then
+            echo "::warning title=Slack não configurado::Cadastre o secret SLACK_WEBHOOK_DEPLOYS para receber este aviso."
+            exit 0
+          fi
+          versao="$VERSAO"
+          if [[ "$versao" =~ ^[0-9a-f]{40}$ ]]; then versao="${versao:0:7}"; fi
+          case "$RESULTADO" in
+            success)   titulo=":white_check_mark: *Deploy em $AMBIENTE concluído*" ;;
+            cancelled) titulo=":warning: *CD cancelado ou estourou o tempo — $AMBIENTE*" ;;
+            *)         titulo=":x: *CD falhou — $AMBIENTE*" ;;
+          esac
+          texto="$titulo
+          *Repo:* \`${REPO#*/}\` · *Workflow:* $WORKFLOW
+          *Versão:* \`$versao\` · *Por:* $ACTOR
+          <$RUN_URL|Ver execução no GitHub>"
+          # Um aviso que não chega não deve deixar o deploy vermelho.
+          # <!here> is Slack's @here. Any result other than success mentions the channel.
+          jq -n --arg text "$texto" --arg resultado "$RESULTADO" \
+            '{text: (if $resultado == "success" then $text else "<!here> " + $text end)}' \
+            | curl -fsS -X POST -H 'Content-Type: application/json' --data @- "$SLACK_WEBHOOK_URL" \
+            || echo "::warning title=Aviso no Slack falhou::Não foi possível enviar a notificação para o Slack."

@@ -1,0 +1,10 @@
+{
+  "data": {
+    "document": {
+      "files": {
+        "signed": "https://api.autentique.com.br/documentos/provider-document-1/assinado.pdf",
+        "certified": "https://api.autentique.com.br/documentos/provider-document-1/certificado.pdf"
+      }
+    }
+  }
+}

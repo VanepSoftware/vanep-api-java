@@ -12,6 +12,8 @@ import br.com.vanep.auth.oauth.grant.MobileGrantTokenIssuer;
 import br.com.vanep.auth.oauth.grant.MobilePasswordGrantAuthenticationConverter;
 import br.com.vanep.auth.oauth.grant.MobilePasswordGrantAuthenticationProvider;
 import br.com.vanep.auth.oauth.grant.MobileTokenErrorResponseHandler;
+import br.com.vanep.auth.security.ApiAccessDeniedHandler;
+import br.com.vanep.auth.security.ApiAuthenticationEntryPoint;
 import br.com.vanep.auth.security.LoginActivityService;
 import br.com.vanep.auth.security.LoginAttemptService;
 import br.com.vanep.auth.security.UserBoundPasswordAuthenticationProvider;
@@ -53,6 +55,11 @@ import org.springframework.security.web.util.matcher.RequestMatcher;
 @EnableWebSecurity
 @EnableMethodSecurity
 public class SecurityConfig {
+
+  public static final String API_PATH_PATTERN = "/api/**";
+
+  public static final RequestMatcher API_REQUEST_MATCHER =
+      PathPatternRequestMatcher.withDefaults().matcher(API_PATH_PATTERN);
 
   @Bean
   public JwtAuthenticationConverter jwtAuthenticationConverter() {
@@ -187,25 +194,54 @@ public class SecurityConfig {
     return http.build();
   }
 
+  /**
+   * Ahead of the {@code /api/**} chain and without a resource server: Autentique has no user token,
+   * and the webhook checks its signature itself.
+   */
   @Bean
   @Order(4)
-  public SecurityFilterChain apiSecurityFilterChain(
-      HttpSecurity http, JwtAuthenticationConverter jwtAuthenticationConverter) throws Exception {
-    http.securityMatcher("/api/**")
-        .authorizeHttpRequests(authorize -> authorize.anyRequest().authenticated())
+  public SecurityFilterChain autentiqueWebhookSecurityFilterChain(HttpSecurity http)
+      throws Exception {
+    http.securityMatcher(
+            PathPatternRequestMatcher.withDefaults()
+                .matcher(HttpMethod.POST, "/api/webhooks/autentique"))
+        .authorizeHttpRequests(authorize -> authorize.anyRequest().permitAll())
         .csrf(csrf -> csrf.disable())
         .sessionManagement(
-            session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-        .oauth2ResourceServer(
-            resourceServer ->
-                resourceServer.jwt(
-                    jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter)));
-
+            session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
     return http.build();
   }
 
   @Bean
   @Order(5)
+  public SecurityFilterChain apiSecurityFilterChain(
+      HttpSecurity http,
+      JwtAuthenticationConverter jwtAuthenticationConverter,
+      ApiAuthenticationEntryPoint apiAuthenticationEntryPoint,
+      ApiAccessDeniedHandler apiAccessDeniedHandler)
+      throws Exception {
+    http.securityMatcher(API_PATH_PATTERN)
+        .authorizeHttpRequests(authorize -> authorize.anyRequest().authenticated())
+        .csrf(csrf -> csrf.disable())
+        .sessionManagement(
+            session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        .exceptionHandling(
+            exceptions ->
+                exceptions
+                    .authenticationEntryPoint(apiAuthenticationEntryPoint)
+                    .accessDeniedHandler(apiAccessDeniedHandler))
+        .oauth2ResourceServer(
+            resourceServer ->
+                resourceServer
+                    .authenticationEntryPoint(apiAuthenticationEntryPoint)
+                    .accessDeniedHandler(apiAccessDeniedHandler)
+                    .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter)));
+
+    return http.build();
+  }
+
+  @Bean
+  @Order(6)
   public SecurityFilterChain defaultSecurityFilterChain(
       HttpSecurity http,
       @Value("${vanep.remember-me.key}") String rememberMeKey,

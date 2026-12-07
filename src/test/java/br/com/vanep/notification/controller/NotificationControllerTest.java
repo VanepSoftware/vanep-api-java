@@ -57,14 +57,14 @@ class NotificationControllerTest {
   @Test
   void listsOnlyTheCallersNotificationsNewestFirst() throws Exception {
     notifications.save(notification(maria, NotificationType.PROPOSAL_RECEIVED, "2026-11-01"));
-    notifications.save(notification(maria, NotificationType.CONTRACT_CREATED, "2026-11-02"));
+    notifications.save(notification(maria, NotificationType.CONTRACT_DOCUMENT_READY, "2026-11-02"));
     notifications.save(notification(carlos, NotificationType.PROPOSAL_ACCEPTED, "2026-11-03"));
 
     mockMvc
         .perform(get("/api/notifications").with(userJwt(maria)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.content.length()").value(2))
-        .andExpect(jsonPath("$.content[0].type").value("CONTRACT_CREATED"))
+        .andExpect(jsonPath("$.content[0].type").value("CONTRACT_DOCUMENT_READY"))
         .andExpect(jsonPath("$.content[0].title").value("title"))
         .andExpect(jsonPath("$.content[0].data.resourceToken").value("r-1"))
         .andExpect(jsonPath("$.content[0].readAt").doesNotExist())

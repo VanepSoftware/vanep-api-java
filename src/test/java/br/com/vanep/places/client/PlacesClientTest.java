@@ -21,6 +21,9 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
@@ -198,13 +201,15 @@ class PlacesClientTest {
   }
 
   @Test
-  void translatesRejectedCredentialIntoLookupFailureNotNotFound() {
+  @ExtendWith(OutputCaptureExtension.class)
+  void translatesRejectedCredentialIntoLookupFailureNotNotFound(CapturedOutput output) {
     server
         .expect(ExpectedCount.once(), requestTo(DETAILS_URL))
         .andRespond(withStatus(HttpStatus.FORBIDDEN));
 
     assertThatThrownBy(() -> client.findPlaceDetails(PLACE_ID))
         .isInstanceOf(PlaceLookupException.class);
+    assertThat(output).contains("Places responded 403 FORBIDDEN for placeId=" + PLACE_ID);
   }
 
   @Test
