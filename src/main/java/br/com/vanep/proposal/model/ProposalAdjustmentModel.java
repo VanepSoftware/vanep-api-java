@@ -40,4 +40,7 @@ public class ProposalAdjustmentModel {
   @CreationTimestamp
   @Column(name = "created_at", nullable = false, updatable = false)
   private Instant createdAt;
+
+  @Column(name = "answered_at")
+  private @Nullable Instant answeredAt;
 }

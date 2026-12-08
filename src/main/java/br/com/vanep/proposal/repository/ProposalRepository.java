@@ -68,7 +68,8 @@ public interface ProposalRepository extends JpaRepository<ProposalModel, Long> {
         proposal.totalAmount as totalAmount, proposal.installments as installments,
         proposal.validUntil as validUntil, proposal.startsOn as startsOn,
         case when exists (
-          select 1 from ProposalAdjustmentModel adjustment where adjustment.proposalId = proposal.id
+          select 1 from ProposalAdjustmentModel adjustment
+          where adjustment.proposalId = proposal.id and adjustment.answeredAt is null
         ) then true else false end as hasAdjustments
       from ProposalModel proposal
       where proposal.serviceRequest.id in :serviceRequestIds

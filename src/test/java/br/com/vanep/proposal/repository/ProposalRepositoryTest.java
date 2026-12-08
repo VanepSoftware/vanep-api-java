@@ -386,6 +386,33 @@ class ProposalRepositoryTest {
   }
 
   @Test
+  void answersThePendingAdjustmentsOnceAndTheSummaryStopsFlaggingThem() {
+    ServiceRequestModel request = saveRequest(link, ServiceRequestStatus.ANSWERED);
+    ProposalModel sent =
+        proposals.save(
+            newProposal(request, 1, ProposalStatus.SENT, newItem(lucas, RouteLeg.OUTBOUND)));
+    adjustments.save(newAdjustment(sent, ProposalAdjustmentField.PRICE, "320,00", null));
+    Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+
+    Integer first = transactions.execute(status -> adjustments.answerPending(sent.getId(), now));
+    Integer again = transactions.execute(status -> adjustments.answerPending(sent.getId(), now));
+
+    assertThat(first).isEqualTo(1);
+    assertThat(again).isZero();
+    assertThat(adjustments.findByProposalIdInOrderByCreatedAtAscIdAsc(List.of(sent.getId())))
+        .extracting(adjustment -> adjustment.getAnsweredAt())
+        .containsExactly(now);
+    assertThat(proposals.findCurrentByServiceRequestIdIn(List.of(request.getId())))
+        .extracting(row -> row.getHasAdjustments())
+        .containsExactly(false);
+
+    adjustments.save(newAdjustment(sent, ProposalAdjustmentField.PERIOD, "março", null));
+    assertThat(proposals.findCurrentByServiceRequestIdIn(List.of(request.getId())))
+        .extracting(row -> row.getHasAdjustments())
+        .containsExactly(true);
+  }
+
+  @Test
   void findsTheLatestVersionOfARequest() {
     ServiceRequestModel request = saveRequest(link, ServiceRequestStatus.ANSWERED);
     proposals.save(
