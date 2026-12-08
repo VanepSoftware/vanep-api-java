@@ -50,7 +50,8 @@ public class DependentMapper {
         school,
         address,
         model.getCreatedAt(),
-        model.getUpdatedAt());
+        model.getUpdatedAt(),
+        null);
   }
 
   public DependentSchoolDayModel toSchoolDayModel(

@@ -16,6 +16,10 @@ import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.dependent.model.DependentSchoolDayModel;
 import br.com.vanep.dependent.repository.DependentRepository;
 import br.com.vanep.dependent.repository.DependentSchoolDayRepository;
+import br.com.vanep.dependentguardian.dto.DependentGuardianAccessDTO;
+import br.com.vanep.dependentguardian.model.DependentGuardianModel;
+import br.com.vanep.dependentguardian.repository.DependentGuardianRepository.SharedDependentRow;
+import br.com.vanep.dependentguardian.service.DependentGuardianService;
 import br.com.vanep.school.model.SchoolModel;
 import br.com.vanep.school.repository.SchoolRepository;
 import br.com.vanep.shared.error.ApiProblemException;
@@ -28,6 +32,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.openapitools.jackson.nullable.JsonNullable;
@@ -46,6 +51,7 @@ public class DependentService {
   private final UserRepository users;
   private final DependentMapper mapper;
   private final AddressService addressService;
+  private final DependentGuardianService guardianService;
 
   public DependentService(
       DependentRepository dependents,
@@ -54,7 +60,8 @@ public class DependentService {
       SchoolRepository schools,
       UserRepository users,
       DependentMapper mapper,
-      AddressService addressService) {
+      AddressService addressService,
+      DependentGuardianService guardianService) {
     this.dependents = dependents;
     this.schoolDays = schoolDays;
     this.clients = clients;
@@ -62,6 +69,7 @@ public class DependentService {
     this.users = users;
     this.mapper = mapper;
     this.addressService = addressService;
+    this.guardianService = guardianService;
   }
 
   @Transactional
@@ -93,8 +101,41 @@ public class DependentService {
 
   @Transactional(readOnly = true)
   public DependentResponseDTO getByToken(Jwt jwt, String token) {
-    DependentModel model = findActiveForAccess(jwt, token);
-    return toResponse(model);
+    DependentModel model = requireByToken(token);
+    DependentGuardianModel guardian = findGuardianOrAssertOwnership(jwt, model);
+    DependentResponseDTO response = toResponse(model);
+    if (guardian == null) {
+      return response;
+    }
+    return response.withGuardianAccess(
+        DependentGuardianAccessDTO.of(guardian, ownerNameOf(model.getClientId())));
+  }
+
+  @Transactional(readOnly = true)
+  public List<DependentResponseDTO> listShared(Jwt jwt) {
+    Long clientId = resolveClientIdForClient(jwt);
+    List<SharedDependentRow> rows = guardianService.findSharedWith(clientId);
+    if (rows.isEmpty()) {
+      return List.of();
+    }
+    Map<Long, DependentModel> modelsById =
+        dependents
+            .findAllById(rows.stream().map(row -> row.getGuardian().getDependentId()).toList())
+            .stream()
+            .collect(Collectors.toMap(model -> model.getId(), model -> model));
+    // The query joins the active dependent, so every row has its model; the order is the query's.
+    List<DependentModel> models =
+        rows.stream().map(row -> modelsById.get(row.getGuardian().getDependentId())).toList();
+    List<DependentResponseDTO> responses = toResponses(models);
+    return IntStream.range(0, rows.size())
+        .mapToObj(
+            index ->
+                responses
+                    .get(index)
+                    .withGuardianAccess(
+                        DependentGuardianAccessDTO.of(
+                            rows.get(index).getGuardian(), rows.get(index).getOwnerName())))
+        .toList();
   }
 
   @Transactional
@@ -148,7 +189,8 @@ public class DependentService {
 
   @Transactional(readOnly = true)
   public List<DependentSchoolDayResponseDTO> findSchoolDays(Jwt jwt, String token) {
-    DependentModel dependent = findActiveForAccess(jwt, token);
+    DependentModel dependent = requireByToken(token);
+    findGuardianOrAssertOwnership(jwt, dependent);
     return mapper.toSchoolDayResponses(schoolDays.findByDependentId(dependent.getId()));
   }
 
@@ -281,13 +323,29 @@ public class DependentService {
         .orElseThrow(() -> ApiProblemException.notFound("school.not_found"));
   }
 
-  private DependentModel findActiveForAccess(Jwt jwt, String token) {
-    DependentModel model =
-        dependents
-            .findByToken(token)
-            .orElseThrow(() -> ApiProblemException.notFound("dependent.not_found"));
-    assertOwnership(jwt, model.getClientId());
-    return model;
+  private DependentModel requireByToken(String token) {
+    return dependents
+        .findByToken(token)
+        .orElseThrow(() -> ApiProblemException.notFound("dependent.not_found"));
+  }
+
+  // Read access: the owner, an admin, or a secondary guardian the owner already approved.
+  private @Nullable DependentGuardianModel findGuardianOrAssertOwnership(
+      Jwt jwt, DependentModel model) {
+    if (isAdmin(jwt)) {
+      return null;
+    }
+    Long actorClientId = resolveClientIdForClient(jwt);
+    if (actorClientId.equals(model.getClientId())) {
+      return null;
+    }
+    return guardianService
+        .findActive(model.getId(), actorClientId)
+        .orElseThrow(() -> ApiProblemException.forbidden("dependent.forbidden"));
+  }
+
+  private @Nullable String ownerNameOf(Long clientId) {
+    return clients.findById(clientId).map(client -> client.getUser().getName()).orElse(null);
   }
 
   // The row lock orders these writes against new requests and contracts for the dependent, and
