@@ -56,4 +56,11 @@ public class DriverProposalController {
   public ProposalResponseDTO withdraw(Authentication authentication, @PathVariable String token) {
     return service.withdraw(SecurityHelper.requireCallerUid(authentication), token);
   }
+
+  @PostMapping("/proposals/{token}/keep")
+  @PreAuthorize("isAuthenticated()")
+  public ProposalResponseDTO keepCurrent(
+      Authentication authentication, @PathVariable String token) {
+    return service.keepCurrent(SecurityHelper.requireCallerUid(authentication), token);
+  }
 }

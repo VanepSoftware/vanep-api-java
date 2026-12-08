@@ -107,6 +107,11 @@ public class NotificationEventListener {
     send(event.driverUid(), NotificationType.PROPOSAL_DECLINED, proposalData(event));
   }
 
+  @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+  public void notifyProposalKept(ProposalEvent.KeptCurrent event) {
+    send(event.clientUid(), NotificationType.PROPOSAL_KEPT, proposalData(event));
+  }
+
   // Only notify when printing took longer than usual or recovered from a failure: in the normal
   // 1-2 s path the client is still on the contract screen.
   @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)

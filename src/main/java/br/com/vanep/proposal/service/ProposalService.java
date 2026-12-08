@@ -297,6 +297,23 @@ public class ProposalService {
     return toClientResponse(requireOfClient(client, token));
   }
 
+  // Answers the pending adjustments without a new version; the validity is not renewed.
+  @Transactional
+  public ProposalResponseDTO keepCurrent(String callerUid, String token) {
+    DriverModel driver = requireCallerDriver(callerUid);
+    ProposalModel proposal = requireOfDriver(driver, token);
+    ensureCurrent(proposal);
+
+    ensureChanged(proposals.touchSent(proposal.getId()), "proposal.not_current");
+    ensureChanged(
+        adjustments.answerPending(proposal.getId(), Instant.now()),
+        "proposal.adjustment.none_pending");
+    events.publishEvent(
+        new ProposalEvent.KeptCurrent(
+            token, proposal.getClientDriver().getClient().getUser().getToken()));
+    return toDriverResponse(requireOfDriver(driver, token));
+  }
+
   @Transactional
   public ProposalResponseDTO withdraw(String callerUid, String token) {
     DriverModel driver = requireCallerDriver(callerUid);

@@ -1177,6 +1177,49 @@ class ProposalServiceTest {
   }
 
   @Test
+  void theDriverKeepsTheTermsWithoutRenewingTheValidity() {
+    Instant validUntil = sent.getValidUntil();
+    when(adjustments.answerPending(eq(71L), any())).thenReturn(1);
+
+    ProposalResponseDTO response = service.keepCurrent(CARLOS_UID, "sent");
+
+    verify(proposals).touchSent(71L);
+    verify(adjustments).answerPending(eq(71L), any());
+    verify(events).publishEvent(new ProposalEvent.KeptCurrent("sent", ANA_UID));
+    assertThat(response.status()).isEqualTo(ProposalStatus.SENT);
+    assertThat(sent.getValidUntil()).isEqualTo(validUntil);
+  }
+
+  @Test
+  void keepingWithoutAPendingAdjustmentIsRefused() {
+    when(adjustments.answerPending(eq(71L), any())).thenReturn(0);
+
+    expectRefusal(
+        () -> service.keepCurrent(CARLOS_UID, "sent"),
+        HttpStatus.CONFLICT,
+        "proposal.adjustment.none_pending");
+    verifyNoInteractions(events);
+  }
+
+  @Test
+  void keepingAVersionThatIsNotCurrentIsRefused() {
+    sent.setStatus(ProposalStatus.SUPERSEDED);
+
+    expectRefusal(
+        () -> service.keepCurrent(CARLOS_UID, "sent"), HttpStatus.CONFLICT, "proposal.not_current");
+    verify(adjustments, never()).answerPending(anyLong(), any());
+  }
+
+  @Test
+  void keepingAVersionReplacedMeanwhileIsRefused() {
+    when(proposals.touchSent(71L)).thenReturn(0);
+
+    expectRefusal(
+        () -> service.keepCurrent(CARLOS_UID, "sent"), HttpStatus.CONFLICT, "proposal.not_current");
+    verify(adjustments, never()).answerPending(anyLong(), any());
+  }
+
+  @Test
   void expiresTheOverdueProposalsAndReopensTheirRequests() {
     Instant now = Instant.now();
     when(proposals.findOverdueSentIds(now, Limit.of(200))).thenReturn(List.of(71L));

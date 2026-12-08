@@ -91,6 +91,7 @@ class DriverProposalControllerTest {
     mockMvc.perform(get(chainOf(requestToken))).andExpect(status().isUnauthorized());
     mockMvc.perform(get(PROPOSALS + "/unknown")).andExpect(status().isUnauthorized());
     mockMvc.perform(post(PROPOSALS + "/unknown/withdraw")).andExpect(status().isUnauthorized());
+    mockMvc.perform(post(PROPOSALS + "/unknown/keep")).andExpect(status().isUnauthorized());
   }
 
   @Test
@@ -108,6 +109,9 @@ class DriverProposalControllerTest {
         .andExpect(status().isForbidden());
     mockMvc
         .perform(post(PROPOSALS + "/" + proposalToken + "/withdraw").with(as(client)))
+        .andExpect(status().isForbidden());
+    mockMvc
+        .perform(post(PROPOSALS + "/" + proposalToken + "/keep").with(as(client)))
         .andExpect(status().isForbidden());
     assertThat(proposalStatuses()).containsExactly("SENT");
   }
@@ -433,6 +437,39 @@ class DriverProposalControllerTest {
   }
 
   @Test
+  void keepsTheTermsOnceAnsweringTheAdjustmentForBothParties() throws Exception {
+    String proposalToken = proposalFixtures.sendProposal(carlos, requestToken, van, lucas);
+    String keep = PROPOSALS + "/" + proposalToken + "/keep";
+    String validUntil = validUntilOf(proposalToken);
+
+    mockMvc
+        .perform(post(keep).with(as(carlosUser)))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.detail").value(message("proposal.adjustment.none_pending")));
+    mockMvc
+        .perform(
+            postJson(
+                    "/api/clients/me/proposals/" + proposalToken + "/adjustments",
+                    Map.of("field", "PRICE", "suggestedValue", "320,00"))
+                .with(as(ana.getUser())))
+        .andExpect(status().isCreated());
+    mockMvc
+        .perform(post(keep).with(as(carlosUser)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("SENT"))
+        .andExpect(jsonPath("$.adjustments[0].answeredAt").isNotEmpty());
+    mockMvc
+        .perform(get("/api/clients/me/proposals/" + proposalToken).with(as(ana.getUser())))
+        .andExpect(jsonPath("$.adjustments[0].answeredAt").isNotEmpty());
+    mockMvc.perform(post(keep).with(as(carlosUser))).andExpect(status().isConflict());
+    assertThat(validUntilOf(proposalToken)).isEqualTo(validUntil);
+    assertThat(
+            jdbc.queryForObject(
+                "select count(*) from notification where type = 'PROPOSAL_KEPT'", Integer.class))
+        .isEqualTo(1);
+  }
+
+  @Test
   void aProposalCannotBeEdited() throws Exception {
     String proposalToken = proposalFixtures.sendProposal(carlos, requestToken, van, lucas);
     Map<String, Object> body = validBody();
@@ -470,6 +507,13 @@ class DriverProposalControllerTest {
 
   private List<String> proposalStatuses() {
     return jdbc.queryForList("select status from proposal order by version", String.class);
+  }
+
+  private String validUntilOf(String proposalToken) {
+    return jdbc.queryForObject(
+        "select cast(valid_until as varchar) from proposal where token = ?",
+        String.class,
+        proposalToken);
   }
 
   private String requestStatus() {

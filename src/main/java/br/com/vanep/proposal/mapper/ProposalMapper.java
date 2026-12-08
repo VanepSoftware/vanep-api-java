@@ -227,7 +227,8 @@ public class ProposalMapper {
         adjustment.getField(),
         adjustment.getSuggestedValue(),
         adjustment.getNote(),
-        adjustment.getCreatedAt());
+        adjustment.getCreatedAt(),
+        adjustment.getAnsweredAt());
   }
 
   Map<Long, String> requestedNamesOf(ServiceRequestModel request) {
