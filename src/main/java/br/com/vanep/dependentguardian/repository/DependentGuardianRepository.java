@@ -1,15 +1,23 @@
 package br.com.vanep.dependentguardian.repository;
 
 import br.com.vanep.dependentguardian.model.DependentGuardianModel;
+import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface DependentGuardianRepository extends JpaRepository<DependentGuardianModel, Long> {
 
   Optional<DependentGuardianModel> findByDependentId(Long dependentId);
+
+  Optional<DependentGuardianModel> findByCode(String code);
+
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("select guardian from DependentGuardianModel guardian where guardian.code = :code")
+  Optional<DependentGuardianModel> lockByCode(@Param("code") String code);
 
   @Query(
       """

@@ -49,3 +49,121 @@ Phase 1 has no invite route yet, so the guardian rows were written through SQL o
 | X3 | and cannot restore it | 403 | PASS |
 | X4 | nor sees it in the list | 200 | PASS |
 | X5 | the owner restores it (cleanup) | 200 | PASS |
+
+# QA — VAN-93: dependent guardian, phase 2 (invite)
+
+Run date: 2026-12-08. Result: **60/60 passed**.
+
+Same setup as phase 1, with the API from `feat/VAN-93-guardian-invite` on a fresh copy of the dev seed. Every step went through the new routes; SQL only moved `expires_at` into the past and read the `notification` table. `diego.alves` played a late client trying a used code. In A2, Bruno and Carla sent the accept at the same moment from two background `curl` calls.
+
+## Scenarios
+
+### Invite
+
+| id | scenario | expected | result |
+|---|---|---|---|
+| I1 | no token | 401 | PASS |
+| I2 | another client's child | 403 | PASS |
+| I3 | a missing permission | 400 | PASS |
+| I4 | unknown child | 404 | PASS |
+| I5 | the owner invites | 201 | PASS |
+| I6 | expires in 72h | 72 | PASS |
+| I7 | a second invite while valid | 409 | PASS |
+| I8 | the owner sees the pending code | 200 | PASS |
+| I9 | nobody else sees it | 403 | PASS |
+
+### Preview
+
+| id | scenario | expected | result |
+|---|---|---|---|
+| P1 | the invited parent previews | 200 | PASS |
+| P2 | the owner's own code | 422 | PASS |
+| P3 | unknown code | 404 | PASS |
+| P4 | no token | 401 | PASS |
+| P5 | Bruno registers the same child on his own | 201 | PASS |
+| P6 | possible duplicate is flagged, nothing merged | 200 | PASS |
+| P7 | (cleanup of Bruno's copy) | 204 | PASS |
+
+### Accept
+
+| id | scenario | expected | result |
+|---|---|---|---|
+| A1 | the owner cannot accept | 422 | PASS |
+| A2 | Bruno and Carla accept at once: one wins | 204 409 | PASS |
+| A3 | the row is waiting for approval | AWAITING_APPROVAL | PASS |
+| A4 | a used code | 409 | PASS |
+| A5 | the owner was told | GUARDIAN_INVITE_ACCEPTED · Bruno aceitou o convite para acompanhar Lucas Souza. Aprove para liberar o acesso. · 6eaad7e5b0af4badb535df066 | PASS |
+| A6 | the owner sees who accepted, no code | 200 | PASS |
+| A7 | no access before approval | 403 | PASS |
+
+### Approval
+
+| id | scenario | expected | result |
+|---|---|---|---|
+| V1 | the guardian cannot approve himself | 403 | PASS |
+| V2 | the owner approves | 200 | PASS |
+| V3 | approving twice | 409 | PASS |
+| V4 | the guardian was told | GUARDIAN_APPROVED · Ana liberou o seu acesso a Lucas Souza. · 6eaad7e5b0af4badb535df066 | PASS |
+| V5 | the guardian reads the child | 200 | PASS |
+| V6 | and sees it in the shared list | 200 | PASS |
+| V7 | the 72h only limit the invite, not the access | 200 | PASS |
+
+### Permissions
+
+| id | scenario | expected | result |
+|---|---|---|---|
+| E1 | the guardian cannot change them | 403 | PASS |
+| E2 | the owner turns everything on | 200 | PASS |
+| E3 | the guardian was told | GUARDIAN_PERMISSIONS_CHANGED · Ana alterou o que você pode fazer em Lucas Souza. · 6eaad7e5b0af4badb535df066 | PASS |
+| E4 | and sees the new flags | 200 | PASS |
+| E5 | a new invite with an active guardian | 409 | PASS |
+
+### The guardian leaves
+
+| id | scenario | expected | result |
+|---|---|---|---|
+| L1 | a stranger cannot leave for him | 404 | PASS |
+| L2 | nor can the owner through this route | 404 | PASS |
+| L3 | the guardian leaves | 204 | PASS |
+| L4 | the owner was told | GUARDIAN_LEFT · Bruno deixou de acompanhar Lucas Souza. · 6eaad7e5b0af4badb535df066 | PASS |
+| L5 | access is gone | 403 | PASS |
+| L6 | the slot is free | 404 | PASS |
+
+### The owner removes
+
+| id | scenario | expected | result |
+|---|---|---|---|
+| R1 | the owner cancels an unused invite | 204 | PASS |
+| R2 | the cancelled code is dead | 404 | PASS |
+| R3 | the guardian cannot use the owner's route | 403 | PASS |
+| R4 | the owner removes the active guardian | 204 | PASS |
+| R5 | the guardian was told | GUARDIAN_REMOVED · Ana removeu o seu acesso a Lucas Souza. · 6eaad7e5b0af4badb535df066 | PASS |
+| R6 | access is gone | 403 | PASS |
+| R7 | notifications only for real people (cancel sent none) | 7 | PASS |
+
+### Expired invite
+
+| id | scenario | expected | result |
+|---|---|---|---|
+| T1 | preview of an expired code | 422 | PASS |
+| T2 | accept of an expired code | 422 | PASS |
+| T3 | the owner creates a fresh one | 201 | PASS |
+| T4 | with another code | true | PASS |
+| T5 | the old code is gone | 404 | PASS |
+
+### The owner deletes the child
+
+| id | scenario | expected | result |
+|---|---|---|---|
+| X1 | the owner deletes Marina | 204 | PASS |
+| X2 | the guardian was told | GUARDIAN_REMOVED · Ana removeu o seu acesso a Marina Souza. · e7b68f70b55d41b7a6ef47913 | PASS |
+| X3 | the owner restores her | 200 | PASS |
+| X4 | the access does not come back | 403 | PASS |
+| X5 | nor does the guardian row | 404 | PASS |
+
+### Database
+
+| id | scenario | expected | result |
+|---|---|---|---|
+| B1 | at most one live row per child | 0 | PASS |
+| B2 | every live code is unique | 0 | PASS |

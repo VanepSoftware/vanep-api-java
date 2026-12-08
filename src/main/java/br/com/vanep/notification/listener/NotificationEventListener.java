@@ -10,6 +10,7 @@ import br.com.vanep.contractsignature.service.ContractNoticeService.Notice;
 import br.com.vanep.conversation.enums.ConversationParticipant;
 import br.com.vanep.conversation.event.ConversationMessageSentEvent;
 import br.com.vanep.conversation.repository.ConversationRepository;
+import br.com.vanep.dependentguardian.event.DependentGuardianEvent;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.event.DriverReviewEvent;
 import br.com.vanep.notification.enums.NotificationType;
@@ -161,6 +162,19 @@ public class NotificationEventListener {
         .ifPresentOrElse(
             driver -> send(driver.getUser(), type, Map.of()),
             () -> logSkipped("driver", event.driverToken()));
+  }
+
+  @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+  public void notifyDependentGuardian(DependentGuardianEvent event) {
+    notifications.notifyUser(
+        event.recipientUserId(),
+        event.type(),
+        messages.getMessage(event.type().titleKey(), null, PT_BR),
+        messages.getMessage(
+            event.type().bodyKey(),
+            new Object[] {event.actorFirstName(), event.dependentName()},
+            PT_BR),
+        Map.of("dependentToken", event.dependentToken()));
   }
 
   Map<String, String> proposalData(ProposalEvent event) {
