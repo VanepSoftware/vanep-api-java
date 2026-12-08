@@ -4,6 +4,8 @@ import br.com.vanep.address.dto.AddressResponseDTO;
 import br.com.vanep.address.dto.DependentAddressRequestDTO;
 import br.com.vanep.address.service.AddressService;
 import br.com.vanep.client.repository.ClientRepository;
+import br.com.vanep.contract.dto.DependentContractDTO;
+import br.com.vanep.contract.service.ContractService;
 import br.com.vanep.dependent.dto.DependentCreateDTO;
 import br.com.vanep.dependent.dto.DependentResponseDTO;
 import br.com.vanep.dependent.dto.DependentSchoolDTO;
@@ -52,6 +54,7 @@ public class DependentService {
   private final DependentMapper mapper;
   private final AddressService addressService;
   private final DependentGuardianService guardianService;
+  private final ContractService contractService;
 
   public DependentService(
       DependentRepository dependents,
@@ -61,7 +64,8 @@ public class DependentService {
       UserRepository users,
       DependentMapper mapper,
       AddressService addressService,
-      DependentGuardianService guardianService) {
+      DependentGuardianService guardianService,
+      ContractService contractService) {
     this.dependents = dependents;
     this.schoolDays = schoolDays;
     this.clients = clients;
@@ -70,6 +74,7 @@ public class DependentService {
     this.mapper = mapper;
     this.addressService = addressService;
     this.guardianService = guardianService;
+    this.contractService = contractService;
   }
 
   @Transactional
@@ -140,7 +145,15 @@ public class DependentService {
 
   @Transactional
   public DependentResponseDTO update(Jwt jwt, String token, DependentUpdateDTO dto) {
-    DependentModel model = lockActiveForAccess(jwt, token);
+    DependentModel model = lockByToken(token);
+    DependentGuardianModel guardian = findGuardianOrAssertOwnership(jwt, model);
+    if (guardian != null) {
+      assertGuardianMay(guardian.isCanEditDetails());
+      // The CPF and "is me" describe who the child is: only the owner changes them.
+      if (dto.document().isPresent() || dto.isSelf().isPresent()) {
+        throw ApiProblemException.forbidden("dependent_guardian.owner_only_field");
+      }
+    }
     if (dto.schoolToken().isPresent() || dto.address().isPresent()) {
       ensureNoOpenContract(model);
     }
@@ -189,6 +202,18 @@ public class DependentService {
   }
 
   @Transactional(readOnly = true)
+  public DependentContractDTO findContract(Jwt jwt, String token) {
+    DependentModel dependent = requireByToken(token);
+    DependentGuardianModel guardian = findGuardianOrAssertOwnership(jwt, dependent);
+    if (guardian != null) {
+      assertGuardianMay(guardian.isCanViewContract());
+    }
+    return contractService
+        .findInForceOfDependent(dependent.getId())
+        .orElseThrow(() -> ApiProblemException.notFound("dependent.contract.not_found"));
+  }
+
+  @Transactional(readOnly = true)
   public List<DependentSchoolDayResponseDTO> findSchoolDays(Jwt jwt, String token) {
     DependentModel dependent = requireByToken(token);
     findGuardianOrAssertOwnership(jwt, dependent);
@@ -198,7 +223,11 @@ public class DependentService {
   @Transactional
   public List<DependentSchoolDayResponseDTO> replaceSchoolDays(
       Jwt jwt, String token, DependentSchoolDaysRequestDTO request) {
-    DependentModel dependent = lockActiveForAccess(jwt, token);
+    DependentModel dependent = lockByToken(token);
+    DependentGuardianModel guardian = findGuardianOrAssertOwnership(jwt, dependent);
+    if (guardian != null) {
+      assertGuardianMay(guardian.isCanEditSchoolDays());
+    }
     ensureNoOpenContract(dependent);
     ensureDistinctWeekdays(request.days());
 
@@ -352,12 +381,22 @@ public class DependentService {
   // The row lock orders these writes against new requests and contracts for the dependent, and
   // two grid replacements against each other's inserts on the partial unique index.
   private DependentModel lockActiveForAccess(Jwt jwt, String token) {
-    DependentModel model =
-        dependents
-            .lockByToken(token)
-            .orElseThrow(() -> ApiProblemException.notFound("dependent.not_found"));
+    DependentModel model = lockByToken(token);
     assertOwnership(jwt, model.getClientId());
     return model;
+  }
+
+  // The owner's permission changes lock the same row, so guardian flags read after it are current.
+  private DependentModel lockByToken(String token) {
+    return dependents
+        .lockByToken(token)
+        .orElseThrow(() -> ApiProblemException.notFound("dependent.not_found"));
+  }
+
+  private static void assertGuardianMay(boolean allowed) {
+    if (!allowed) {
+      throw ApiProblemException.forbidden("dependent_guardian.permission.denied");
+    }
   }
 
   private DependentModel requireById(Long id) {

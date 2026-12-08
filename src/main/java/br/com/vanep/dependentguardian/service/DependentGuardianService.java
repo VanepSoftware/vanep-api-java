@@ -11,16 +11,22 @@ import br.com.vanep.dependentguardian.enums.DependentGuardianStatus;
 import br.com.vanep.dependentguardian.event.DependentGuardianEvent;
 import br.com.vanep.dependentguardian.model.DependentGuardianModel;
 import br.com.vanep.dependentguardian.repository.DependentGuardianRepository;
+import br.com.vanep.dependentguardian.repository.DependentGuardianRepository.GuardianContactRow;
 import br.com.vanep.dependentguardian.repository.DependentGuardianRepository.SharedDependentRow;
+import br.com.vanep.driverstudent.dto.StudentGuardianDTO;
 import br.com.vanep.familyinvite.service.FamilyInviteCodeGenerator;
 import br.com.vanep.notification.enums.NotificationType;
 import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.user.repository.UserRepository;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
@@ -61,6 +67,27 @@ public class DependentGuardianService {
   @Transactional(readOnly = true)
   public List<SharedDependentRow> findSharedWith(Long clientId) {
     return guardians.findActiveSharedWith(clientId);
+  }
+
+  // The driver's contacts for each child: the owner first, then the approved secondary.
+  @Transactional(readOnly = true)
+  public Map<String, List<StudentGuardianDTO>> findContactsOf(Collection<String> dependentTokens) {
+    if (dependentTokens.isEmpty()) {
+      return Map.of();
+    }
+    return Stream.concat(
+            guardians.findOwnerContacts(dependentTokens).stream()
+                .map(row -> Map.entry(row.getDependentToken(), contactOf(row, true))),
+            guardians.findSecondaryContacts(dependentTokens).stream()
+                .map(row -> Map.entry(row.getDependentToken(), contactOf(row, false))))
+        .collect(
+            Collectors.groupingBy(
+                entry -> entry.getKey(),
+                Collectors.mapping(entry -> entry.getValue(), Collectors.toList())));
+  }
+
+  private static StudentGuardianDTO contactOf(GuardianContactRow row, boolean primary) {
+    return new StudentGuardianDTO(row.getName(), row.getPhone(), primary);
   }
 
   // Owner side. Every write locks the dependent row, so owner requests, the secondary's accept of

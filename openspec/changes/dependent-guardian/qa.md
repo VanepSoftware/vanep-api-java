@@ -167,3 +167,63 @@ Same setup as phase 1, with the API from `feat/VAN-93-guardian-invite` on a fres
 |---|---|---|---|
 | B1 | at most one live row per child | 0 | PASS |
 | B2 | every live code is unique | 0 | PASS |
+
+# QA — VAN-93: dependent guardian, phase 3 (permissions)
+
+Run date: 2026-12-08. Result: **32/32 passed**.
+
+Same setup as phase 2, with the API from `feat/VAN-93-guardian-permissions` on a fresh copy of the dev seed. Ana shared Marina (no contract) and Lucas (active contract with Fabio) with Bruno through the real invite, accept and approve routes, then changed the switches between steps. Carla played a stranger and, at the end, a guardian still awaiting approval. SQL only read the school days and the users' names and phones.
+
+## Scenarios
+
+### Writes follow the permissions (Marina, no contract)
+
+| id | scenario | expected | result |
+|---|---|---|---|
+| W1 | every switch off: details | 403 | PASS |
+| W2 | every switch off: school days | 403 | PASS |
+| W3 | details on: name and phone | 200 | PASS |
+| W4 | details on: address | 200 | PASS |
+| W5 | the CPF stays with the owner | 403 | PASS |
+| W6 | "is me" stays with the owner | 403 | PASS |
+| W7 | details on does not open school days | 403 | PASS |
+| W8 | school days on: replaced | 200 | PASS |
+| W9 | two live school days in the database | 2 | PASS |
+| W10 | school days on does not open details | 403 | PASS |
+| W11 | revoked: the next request is refused | 403 | PASS |
+| W12 | the school days stayed | 2 | PASS |
+| W13 | every switch on: still cannot delete | 403 | PASS |
+| W14 | a stranger cannot write | 403 | PASS |
+| W15 | no token | 401 | PASS |
+| W16 | the owner sees the guardian's edits | 200 | PASS |
+
+### Open contract (Lucas, active contract)
+
+| id | scenario | expected | result |
+|---|---|---|---|
+| O1 | school days are locked by the contract | 422 | PASS |
+| O2 | the school too | 422 | PASS |
+| O3 | a detail the contract did not copy changes | 200 | PASS |
+
+### Contract summary
+
+| id | scenario | expected | result |
+|---|---|---|---|
+| C1 | the guardian reads it | 200 | PASS |
+| C2 | no amounts, client data or document | 200 | PASS |
+| C3 | the owner reads the same | 200 | PASS |
+| C4 | contract switch off | 403 | PASS |
+| C5 | a child without a contract | 404 | PASS |
+| C6 | a stranger | 403 | PASS |
+| C7 | no token | 401 | PASS |
+
+### The driver sees both guardians
+
+| id | scenario | expected | result |
+|---|---|---|---|
+| D1 | owner first, then the secondary | 200 | PASS |
+| D2 | with their phones (Bruno has none: null) | 200 | PASS |
+| D3 | Bruno leaves Lucas | 204 | PASS |
+| D4 | the driver sees only the owner | 200 | PASS |
+| D5 | a guardian awaiting approval is not shown | 200 | PASS |
+| D6 | a client cannot list students | 403 | PASS |

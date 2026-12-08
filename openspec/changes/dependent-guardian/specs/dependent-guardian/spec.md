@@ -56,14 +56,37 @@ Approving (`POST .../guardian/approve`, only from `AWAITING_APPROVAL`) SHALL mak
 - **WHEN** the owner deletes a dependent with an active guardian and restores it
 - **THEN** the guardian was notified of the removal and has no access after the restore
 
-### Requirement: Writes stay with the owner in phase 1
+### Requirement: The guardian writes only what the owner allowed
 
-Update, school days replacement, delete and restore SHALL keep answering 403 to a secondary guardian, whatever its flags.
+An active guardian SHALL update the dependent's details and address only with `canEditDetails`, and replace the school days only with `canEditSchoolDays`; otherwise the API answers 403 `dependent_guardian.permission.denied`. The CPF and `isSelf` SHALL stay with the owner (403 `dependent_guardian.owner_only_field`). Delete and restore SHALL stay with the owner whatever the flags. An open contract SHALL lock school and address for the guardian as it does for the owner. A permission change SHALL apply to the guardian's next request.
 
-#### Scenario: Guardian with every flag
+#### Scenario: Flag off
 
-- **WHEN** an active guardian sends PATCH, PUT school days or DELETE
-- **THEN** the API answers 403 and the dependent is unchanged
+- **WHEN** an active guardian without `canEditSchoolDays` replaces the school days
+- **THEN** the API answers 403 and the school days are unchanged
+
+#### Scenario: Guardian with every flag deletes
+
+- **WHEN** an active guardian with every flag sends DELETE
+- **THEN** the API answers 403 and the dependent stays
+
+### Requirement: Read-only contract summary
+
+`GET /api/dependent/{token}/contract` SHALL answer the owner, or an active guardian with `canViewContract`, with the contract in force today for that child: status, driver name, van, dates and only that child's item. Amounts, the client's data and the signed document SHALL stay out. Without the flag the API answers 403; without a contract in force, 404 `dependent.contract.not_found`.
+
+#### Scenario: Contract with two children
+
+- **WHEN** the guardian of one child reads a contract that also covers a sibling
+- **THEN** the summary holds only the guardian's child's item
+
+### Requirement: The driver sees both guardians
+
+`GET /api/drivers/me/students` SHALL list, for each student tied to a dependent, its owner (`primary: true`) and its active secondary guardian, each with name and phone. A guardian awaiting approval, removed or gone SHALL not appear.
+
+#### Scenario: Guardian left
+
+- **WHEN** the secondary guardian leaves
+- **THEN** the driver's list shows only the owner
 
 ### Requirement: Shared dependents list
 

@@ -1,5 +1,6 @@
 package br.com.vanep.dependent.controller;
 
+import br.com.vanep.contract.dto.DependentContractDTO;
 import br.com.vanep.dependent.dto.DependentCreateDTO;
 import br.com.vanep.dependent.dto.DependentResponseDTO;
 import br.com.vanep.dependent.dto.DependentSchoolDayResponseDTO;
@@ -74,6 +75,13 @@ public class DependentController {
   @ResponseStatus(HttpStatus.NO_CONTENT)
   public void delete(@AuthenticationPrincipal Jwt jwt, @PathVariable String token) {
     service.delete(jwt, token);
+  }
+
+  @GetMapping("/{token}/contract")
+  @PreAuthorize("hasAuthority('show_dependent')")
+  public DependentContractDTO findContract(
+      @AuthenticationPrincipal Jwt jwt, @PathVariable String token) {
+    return service.findContract(jwt, token);
   }
 
   @GetMapping("/{token}/school-days")
