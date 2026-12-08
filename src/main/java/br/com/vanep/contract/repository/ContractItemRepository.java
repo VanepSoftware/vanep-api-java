@@ -89,8 +89,8 @@ public interface ContractItemRepository extends JpaRepository<ContractItemModel,
       join item.schedule schedule
       join schedule.slots slot
       where contract.clientDriver.driver.id = :driverId
-        and contract.status = br.com.vanep.contract.enums.ContractStatus.ACTIVE
-        and contract.startsOn <= :today and contract.endsOn >= :today
+        and contract.status in :statuses
+        and contract.startsOn <= :day and contract.endsOn >= :day
         and (
           :vehicleId is null
           or contract.vehicleId is null
@@ -100,8 +100,8 @@ public interface ContractItemRepository extends JpaRepository<ContractItemModel,
             where vehicle.id = contract.vehicleId and vehicle.active = true))
       group by slot.shift
       """)
-  List<ShiftOccupancyDTO> countActivePassengersByShift(
-      Long driverId, @Nullable Long vehicleId, LocalDate today);
+  List<ShiftOccupancyDTO> countPassengersByShift(
+      Long driverId, @Nullable Long vehicleId, LocalDate day, Collection<ContractStatus> statuses);
 
   @Query(
       """

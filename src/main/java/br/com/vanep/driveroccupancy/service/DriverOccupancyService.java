@@ -1,5 +1,6 @@
 package br.com.vanep.driveroccupancy.service;
 
+import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contract.repository.ContractItemRepository;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.driver.service.DriverService;
@@ -37,27 +38,40 @@ public class DriverOccupancyService {
     this.vehicles = vehicles;
   }
 
+  static final List<ContractStatus> RIDING = List.of(ContractStatus.ACTIVE);
+
+  // An accepted proposal holds its seat while the contract waits for the signatures.
+  static final List<ContractStatus> SEAT_HOLDING =
+      List.of(ContractStatus.AWAITING_SIGNATURES, ContractStatus.SIGNED, ContractStatus.ACTIVE);
+
   @Transactional(readOnly = true)
-  public DriverOccupancyResponseDTO findMyOccupancy(String callerUid, String vehicleToken) {
+  public DriverOccupancyResponseDTO findMyOccupancy(
+      String callerUid, String vehicleToken, @Nullable LocalDate day) {
     DriverModel driver = drivers.requireCallerDriver(callerUid);
-    return findOccupancy(
-        driver,
-        vehicles.findOwnVehicleId(driver, vehicleToken),
-        LocalDate.now(TripService.SERVICE_ZONE));
+    Long vehicleId = vehicles.findOwnVehicleId(driver, vehicleToken);
+    if (day == null) {
+      return findOccupancy(driver, vehicleId, LocalDate.now(TripService.SERVICE_ZONE));
+    }
+    return countOccupancy(driver, vehicleId, day, SEAT_HOLDING);
   }
 
   @Transactional(readOnly = true)
   public DriverOccupancyResponseDTO findOccupancy(
       DriverModel driver, @Nullable Long vehicleId, LocalDate today) {
+    return countOccupancy(driver, vehicleId, today, RIDING);
+  }
+
+  DriverOccupancyResponseDTO countOccupancy(
+      DriverModel driver, @Nullable Long vehicleId, LocalDate day, List<ContractStatus> statuses) {
     Long driverId = driver.getId();
-    long contracted = contractItems.countActiveDependents(driverId, vehicleId, today);
+    long contracted = contractItems.countActiveDependents(driverId, vehicleId, day);
     long studentsWithFamily =
-        contracted + unlinkedPassengers.countMergedStudents(driverId, vehicleId, today);
-    long students = contracted + unlinkedPassengers.countStudents(driverId, vehicleId, today);
+        contracted + unlinkedPassengers.countMergedStudents(driverId, vehicleId, day);
+    long students = contracted + unlinkedPassengers.countStudents(driverId, vehicleId, day);
     return new DriverOccupancyResponseDTO(
         sumPassengersPerShift(
-            contractItems.countActivePassengersByShift(driverId, vehicleId, today),
-            unlinkedPassengers.countPassengersByShift(driverId, vehicleId, today)),
+            contractItems.countPassengersByShift(driverId, vehicleId, day, statuses),
+            unlinkedPassengers.countPassengersByShift(driverId, vehicleId, day, statuses)),
         students,
         studentsWithFamily);
   }

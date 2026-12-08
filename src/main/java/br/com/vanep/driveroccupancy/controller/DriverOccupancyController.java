@@ -3,6 +3,8 @@ package br.com.vanep.driveroccupancy.controller;
 import br.com.vanep.auth.security.SecurityHelper;
 import br.com.vanep.driveroccupancy.dto.DriverOccupancyResponseDTO;
 import br.com.vanep.driveroccupancy.service.DriverOccupancyService;
+import java.time.LocalDate;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,7 +24,11 @@ public class DriverOccupancyController {
   @GetMapping
   @PreAuthorize("isAuthenticated()")
   public DriverOccupancyResponseDTO findMyOccupancy(
-      Authentication authentication, @RequestParam(required = false) String vehicleToken) {
-    return service.findMyOccupancy(SecurityHelper.requireCallerUid(authentication), vehicleToken);
+      Authentication authentication,
+      @RequestParam(required = false) String vehicleToken,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+          LocalDate date) {
+    return service.findMyOccupancy(
+        SecurityHelper.requireCallerUid(authentication), vehicleToken, date);
   }
 }

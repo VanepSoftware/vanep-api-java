@@ -3,6 +3,8 @@ package br.com.vanep.contract.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.groups.Tuple.tuple;
 
+import br.com.vanep.address.model.AddressModel;
+import br.com.vanep.address.repository.AddressRepository;
 import br.com.vanep.city.model.CityModel;
 import br.com.vanep.city.repository.CityRepository;
 import br.com.vanep.client.model.ClientModel;
@@ -28,8 +30,11 @@ import br.com.vanep.school.repository.SchoolRepository;
 import br.com.vanep.shared.SqlStatementCounter;
 import br.com.vanep.shared.enums.OperationShift;
 import br.com.vanep.shared.enums.RouteLeg;
+import br.com.vanep.shared.enums.SchoolShift;
 import br.com.vanep.state.model.StateModel;
 import br.com.vanep.state.repository.StateRepository;
+import br.com.vanep.unlinkedpassenger.model.UnlinkedPassengerModel;
+import br.com.vanep.unlinkedpassenger.repository.UnlinkedPassengerRepository;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
@@ -60,6 +65,9 @@ class ContractRepositoryTest {
 
   private static final LocalDate STARTS_ON = LocalDate.of(2027, 2, 1);
   private static final LocalDate MONDAY_IN_TERM = LocalDate.of(2027, 3, 1);
+  private static final List<ContractStatus> RIDING = List.of(ContractStatus.ACTIVE);
+  private static final List<ContractStatus> SEAT_HOLDING =
+      List.of(ContractStatus.AWAITING_SIGNATURES, ContractStatus.SIGNED, ContractStatus.ACTIVE);
 
   @Autowired private ContractRepository contracts;
   @Autowired private ContractItemRepository items;
@@ -69,6 +77,8 @@ class ContractRepositoryTest {
   @Autowired private UserRepository users;
   @Autowired private DependentRepository dependents;
   @Autowired private VehicleRepository vehicles;
+  @Autowired private UnlinkedPassengerRepository unlinkedPassengers;
+  @Autowired private AddressRepository addresses;
   @Autowired private SchoolRepository schools;
   @Autowired private CityRepository cities;
   @Autowired private StateRepository states;
@@ -465,7 +475,7 @@ class ContractRepositoryTest {
         .containsExactlyInAnyOrder("Lucas", "Ana", "Bia");
     assertThat(items.countActiveDependents(driverId(), vanB, MONDAY_IN_TERM)).isEqualTo(2);
     assertThat(items.countActiveDependents(driverId(), null, MONDAY_IN_TERM)).isEqualTo(3);
-    assertThat(items.countActivePassengersByShift(driverId(), vanB, MONDAY_IN_TERM))
+    assertThat(items.countPassengersByShift(driverId(), vanB, MONDAY_IN_TERM, RIDING))
         .extracting(count -> count.shift(), count -> count.passengers())
         .containsExactly(tuple(OperationShift.MORNING, 2L));
   }
@@ -488,7 +498,7 @@ class ContractRepositoryTest {
         .extracting(row -> row.dependentName())
         .containsExactlyInAnyOrder("Lucas", "Ana");
     assertThat(items.countActiveDependents(driverId(), vanB, MONDAY_IN_TERM)).isEqualTo(2);
-    assertThat(items.countActivePassengersByShift(driverId(), vanB, MONDAY_IN_TERM))
+    assertThat(items.countPassengersByShift(driverId(), vanB, MONDAY_IN_TERM, RIDING))
         .extracting(count -> count.passengers())
         .containsExactly(2L);
     assertThat(vehicles.findTokensByIdIn(List.of(removed.getId())))
@@ -505,7 +515,7 @@ class ContractRepositoryTest {
             newItemOnShifts(lucas, OperationShift.MORNING, OperationShift.AFTERNOON),
             newItemOnShifts(ana, OperationShift.MORNING)));
 
-    assertThat(items.countActivePassengersByShift(driverId(), null, MONDAY_IN_TERM))
+    assertThat(items.countPassengersByShift(driverId(), null, MONDAY_IN_TERM, RIDING))
         .extracting(count -> count.shift(), count -> count.passengers())
         .containsExactlyInAnyOrder(
             tuple(OperationShift.MORNING, 2L), tuple(OperationShift.AFTERNOON, 1L));
@@ -519,9 +529,39 @@ class ContractRepositoryTest {
 
     LocalDate beforeTerm = STARTS_ON.minusDays(1);
 
-    assertThat(items.countActivePassengersByShift(driverId(), null, beforeTerm)).isEmpty();
+    assertThat(items.countPassengersByShift(driverId(), null, beforeTerm, RIDING)).isEmpty();
     assertThat(items.countActiveDependents(driverId(), null, beforeTerm)).isZero();
-    assertThat(items.countActivePassengersByShift(driverId(), null, MONDAY_IN_TERM))
+    assertThat(items.countPassengersByShift(driverId(), null, MONDAY_IN_TERM, RIDING))
+        .extracting(count -> count.passengers())
+        .containsExactly(1L);
+  }
+
+  @Test
+  void aContractAwaitingSignaturesOrSignedHoldsItsSeatFromItsStartDate() {
+    DependentModel bia = createDependent(client, "Bia");
+    contracts.save(
+        newContract(link, ContractStatus.AWAITING_SIGNATURES, newItem(lucas, RouteLeg.OUTBOUND)));
+    contracts.save(newContract(link, ContractStatus.SIGNED, newItem(ana, RouteLeg.OUTBOUND)));
+    contracts.save(newContract(link, ContractStatus.CANCELLED, newItem(bia, RouteLeg.OUTBOUND)));
+
+    assertThat(items.countPassengersByShift(driverId(), null, STARTS_ON.minusDays(1), SEAT_HOLDING))
+        .isEmpty();
+    assertThat(items.countPassengersByShift(driverId(), null, STARTS_ON, SEAT_HOLDING))
+        .extracting(count -> count.shift(), count -> count.passengers())
+        .containsExactly(tuple(OperationShift.MORNING, 2L));
+    assertThat(items.countPassengersByShift(driverId(), null, STARTS_ON, RIDING)).isEmpty();
+  }
+
+  @Test
+  void aMergedPassengerWhoseDependentHoldsASeatByContractCountsOnce() {
+    contracts.save(newContract(link, ContractStatus.SIGNED, newItem(lucas, RouteLeg.OUTBOUND)));
+    unlinkedPassengers.save(newMergedPassenger(lucas));
+
+    assertThat(
+            unlinkedPassengers.countPassengersByShift(
+                driverId(), null, MONDAY_IN_TERM, SEAT_HOLDING))
+        .isEmpty();
+    assertThat(unlinkedPassengers.countPassengersByShift(driverId(), null, MONDAY_IN_TERM, RIDING))
         .extracting(count -> count.passengers())
         .containsExactly(1L);
   }
@@ -531,7 +571,7 @@ class ContractRepositoryTest {
     contracts.save(newContract(link, ContractStatus.ACTIVE, newItem(lucas, RouteLeg.OUTBOUND)));
     DriverModel otherDriver = createDriver("other@vanep.com", "52998224725");
 
-    assertThat(items.countActivePassengersByShift(otherDriver.getId(), null, MONDAY_IN_TERM))
+    assertThat(items.countPassengersByShift(otherDriver.getId(), null, MONDAY_IN_TERM, RIDING))
         .isEmpty();
     assertThat(items.countActiveDependents(otherDriver.getId(), null, MONDAY_IN_TERM)).isZero();
   }
@@ -542,12 +582,12 @@ class ContractRepositoryTest {
     contracts.save(newContract(link, ContractStatus.ACTIVE, newItem(lucas, RouteLeg.OUTBOUND)));
     long withOne =
         counter.countStatements(
-            () -> items.countActivePassengersByShift(driverId(), null, MONDAY_IN_TERM));
+            () -> items.countPassengersByShift(driverId(), null, MONDAY_IN_TERM, RIDING));
 
     contracts.save(newContract(link, ContractStatus.ACTIVE, newItem(ana, RouteLeg.RETURN)));
     long withTwo =
         counter.countStatements(
-            () -> items.countActivePassengersByShift(driverId(), null, MONDAY_IN_TERM));
+            () -> items.countPassengersByShift(driverId(), null, MONDAY_IN_TERM, RIDING));
 
     assertThat(withOne).isEqualTo(1);
     assertThat(withTwo).isEqualTo(1);
@@ -575,6 +615,22 @@ class ContractRepositoryTest {
   private List<RoutePassengerDTO> findMondayMorningPassengers(LocalDate serviceDate) {
     return items.findRoutePassengers(
         driverId(), serviceDate, DayOfWeek.MONDAY, OperationShift.MORNING);
+  }
+
+  private UnlinkedPassengerModel newMergedPassenger(DependentModel dependent) {
+    AddressModel address = new AddressModel();
+    address.setCity(city);
+    address.setStreet("Rua A");
+    address.setNumber("10");
+    UnlinkedPassengerModel passenger = new UnlinkedPassengerModel();
+    passenger.setDriver(link.getDriver());
+    passenger.setName(dependent.getName());
+    passenger.setSchool(school);
+    passenger.setSchoolShift(SchoolShift.MORNING);
+    passenger.setAddress(addresses.save(address));
+    passenger.setSchedule(mondaySchedule(RouteLeg.OUTBOUND));
+    passenger.setDependentId(dependent.getId());
+    return passenger;
   }
 
   private Long driverId() {

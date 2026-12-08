@@ -1,5 +1,6 @@
 package br.com.vanep.unlinkedpassenger.repository;
 
+import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.driveroccupancy.dto.ShiftOccupancyDTO;
 import br.com.vanep.driverstudent.dto.UnlinkedStudentRowDTO;
 import br.com.vanep.routepassenger.dto.RoutePassengerDTO;
@@ -158,13 +159,13 @@ public interface UnlinkedPassengerRepository extends JpaRepository<UnlinkedPasse
             select item.id from ContractItemModel item
             where item.dependentId = passenger.dependentId
               and item.contract.clientDriver.driver.id = passenger.driver.id
-              and item.contract.status = br.com.vanep.contract.enums.ContractStatus.ACTIVE
-              and item.contract.startsOn <= :today
-              and item.contract.endsOn >= :today))
+              and item.contract.status in :statuses
+              and item.contract.startsOn <= :day
+              and item.contract.endsOn >= :day))
       group by slot.shift
       """)
   List<ShiftOccupancyDTO> countPassengersByShift(
-      Long driverId, @Nullable Long vehicleId, LocalDate today);
+      Long driverId, @Nullable Long vehicleId, LocalDate day, Collection<ContractStatus> statuses);
 
   @Query(
       """
