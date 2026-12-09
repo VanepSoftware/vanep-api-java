@@ -3,8 +3,12 @@ package br.com.vanep.contractdocument.mapper;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import br.com.vanep.contract.enums.ContractStatus;
+import br.com.vanep.contractdocument.dto.ContractDocumentResponseDTO;
 import br.com.vanep.contractdocument.dto.ContractSignatureResponseDTO;
+import br.com.vanep.contractdocument.enums.ContractCancelReason;
+import br.com.vanep.contractdocument.enums.ContractDocumentFailureCode;
 import br.com.vanep.contractdocument.enums.ContractDocumentStatus;
+import br.com.vanep.contractdocument.enums.ContractRefusalReason;
 import br.com.vanep.contractdocument.enums.SignatureSendFailureCode;
 import br.com.vanep.contractdocument.enums.SignatureStatus;
 import br.com.vanep.contractdocument.model.ContractDocumentModel;
@@ -31,9 +35,75 @@ class ContractDocumentMapperTest {
     document.setTermsSnapshot(TermsSnapshotFixtures.oneDependent());
     document.setPdfSha256("a".repeat(64));
 
-    assertThat(mapper.toResponse(document).status()).isEqualTo(status);
-    assertThat(mapper.toResponse(document).pdfSha256())
+    assertThat(mapper.toResponse(document, false).status()).isEqualTo(status);
+    assertThat(mapper.toResponse(document, false).pdfSha256())
         .isEqualTo(status == ContractDocumentStatus.READY ? "a".repeat(64) : null);
+  }
+
+  @Test
+  void exposesDocumentFailureDetailsOnlyWhenAdminDetailsAllowed() {
+    Instant failedAt = Instant.parse("2027-01-11T12:00:00Z");
+    ContractDocumentModel document = new ContractDocumentModel();
+    document.setStatus(ContractDocumentStatus.FAILED);
+    document.setTemplate(new ContractTemplateModel());
+    document.setTermsSnapshot(TermsSnapshotFixtures.oneDependent());
+    document.setFailedAt(failedAt);
+    document.setFailureCode(ContractDocumentFailureCode.STORAGE_FAILED);
+
+    ContractDocumentResponseDTO partyView = mapper.toResponse(document, false);
+    assertThat(partyView.failedAt()).isNull();
+    assertThat(partyView.failureCode()).isNull();
+
+    ContractDocumentResponseDTO adminView = mapper.toResponse(document, true);
+    assertThat(adminView.failedAt()).isEqualTo(failedAt);
+    assertThat(adminView.failureCode()).isEqualTo(ContractDocumentFailureCode.STORAGE_FAILED);
+  }
+
+  @Test
+  void exposesSendRequestedAndFinishedAtToEveryoneAndDiagnosticTimestampsOnlyToAdmins() {
+    Instant sentAt = Instant.parse("2027-01-11T12:00:00Z");
+    Instant deliveryFailedAt = sentAt.plusSeconds(30);
+    Instant documentMissingAt = sentAt.plusSeconds(60);
+    Instant finishedAt = sentAt.plusSeconds(180);
+    Instant cancelledAt = sentAt.plusSeconds(240);
+
+    ContractDocumentModel document = new ContractDocumentModel();
+    document.setSignatureSendJobToken("send-job-1");
+    document.setSignatureSentAt(sentAt);
+    document.setSignatureClientSignedAt(sentAt.plusSeconds(90));
+    document.setSignatureDriverSignedAt(sentAt.plusSeconds(120));
+    document.setSignatureFinishedAt(finishedAt);
+    document.setSignatureDeliveryFailedAt(deliveryFailedAt);
+    document.setSignatureDocumentMissingAt(documentMissingAt);
+    document.setCancelReason(ContractCancelReason.CLIENT_REFUSED);
+    document.setRefusalReason(ContractRefusalReason.OTHER);
+    document.setRefusalNote("Need to reschedule");
+    document.setCancelledAt(cancelledAt);
+
+    ContractSignatureResponseDTO partyView =
+        mapper.toSignatureResponse(document, ContractStatus.CANCELLED, false);
+    assertThat(partyView.sendRequested()).isTrue();
+    assertThat(partyView.finishedAt()).isEqualTo(finishedAt);
+    assertThat(partyView.deliveryFailedAt()).isNull();
+    assertThat(partyView.documentMissingAt()).isNull();
+    assertThat(partyView.cancelledAt()).isNull();
+    assertThat(partyView.refusalNote()).isNull();
+
+    ContractSignatureResponseDTO adminView =
+        mapper.toSignatureResponse(document, ContractStatus.CANCELLED, true);
+    assertThat(adminView.sendRequested()).isTrue();
+    assertThat(adminView.finishedAt()).isEqualTo(finishedAt);
+    assertThat(adminView.deliveryFailedAt()).isEqualTo(deliveryFailedAt);
+    assertThat(adminView.documentMissingAt()).isEqualTo(documentMissingAt);
+    assertThat(adminView.cancelledAt()).isEqualTo(cancelledAt);
+    assertThat(adminView.refusalNote()).isEqualTo("Need to reschedule");
+
+    ContractDocumentModel neverRequested = new ContractDocumentModel();
+    assertThat(
+            mapper
+                .toSignatureResponse(neverRequested, ContractStatus.AWAITING_SIGNATURES, false)
+                .sendRequested())
+        .isFalse();
   }
 
   @ParameterizedTest

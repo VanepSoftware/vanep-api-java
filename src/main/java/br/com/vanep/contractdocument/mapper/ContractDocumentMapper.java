@@ -20,13 +20,16 @@ public class ContractDocumentMapper {
     this.deadlines = deadlines;
   }
 
-  public ContractDocumentResponseDTO toResponse(ContractDocumentModel document) {
+  public ContractDocumentResponseDTO toResponse(
+      ContractDocumentModel document, boolean showAdminDetails) {
     return new ContractDocumentResponseDTO(
         document.getStatus(),
         document.getTemplate().getContractType(),
         document.getTemplate().getVersion(),
         document.getStatus() == ContractDocumentStatus.READY ? document.getPdfSha256() : null,
-        document.getTermsSnapshot().generatedAt());
+        document.getTermsSnapshot().generatedAt(),
+        showAdminDetails ? document.getFailedAt() : null,
+        showAdminDetails ? document.getFailureCode() : null);
   }
 
   // The signing links stay out: each party gets only their own, on their turn.
@@ -39,13 +42,18 @@ public class ContractDocumentMapper {
             : null;
     return new ContractSignatureResponseDTO(
         status,
+        document.isSendingRequested(),
         document.getSignatureSentAt(),
         document.getSignatureClientSignedAt(),
         document.getSignatureDriverSignedAt(),
+        document.getSignatureFinishedAt(),
         deadlines.findTurnDeadline(document, status),
         contractStatus == ContractStatus.CANCELLED ? null : document.getSignedPdfSha256(),
         sendFailureCode,
+        showAdminDetails ? document.getSignatureDeliveryFailedAt() : null,
+        showAdminDetails ? document.getSignatureDocumentMissingAt() : null,
         document.getCancelReason(),
+        showAdminDetails ? document.getCancelledAt() : null,
         document.getRefusalReason(),
         showAdminDetails ? document.getRefusalNote() : null);
   }

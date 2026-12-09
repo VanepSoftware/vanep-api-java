@@ -24,6 +24,14 @@ import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contract.model.ContractItemModel;
 import br.com.vanep.contract.model.ContractModel;
 import br.com.vanep.contract.repository.ContractRepository;
+import br.com.vanep.contractdocument.enums.ContractDocumentFailureCode;
+import br.com.vanep.contractdocument.enums.ContractDocumentStatus;
+import br.com.vanep.contractdocument.model.ContractDocumentModel;
+import br.com.vanep.contractdocument.model.TermsSnapshotFixtures;
+import br.com.vanep.contractdocument.repository.ContractDocumentRepository;
+import br.com.vanep.contracttemplate.model.ContractTemplateModel;
+import br.com.vanep.contracttemplate.repository.ContractTemplateRepository;
+import br.com.vanep.contracttemplate.service.PublishedContractTemplates;
 import br.com.vanep.country.model.CountryModel;
 import br.com.vanep.country.repository.CountryRepository;
 import br.com.vanep.dependent.model.DependentModel;
@@ -70,6 +78,8 @@ class ContractControllerTest {
 
   @Autowired private WebApplicationContext context;
   @Autowired private ContractRepository contracts;
+  @Autowired private ContractDocumentRepository documents;
+  @Autowired private ContractTemplateRepository templates;
   @Autowired private ScheduleService schedules;
   @Autowired private TransactionTemplate transactions;
   @Autowired private ClientDriverRepository links;
@@ -292,6 +302,86 @@ class ContractControllerTest {
 
     assertThat(List.of(single, listing))
         .allSatisfy(body -> assertThat(body).doesNotContainPattern("\"(id|[A-Za-z]+Id)\"\\s*:"));
+  }
+
+  @Test
+  void listingAndDetailExposeSituationActivityTimestampAndShowContractDiagnosticFields()
+      throws Exception {
+    ContractTemplateModel template = templates.save(PublishedContractTemplates.contractV1());
+    Instant later = Instant.parse("2030-06-15T14:30:00Z");
+    Instant deliveryFailedAt = Instant.parse("2030-06-15T14:25:00Z");
+    Instant documentMissingAt = Instant.parse("2030-06-15T14:30:00Z");
+
+    String token =
+        transactions.execute(
+            status -> {
+              ContractModel contract = new ContractModel();
+              contract.setClientDriver(link);
+              contract.setStatus(ContractStatus.AWAITING_SIGNATURES);
+              contract.setStartsOn(LocalDate.of(2027, 2, 1));
+              contract.setEndsOn(LocalDate.of(2027, 12, 15));
+              contract.setTotalAmount(new BigDecimal("4200.00"));
+              contract.setInstallments(12);
+              contract.setDueDay(5);
+              ContractModel saved = contracts.save(contract);
+
+              ContractDocumentModel doc = new ContractDocumentModel();
+              doc.setContractId(saved.getId());
+              doc.setTemplate(template);
+              doc.setTermsSnapshot(TermsSnapshotFixtures.oneDependent());
+              doc.setStatus(ContractDocumentStatus.READY);
+              doc.setRenderJobToken("render-job-1");
+              doc.setSignatureSendJobToken("send-job-1");
+              doc.setSignatureSentAt(Instant.parse("2030-06-15T14:00:00Z"));
+              doc.setSignatureDeliveryFailedAt(deliveryFailedAt);
+              doc.setFailedAt(Instant.parse("2030-06-15T13:50:00Z"));
+              doc.setFailureCode(ContractDocumentFailureCode.RENDER_FAILED);
+              ContractDocumentModel savedDoc = documents.save(doc);
+              documents.markDocumentMissing(savedDoc.getId(), later);
+              return saved.getToken();
+            });
+
+    mockMvc
+        .perform(get("/api/contracts").with(adminJwt()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.content[0].situation").value("AWAITING_CLIENT"))
+        .andExpect(jsonPath("$.content[0].updatedAt").value(later.toString()))
+        .andExpect(jsonPath("$.content[0].document.failureCode").value("RENDER_FAILED"))
+        .andExpect(jsonPath("$.content[0].signature.sendRequested").value(true))
+        .andExpect(
+            jsonPath("$.content[0].signature.deliveryFailedAt").value(deliveryFailedAt.toString()))
+        .andExpect(
+            jsonPath("$.content[0].signature.documentMissingAt")
+                .value(documentMissingAt.toString()));
+
+    JwtRequestPostProcessor listOnlyAdmin =
+        jwt()
+            .jwt(t -> t.claim("roles", List.of("ROLE_ADMIN")).subject("lister@vanep.com"))
+            .authorities(
+                new SimpleGrantedAuthority("ROLE_ADMIN"),
+                new SimpleGrantedAuthority("list_contracts"));
+
+    mockMvc
+        .perform(get("/api/contracts").with(listOnlyAdmin))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.content[0].situation").value("AWAITING_CLIENT"))
+        .andExpect(jsonPath("$.content[0].updatedAt").value(later.toString()))
+        .andExpect(jsonPath("$.content[0].document.failedAt").doesNotExist())
+        .andExpect(jsonPath("$.content[0].document.failureCode").doesNotExist())
+        .andExpect(jsonPath("$.content[0].signature.sendRequested").value(true))
+        .andExpect(jsonPath("$.content[0].signature.deliveryFailedAt").doesNotExist())
+        .andExpect(jsonPath("$.content[0].signature.documentMissingAt").doesNotExist());
+
+    mockMvc
+        .perform(get("/api/contracts/" + token).with(partyJwt(mariaUid, "CLIENT")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.situation").value("AWAITING_CLIENT"))
+        .andExpect(jsonPath("$.updatedAt").value(later.toString()))
+        .andExpect(jsonPath("$.document.failedAt").doesNotExist())
+        .andExpect(jsonPath("$.document.failureCode").doesNotExist())
+        .andExpect(jsonPath("$.signature.sendRequested").value(true))
+        .andExpect(jsonPath("$.signature.deliveryFailedAt").doesNotExist())
+        .andExpect(jsonPath("$.signature.documentMissingAt").doesNotExist());
   }
 
   private String createContract() {

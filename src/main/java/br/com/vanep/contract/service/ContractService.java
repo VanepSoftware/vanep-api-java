@@ -104,10 +104,10 @@ public class ContractService {
   }
 
   @Transactional(readOnly = true)
-  public ContractResponseDTO findByToken(String token, boolean showRefusalNote) {
+  public ContractResponseDTO findByToken(String token, boolean showAdminDetails) {
     ContractModel contract = requireContract(token);
     return toResponse(
-        contract, items.findByContractIdIn(List.of(contract.getId())), showRefusalNote);
+        contract, items.findByContractIdIn(List.of(contract.getId())), showAdminDetails);
   }
 
   @Transactional(readOnly = true)
@@ -118,12 +118,20 @@ public class ContractService {
 
   @Transactional(readOnly = true)
   public Page<ContractResponseDTO> findAll(Pageable pageable) {
-    return findAll(null, pageable);
+    return findAll(null, pageable, false);
   }
 
   @Transactional(readOnly = true)
   public Page<ContractResponseDTO> findAll(
       @Nullable ContractDocumentStatus documentStatus, Pageable pageable) {
+    return findAll(documentStatus, pageable, false);
+  }
+
+  @Transactional(readOnly = true)
+  public Page<ContractResponseDTO> findAll(
+      @Nullable ContractDocumentStatus documentStatus,
+      Pageable pageable,
+      boolean showAdminDetails) {
     Page<ContractModel> page =
         documentStatus == null
             ? contracts.findPage(pageable)
@@ -131,16 +139,25 @@ public class ContractService {
     Map<Long, List<ContractItemModel>> itemsByContract = findItemsByContract(page.getContent());
     ContractTokensDTO tokens = findTokens(page.getContent(), itemsByContract);
     Map<Long, ContractDocumentModel> documentsByContract = findDocuments(page.getContent());
-    return page.map(contract -> toResponse(contract, itemsByContract, tokens, documentsByContract));
+    return page.map(
+        contract ->
+            toResponse(contract, itemsByContract, tokens, documentsByContract, showAdminDetails));
   }
 
   @Transactional
   public ContractResponseDTO update(String token, ContractUpdateRequestDTO request) {
+    return update(token, request, false);
+  }
+
+  @Transactional
+  public ContractResponseDTO update(
+      String token, ContractUpdateRequestDTO request, boolean showAdminDetails) {
     ContractModel contract = requireContract(token);
     if (request.status().isPresent()) {
       changeStatus(contract, request.status().get());
     }
-    return toResponse(contract);
+    return toResponse(
+        contract, items.findByContractIdIn(List.of(contract.getId())), showAdminDetails);
   }
 
   @Transactional
@@ -152,6 +169,11 @@ public class ContractService {
 
   @Transactional
   public ContractResponseDTO restore(String token) {
+    return restore(token, false);
+  }
+
+  @Transactional
+  public ContractResponseDTO restore(String token, boolean showAdminDetails) {
     if (!contracts.existsDeletedByToken(token)) {
       throw ApiProblemException.notFound("contract.not_found");
     }
@@ -171,7 +193,7 @@ public class ContractService {
     }
     recomputeLinkStatus(contract.getClientDriver());
     retireMergedPassengers(contract, restoredItems);
-    return toResponse(contract, restoredItems);
+    return toResponse(contract, restoredItems, showAdminDetails);
   }
 
   // No route calls it: only both signatures at the provider make a contract signed this way.
@@ -379,25 +401,16 @@ public class ContractService {
     links.updateStatusUnlessBlocked(link.getId(), derived.name());
   }
 
-  ContractResponseDTO toResponse(ContractModel contract) {
-    return toResponse(contract, items.findByContractIdIn(List.of(contract.getId())));
-  }
-
-  ContractResponseDTO toResponse(
-      ContractModel contract, Collection<ContractItemModel> contractItems) {
-    return toResponse(contract, contractItems, false);
-  }
-
   ContractResponseDTO toResponse(
       ContractModel contract,
       Collection<ContractItemModel> contractItems,
-      boolean showRefusalNote) {
+      boolean showAdminDetails) {
     return mapper.toResponse(
         contract,
         contractItems,
         findTokens(List.of(contract), List.copyOf(contractItems)),
         findDocuments(List.of(contract)).get(contract.getId()),
-        showRefusalNote);
+        showAdminDetails);
   }
 
   List<ContractResponseDTO> toResponses(List<ContractModel> contractList) {
@@ -405,7 +418,7 @@ public class ContractService {
     ContractTokensDTO tokens = findTokens(contractList, itemsByContract);
     Map<Long, ContractDocumentModel> documentsByContract = findDocuments(contractList);
     return contractList.stream()
-        .map(contract -> toResponse(contract, itemsByContract, tokens, documentsByContract))
+        .map(contract -> toResponse(contract, itemsByContract, tokens, documentsByContract, false))
         .toList();
   }
 
@@ -413,13 +426,14 @@ public class ContractService {
       ContractModel contract,
       Map<Long, List<ContractItemModel>> itemsByContract,
       ContractTokensDTO tokens,
-      Map<Long, ContractDocumentModel> documentsByContract) {
+      Map<Long, ContractDocumentModel> documentsByContract,
+      boolean showAdminDetails) {
     return mapper.toResponse(
         contract,
         itemsByContract.getOrDefault(contract.getId(), List.of()),
         tokens,
         documentsByContract.get(contract.getId()),
-        false);
+        showAdminDetails);
   }
 
   Map<Long, ContractDocumentModel> findDocuments(List<ContractModel> contractList) {

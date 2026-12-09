@@ -47,6 +47,11 @@ public class ContractAdminStatusService {
   }
 
   public ContractResponseDTO update(String contractToken, ContractUpdateRequestDTO request) {
+    return update(contractToken, request, false);
+  }
+
+  public ContractResponseDTO update(
+      String contractToken, ContractUpdateRequestDTO request, boolean showAdminDetails) {
     ContractStatus target = request.status().orElse(null);
     Optional<ContractDocumentModel> document = findSignatureDocument(contractToken);
     if (target == ContractStatus.SIGNED && document.isPresent()) {
@@ -54,9 +59,9 @@ public class ContractAdminStatusService {
     }
     if (target == ContractStatus.CANCELLED && document.isPresent()) {
       cancel(contractToken, document.get());
-      return contractService.findByToken(contractToken, false);
+      return contractService.findByToken(contractToken, showAdminDetails);
     }
-    return contractService.update(contractToken, request);
+    return contractService.update(contractToken, request, showAdminDetails);
   }
 
   // The lock waits for a sending in progress, which may be creating the provider document.

@@ -40,8 +40,10 @@ public class ContractController {
   @PreAuthorize("hasAuthority('list_contracts')")
   public Page<ContractResponseDTO> list(
       @RequestParam(required = false) ContractDocumentStatus documentStatus,
-      @PageableDefault Pageable pageable) {
-    return service.findAll(documentStatus, pageable);
+      @PageableDefault Pageable pageable,
+      Authentication authentication) {
+    return service.findAll(
+        documentStatus, pageable, SecurityHelper.hasAuthority(authentication, "show_contract"));
   }
 
   @GetMapping("/{token}")
@@ -53,8 +55,11 @@ public class ContractController {
   @PatchMapping("/{token}")
   @PreAuthorize("hasAuthority('update_contract')")
   public ContractResponseDTO update(
-      @PathVariable String token, @Valid @RequestBody ContractUpdateRequestDTO request) {
-    return adminStatus.update(token, request);
+      @PathVariable String token,
+      @Valid @RequestBody ContractUpdateRequestDTO request,
+      Authentication authentication) {
+    return adminStatus.update(
+        token, request, SecurityHelper.hasAuthority(authentication, "show_contract"));
   }
 
   @DeleteMapping("/{token}")
@@ -66,7 +71,7 @@ public class ContractController {
 
   @PostMapping("/{token}/restore")
   @PreAuthorize("hasAuthority('restore_contract')")
-  public ContractResponseDTO restore(@PathVariable String token) {
-    return service.restore(token);
+  public ContractResponseDTO restore(@PathVariable String token, Authentication authentication) {
+    return service.restore(token, SecurityHelper.hasAuthority(authentication, "show_contract"));
   }
 }

@@ -9,10 +9,10 @@
 
 ## Preparação
 
-- [ ] Ler `constitution.md` inteiro antes de qualquer código (regra 1)
-- [ ] Revisar `proposal.md`, `design.md` e os dois specs (`contract-admin-listing`, `contract-me-listing`)
-- [ ] **Confirmar o número de Flyway** na `main` e nas branches remotas (`make check-migrations`): esta change usa `V92`, com a `main` em `V91`. Reconfirmar antes do merge do PR 1
-- [ ] Branch `VAN-125/spec-contract-listings` a partir da `main`, só com `openspec/changes/contract-listings/`
+- [x] Ler `constitution.md` inteiro antes de qualquer código (regra 1)
+- [x] Revisar `proposal.md`, `design.md` e os dois specs (`contract-admin-listing`, `contract-me-listing`)
+- [x] **Confirmar o número de Flyway** na `main` e nas branches remotas (`make check-migrations`): esta change usa `V92`, com a `main` em `V91`. Reconfirmar antes do merge do PR 1
+- [x] Branch `VAN-125/spec-contract-listings` a partir da `main`, só com `openspec/changes/contract-listings/`
 
 ## 1. PR 1 — Última atividade (`V92`), regra única de `situation` e campos diagnósticos
 
@@ -20,14 +20,14 @@
 > Depends on: `VAN-125/spec-contract-listings` | Parallel with: —
 > Order: test → migration → model → repository → enum/mapper → controller
 
-- [ ] 1.1 Criar branch `VAN-125/1-activity-situation-and-fields` a partir da `VAN-125/spec-contract-listings`
-- [ ] 1.2 Testes do `ContractDocumentRepository` e listeners de falha: cada escrita de negócio (`markReady`, `markPending`, `markSendRequested`, `markSent`, `markClientSigned`, `markDriverSigned`, `markFinished`, `markCancelled`, `markDeliveryFailed`, `markDocumentMissing`, `markDocumentFound`, `ContractDocumentFailureListener`, `ContractSignatureSendFailureListener`) atualiza `updated_at`, e `markReconciled` **não** altera `updated_at`. Verificar com `./mvnw test -Dtest=ContractDocumentRepositoryTest,ContractDocumentFailureListenerTest,ContractSignatureSendFailureListenerTest`
-- [ ] 1.3 Testes unitários de `ContractSituation.deriveFrom` (todos os 15 valores, incluindo contrato legado sem documento, `PENDING`/`FAILED`, cada `SignatureStatus` e `SIGNED` com contrato `AWAITING_SIGNATURES` → `FINISHING`) e de `ContractDocumentMapper` + `ContractMapper` (`updatedAt` = `max(contract.updatedAt, document.updatedAt)`, `sendRequested`, `finishedAt`, e `deliveryFailedAt`/`documentMissingAt`/`cancelledAt`/`failedAt`/`failureCode` restritos a `showAdminDetails=true`). Verificar com `./mvnw test -Dtest=ContractSituationTest,ContractDocumentMapperTest,ContractMapperTest`
-- [ ] 1.4 Testes HTTP de `GET /api/contracts` e `GET /api/contracts/{token}` validando visibilidade de `show_contract` na lista e no detalhe, `situation` e `updatedAt` vindo do documento quando mais recente. Verificar com `./mvnw test -Dtest=ContractControllerTest`
-- [ ] 1.5 Migration `V92__contract_document_updated_at_and_listing_index.sql`: adicionar `updated_at` em `contract_document`, backfill via `GREATEST` dos timestamps reais (excluindo `signature_last_reconciled_at`), `comment on column`, e índice parcial `contract_client_driver_status_idx` em `contract (client_driver_id, status) where deleted_at is null`. Validar com `make check-migrations`
-- [ ] 1.6 Atualizar `ContractDocumentModel` (`updatedAt`), `ContractDocumentRepository` (`updatedAt` nas escritas condicionais exceto `markReconciled`), `ContractDocumentFailureListener` e `ContractSignatureSendFailureListener`. Verificar testes do item 1.2 verdes
-- [ ] 1.7 Criar enum `ContractSituation` com `deriveFrom(ContractStatus, ContractDocumentModel)`, atualizar `ContractDocumentResponseDTO`, `ContractSignatureResponseDTO`, `ContractResponseDTO`, `ContractDocumentMapper`, `ContractMapper`, `ContractService.findAll(..., boolean showAdminDetails)` e `ContractController.list` (passando `SecurityHelper.hasAuthority(authentication, "show_contract")`). Verificar testes 1.3 e 1.4 verdes
-- [ ] 1.8 `make lint`, `./mvnw verify -B` e `make audit-n-plus-one-suite` sem regressões
+- [x] 1.1 Criar branch `VAN-125/1-activity-situation-and-fields` a partir da `VAN-125/spec-contract-listings`
+- [x] 1.2 Testes do `ContractDocumentRepository` e listeners de falha: cada escrita de negócio (`markReady`, `markPending`, `markSendRequested`, `markSent`, `markClientSigned`, `markDriverSigned`, `markFinished`, `markCancelled`, `markDeliveryFailed`, `markDocumentMissing`, `markDocumentFound`, `ContractDocumentFailureListener`, `ContractSignatureSendFailureListener`) atualiza `updated_at`, e `markReconciled` **não** altera `updated_at`. Verificar com `./mvnw test -Dtest=ContractDocumentRepositoryTest,ContractDocumentFailureListenerTest,ContractSignatureSendFailureListenerTest`
+- [x] 1.3 Testes unitários de `ContractSituation.deriveFrom` (todos os 15 valores, incluindo contrato legado sem documento, `PENDING`/`FAILED`, cada `SignatureStatus` e `SIGNED` com contrato `AWAITING_SIGNATURES` → `FINISHING`) e de `ContractDocumentMapper` + `ContractMapper` (`updatedAt` = `max(contract.updatedAt, document.updatedAt)`, `sendRequested`, `finishedAt`, e `deliveryFailedAt`/`documentMissingAt`/`cancelledAt`/`failedAt`/`failureCode` restritos a `showAdminDetails=true`). Verificar com `./mvnw test -Dtest=ContractSituationTest,ContractDocumentMapperTest,ContractMapperTest`
+- [x] 1.4 Testes HTTP de `GET /api/contracts` e `GET /api/contracts/{token}` validando visibilidade de `show_contract` na lista e no detalhe, `situation` e `updatedAt` vindo do documento quando mais recente. Verificar com `./mvnw test -Dtest=ContractControllerTest`
+- [x] 1.5 Migration `V92__contract_document_updated_at_and_listing_index.sql`: adicionar `updated_at` em `contract_document`, backfill via `GREATEST` dos timestamps reais (excluindo `signature_last_reconciled_at`), `comment on column`, e índice parcial `contract_client_driver_status_idx` em `contract (client_driver_id, status) where deleted_at is null`. Validar com `make check-migrations`
+- [x] 1.6 Atualizar `ContractDocumentModel` (`updatedAt`), `ContractDocumentRepository` (`updatedAt` nas escritas condicionais exceto `markReconciled`), `ContractDocumentFailureListener` e `ContractSignatureSendFailureListener`. Verificar testes do item 1.2 verdes
+- [x] 1.7 Criar enum `ContractSituation` com `deriveFrom(ContractStatus, ContractDocumentModel)`, atualizar `ContractDocumentResponseDTO`, `ContractSignatureResponseDTO`, `ContractResponseDTO`, `ContractDocumentMapper`, `ContractMapper`, `ContractService.findAll(..., boolean showAdminDetails)` e `ContractController.list` (passando `SecurityHelper.hasAuthority(authentication, "show_contract")`). Verificar testes 1.3 e 1.4 verdes
+- [x] 1.8 `make lint`, `./mvnw verify -B` e `make audit-n-plus-one-suite` sem regressões
 - [ ] 1.9 QA da regra 55 (`scripts/qa/contract-listings/qa-pr1.sh`, registrado em `openspec/changes/contract-listings/qa.md`): `V92` aplicada sobre PostgreSQL descartável com documentos existentes, backfill sem `signature_last_reconciled_at`, e checagem de `GET /api/contracts` e `GET /api/contracts/{token}` com e sem `show_contract`
 
 ## 2. PR 2 — Filtros dinâmicos e ordenação em `GET /api/contracts` (VAN-125)

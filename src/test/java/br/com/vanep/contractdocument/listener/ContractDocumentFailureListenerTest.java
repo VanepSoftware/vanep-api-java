@@ -76,6 +76,7 @@ class ContractDocumentFailureListenerTest {
     assertThat(failed.getStatus()).isEqualTo(ContractDocumentStatus.FAILED);
     assertThat(failed.getFailureCode()).isEqualTo(ContractDocumentFailureCode.STORAGE_FAILED);
     assertThat(failed.getFailedAt()).isNotNull();
+    assertThat(failed.getUpdatedAt()).isEqualTo(failed.getFailedAt());
   }
 
   @Test

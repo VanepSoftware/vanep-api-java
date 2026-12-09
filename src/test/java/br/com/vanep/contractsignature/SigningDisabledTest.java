@@ -92,7 +92,9 @@ class SigningDisabledTest extends SignatureFlowTestBase {
   @Test
   void aContractWhoseSendingNeverFinishedIsOnlyCancelled() throws Exception {
     transaction.executeWithoutResult(
-        status -> documents.markSendRequested(findDocument().getId(), "send-job"));
+        status ->
+            documents.markSendRequested(
+                findDocument().getId(), "send-job", Instant.parse("2027-01-11T12:00:00Z")));
 
     findLink()
         .andExpect(status().isConflict())
