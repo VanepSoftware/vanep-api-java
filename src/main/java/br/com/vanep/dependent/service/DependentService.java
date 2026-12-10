@@ -159,6 +159,7 @@ public class DependentService {
     DependentModel model = lockActiveForAccess(jwt, token);
     ensureNoOpenContract(model);
     ensureNoOpenNegotiation(model);
+    guardianService.removeOfDeletedDependent(model);
     addressService.clearForDependent(model.getId());
     // Hibernate drops pending updates of an entity it is about to delete, so the cleared
     // address_id is written first; otherwise the restored dependent points to a removed address.

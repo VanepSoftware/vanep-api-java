@@ -12,7 +12,12 @@ public enum NotificationType {
   CONTRACT_SIGNED,
   CONTRACT_CANCELLED,
   DRIVER_APPROVED,
-  DRIVER_REJECTED;
+  DRIVER_REJECTED,
+  GUARDIAN_INVITE_ACCEPTED,
+  GUARDIAN_APPROVED,
+  GUARDIAN_REMOVED,
+  GUARDIAN_LEFT,
+  GUARDIAN_PERMISSIONS_CHANGED;
 
   public String titleKey() {
     return "notification." + name().toLowerCase(Locale.ROOT) + ".title";

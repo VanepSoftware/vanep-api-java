@@ -12,3 +12,12 @@
 - [x] 1.4 `ClientDayService` com os itens dos dependentes compartilhados
 - [x] 1.5 `make lint` e `make test-coverage`
 - [x] 1.6 QA da regra 55 contra a API rodando, resultado no `qa.md`
+
+## Phase 2 — Convite (branch `feat/VAN-93-guardian-invite`)
+
+- [x] 2.1 Testes: convite, código válido por 72h e de uso único, prévia com aviso de possível duplicado, aceite concorrente, aprovação, permissões, remoção, cancelamento, saída, exclusão do dependente e as notificações de cada passo
+- [x] 2.2 `DependentGuardianController` e as regras no `DependentGuardianService`, com o dependente travado nas escritas do titular e o código travado no aceite
+- [x] 2.3 Cinco tipos de notificação `GUARDIAN_*` com mensagens em pt-BR e inglês
+- [x] 2.4 Excluir o dependente remove o responsável secundário, e restaurar não devolve o acesso
+- [x] 2.5 `make lint` e `make test-coverage`
+- [x] 2.6 QA da regra 55 contra a API rodando, resultado no `qa.md`
