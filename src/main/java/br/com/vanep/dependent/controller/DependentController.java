@@ -47,6 +47,12 @@ public class DependentController {
     return service.list(jwt);
   }
 
+  @GetMapping("/shared")
+  @PreAuthorize("hasAuthority('list_dependents')")
+  public List<DependentResponseDTO> listShared(@AuthenticationPrincipal Jwt jwt) {
+    return service.listShared(jwt);
+  }
+
   @GetMapping("/{token}")
   @PreAuthorize("hasAuthority('show_dependent')")
   public DependentResponseDTO getByToken(
