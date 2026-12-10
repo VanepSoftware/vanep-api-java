@@ -21,4 +21,5 @@ public record DriverStudentResponseDTO(
     @Nullable String dependentToken,
     FamilyStatus familyStatus,
     @Nullable Instant invitedAt,
-    @Nullable FamilyMatchResponseDTO familyMatch) {}
+    @Nullable FamilyMatchResponseDTO familyMatch,
+    List<StudentGuardianDTO> guardians) {}

@@ -8,9 +8,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -36,7 +34,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.ActiveProfiles;
@@ -149,30 +146,6 @@ class DependentGuardianAccessTest {
             get("/api/dependent/" + lia.getToken() + "/school-days").with(jwtFor(GUARDIAN_EMAIL)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$").value(empty()));
-  }
-
-  @Test
-  void guardianCannotWriteEvenWithEveryPermissionYet() throws Exception {
-    share(lia, DependentGuardianStatus.ACTIVE, true, true, true);
-    String path = "/api/dependent/" + lia.getToken();
-
-    mockMvc
-        .perform(
-            patch(path)
-                .with(jwtFor(GUARDIAN_EMAIL))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"name\":\"Outro\"}"))
-        .andExpect(status().isForbidden());
-    mockMvc
-        .perform(
-            put(path + "/school-days")
-                .with(jwtFor(GUARDIAN_EMAIL))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"days\":[]}"))
-        .andExpect(status().isForbidden());
-    mockMvc.perform(delete(path).with(jwtFor(GUARDIAN_EMAIL))).andExpect(status().isForbidden());
-
-    assertThat(dependents.findByToken(lia.getToken())).get().extracting("name").isEqualTo("Lia");
   }
 
   @Test

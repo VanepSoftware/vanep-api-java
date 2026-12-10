@@ -21,3 +21,12 @@
 - [x] 2.4 Excluir o dependente remove o responsável secundário, e restaurar não devolve o acesso
 - [x] 2.5 `make lint` e `make test-coverage`
 - [x] 2.6 QA da regra 55 contra a API rodando, resultado no `qa.md`
+
+## Phase 3 — Permissões (branch `feat/VAN-93-guardian-permissions`)
+
+- [x] 3.1 Testes: cada permissão ligada e desligada, CPF e "é o próprio" só do titular, permissão revogada vale na hora, convite pendente, estranho, exclusão, contrato aberto, resumo do contrato com irmão no mesmo contrato, sem contrato, visão do motorista com secundário ativo, pendente e que saiu
+- [x] 3.2 `DependentService`: escrita do secundário conforme `canEditDetails` e `canEditSchoolDays`, sob a mesma trava do dependente
+- [x] 3.3 `GET /api/dependent/{token}/contract`: resumo só leitura do contrato em vigor, só com o item da criança
+- [x] 3.4 `GET /api/drivers/me/students` com `guardians` (titular e secundário ativo)
+- [x] 3.5 `make lint` e `make test-coverage`
+- [x] 3.6 QA da regra 55 contra a API rodando, resultado no `qa.md`

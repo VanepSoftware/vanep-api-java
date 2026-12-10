@@ -1,10 +1,12 @@
 package br.com.vanep.driverstudent.service;
 
 import br.com.vanep.contract.repository.ContractItemRepository;
+import br.com.vanep.dependentguardian.service.DependentGuardianService;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.driver.service.DriverService;
 import br.com.vanep.driverstudent.dto.ContractStudentRowDTO;
 import br.com.vanep.driverstudent.dto.DriverStudentResponseDTO;
+import br.com.vanep.driverstudent.dto.StudentGuardianDTO;
 import br.com.vanep.driverstudent.dto.UnlinkedStudentRowDTO;
 import br.com.vanep.driverstudent.enums.FamilyStatus;
 import br.com.vanep.routepassenger.enums.PassengerSource;
@@ -27,6 +29,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,6 +51,7 @@ public class DriverStudentService {
   private final ScheduleMapper scheduleMapper;
   private final FamilyStatusPolicy statusPolicy;
   private final VehicleRepository vehicles;
+  private final DependentGuardianService guardians;
 
   public DriverStudentService(
       DriverService drivers,
@@ -59,7 +63,8 @@ public class DriverStudentService {
       ScheduleRepository schedules,
       ScheduleMapper scheduleMapper,
       FamilyStatusPolicy statusPolicy,
-      VehicleRepository vehicles) {
+      VehicleRepository vehicles,
+      DependentGuardianService guardians) {
     this.drivers = drivers;
     this.passengerService = passengerService;
     this.ownVehicles = ownVehicles;
@@ -70,6 +75,7 @@ public class DriverStudentService {
     this.scheduleMapper = scheduleMapper;
     this.statusPolicy = statusPolicy;
     this.vehicles = vehicles;
+    this.guardians = guardians;
   }
 
   @Transactional(readOnly = true)
@@ -84,16 +90,33 @@ public class DriverStudentService {
     Map<Long, List<ScheduleSlotResponseDTO>> slotsBySchedule = findSlots(contracted, unlinked);
     Map<Long, UnlinkedPassengerFamilyDTO> familyByPassenger = findFamilies(unlinked);
     Map<Long, String> vehicleTokens = findVehicleTokens(contracted);
+    Map<String, List<StudentGuardianDTO>> guardiansByDependent =
+        guardians.findContactsOf(
+            Stream.concat(
+                    contracted.stream().map(row -> row.dependentToken()),
+                    familyByPassenger.values().stream().map(family -> family.dependentToken()))
+                .filter(token -> token != null)
+                .collect(Collectors.toSet()));
     return Stream.concat(
-            contracted.stream().map(row -> toResponse(row, slotsBySchedule, vehicleTokens)),
-            unlinked.stream()
+            contracted.stream()
                 .map(
                     row ->
                         toResponse(
                             row,
                             slotsBySchedule,
-                            familyByPassenger.getOrDefault(
-                                row.id(), UnlinkedPassengerFamilyDTO.NONE))))
+                            vehicleTokens,
+                            guardiansOf(row.dependentToken(), guardiansByDependent))),
+            unlinked.stream()
+                .map(
+                    row -> {
+                      UnlinkedPassengerFamilyDTO family =
+                          familyByPassenger.getOrDefault(row.id(), UnlinkedPassengerFamilyDTO.NONE);
+                      return toResponse(
+                          row,
+                          slotsBySchedule,
+                          family,
+                          guardiansOf(family.dependentToken(), guardiansByDependent));
+                    }))
         .sorted(BY_NAME)
         .toList();
   }
@@ -138,7 +161,8 @@ public class DriverStudentService {
   DriverStudentResponseDTO toResponse(
       ContractStudentRowDTO row,
       Map<Long, List<ScheduleSlotResponseDTO>> slotsBySchedule,
-      Map<Long, String> vehicleTokens) {
+      Map<Long, String> vehicleTokens,
+      List<StudentGuardianDTO> guardians) {
     return new DriverStudentResponseDTO(
         row.itemToken(),
         PassengerSource.CONTRACT_ITEM,
@@ -151,13 +175,15 @@ public class DriverStudentService {
         row.dependentToken(),
         FamilyStatus.WITH_FAMILY,
         null,
-        null);
+        null,
+        guardians);
   }
 
   DriverStudentResponseDTO toResponse(
       UnlinkedStudentRowDTO row,
       Map<Long, List<ScheduleSlotResponseDTO>> slotsBySchedule,
-      UnlinkedPassengerFamilyDTO family) {
+      UnlinkedPassengerFamilyDTO family,
+      List<StudentGuardianDTO> guardians) {
     return new DriverStudentResponseDTO(
         row.token(),
         PassengerSource.UNLINKED_PASSENGER,
@@ -170,6 +196,14 @@ public class DriverStudentService {
         family.dependentToken(),
         statusPolicy.deriveUnlinkedStatus(family),
         family.invitedAt(),
-        family.familyMatch());
+        family.familyMatch(),
+        guardians);
+  }
+
+  static List<StudentGuardianDTO> guardiansOf(
+      @Nullable String dependentToken, Map<String, List<StudentGuardianDTO>> guardiansByDependent) {
+    return dependentToken == null
+        ? List.of()
+        : guardiansByDependent.getOrDefault(dependentToken, List.of());
   }
 }

@@ -19,6 +19,7 @@ import br.com.vanep.address.dto.DependentAddressRequestDTO;
 import br.com.vanep.address.service.AddressService;
 import br.com.vanep.client.model.ClientModel;
 import br.com.vanep.client.repository.ClientRepository;
+import br.com.vanep.contract.service.ContractService;
 import br.com.vanep.dependent.dto.DependentCreateDTO;
 import br.com.vanep.dependent.dto.DependentResponseDTO;
 import br.com.vanep.dependent.dto.DependentSchoolDTO;
@@ -74,6 +75,7 @@ class DependentServiceTest {
   @Mock private DependentMapper mapper;
   @Mock private AddressService addressService;
   @Mock private DependentGuardianService guardians;
+  @Mock private ContractService contracts;
 
   @Captor private ArgumentCaptor<List<DependentSchoolDayModel>> savedDays;
 
@@ -83,7 +85,15 @@ class DependentServiceTest {
   void setUp() {
     service =
         new DependentService(
-            dependents, schoolDays, clients, schools, users, mapper, addressService, guardians);
+            dependents,
+            schoolDays,
+            clients,
+            schools,
+            users,
+            mapper,
+            addressService,
+            guardians,
+            contracts);
   }
 
   private Jwt clientJwt() {

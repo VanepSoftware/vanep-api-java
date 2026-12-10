@@ -11,6 +11,7 @@ import br.com.vanep.clientdriver.service.LinkStatusPolicy;
 import br.com.vanep.contract.dto.ContractResponseDTO;
 import br.com.vanep.contract.dto.ContractTokensDTO;
 import br.com.vanep.contract.dto.ContractUpdateRequestDTO;
+import br.com.vanep.contract.dto.DependentContractDTO;
 import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contract.enums.ContractTermsViolation;
 import br.com.vanep.contract.enums.SignatureOutcome;
@@ -37,9 +38,11 @@ import br.com.vanep.vehicle.repository.VehicleRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -241,6 +244,26 @@ public class ContractService {
   boolean lockAndCheckSlots(List<ContractItemModel> contractItems) {
     dependents.lockByIdIn(contractItems.stream().map(item -> item.getDependentId()).toList());
     return contractItems.stream().noneMatch(item -> collidesWithSignedContract(item));
+  }
+
+  // The caller checks who may see the child; this only picks the contract in force today.
+  @Transactional(readOnly = true)
+  public Optional<DependentContractDTO> findInForceOfDependent(Long dependentId) {
+    LocalDate today = LocalDate.now(TripService.SERVICE_ZONE);
+    return items.findActiveOfDependentsBetween(List.of(dependentId), today, today).stream()
+        .max(Comparator.comparing(item -> item.getContract().getStartsOn()))
+        .map(
+            item -> {
+              ContractModel contract = item.getContract();
+              ContractTokensDTO tokens = findTokens(List.of(contract), List.of(item));
+              return new DependentContractDTO(
+                  contract.getStatus(),
+                  contract.getClientDriver().getDriver().getUser().getName(),
+                  tokens.vehicleOf(contract.getVehicleId()),
+                  contract.getStartsOn(),
+                  contract.getEndsOn(),
+                  mapper.toItemResponse(item, tokens));
+            });
   }
 
   boolean inForce(ContractModel contract) {
