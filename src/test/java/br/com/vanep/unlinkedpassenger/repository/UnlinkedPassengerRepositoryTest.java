@@ -28,6 +28,8 @@ import br.com.vanep.unlinkedpassenger.model.UnlinkedPassengerModel;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
+import br.com.vanep.vehicle.model.VehicleModel;
+import br.com.vanep.vehicle.repository.VehicleRepository;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.DayOfWeek;
 import java.time.Instant;
@@ -58,6 +60,7 @@ class UnlinkedPassengerRepositoryTest {
   @Autowired private CityRepository cities;
   @Autowired private StateRepository states;
   @Autowired private CountryRepository countries;
+  @Autowired private VehicleRepository vehicles;
   @Autowired private JdbcTemplate jdbc;
   @Autowired private EntityManagerFactory entityManagerFactory;
 
@@ -217,6 +220,34 @@ class UnlinkedPassengerRepositoryTest {
 
     assertThat(withOne).isEqualTo(1);
     assertThat(withTwo).isEqualTo(1);
+  }
+
+  @Test
+  void aVanIsInUseWhileOneOfItsPassengersRemains() {
+    Long van = createVehicle("VANA001").getId();
+    Long otherVan = createVehicle("VANB001").getId();
+    UnlinkedPassengerModel lucas = newPassenger(driver, "Lucas", "Rua A");
+    lucas.setVehicleId(van);
+    lucas = passengers.save(lucas);
+
+    assertThat(passengers.existsByVehicleId(van)).isTrue();
+    assertThat(passengers.existsByVehicleId(otherVan)).isFalse();
+
+    passengers.delete(lucas);
+
+    assertThat(passengers.existsByVehicleId(van)).isFalse();
+  }
+
+  private VehicleModel createVehicle(String plate) {
+    VehicleModel vehicle = new VehicleModel();
+    vehicle.setDriver(driver);
+    vehicle.setPlate(plate);
+    vehicle.setBrand("Mercedes");
+    vehicle.setModel("Sprinter");
+    vehicle.setManufactureYear(2022);
+    vehicle.setColor("Branca");
+    vehicle.setCapacity(15);
+    return vehicles.save(vehicle);
   }
 
   private List<RoutePassengerDTO> findMondayMorningPassengers() {

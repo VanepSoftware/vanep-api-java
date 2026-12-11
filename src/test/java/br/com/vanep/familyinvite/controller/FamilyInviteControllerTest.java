@@ -59,6 +59,7 @@ class FamilyInviteControllerTest {
   private SchoolModel school;
   private DriverModel carlos;
   private String carlosUid;
+  private String carlosVan;
   private String joanaUid;
   private ClientModel maria;
   private String mariaUid;
@@ -71,6 +72,7 @@ class FamilyInviteControllerTest {
     school = fixtures.createSchool(city, "Colégio Horizonte");
     carlos = fixtures.createDriver("Carlos Pereira", "carlos@vanep.com", "52998224725");
     carlosUid = carlos.getUser().getToken();
+    carlosVan = fixtures.createVehicle(carlos, "AAA1A11").getToken();
     joanaUid =
         fixtures.createDriver("Joana Lima", "joana@vanep.com", "11144477735").getUser().getToken();
     maria = fixtures.createClient("Maria Costa", "maria@vanep.com", "12345678909");
@@ -335,7 +337,7 @@ class FamilyInviteControllerTest {
     String body =
         mockMvc
             .perform(
-                postJson(PASSENGERS, fixtures.passengerRequest(name, school, city, null))
+                postJson(PASSENGERS, fixtures.passengerRequest(name, school, city, carlosVan))
                     .with(as(carlosUid)))
             .andExpect(status().isCreated())
             .andReturn()

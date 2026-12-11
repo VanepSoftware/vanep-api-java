@@ -497,6 +497,29 @@ class ContractRepositoryTest {
   }
 
   @Test
+  void aVanIsInUseOnlyWhileOneOfItsContractsIsInProgress() {
+    Long vanA = createVehicle("VANA001").getId();
+    Long vanB = createVehicle("VANB001").getId();
+    saveWithVehicle(
+        newContract(link, ContractStatus.ENDED, newItem(lucas, RouteLeg.OUTBOUND)), vanA);
+    saveWithVehicle(
+        newContract(link, ContractStatus.CANCELLED, newItem(lucas, RouteLeg.OUTBOUND)), vanA);
+    ContractModel removed =
+        newContract(link, ContractStatus.ACTIVE, newItem(ana, RouteLeg.OUTBOUND));
+    removed.setVehicleId(vanA);
+    contracts.delete(contracts.save(removed));
+
+    assertThat(contracts.existsByVehicleIdAndStatusIn(vanA, ContractStatus.IN_PROGRESS)).isFalse();
+
+    saveWithVehicle(
+        newContract(link, ContractStatus.AWAITING_SIGNATURES, newItem(ana, RouteLeg.OUTBOUND)),
+        vanA);
+
+    assertThat(contracts.existsByVehicleIdAndStatusIn(vanA, ContractStatus.IN_PROGRESS)).isTrue();
+    assertThat(contracts.existsByVehicleIdAndStatusIn(vanB, ContractStatus.IN_PROGRESS)).isFalse();
+  }
+
+  @Test
   void countsEachActiveDependentOncePerShiftAcrossWeekdaysAndLegs() {
     contracts.save(
         newContract(

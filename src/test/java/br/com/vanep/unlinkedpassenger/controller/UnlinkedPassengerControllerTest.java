@@ -25,6 +25,8 @@ import br.com.vanep.state.repository.StateRepository;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
+import br.com.vanep.vehicle.model.VehicleModel;
+import br.com.vanep.vehicle.repository.VehicleRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
@@ -64,6 +66,7 @@ class UnlinkedPassengerControllerTest {
   @Autowired private CityRepository cities;
   @Autowired private StateRepository states;
   @Autowired private CountryRepository countries;
+  @Autowired private VehicleRepository vehicles;
 
   private MockMvc mockMvc;
   private CityModel city;
@@ -71,6 +74,7 @@ class UnlinkedPassengerControllerTest {
   private String carlosUid;
   private String joanaUid;
   private String mariaUid;
+  private final Map<String, String> vanOf = new HashMap<>();
 
   @BeforeEach
   void setUp() {
@@ -86,21 +90,23 @@ class UnlinkedPassengerControllerTest {
   @Test
   void rejectsUnauthenticated() throws Exception {
     mockMvc.perform(get(BASE)).andExpect(status().isUnauthorized());
-    mockMvc.perform(postJson(BASE, createRequest("Lucas"))).andExpect(status().isUnauthorized());
+    mockMvc
+        .perform(postJson(BASE, createRequest(carlosUid, "Lucas")))
+        .andExpect(status().isUnauthorized());
   }
 
   @Test
   void aClientCannotManageUnlinkedPassengers() throws Exception {
     mockMvc.perform(get(BASE).with(as(mariaUid))).andExpect(status().isForbidden());
     mockMvc
-        .perform(postJson(BASE, createRequest("Lucas")).with(as(mariaUid)))
+        .perform(postJson(BASE, createRequest(carlosUid, "Lucas")).with(as(mariaUid)))
         .andExpect(status().isForbidden());
   }
 
   @Test
   void aDriverRegistersAStudentTheyAlreadyTransport() throws Exception {
     mockMvc
-        .perform(postJson(BASE, createRequest("Lucas")).with(as(carlosUid)))
+        .perform(postJson(BASE, createRequest(carlosUid, "Lucas")).with(as(carlosUid)))
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.token").isNotEmpty())
         .andExpect(jsonPath("$.name").value("Lucas"))
@@ -115,7 +121,7 @@ class UnlinkedPassengerControllerTest {
   @Test
   void aDriverStillInReviewCanRegisterPassengers() throws Exception {
     mockMvc
-        .perform(postJson(BASE, createRequest("Lucas")).with(as(joanaUid)))
+        .perform(postJson(BASE, createRequest(joanaUid, "Lucas")).with(as(joanaUid)))
         .andExpect(status().isCreated());
   }
 
@@ -258,7 +264,7 @@ class UnlinkedPassengerControllerTest {
 
   @Test
   void unknownPersonalFieldsAreNotStored() throws Exception {
-    Map<String, Object> request = createRequest("Lucas");
+    Map<String, Object> request = createRequest(carlosUid, "Lucas");
     request.put("birthDate", "2018-03-10");
     request.put("document", "12345678909");
 
@@ -282,7 +288,7 @@ class UnlinkedPassengerControllerTest {
 
   @Test
   void aCreateWithoutANameIsRejected() throws Exception {
-    Map<String, Object> request = createRequest("");
+    Map<String, Object> request = createRequest(carlosUid, "");
 
     mockMvc
         .perform(postJson(BASE, request).with(as(carlosUid)))
@@ -294,6 +300,52 @@ class UnlinkedPassengerControllerTest {
         .andExpect(jsonPath("$.errors[0].code").value("unlinked_passenger.name.required"))
         .andExpect(
             jsonPath("$.errors[0].message").value(message("unlinked_passenger.name.required")));
+  }
+
+  @Test
+  void aCreateWithoutAVanIsRejected() throws Exception {
+    Map<String, Object> request = createRequest(carlosUid, "Lucas");
+    request.remove("vehicleToken");
+
+    mockMvc
+        .perform(postJson(BASE, request).with(as(carlosUid)))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.field").value("vehicleToken"))
+        .andExpect(jsonPath("$.errors[0].code").value("unlinked_passenger.vehicle_token.required"))
+        .andExpect(
+            jsonPath("$.detail").value(message("unlinked_passenger.vehicle_token.required")));
+    mockMvc.perform(get(BASE).with(as(carlosUid))).andExpect(jsonPath("$.length()").value(0));
+  }
+
+  @Test
+  void aPatchWithANullVanIsRejectedAndTheVanKept() throws Exception {
+    String lucas = createPassenger(carlosUid, "Lucas");
+    Map<String, Object> body = new HashMap<>();
+    body.put("vehicleToken", null);
+
+    mockMvc
+        .perform(patchJson(BASE + "/" + lucas, body).with(as(carlosUid)))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.detail").value(message("unlinked_passenger.field.null")));
+    assertThat(readPassenger(lucas).get("vehicleToken").asText()).isEqualTo(vanOf.get(carlosUid));
+  }
+
+  @Test
+  void aVanIsDeletedOnlyAfterItsStudentsLeave() throws Exception {
+    String lucas = createPassenger(carlosUid, "Lucas");
+    String van = "/api/vehicles/" + vanOf.get(carlosUid);
+
+    mockMvc
+        .perform(delete(van).with(as(carlosUid)))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("vehicle.in_use"))
+        .andExpect(jsonPath("$.detail").value(message("vehicle.in_use")));
+    assertThat(readPassenger(lucas).get("vehicleToken").asText()).isEqualTo(vanOf.get(carlosUid));
+
+    mockMvc
+        .perform(delete(BASE + "/" + lucas).with(as(carlosUid)))
+        .andExpect(status().isNoContent());
+    mockMvc.perform(delete(van).with(as(carlosUid))).andExpect(status().isNoContent());
   }
 
   @Test
@@ -320,7 +372,7 @@ class UnlinkedPassengerControllerTest {
   private String createPassenger(String uid, String name) throws Exception {
     String body =
         mockMvc
-            .perform(postJson(BASE, createRequest(name)).with(as(uid)))
+            .perform(postJson(BASE, createRequest(uid, name)).with(as(uid)))
             .andExpect(status().isCreated())
             .andReturn()
             .getResponse()
@@ -339,9 +391,10 @@ class UnlinkedPassengerControllerTest {
     return objectMapper.readTree(body);
   }
 
-  private Map<String, Object> createRequest(String name) {
+  private Map<String, Object> createRequest(String uid, String name) {
     Map<String, Object> request = new HashMap<>();
     request.put("name", name);
+    request.put("vehicleToken", vanOf.get(uid));
     request.put("schoolToken", school.getToken());
     request.put("schoolShift", "MORNING");
     request.put("address", addressRequest("Rua das Flores"));
@@ -422,7 +475,21 @@ class UnlinkedPassengerControllerTest {
     DriverModel driver = new DriverModel();
     driver.setUser(createUser(UserType.DRIVER, "Motorista", email, document));
     driver.setApprovalStatus(approval);
-    return drivers.save(driver).getUser().getToken();
+    driver = drivers.save(driver);
+    vanOf.put(driver.getUser().getToken(), createVan(driver, "VAN" + document.substring(0, 4)));
+    return driver.getUser().getToken();
+  }
+
+  private String createVan(DriverModel driver, String plate) {
+    VehicleModel vehicle = new VehicleModel();
+    vehicle.setDriver(driver);
+    vehicle.setPlate(plate);
+    vehicle.setBrand("Mercedes");
+    vehicle.setModel("Sprinter");
+    vehicle.setManufactureYear(2022);
+    vehicle.setColor("Branca");
+    vehicle.setCapacity(15);
+    return vehicles.save(vehicle).getToken();
   }
 
   private UserModel createUser(UserType type, String name, String email, String document) {
