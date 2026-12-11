@@ -46,6 +46,7 @@ import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.service.UserService;
 import br.com.vanep.vehicle.model.VehicleModel;
 import br.com.vanep.vehicle.repository.VehicleRepository;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
@@ -76,6 +77,7 @@ public class ProposalService {
 
   static final int DEFAULT_VALID_DAYS = 7;
 
+  private static final Duration KEEP_MIN_ANSWER_WINDOW = Duration.ofHours(24);
   private final ProposalRepository proposals;
   private final ProposalAdjustmentRepository adjustments;
   private final ServiceRequestRepository requests;
@@ -97,6 +99,7 @@ public class ProposalService {
   private final ProposalMapper mapper;
   private final TransactionTemplate transactions;
   private final ApplicationEventPublisher events;
+  private final Clock clock;
 
   public ProposalService(
       ProposalRepository proposals,
@@ -119,7 +122,8 @@ public class ProposalService {
       ProposalSlotsPolicy slotsPolicy,
       ProposalMapper mapper,
       TransactionTemplate transactions,
-      ApplicationEventPublisher events) {
+      ApplicationEventPublisher events,
+      Clock clock) {
     this.proposals = proposals;
     this.adjustments = adjustments;
     this.requests = requests;
@@ -141,12 +145,13 @@ public class ProposalService {
     this.mapper = mapper;
     this.transactions = transactions;
     this.events = events;
+    this.clock = clock;
   }
 
   @Transactional
   public ProposalResponseDTO send(
       String callerUid, String requestToken, ProposalCreateRequestDTO body) {
-    Instant now = Instant.now();
+    Instant now = clock.instant();
     DriverModel driver = requireCallerDriver(callerUid);
     ServiceRequestModel request = requireRequestOfDriver(driver, requestToken);
     ensureRequestTakesProposals(request, now);
@@ -234,14 +239,12 @@ public class ProposalService {
   @Transactional
   public ProposalResponseDTO accept(
       String callerUid, String token, ProposalAcceptRequestDTO consent) {
-    Instant now = Instant.now();
+    Instant now = clock.instant();
     ClientModel client = requireCallerClient(callerUid);
     ProposalModel proposal = requireOfClient(client, token);
     ensureChildDataConsent(consent);
     ensureCurrent(proposal);
-    if (!proposal.getValidUntil().isAfter(now)) {
-      throw ApiProblemException.conflict("proposal.expired");
-    }
+    ensureNotExpired(proposal, now);
     ensureClientAddress(client);
     SchoolTransportCredentialsDTO credentials =
         ensureStillHolds(proposal, requireRequestWithItems(proposal));
@@ -290,6 +293,7 @@ public class ProposalService {
       throw ApiProblemException.unprocessable("proposal.adjustment.empty");
     }
     ensureCurrent(proposal);
+    ensureNotExpired(proposal, clock.instant());
 
     ensureChanged(proposals.touchSent(proposal.getId()), "proposal.not_current");
     adjustments.save(mapper.toAdjustmentModel(proposal.getId(), body));
@@ -297,12 +301,31 @@ public class ProposalService {
     return toClientResponse(requireOfClient(client, token));
   }
 
+  // Answers the pending adjustments without a new version; the family gets at least 24h to decide.
+  @Transactional
+  public ProposalResponseDTO keepCurrent(String callerUid, String token) {
+    DriverModel driver = requireCallerDriver(callerUid);
+    ProposalModel proposal = requireOfDriver(driver, token);
+    ensureCurrent(proposal);
+    Instant now = clock.instant();
+    ensureNotExpired(proposal, now);
+
+    ensureChanged(proposals.touchSent(proposal.getId()), "proposal.not_current");
+    ensureChanged(
+        adjustments.answerPending(proposal.getId(), now), "proposal.adjustment.none_pending");
+    proposals.extendValidUntil(proposal.getId(), now.plus(KEEP_MIN_ANSWER_WINDOW));
+    events.publishEvent(
+        new ProposalEvent.KeptCurrent(
+            token, proposal.getClientDriver().getClient().getUser().getToken()));
+    return toDriverResponse(requireOfDriver(driver, token));
+  }
+
   @Transactional
   public ProposalResponseDTO withdraw(String callerUid, String token) {
     DriverModel driver = requireCallerDriver(callerUid);
     ProposalModel proposal = requireOfDriver(driver, token);
     ensureCurrent(proposal);
-    closeAndReopenRequest(proposal, ProposalStatus.WITHDRAWN, Instant.now());
+    closeAndReopenRequest(proposal, ProposalStatus.WITHDRAWN, clock.instant());
     return toDriverResponse(requireOfDriver(driver, token));
   }
 
@@ -571,6 +594,12 @@ public class ProposalService {
   void ensureCurrent(ProposalModel proposal) {
     if (proposal.getStatus() != ProposalStatus.SENT) {
       throw ApiProblemException.conflict("proposal.not_current");
+    }
+  }
+
+  void ensureNotExpired(ProposalModel proposal, Instant now) {
+    if (!proposal.getValidUntil().isAfter(now)) {
+      throw ApiProblemException.conflict("proposal.expired");
     }
   }
 

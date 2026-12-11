@@ -12,4 +12,6 @@ public sealed interface ProposalEvent {
       implements ProposalEvent {}
 
   record Declined(String proposalToken, String driverUid) implements ProposalEvent {}
+
+  record KeptCurrent(String proposalToken, String clientUid) implements ProposalEvent {}
 }

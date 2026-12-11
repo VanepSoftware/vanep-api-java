@@ -171,6 +171,21 @@ class NotificationEventListenerTest {
   }
 
   @Test
+  void aKeptProposalNotifiesTheClient() {
+    when(users.findByToken("maria-uid")).thenReturn(Optional.of(maria));
+
+    listener.notifyProposalKept(new ProposalEvent.KeptCurrent("prop-1", "maria-uid"));
+
+    verify(notifications)
+        .notifyUser(
+            1L,
+            NotificationType.PROPOSAL_KEPT,
+            "Proposta mantida",
+            "O motorista manteve a proposta como está. Toque para ver os detalhes.",
+            Map.of("proposalToken", "prop-1"));
+  }
+
+  @Test
   void anApprovedDriverIsNotified() {
     when(drivers.findByToken("driver-1")).thenReturn(Optional.of(carlosDriver));
 
