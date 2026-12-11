@@ -1,10 +1,14 @@
 package br.com.vanep.contract.controller;
 
 import br.com.vanep.auth.security.SecurityHelper;
+import br.com.vanep.contract.dto.ContractListItemDTO;
+import br.com.vanep.contract.dto.ContractMeCountsResponseDTO;
 import br.com.vanep.contract.dto.ContractResponseDTO;
 import br.com.vanep.contract.dto.ContractUpdateRequestDTO;
+import br.com.vanep.contract.enums.ContractMeGroup;
 import br.com.vanep.contract.enums.ContractSituation;
 import br.com.vanep.contract.repository.ContractAdminFilter;
+import br.com.vanep.contract.service.ContractMeService;
 import br.com.vanep.contract.service.ContractService;
 import br.com.vanep.contractdocument.enums.ContractDocumentStatus;
 import br.com.vanep.contractsignature.service.ContractAdminStatusService;
@@ -40,10 +44,15 @@ public class ContractController {
   static final int SEARCH_MAX_LENGTH = 100;
 
   private final ContractService service;
+  private final ContractMeService meService;
   private final ContractAdminStatusService adminStatus;
 
-  public ContractController(ContractService service, ContractAdminStatusService adminStatus) {
+  public ContractController(
+      ContractService service,
+      ContractMeService meService,
+      ContractAdminStatusService adminStatus) {
     this.service = service;
+    this.meService = meService;
     this.adminStatus = adminStatus;
   }
 
@@ -71,6 +80,23 @@ public class ContractController {
             documentStatus);
     return service.findAll(
         filter, pageable, SecurityHelper.hasAuthority(authentication, "show_contract"));
+  }
+
+  @GetMapping("/me")
+  @PreAuthorize("isAuthenticated()")
+  public Page<ContractListItemDTO> listMine(
+      @RequestParam ContractMeGroup group,
+      @RequestParam(name = "q", required = false) String text,
+      @PageableDefault Pageable pageable,
+      Authentication authentication) {
+    return meService.findPage(
+        SecurityHelper.requireCallerUid(authentication), group, text, pageable);
+  }
+
+  @GetMapping("/me/counts")
+  @PreAuthorize("isAuthenticated()")
+  public ContractMeCountsResponseDTO countMine(Authentication authentication) {
+    return meService.count(SecurityHelper.requireCallerUid(authentication));
   }
 
   @GetMapping("/{token}")

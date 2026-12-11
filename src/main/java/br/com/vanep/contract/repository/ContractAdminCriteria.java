@@ -9,9 +9,7 @@ import br.com.vanep.shared.text.AccentNormalizer;
 import br.com.vanep.shared.text.LikePatterns;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.Expression;
-import jakarta.persistence.criteria.From;
 import jakarta.persistence.criteria.Join;
-import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Order;
 import jakarta.persistence.criteria.Path;
 import jakarta.persistence.criteria.Predicate;
@@ -28,65 +26,25 @@ import org.springframework.data.domain.Sort;
 final class ContractAdminCriteria {
 
   private static final String ID = "id";
-  private static final String UPDATED_AT = "updatedAt";
 
   private final CriteriaBuilder cb;
+  private final ContractListingJoins joins;
   private final Root<ContractModel> contract;
   private final Join<ContractModel, ContractDocumentModel> document;
-  private final Path<String> clientName;
-  private final Path<String> driverName;
-  private final Path<String> driverToken;
 
-  private ContractAdminCriteria(
-      CriteriaBuilder cb,
-      Root<ContractModel> contract,
-      Join<ContractModel, ContractDocumentModel> document,
-      Path<String> clientName,
-      Path<String> driverName,
-      Path<String> driverToken) {
+  private ContractAdminCriteria(CriteriaBuilder cb, ContractListingJoins joins) {
     this.cb = cb;
-    this.contract = contract;
-    this.document = document;
-    this.clientName = clientName;
-    this.driverName = driverName;
-    this.driverToken = driverToken;
+    this.joins = joins;
+    this.contract = joins.contract();
+    this.document = joins.document();
   }
 
-  // The page also loads the link and both parties, so it needs no further statement per row.
   static ContractAdminCriteria forPage(CriteriaBuilder cb, Root<ContractModel> contract) {
-    return create(cb, contract, true);
+    return new ContractAdminCriteria(cb, ContractListingJoins.forPage(cb, contract));
   }
 
-  // The count joins the parties exactly like the page does, so both agree on the total.
   static ContractAdminCriteria forCount(CriteriaBuilder cb, Root<ContractModel> contract) {
-    return create(cb, contract, false);
-  }
-
-  static ContractAdminCriteria create(
-      CriteriaBuilder cb, Root<ContractModel> contract, boolean fetching) {
-    Join<?, ?> link = join(contract, "clientDriver", fetching);
-    Join<?, ?> client = join(link, "client", fetching);
-    Join<?, ?> clientUser = join(client, "user", fetching);
-    Join<?, ?> driver = join(link, "driver", fetching);
-    Join<?, ?> driverUser = join(driver, "user", fetching);
-    if (fetching) {
-      link.fetch("blockedBy", JoinType.LEFT);
-    }
-    Join<ContractModel, ContractDocumentModel> document =
-        contract.join(ContractDocumentModel.class, JoinType.LEFT);
-    document.on(cb.equal(document.get("contractId"), contract.get(ID)));
-    return new ContractAdminCriteria(
-        cb,
-        contract,
-        document,
-        clientUser.get("name"),
-        driverUser.get("name"),
-        driver.get("token"));
-  }
-
-  // A Hibernate fetch join is also a join, so the filters reuse it instead of joining twice.
-  private static Join<?, ?> join(From<?, ?> from, String attribute, boolean fetching) {
-    return fetching ? (Join<?, ?>) from.fetch(attribute) : from.join(attribute);
+    return new ContractAdminCriteria(cb, ContractListingJoins.forCount(cb, contract));
   }
 
   List<Predicate> matching(ContractAdminFilter filter) {
@@ -98,7 +56,7 @@ final class ContractAdminCriteria {
       predicates.add(matchingText(filter.text()));
     }
     if (filter.driverToken() != null) {
-      predicates.add(cb.equal(driverToken, filter.driverToken()));
+      predicates.add(cb.equal(joins.driverToken(), filter.driverToken()));
     }
     if (filter.updatedFrom() != null) {
       predicates.add(cb.greaterThanOrEqualTo(lastActivity(), filter.updatedFrom()));
@@ -116,13 +74,8 @@ final class ContractAdminCriteria {
         cb.desc(contract.get(ID)));
   }
 
-  // A contract without document has a null document.updatedAt, which never wins the comparison.
   Expression<Instant> lastActivity() {
-    Path<Instant> documentUpdatedAt = document.get(UPDATED_AT);
-    Path<Instant> contractUpdatedAt = contract.get(UPDATED_AT);
-    return cb.<Instant>selectCase()
-        .when(cb.greaterThan(documentUpdatedAt, contractUpdatedAt), documentUpdatedAt)
-        .otherwise(contractUpdatedAt);
+    return joins.lastActivity();
   }
 
   Predicate matchingAnyStatusOf(ContractAdminFilter filter) {
@@ -183,24 +136,12 @@ final class ContractAdminCriteria {
     String foldedText = AccentNormalizer.normalize(text);
     String tokenPrefix = text.toLowerCase(Locale.ROOT);
     return cb.or(
-        containsFolded(clientName, foldedText),
-        containsFolded(driverName, foldedText),
+        joins.nameContains(joins.clientName(), foldedText),
+        joins.nameContains(joins.driverName(), foldedText),
         cb.like(
             cb.lower(contract.get("token")),
             LikePatterns.startsWith(tokenPrefix),
             LikePatterns.ESCAPE));
-  }
-
-  private Predicate containsFolded(Path<String> name, String foldedText) {
-    Expression<String> folded =
-        cb.lower(
-            cb.function(
-                "translate",
-                String.class,
-                name,
-                cb.literal(AccentNormalizer.ACCENTED_CHARACTERS),
-                cb.literal(AccentNormalizer.UNACCENTED_CHARACTERS)));
-    return cb.like(folded, LikePatterns.contains(foldedText), LikePatterns.ESCAPE);
   }
 
   private Predicate hasStatus(ContractStatus status) {

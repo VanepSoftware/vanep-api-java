@@ -651,6 +651,209 @@ class ContractControllerTest {
         .andExpect(status().isForbidden());
   }
 
+  @Test
+  void myContractsRequireAuthentication() throws Exception {
+    mockMvc.perform(get("/api/contracts/me?group=PENDING")).andExpect(status().isUnauthorized());
+    mockMvc.perform(get("/api/contracts/me/counts")).andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void aClientListsItsContractsWithTheDependentNamesAndNoSignatureWithoutDocument()
+      throws Exception {
+    String token = createContract();
+
+    mockMvc
+        .perform(
+            get("/api/contracts/me").param("group", "ACTIVE").with(partyJwt(mariaUid, "CLIENT")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalElements").value(1))
+        .andExpect(jsonPath("$.content[0].token").value(token))
+        .andExpect(jsonPath("$.content[0].status").value("ACTIVE"))
+        .andExpect(jsonPath("$.content[0].clientName").value("Cliente"))
+        .andExpect(jsonPath("$.content[0].driverName").value("Motorista"))
+        .andExpect(jsonPath("$.content[0].dependentNames[0]").value("Lucas"))
+        .andExpect(jsonPath("$.content[0].startsOn").value("2027-02-01"))
+        .andExpect(jsonPath("$.content[0].endsOn").value("2027-12-15"))
+        .andExpect(jsonPath("$.content[0].signature").doesNotExist())
+        .andExpect(jsonPath("$.content[0].closedAt").doesNotExist());
+  }
+
+  @Test
+  void aDriverListsTheContractsOfItsLinksAndAStrangerSeesNone() throws Exception {
+    createContract();
+
+    mockMvc
+        .perform(
+            get("/api/contracts/me").param("group", "ACTIVE").with(partyJwt(carlosUid, "DRIVER")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalElements").value(1));
+    mockMvc
+        .perform(
+            get("/api/contracts/me").param("group", "ACTIVE").with(partyJwt(strangerUid, "CLIENT")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalElements").value(0));
+  }
+
+  @Test
+  void aPendingContractShowsItsSignatureAndAClosedOneItsLastActivity() throws Exception {
+    ContractModel pending = saveAwaitingContract(link, ContractControllerTest::sent);
+    ClientModel ana = createClient("Ana Costa", "ana@vanep.com", "98765432100");
+    ContractModel cancelled =
+        saveAwaitingContract(createLink(ana, link.getDriver()), ContractControllerTest::sent);
+    jdbc.update("update contract set status = 'CANCELLED' where id = ?", cancelled.getId());
+    setUpdatedAt(cancelled, T0.minusSeconds(60));
+    setDocumentUpdatedAt(cancelled, T0.plusSeconds(60));
+
+    mockMvc
+        .perform(
+            get("/api/contracts/me").param("group", "PENDING").with(partyJwt(mariaUid, "CLIENT")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.content[0].token").value(pending.getToken()))
+        .andExpect(jsonPath("$.content[0].signature.status").value("AWAITING_CLIENT"))
+        .andExpect(jsonPath("$.content[0].signature.deadlineAt").isNotEmpty())
+        .andExpect(jsonPath("$.content[0].signature.cancelReason").doesNotExist())
+        .andExpect(jsonPath("$.content[0].closedAt").doesNotExist());
+    mockMvc
+        .perform(
+            get("/api/contracts/me")
+                .param("group", "CLOSED")
+                .with(partyJwt(ana.getUser().getToken(), "CLIENT")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.content[0].token").value(cancelled.getToken()))
+        .andExpect(jsonPath("$.content[0].signature.status").value("CANCELLED"))
+        .andExpect(jsonPath("$.content[0].closedAt").value("2030-06-15T12:01:00Z"));
+  }
+
+  @Test
+  void theSearchTextFiltersByTheNameOfTheOtherPartyIgnoringAccents() throws Exception {
+    ClientModel joao = createClient("João Pedro", "joao@vanep.com", "98765432100");
+    ContractModel byName = saveContract(createLink(joao, link.getDriver()), ContractStatus.ACTIVE);
+    saveContract(link, ContractStatus.SUSPENDED);
+
+    mockMvc
+        .perform(
+            get("/api/contracts/me")
+                .param("group", "ACTIVE")
+                .param("q", "JOAO")
+                .with(partyJwt(carlosUid, "DRIVER")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalElements").value(1))
+        .andExpect(jsonPath("$.content[0].token").value(byName.getToken()));
+  }
+
+  @Test
+  void aSortInTheRequestDoesNotChangeTheFixedOrderOfTheGroup() throws Exception {
+    ClientModel zelia = createClient("Zélia", "zelia@vanep.com", "98765432100");
+    ClientModel agata = createClient("Ágata", "agata@vanep.com", "11122233396");
+    ContractModel last = saveContract(createLink(zelia, link.getDriver()), ContractStatus.ACTIVE);
+    ContractModel first = saveContract(createLink(agata, link.getDriver()), ContractStatus.SIGNED);
+
+    mockMvc
+        .perform(
+            get("/api/contracts/me")
+                .param("group", "ACTIVE")
+                .param("sort", "startsOn,desc")
+                .with(partyJwt(carlosUid, "DRIVER")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.content[0].token").value(first.getToken()))
+        .andExpect(jsonPath("$.content[1].token").value(last.getToken()));
+  }
+
+  @Test
+  void myContractsArePaged() throws Exception {
+    saveContract(link, ContractStatus.ENDED);
+    saveContract(link, ContractStatus.TERMINATED);
+    saveContract(link, ContractStatus.CANCELLED);
+
+    mockMvc
+        .perform(
+            get("/api/contracts/me")
+                .param("group", "CLOSED")
+                .param("page", "1")
+                .param("size", "2")
+                .with(partyJwt(mariaUid, "CLIENT")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalElements").value(3))
+        .andExpect(jsonPath("$.content.length()").value(1));
+  }
+
+  @Test
+  void assistantsAndAdminsCannotListContractsOfTheirOwn() throws Exception {
+    createContract();
+    String assistantUid =
+        createUser(UserType.ASSISTANT, "Auxiliar", "assistant@vanep.com", "98765432100").getToken();
+    String adminUid =
+        createUser(UserType.ADMIN, "Admin", "admin@vanep.com", "11122233396").getToken();
+
+    for (JwtRequestPostProcessor caller :
+        List.of(partyJwt(assistantUid, "ASSISTANT"), partyJwt(adminUid, "ADMIN"))) {
+      mockMvc
+          .perform(get("/api/contracts/me").param("group", "PENDING").with(caller))
+          .andExpect(status().isForbidden())
+          .andExpect(jsonPath("$.code").value("contract.me.not_party_role"));
+      mockMvc
+          .perform(get("/api/contracts/me/counts").with(caller))
+          .andExpect(status().isForbidden())
+          .andExpect(jsonPath("$.code").value("contract.me.not_party_role"));
+    }
+  }
+
+  @Test
+  void aMissingOrUnknownGroupIsABadRequest() throws Exception {
+    mockMvc
+        .perform(get("/api/contracts/me").with(partyJwt(mariaUid, "CLIENT")))
+        .andExpect(status().isBadRequest());
+    mockMvc
+        .perform(
+            get("/api/contracts/me").param("group", "INVALID").with(partyJwt(mariaUid, "CLIENT")))
+        .andExpect(status().isBadRequest());
+    mockMvc
+        .perform(
+            get("/api/contracts/me")
+                .param("group", "SUPERSEDED")
+                .with(partyJwt(mariaUid, "CLIENT")))
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void theCountsLeaveTheSupersededAndRemovedContractsOut() throws Exception {
+    saveContract(link, ContractStatus.AWAITING_SIGNATURES);
+    saveContract(link, ContractStatus.ACTIVE);
+    saveContract(link, ContractStatus.CANCELLED);
+    saveContract(link, ContractStatus.SUPERSEDED);
+    ContractModel removed = saveContract(link, ContractStatus.ENDED);
+    contracts.delete(removed);
+
+    mockMvc
+        .perform(get("/api/contracts/me/counts").with(partyJwt(mariaUid, "CLIENT")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.pending").value(1))
+        .andExpect(jsonPath("$.active").value(1))
+        .andExpect(jsonPath("$.closed").value(1));
+    mockMvc
+        .perform(get("/api/contracts/me/counts").with(partyJwt(strangerUid, "CLIENT")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.pending").value(0))
+        .andExpect(jsonPath("$.active").value(0))
+        .andExpect(jsonPath("$.closed").value(0));
+  }
+
+  @Test
+  void theMyContractsRoutesWinOverTheTokenRoute() throws Exception {
+    createContract();
+
+    mockMvc
+        .perform(
+            get("/api/contracts/me").param("group", "ACTIVE").with(partyJwt(mariaUid, "CLIENT")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.content").isArray())
+        .andExpect(jsonPath("$.code").doesNotExist());
+    mockMvc
+        .perform(get("/api/contracts/me/counts").with(partyJwt(mariaUid, "CLIENT")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.active").value(1));
+  }
+
   private String createContract() {
     return transactions.execute(
         status -> {

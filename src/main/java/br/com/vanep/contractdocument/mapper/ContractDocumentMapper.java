@@ -2,6 +2,7 @@ package br.com.vanep.contractdocument.mapper;
 
 import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contractdocument.dto.ContractDocumentResponseDTO;
+import br.com.vanep.contractdocument.dto.ContractMeSignatureDTO;
 import br.com.vanep.contractdocument.dto.ContractSignatureResponseDTO;
 import br.com.vanep.contractdocument.enums.ContractDocumentStatus;
 import br.com.vanep.contractdocument.enums.SignatureSendFailureCode;
@@ -56,6 +57,13 @@ public class ContractDocumentMapper {
         showAdminDetails ? document.getCancelledAt() : null,
         document.getRefusalReason(),
         showAdminDetails ? document.getRefusalNote() : null);
+  }
+
+  public ContractMeSignatureDTO toMeSignatureResponse(
+      ContractDocumentModel document, ContractStatus contractStatus) {
+    SignatureStatus status = SignatureStatus.deriveFrom(document, contractStatus);
+    return new ContractMeSignatureDTO(
+        status, deadlines.findTurnDeadline(document, status), document.getCancelReason());
   }
 
   static @Nullable SignatureSendFailureCode visibleFailureCode(

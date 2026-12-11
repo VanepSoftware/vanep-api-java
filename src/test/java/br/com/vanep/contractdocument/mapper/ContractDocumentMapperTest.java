@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contractdocument.dto.ContractDocumentResponseDTO;
+import br.com.vanep.contractdocument.dto.ContractMeSignatureDTO;
 import br.com.vanep.contractdocument.dto.ContractSignatureResponseDTO;
 import br.com.vanep.contractdocument.enums.ContractCancelReason;
 import br.com.vanep.contractdocument.enums.ContractDocumentFailureCode;
@@ -162,5 +163,26 @@ class ContractDocumentMapperTest {
         mapper.toSignatureResponse(document, ContractStatus.AWAITING_SIGNATURES, false);
     assertThat(response.status()).isEqualTo(SignatureStatus.FINISHING);
     assertThat(response.deadlineAt()).isNull();
+  }
+
+  @Test
+  void theListSignatureCarriesTheStatusDeadlineAndCancelReasonOfTheDocument() {
+    Instant sentAt = Instant.parse("2027-01-11T12:00:00Z");
+    ContractDocumentModel document = new ContractDocumentModel();
+    document.setSignatureSentAt(sentAt);
+    document.setSignatureClientSignedAt(sentAt.plusSeconds(60));
+    document.setCancelReason(ContractCancelReason.CLIENT_REFUSED);
+
+    ContractMeSignatureDTO awaitingDriver =
+        mapper.toMeSignatureResponse(document, ContractStatus.AWAITING_SIGNATURES);
+    assertThat(awaitingDriver.status()).isEqualTo(SignatureStatus.AWAITING_DRIVER);
+    assertThat(awaitingDriver.deadlineAt())
+        .isEqualTo(sentAt.plusSeconds(60).plus(Duration.ofHours(48)));
+    assertThat(awaitingDriver.cancelReason()).isEqualTo(ContractCancelReason.CLIENT_REFUSED);
+
+    ContractMeSignatureDTO cancelled =
+        mapper.toMeSignatureResponse(document, ContractStatus.CANCELLED);
+    assertThat(cancelled.status()).isEqualTo(SignatureStatus.CANCELLED);
+    assertThat(cancelled.deadlineAt()).isNull();
   }
 }

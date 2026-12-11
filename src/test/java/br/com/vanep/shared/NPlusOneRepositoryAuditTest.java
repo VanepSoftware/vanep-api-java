@@ -9,15 +9,20 @@ import br.com.vanep.client.repository.ClientRepository;
 import br.com.vanep.clientdriver.enums.LinkOrigin;
 import br.com.vanep.clientdriver.model.ClientDriverModel;
 import br.com.vanep.clientdriver.repository.ClientDriverRepository;
+import br.com.vanep.contract.dto.ContractListItemDTO;
 import br.com.vanep.contract.dto.ContractResponseDTO;
+import br.com.vanep.contract.enums.ContractMeGroup;
 import br.com.vanep.contract.enums.ContractSituation;
 import br.com.vanep.contract.enums.ContractStatus;
+import br.com.vanep.contract.model.ContractItemModel;
 import br.com.vanep.contract.model.ContractModel;
 import br.com.vanep.contract.repository.ContractAdminFilter;
 import br.com.vanep.contract.repository.ContractRepository;
+import br.com.vanep.contract.service.ContractMeService;
 import br.com.vanep.contract.service.ContractService;
 import br.com.vanep.contractdocument.enums.ContractDocumentFailureCode;
 import br.com.vanep.contractdocument.enums.ContractDocumentStatus;
+import br.com.vanep.contractdocument.enums.SignatureStatus;
 import br.com.vanep.contractdocument.model.ContractDocumentModel;
 import br.com.vanep.contractdocument.model.TermsSnapshotFixtures;
 import br.com.vanep.contractdocument.repository.ContractDocumentRepository;
@@ -35,7 +40,11 @@ import br.com.vanep.media.enums.MediaVisibility;
 import br.com.vanep.media.enums.StorageProvider;
 import br.com.vanep.media.model.MediaFileModel;
 import br.com.vanep.media.repository.MediaFileRepository;
+import br.com.vanep.schedule.dto.ScheduleSlotRequestDTO;
+import br.com.vanep.schedule.service.ScheduleService;
 import br.com.vanep.shared.document.enums.DocumentStatus;
+import br.com.vanep.shared.enums.OperationShift;
+import br.com.vanep.shared.enums.RouteLeg;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
@@ -43,8 +52,10 @@ import br.com.vanep.vehicle.model.VehicleModel;
 import br.com.vanep.vehicle.repository.VehicleRepository;
 import jakarta.persistence.EntityManagerFactory;
 import java.math.BigDecimal;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -72,6 +83,8 @@ class NPlusOneRepositoryAuditTest {
   @Autowired private AssistantRepository assistants;
   @Autowired private ContractRepository contracts;
   @Autowired private ContractService contractService;
+  @Autowired private ContractMeService contractMeService;
+  @Autowired private ScheduleService schedules;
   @Autowired private ContractDocumentRepository contractDocuments;
   @Autowired private ContractTemplateRepository contractTemplates;
   @Autowired private ClientDriverRepository links;
@@ -334,6 +347,23 @@ class NPlusOneRepositoryAuditTest {
         },
         reporter);
 
+    recordHotspot(
+        counter,
+        hotspots,
+        "ContractMeService.findPage (my contracts, whole response) — one client, items with schedule and document per row",
+        () -> {
+          createMeContract(20);
+          createMeContract(21);
+          createMeContract(22);
+        },
+        () -> touchMeContractPage(findPendingContractsOfDriver(), 3),
+        () -> {
+          createMeContract(23);
+          createMeContract(24);
+          createMeContract(25);
+        },
+        reporter);
+
     hotspots.forEach(hotspot -> reporter.publishEntry("n-plus-one-hotspot", hotspot));
 
     assertThat(hotspots)
@@ -509,6 +539,78 @@ class NPlusOneRepositoryAuditTest {
     contractDocuments.save(document);
   }
 
+  // The driver's turn, with two items that each have a schedule: the list must not load them.
+  private void createMeContract(int index) {
+    new TransactionTemplate(transactionManager)
+        .executeWithoutResult(status -> saveMeContract(index));
+  }
+
+  private void saveMeContract(int index) {
+    ClientModel rowClient = new ClientModel();
+    rowClient.setUser(
+        saveUser("meclient" + index + "@vanep.com", UserType.CLIENT, "me-client-" + index));
+    rowClient = clients.save(rowClient);
+
+    ClientDriverModel rowLink = new ClientDriverModel();
+    rowLink.setClient(rowClient);
+    rowLink.setDriver(driver);
+    rowLink.setOrigin(LinkOrigin.CLIENT_SEARCH);
+    rowLink = links.save(rowLink);
+
+    LocalDate startsOn = LocalDate.now().plusDays(index);
+    ContractModel meContract = new ContractModel();
+    meContract.setClientDriver(rowLink);
+    meContract.setStatus(ContractStatus.AWAITING_SIGNATURES);
+    meContract.setStartsOn(startsOn);
+    meContract.setEndsOn(startsOn.plusMonths(10));
+    meContract.setTotalAmount(new BigDecimal("4200.00"));
+    meContract.setInstallments(12);
+    meContract.setDueDay(5);
+    meContract.addItem(createContractItem("Lucas " + index));
+    meContract.addItem(createContractItem("Bia " + index));
+    meContract = contracts.save(meContract);
+
+    ContractTemplateModel template = PublishedContractTemplates.contractV1();
+    template.setVersion(200 + index);
+    ContractDocumentModel document = new ContractDocumentModel();
+    document.setContractId(meContract.getId());
+    document.setTemplate(contractTemplates.save(template));
+    document.setTermsSnapshot(TermsSnapshotFixtures.oneDependent());
+    document.setStatus(ContractDocumentStatus.READY);
+    document.setRenderJobToken("audit-me-job-" + index);
+    document.setSignatureSentAt(Instant.now().minusSeconds(3_600));
+    document.setSignatureClientSignedAt(Instant.now().minusSeconds(1_800));
+    contractDocuments.save(document);
+  }
+
+  private ContractItemModel createContractItem(String dependentName) {
+    ContractItemModel item = new ContractItemModel();
+    item.setDependentId(1L);
+    item.setSchoolId(1L);
+    item.setPickupCityId(1L);
+    item.setPickupStreet("Rua das Flores");
+    item.setSnapshot(
+        new ContractItemModel.Snapshot(
+            ContractItemModel.Snapshot.CURRENT_VERSION,
+            new ContractItemModel.Snapshot.Dependent(dependentName, LocalDate.of(2018, 3, 4)),
+            new ContractItemModel.Snapshot.School("Escola"),
+            new ContractItemModel.Snapshot.Pickup("Campinas", "SP")));
+    item.setSchedule(
+        schedules.create(
+            List.of(
+                new ScheduleSlotRequestDTO(
+                    DayOfWeek.MONDAY,
+                    RouteLeg.OUTBOUND,
+                    OperationShift.MORNING,
+                    LocalTime.of(6, 40)),
+                new ScheduleSlotRequestDTO(
+                    DayOfWeek.TUESDAY,
+                    RouteLeg.RETURN,
+                    OperationShift.AFTERNOON,
+                    LocalTime.of(13, 10)))));
+    return item;
+  }
+
   private void createContract(int index) {
     createContractReturning(index);
   }
@@ -588,6 +690,23 @@ class NPlusOneRepositoryAuditTest {
             null,
             ContractDocumentStatus.FAILED);
     return contractService.findAll(filter, PageRequest.of(0, 2), true);
+  }
+
+  private Page<ContractListItemDTO> findPendingContractsOfDriver() {
+    return contractMeService.findPage(
+        driver.getUser().getToken(), ContractMeGroup.PENDING, "me-client", PageRequest.of(0, 50));
+  }
+
+  private static void touchMeContractPage(Page<ContractListItemDTO> page, int minimumRows) {
+    assertThat(page.getContent()).hasSizeGreaterThanOrEqualTo(minimumRows);
+    assertThat(page.getContent()).extracting(ContractListItemDTO::token).doesNotHaveDuplicates();
+    assertThat(page.getContent())
+        .allSatisfy(
+            contract -> {
+              assertThat(contract.clientName()).startsWith("me-client");
+              assertThat(contract.dependentNames()).hasSize(2);
+              assertThat(contract.signature().status()).isEqualTo(SignatureStatus.AWAITING_DRIVER);
+            });
   }
 
   private static void touchContractPage(Page<ContractResponseDTO> page) {
