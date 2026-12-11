@@ -9,9 +9,13 @@ import br.com.vanep.client.repository.ClientRepository;
 import br.com.vanep.clientdriver.enums.LinkOrigin;
 import br.com.vanep.clientdriver.model.ClientDriverModel;
 import br.com.vanep.clientdriver.repository.ClientDriverRepository;
+import br.com.vanep.contract.dto.ContractResponseDTO;
+import br.com.vanep.contract.enums.ContractSituation;
 import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contract.model.ContractModel;
+import br.com.vanep.contract.repository.ContractAdminFilter;
 import br.com.vanep.contract.repository.ContractRepository;
+import br.com.vanep.contract.service.ContractService;
 import br.com.vanep.contractdocument.enums.ContractDocumentFailureCode;
 import br.com.vanep.contractdocument.enums.ContractDocumentStatus;
 import br.com.vanep.contractdocument.model.ContractDocumentModel;
@@ -43,6 +47,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestReporter;
@@ -66,6 +71,7 @@ class NPlusOneRepositoryAuditTest {
   @Autowired private DriverCnhRepository cnhs;
   @Autowired private AssistantRepository assistants;
   @Autowired private ContractRepository contracts;
+  @Autowired private ContractService contractService;
   @Autowired private ContractDocumentRepository contractDocuments;
   @Autowired private ContractTemplateRepository contractTemplates;
   @Autowired private ClientDriverRepository links;
@@ -314,16 +320,13 @@ class NPlusOneRepositoryAuditTest {
     recordHotspot(
         counter,
         hotspots,
-        "ContractRepository.findPageByDocumentStatus — one link per row (page smaller than total)",
+        "ContractService.findAll (admin filters, whole response) — one link, parties and document per row",
         () -> {
           createContractDocumentForNewLink(10);
           createContractDocumentForNewLink(11);
           createContractDocumentForNewLink(12);
         },
-        () ->
-            touchContractPage(
-                contracts.findPageByDocumentStatus(
-                    ContractDocumentStatus.FAILED, PageRequest.of(0, 2))),
+        () -> touchContractPage(findFailedDocumentContracts()),
         () -> {
           createContractDocumentForNewLink(13);
           createContractDocumentForNewLink(14);
@@ -575,11 +578,29 @@ class NPlusOneRepositoryAuditTest {
         });
   }
 
-  private static void touchContractPage(Page<ContractModel> page) {
+  private Page<ContractResponseDTO> findFailedDocumentContracts() {
+    ContractAdminFilter filter =
+        new ContractAdminFilter(
+            Set.of(ContractSituation.DOCUMENT_FAILED),
+            false,
+            "doc-client",
+            null,
+            null,
+            ContractDocumentStatus.FAILED);
+    return contractService.findAll(filter, PageRequest.of(0, 2), true);
+  }
+
+  private static void touchContractPage(Page<ContractResponseDTO> page) {
     assertThat(page.getContent()).hasSize(2);
     assertThat(page.getTotalElements()).isGreaterThan(page.getContent().size());
-    assertThat(page.getContent()).extracting(ContractModel::getToken).doesNotHaveDuplicates();
-    touchContracts(page.getContent());
+    assertThat(page.getContent()).extracting(ContractResponseDTO::token).doesNotHaveDuplicates();
+    assertThat(page.getContent())
+        .allSatisfy(
+            contract -> {
+              assertThat(contract.situation()).isEqualTo(ContractSituation.DOCUMENT_FAILED);
+              assertThat(contract.clientName()).startsWith("doc-client");
+              assertThat(contract.document()).isNotNull();
+            });
   }
 
   private static void touchContracts(List<ContractModel> rows) {

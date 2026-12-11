@@ -1,6 +1,8 @@
 package br.com.vanep.contract.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -55,12 +57,16 @@ import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.ActiveProfiles;
@@ -82,6 +88,7 @@ class ContractControllerTest {
   @Autowired private ContractTemplateRepository templates;
   @Autowired private ScheduleService schedules;
   @Autowired private TransactionTemplate transactions;
+  @Autowired private JdbcTemplate jdbc;
   @Autowired private ClientDriverRepository links;
   @Autowired private ClientRepository clients;
   @Autowired private DriverRepository drivers;
@@ -93,7 +100,10 @@ class ContractControllerTest {
   @Autowired private StateRepository states;
   @Autowired private CountryRepository countries;
 
+  private static final Instant T0 = Instant.parse("2030-06-15T12:00:00Z");
+
   private MockMvc mockMvc;
+  private int sequence;
   private CityModel city;
   private SchoolModel school;
   private AddressModel address;
@@ -384,6 +394,246 @@ class ContractControllerTest {
         .andExpect(jsonPath("$.signature.documentMissingAt").doesNotExist());
   }
 
+  @Test
+  void listFiltersByRepeatedSituationAndCountsTheWholeMatch() throws Exception {
+    ContractModel active = saveContract(link, ContractStatus.ACTIVE);
+    ContractModel signed = saveContract(link, ContractStatus.SIGNED);
+    saveContract(link, ContractStatus.ENDED);
+    ContractModel awaitingClient = saveAwaitingContract(link, document -> sent(document));
+    saveAwaitingContract(link, document -> {});
+
+    mockMvc
+        .perform(
+            get("/api/contracts")
+                .with(adminJwt())
+                .param("situation", "ACTIVE", "SIGNED", "AWAITING_CLIENT")
+                .param("size", "2"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalElements").value(3))
+        .andExpect(jsonPath("$.content.length()").value(2));
+
+    mockMvc
+        .perform(
+            get("/api/contracts")
+                .with(adminJwt())
+                .param("situation", "ACTIVE", "SIGNED", "AWAITING_CLIENT")
+                .param("sort", "updatedAt,asc"))
+        .andExpect(status().isOk())
+        .andExpect(
+            jsonPath("$.content[*].token")
+                .value(
+                    containsInAnyOrder(
+                        active.getToken(), signed.getToken(), awaitingClient.getToken())))
+        .andExpect(
+            jsonPath("$.content[*].situation")
+                .value(containsInAnyOrder("ACTIVE", "SIGNED", "AWAITING_CLIENT")));
+  }
+
+  @Test
+  void needsActionListsTheOldestStuckContractFirstWithTheExactTotal() throws Exception {
+    ContractModel documentFailed =
+        saveAwaitingContract(link, document -> document.setStatus(ContractDocumentStatus.FAILED));
+    ContractModel sendFailed =
+        saveAwaitingContract(link, document -> document.setSignatureSendFailedAt(T0));
+    ContractModel missingDocument =
+        saveAwaitingContract(
+            link,
+            document -> {
+              sent(document);
+              document.setSignatureDocumentMissingAt(T0);
+            });
+    saveAwaitingContract(link, document -> sent(document));
+    saveContract(link, ContractStatus.ACTIVE);
+    setUpdatedAt(documentFailed, T0.plusSeconds(30));
+    setUpdatedAt(sendFailed, T0.plusSeconds(10));
+    setUpdatedAt(missingDocument, T0.plusSeconds(20));
+
+    mockMvc
+        .perform(
+            get("/api/contracts")
+                .with(adminJwt())
+                .param("needsAction", "true")
+                .param("size", "1")
+                .param("sort", "updatedAt,asc"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalElements").value(3))
+        .andExpect(jsonPath("$.content.length()").value(1))
+        .andExpect(jsonPath("$.content[0].token").value(sendFailed.getToken()))
+        .andExpect(jsonPath("$.content[0].situation").value("SEND_FAILED"));
+
+    mockMvc
+        .perform(
+            get("/api/contracts")
+                .with(adminJwt())
+                .param("needsAction", "true")
+                .param("size", "1")
+                .param("page", "2")
+                .param("sort", "updatedAt,asc"))
+        .andExpect(jsonPath("$.content[0].token").value(documentFailed.getToken()))
+        .andExpect(jsonPath("$.totalElements").value(3));
+  }
+
+  @Test
+  void needsActionIsJoinedWithSituationByOr() throws Exception {
+    ContractModel sendFailed =
+        saveAwaitingContract(link, document -> document.setSignatureSendFailedAt(T0));
+    ContractModel active = saveContract(link, ContractStatus.ACTIVE);
+    saveContract(link, ContractStatus.ENDED);
+
+    mockMvc
+        .perform(
+            get("/api/contracts")
+                .with(adminJwt())
+                .param("needsAction", "true")
+                .param("situation", "ACTIVE"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalElements").value(2))
+        .andExpect(
+            jsonPath("$.content[*].token")
+                .value(containsInAnyOrder(sendFailed.getToken(), active.getToken())));
+
+    mockMvc
+        .perform(get("/api/contracts").with(adminJwt()).param("needsAction", "false"))
+        .andExpect(jsonPath("$.totalElements").value(3));
+  }
+
+  @Test
+  void qMatchesNamesIgnoringCaseAndAccentsAndTheTokenPrefix() throws Exception {
+    ClientDriverModel joaoLink =
+        createLink(
+            createClient("João Silva", "joao@vanep.com", "98765432100"),
+            createDriver("carlos2@vanep.com", "11122233344"));
+    ContractModel joaoContract = saveContract(joaoLink, ContractStatus.ACTIVE);
+    saveContract(link, ContractStatus.ACTIVE);
+
+    for (String term : List.of("joao", "JOÃO SIL", "ilva")) {
+      mockMvc
+          .perform(get("/api/contracts").with(adminJwt()).param("q", term))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.totalElements").value(1))
+          .andExpect(jsonPath("$.content[0].token").value(joaoContract.getToken()));
+    }
+
+    mockMvc
+        .perform(
+            get("/api/contracts")
+                .with(adminJwt())
+                .param("q", joaoContract.getToken().substring(0, 8)))
+        .andExpect(jsonPath("$.totalElements").value(1))
+        .andExpect(jsonPath("$.content[0].token").value(joaoContract.getToken()));
+
+    mockMvc
+        .perform(get("/api/contracts").with(adminJwt()).param("q", "   "))
+        .andExpect(jsonPath("$.totalElements").value(2));
+  }
+
+  @Test
+  void driverKeepsOnlyTheContractsOfThatDriverToken() throws Exception {
+    DriverModel other = createDriver("other-driver@vanep.com", "22233344455");
+    ClientDriverModel otherLink =
+        createLink(createClient("Outra Cliente", "other@vanep.com", "33344455566"), other);
+    ContractModel otherContract = saveContract(otherLink, ContractStatus.ACTIVE);
+    saveContract(link, ContractStatus.ACTIVE);
+
+    mockMvc
+        .perform(get("/api/contracts").with(adminJwt()).param("driver", other.getToken()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalElements").value(1))
+        .andExpect(jsonPath("$.content[0].token").value(otherContract.getToken()))
+        .andExpect(jsonPath("$.content[0].driverToken").value(other.getToken()));
+  }
+
+  @Test
+  void updatedFromKeepsTheContractsWithActivityAtOrAfterTheInstant() throws Exception {
+    setUpdatedAt(saveContract(link, ContractStatus.ACTIVE), T0.minusSeconds(60));
+    ContractModel documentMoved = saveAwaitingContract(link, document -> sent(document));
+    setUpdatedAt(documentMoved, T0.minusSeconds(60));
+    setDocumentUpdatedAt(documentMoved, T0.plusSeconds(60));
+    ContractModel recent = saveContract(link, ContractStatus.SIGNED);
+    setUpdatedAt(recent, T0);
+
+    mockMvc
+        .perform(get("/api/contracts").with(adminJwt()).param("updatedFrom", T0.toString()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalElements").value(2))
+        .andExpect(
+            jsonPath("$.content[*].token")
+                .value(containsInAnyOrder(documentMoved.getToken(), recent.getToken())));
+
+    mockMvc
+        .perform(
+            get("/api/contracts")
+                .with(adminJwt())
+                .param("updatedFrom", T0.toString().replace("Z", ".000Z")))
+        .andExpect(jsonPath("$.totalElements").value(2));
+  }
+
+  @Test
+  void sortsByTheLastActivityInEitherDirectionAndNewestFirstByDefault() throws Exception {
+    ContractModel oldest = saveContract(link, ContractStatus.ACTIVE);
+    setUpdatedAt(oldest, T0);
+    ContractModel middle = saveContract(link, ContractStatus.SIGNED);
+    setUpdatedAt(middle, T0.plusSeconds(10));
+    ContractModel newest = saveAwaitingContract(link, document -> sent(document));
+    setUpdatedAt(newest, T0.minusSeconds(100));
+    setDocumentUpdatedAt(newest, T0.plusSeconds(20));
+
+    mockMvc
+        .perform(get("/api/contracts").with(adminJwt()).param("sort", "updatedAt,asc"))
+        .andExpect(
+            jsonPath("$.content[*].token")
+                .value(contains(oldest.getToken(), middle.getToken(), newest.getToken())));
+
+    mockMvc
+        .perform(get("/api/contracts").with(adminJwt()).param("sort", "updatedAt,desc"))
+        .andExpect(
+            jsonPath("$.content[*].token")
+                .value(contains(newest.getToken(), middle.getToken(), oldest.getToken())));
+
+    mockMvc
+        .perform(get("/api/contracts").with(adminJwt()))
+        .andExpect(jsonPath("$.content[0].token").value(newest.getToken()));
+  }
+
+  @Test
+  void documentStatusStillFiltersTheListing() throws Exception {
+    saveContract(link, ContractStatus.ACTIVE);
+    ContractModel failed =
+        saveAwaitingContract(link, document -> document.setStatus(ContractDocumentStatus.FAILED));
+
+    mockMvc
+        .perform(get("/api/contracts").with(adminJwt()).param("documentStatus", "FAILED"))
+        .andExpect(jsonPath("$.totalElements").value(1))
+        .andExpect(jsonPath("$.content[0].token").value(failed.getToken()));
+  }
+
+  @Test
+  void invalidFilterValuesAreRefusedWithAnErrorCode() throws Exception {
+    mockMvc
+        .perform(get("/api/contracts").with(adminJwt()).param("situation", "NOT_A_SITUATION"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("request.parameter_invalid"));
+    mockMvc
+        .perform(get("/api/contracts").with(adminJwt()).param("needsAction", "maybe"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("request.parameter_invalid"));
+    mockMvc
+        .perform(get("/api/contracts").with(adminJwt()).param("updatedFrom", "yesterday"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("request.parameter_invalid"));
+    mockMvc
+        .perform(get("/api/contracts").with(adminJwt()).param("sort", "createdAt,desc"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("contract.sort.invalid"));
+  }
+
+  @Test
+  void aCallerWithoutListContractsCannotFilterTheListing() throws Exception {
+    mockMvc
+        .perform(get("/api/contracts").with(partyJwt(mariaUid, "CLIENT")).param("q", "maria"))
+        .andExpect(status().isForbidden());
+  }
+
   private String createContract() {
     return transactions.execute(
         status -> {
@@ -423,6 +673,56 @@ class ContractControllerTest {
           links.updateStatusUnlessBlocked(link.getId(), RelationshipStatus.ACTIVE.name());
           return saved.getToken();
         });
+  }
+
+  private ContractModel saveContract(ClientDriverModel contractLink, ContractStatus status) {
+    ContractModel contract = new ContractModel();
+    contract.setClientDriver(contractLink);
+    contract.setStatus(status);
+    contract.setStartsOn(LocalDate.of(2027, 2, 1).plusDays(sequence++));
+    contract.setEndsOn(LocalDate.of(2027, 12, 15));
+    contract.setTotalAmount(new BigDecimal("4200.00"));
+    contract.setInstallments(12);
+    contract.setDueDay(5);
+    return contracts.save(contract);
+  }
+
+  private ContractModel saveAwaitingContract(
+      ClientDriverModel contractLink, Consumer<ContractDocumentModel> documentCustomizer) {
+    ContractModel contract = saveContract(contractLink, ContractStatus.AWAITING_SIGNATURES);
+    ContractDocumentModel document = new ContractDocumentModel();
+    document.setContractId(contract.getId());
+    document.setTemplate(findOrSaveTemplate());
+    document.setTermsSnapshot(TermsSnapshotFixtures.oneDependent());
+    document.setStatus(ContractDocumentStatus.READY);
+    document.setRenderJobToken("job-" + sequence++);
+    documentCustomizer.accept(document);
+    documents.save(document);
+    return contract;
+  }
+
+  private ContractTemplateModel findOrSaveTemplate() {
+    return templates.findAll().stream()
+        .findFirst()
+        .orElseGet(() -> templates.save(PublishedContractTemplates.contractV1()));
+  }
+
+  private static void sent(ContractDocumentModel document) {
+    document.setSignatureSentAt(T0);
+  }
+
+  private void setUpdatedAt(ContractModel contract, Instant updatedAt) {
+    jdbc.update(
+        "update contract set updated_at = ? where id = ?",
+        OffsetDateTime.ofInstant(updatedAt, ZoneOffset.UTC),
+        contract.getId());
+  }
+
+  private void setDocumentUpdatedAt(ContractModel contract, Instant updatedAt) {
+    jdbc.update(
+        "update contract_document set updated_at = ? where contract_id = ?",
+        OffsetDateTime.ofInstant(updatedAt, ZoneOffset.UTC),
+        contract.getId());
   }
 
   private MockHttpServletRequestBuilder patchContract(
@@ -494,8 +794,12 @@ class ContractControllerTest {
   }
 
   private ClientModel createClient(String email, String document) {
+    return createClient("Cliente", email, document);
+  }
+
+  private ClientModel createClient(String name, String email, String document) {
     ClientModel client = new ClientModel();
-    client.setUser(createUser(UserType.CLIENT, "Cliente", email, document));
+    client.setUser(createUser(UserType.CLIENT, name, email, document));
     return clients.save(client);
   }
 

@@ -3,13 +3,20 @@ package br.com.vanep.contract.controller;
 import br.com.vanep.auth.security.SecurityHelper;
 import br.com.vanep.contract.dto.ContractResponseDTO;
 import br.com.vanep.contract.dto.ContractUpdateRequestDTO;
+import br.com.vanep.contract.enums.ContractSituation;
+import br.com.vanep.contract.repository.ContractAdminFilter;
 import br.com.vanep.contract.service.ContractService;
 import br.com.vanep.contractdocument.enums.ContractDocumentStatus;
 import br.com.vanep.contractsignature.service.ContractAdminStatusService;
 import jakarta.validation.Valid;
+import java.time.Instant;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -40,10 +47,24 @@ public class ContractController {
   @PreAuthorize("hasAuthority('list_contracts')")
   public Page<ContractResponseDTO> list(
       @RequestParam(required = false) ContractDocumentStatus documentStatus,
+      @RequestParam(name = "situation", required = false) List<ContractSituation> situations,
+      @RequestParam(defaultValue = "false") boolean needsAction,
+      @RequestParam(name = "q", required = false) String text,
+      @RequestParam(name = "driver", required = false) String driverToken,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+          Instant updatedFrom,
       @PageableDefault Pageable pageable,
       Authentication authentication) {
+    ContractAdminFilter filter =
+        new ContractAdminFilter(
+            situations == null ? Set.of() : new HashSet<>(situations),
+            needsAction,
+            text,
+            driverToken,
+            updatedFrom,
+            documentStatus);
     return service.findAll(
-        documentStatus, pageable, SecurityHelper.hasAuthority(authentication, "show_contract"));
+        filter, pageable, SecurityHelper.hasAuthority(authentication, "show_contract"));
   }
 
   @GetMapping("/{token}")

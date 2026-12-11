@@ -17,9 +17,10 @@ import br.com.vanep.contract.enums.SignatureOutcome;
 import br.com.vanep.contract.mapper.ContractMapper;
 import br.com.vanep.contract.model.ContractItemModel;
 import br.com.vanep.contract.model.ContractModel;
+import br.com.vanep.contract.repository.ContractAdminFilter;
+import br.com.vanep.contract.repository.ContractAdminQueryRepository;
 import br.com.vanep.contract.repository.ContractItemRepository;
 import br.com.vanep.contract.repository.ContractRepository;
-import br.com.vanep.contractdocument.enums.ContractDocumentStatus;
 import br.com.vanep.contractdocument.model.ContractDocumentModel;
 import br.com.vanep.contractdocument.service.ContractDocumentService;
 import br.com.vanep.dependent.model.DependentModel;
@@ -43,16 +44,18 @@ import java.util.Objects;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
-import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ContractService {
+
+  static final String ACTIVITY_SORT_PROPERTY = "updatedAt";
 
   private final ContractRepository contracts;
   private final ContractItemRepository items;
@@ -69,6 +72,7 @@ public class ContractService {
   private final ContractMapper mapper;
   private final UnlinkedPassengerService unlinkedPassengers;
   private final ContractDocumentService documents;
+  private final ContractAdminQueryRepository adminQueries;
 
   public ContractService(
       ContractRepository contracts,
@@ -85,7 +89,8 @@ public class ContractService {
       LinkStatusPolicy linkStatusPolicy,
       ContractMapper mapper,
       UnlinkedPassengerService unlinkedPassengers,
-      ContractDocumentService documents) {
+      ContractDocumentService documents,
+      ContractAdminQueryRepository adminQueries) {
     this.contracts = contracts;
     this.items = items;
     this.links = links;
@@ -101,6 +106,7 @@ public class ContractService {
     this.mapper = mapper;
     this.unlinkedPassengers = unlinkedPassengers;
     this.documents = documents;
+    this.adminQueries = adminQueries;
   }
 
   @Transactional(readOnly = true)
@@ -118,19 +124,26 @@ public class ContractService {
 
   @Transactional(readOnly = true)
   public Page<ContractResponseDTO> findAll(
-      @Nullable ContractDocumentStatus documentStatus,
-      Pageable pageable,
-      boolean showAdminDetails) {
+      ContractAdminFilter filter, Pageable pageable, boolean showAdminDetails) {
     Page<ContractModel> page =
-        documentStatus == null
-            ? contracts.findPage(pageable)
-            : contracts.findPageByDocumentStatus(documentStatus, pageable);
+        adminQueries.findPage(filter, findActivityDirection(pageable.getSort()), pageable);
     Map<Long, List<ContractItemModel>> itemsByContract = findItemsByContract(page.getContent());
     ContractTokensDTO tokens = findTokens(page.getContent(), itemsByContract);
     Map<Long, ContractDocumentModel> documentsByContract = findDocuments(page.getContent());
     return page.map(
         contract ->
             toResponse(contract, itemsByContract, tokens, documentsByContract, showAdminDetails));
+  }
+
+  Sort.Direction findActivityDirection(Sort sort) {
+    if (sort.isUnsorted()) {
+      return Sort.Direction.DESC;
+    }
+    List<Sort.Order> orders = sort.toList();
+    if (orders.size() != 1 || !ACTIVITY_SORT_PROPERTY.equals(orders.getFirst().getProperty())) {
+      throw ApiProblemException.badRequest("contract.sort.invalid");
+    }
+    return orders.getFirst().getDirection();
   }
 
   @Transactional

@@ -12,6 +12,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import br.com.vanep.address.model.AddressModel;
@@ -30,9 +31,10 @@ import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contract.mapper.ContractMapper;
 import br.com.vanep.contract.model.ContractItemModel;
 import br.com.vanep.contract.model.ContractModel;
+import br.com.vanep.contract.repository.ContractAdminFilter;
+import br.com.vanep.contract.repository.ContractAdminQueryRepository;
 import br.com.vanep.contract.repository.ContractItemRepository;
 import br.com.vanep.contract.repository.ContractRepository;
-import br.com.vanep.contractdocument.enums.ContractDocumentStatus;
 import br.com.vanep.contractdocument.mapper.ContractDocumentMapper;
 import br.com.vanep.contractdocument.service.ContractDocumentService;
 import br.com.vanep.contractdocument.service.SignatureDeadlinePolicy;
@@ -78,6 +80,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 
 @ExtendWith(MockitoExtension.class)
@@ -88,6 +91,7 @@ class ContractServiceTest {
   private static final LocalDate ENDS_ON = LocalDate.of(2027, 12, 15);
 
   @Mock private ContractRepository contracts;
+  @Mock private ContractAdminQueryRepository adminQueries;
   @Mock private ContractItemRepository items;
   @Mock private ClientDriverRepository links;
   @Mock private DependentRepository dependents;
@@ -136,7 +140,8 @@ class ContractServiceTest {
                 new InstallmentMapper(),
                 new ContractDocumentMapper(new SignatureDeadlinePolicy(Duration.ofHours(48)))),
             unlinkedPassengers,
-            documents);
+            documents,
+            adminQueries);
 
     StateModel saoPaulo = new StateModel();
     saoPaulo.setUf("SP");
@@ -664,23 +669,53 @@ class ContractServiceTest {
   }
 
   @Test
-  void findAllDelegatesToDocumentStatusQueryOnlyWhenFilterIsProvided() {
+  void findAllListsTheFilteredPageNewestActivityFirstByDefault() {
     ContractModel failed = contract(ContractStatus.AWAITING_SIGNATURES, "failed-c", 33L);
+    ContractAdminFilter filter = ContractAdminFilter.none();
     PageRequest pageable = PageRequest.of(0, 10);
-    when(contracts.findPageByDocumentStatus(ContractDocumentStatus.FAILED, pageable))
+    when(adminQueries.findPage(filter, Sort.Direction.DESC, pageable))
         .thenReturn(new PageImpl<>(List.of(failed)));
-    when(contracts.findPage(pageable)).thenReturn(new PageImpl<>(List.of(failed)));
 
-    Page<ContractResponseDTO> filtered =
-        service.findAll(ContractDocumentStatus.FAILED, pageable, false);
-    assertThat(filtered.getContent())
+    Page<ContractResponseDTO> page = service.findAll(filter, pageable, false);
+
+    assertThat(page.getContent())
         .extracting(ContractResponseDTO::token)
         .containsExactly("failed-c");
-    verify(contracts).findPageByDocumentStatus(ContractDocumentStatus.FAILED, pageable);
+    verify(adminQueries).findPage(filter, Sort.Direction.DESC, pageable);
+  }
 
-    Page<ContractResponseDTO> unfiltered = service.findAll(null, pageable, false);
-    assertThat(unfiltered.getContent()).hasSize(1);
-    verify(contracts).findPage(pageable);
+  @Test
+  void findAllOrdersByTheDirectionAskedForTheLastActivity() {
+    ContractAdminFilter filter = ContractAdminFilter.none();
+    PageRequest ascending = PageRequest.of(0, 10, Sort.by(Sort.Direction.ASC, "updatedAt"));
+    PageRequest descending = PageRequest.of(0, 10, Sort.by(Sort.Direction.DESC, "updatedAt"));
+    when(adminQueries.findPage(any(), any(), any())).thenReturn(Page.empty());
+
+    service.findAll(filter, ascending, false);
+    service.findAll(filter, descending, false);
+
+    verify(adminQueries).findPage(filter, Sort.Direction.ASC, ascending);
+    verify(adminQueries).findPage(filter, Sort.Direction.DESC, descending);
+  }
+
+  @Test
+  void findAllRefusesToSortByAnythingButTheLastActivity() {
+    ContractAdminFilter filter = ContractAdminFilter.none();
+
+    for (Sort sort :
+        List.of(
+            Sort.by("createdAt"),
+            Sort.by("updatedAt").and(Sort.by("id")),
+            Sort.by("updatedAt").and(Sort.by("updatedAt")))) {
+      assertThatThrownBy(() -> service.findAll(filter, PageRequest.of(0, 10, sort), false))
+          .isInstanceOfSatisfying(
+              ApiProblemException.class,
+              error -> {
+                assertThat(error.getStatusCode().value()).isEqualTo(400);
+                assertThat(error.getMessageKey()).isEqualTo("contract.sort.invalid");
+              });
+    }
+    verifyNoInteractions(adminQueries);
   }
 
   private ScheduleSlotRequestDTO outbound() {
