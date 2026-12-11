@@ -190,7 +190,7 @@ class NotificationEventListenerTest {
             NotificationType.PROPOSAL_KEPT,
             "Proposta mantida",
             "O motorista manteve a proposta como está. Toque para ver os detalhes.",
-            Map.of("proposalToken", "prop-1"));
+            proposalData());
   }
 
   @Test

@@ -70,7 +70,9 @@ public interface ProposalRepository extends JpaRepository<ProposalModel, Long> {
         case when exists (
           select 1 from ProposalAdjustmentModel adjustment
           where adjustment.proposalId = proposal.id and adjustment.answeredAt is null
-        ) then true else false end as hasAdjustments
+        ) then true else false end as hasAdjustments,
+        (select max(answered.answeredAt) from ProposalAdjustmentModel answered
+          where answered.proposalId = proposal.id) as keptAt
       from ProposalModel proposal
       where proposal.serviceRequest.id in :serviceRequestIds
         and proposal.status in (br.com.vanep.proposal.enums.ProposalStatus.SENT,
@@ -100,6 +102,8 @@ public interface ProposalRepository extends JpaRepository<ProposalModel, Long> {
     LocalDate getStartsOn();
 
     boolean getHasAdjustments();
+
+    @Nullable Instant getKeptAt();
   }
 
   @Query(
@@ -171,4 +175,15 @@ public interface ProposalRepository extends JpaRepository<ProposalModel, Long> {
         and proposal.status = br.com.vanep.proposal.enums.ProposalStatus.SENT
       """)
   int touchSent(Long id);
+
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(
+      """
+      update ProposalModel proposal
+      set proposal.validUntil = :until, proposal.updatedAt = instant
+      where proposal.id = :id
+        and proposal.status = br.com.vanep.proposal.enums.ProposalStatus.SENT
+        and proposal.validUntil < :until
+      """)
+  int extendValidUntil(Long id, Instant until);
 }
