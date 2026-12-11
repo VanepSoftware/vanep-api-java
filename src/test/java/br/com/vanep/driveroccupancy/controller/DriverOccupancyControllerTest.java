@@ -70,6 +70,24 @@ class DriverOccupancyControllerTest {
   }
 
   @Test
+  void answersTheSeatsOfAChosenDay() throws Exception {
+    mockMvc
+        .perform(
+            get(OCCUPANCY).param("date", "2027-02-01").with(callerJwt(driverUid, "ROLE_DRIVER")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.shifts.length()").value(3));
+  }
+
+  @Test
+  void rejectsADayThatIsNotAnIsoDate() throws Exception {
+    mockMvc
+        .perform(
+            get(OCCUPANCY).param("date", "01/02/2027").with(callerJwt(driverUid, "ROLE_DRIVER")))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("request.parameter_invalid"));
+  }
+
+  @Test
   void forbidsAClient() throws Exception {
     String clientUid = saveUser(UserType.CLIENT, "client@vanep.com", "11111111111").getToken();
 

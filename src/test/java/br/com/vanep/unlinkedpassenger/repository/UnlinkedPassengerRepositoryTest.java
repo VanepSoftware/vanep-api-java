@@ -7,6 +7,7 @@ import br.com.vanep.address.model.AddressModel;
 import br.com.vanep.address.repository.AddressRepository;
 import br.com.vanep.city.model.CityModel;
 import br.com.vanep.city.repository.CityRepository;
+import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.country.model.CountryModel;
 import br.com.vanep.country.repository.CountryRepository;
 import br.com.vanep.driver.DriverRepository;
@@ -48,6 +49,7 @@ import org.springframework.test.context.jdbc.Sql;
 class UnlinkedPassengerRepositoryTest {
 
   private static final LocalDate TODAY = LocalDate.of(2026, 11, 15);
+  private static final List<ContractStatus> RIDING = List.of(ContractStatus.ACTIVE);
 
   @Autowired private UnlinkedPassengerRepository passengers;
   @Autowired private ScheduleRepository schedules;
@@ -195,11 +197,13 @@ class UnlinkedPassengerRepositoryTest {
     passengers.save(newPassenger(otherDriver, "Bia", "Rua C"));
     passengers.delete(passengers.save(newPassenger(driver, "Caio", "Rua D")));
 
-    assertThat(passengers.countPassengersByShift(driver.getId(), null, TODAY))
+    assertThat(passengers.countPassengersByShift(driver.getId(), null, TODAY, RIDING))
         .extracting(count -> count.shift(), count -> count.passengers())
         .containsExactlyInAnyOrder(
             tuple(OperationShift.MORNING, 2L), tuple(OperationShift.AFTERNOON, 2L));
-    assertThat(passengers.countStudents(driver.getId(), null, TODAY)).isEqualTo(2);
+    assertThat(
+            passengers.countStudents(driver.getId(), null, TODAY, List.of(ContractStatus.ACTIVE)))
+        .isEqualTo(2);
   }
 
   @Test
@@ -208,12 +212,12 @@ class UnlinkedPassengerRepositoryTest {
     passengers.save(newPassenger(driver, "Lucas", "Rua A"));
     long withOne =
         counter.countStatements(
-            () -> passengers.countPassengersByShift(driver.getId(), null, TODAY));
+            () -> passengers.countPassengersByShift(driver.getId(), null, TODAY, RIDING));
 
     passengers.save(newPassenger(driver, "Ana", "Rua B"));
     long withTwo =
         counter.countStatements(
-            () -> passengers.countPassengersByShift(driver.getId(), null, TODAY));
+            () -> passengers.countPassengersByShift(driver.getId(), null, TODAY, RIDING));
 
     assertThat(withOne).isEqualTo(1);
     assertThat(withTwo).isEqualTo(1);
