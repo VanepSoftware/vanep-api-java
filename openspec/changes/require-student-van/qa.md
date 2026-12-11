@@ -47,3 +47,16 @@ Setup done through SQL on the disposable database only: Helena's contract is mov
 | D10 | and is gone | 404 | PASS |
 | D11 | a van nobody rides | 204 | PASS |
 | D12 | no student lost the van | 12 | PASS |
+
+## Review fixes (2026-12-10): 6/6 passed
+
+This branch against a disposable `postgres:17-alpine` loaded with a copy of the dev seed, mobile password grant tokens, job worker off. The competing transaction was a `psql` session holding `select ... for update` on the van row for 5 seconds.
+
+| id | scenario | expected | result |
+|---|---|---|---|
+| L1 | delete another driver's van | 403/404 | PASS |
+| L2 | delete an empty van | 204 | PASS |
+| L3 | delete while a student is being assigned | waits for the lock | PASS |
+| L4 | ... and then | 409 `vehicle.in_use` | PASS |
+| L5 | assign a student while the van is being deleted | waits for the lock | PASS |
+| L6 | ... and then | 422, van not active | PASS |

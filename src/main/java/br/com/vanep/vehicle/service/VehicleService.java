@@ -157,7 +157,10 @@ public class VehicleService {
   @Transactional
   public void delete(String token) {
     VehicleModel vehicle = requireByToken(token);
-    driverRepository.lockById(vehicle.getDriver().getId());
+    // Same row the proposal accept and the passenger writes lock, so they never interleave.
+    vehicleRepository
+        .lockById(vehicle.getId())
+        .orElseThrow(() -> ApiProblemException.notFound("vehicle.not_found"));
     // Students and contracts must always point at a van, so one still in use cannot go.
     if (unlinkedPassengers.existsByVehicleId(vehicle.getId())
         || contracts.existsByVehicleIdAndStatusIn(vehicle.getId(), ContractStatus.IN_PROGRESS)) {
