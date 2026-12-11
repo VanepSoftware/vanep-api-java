@@ -46,10 +46,6 @@ public class ContractAdminStatusService {
     this.enabled = enabled;
   }
 
-  public ContractResponseDTO update(String contractToken, ContractUpdateRequestDTO request) {
-    return update(contractToken, request, false);
-  }
-
   public ContractResponseDTO update(
       String contractToken, ContractUpdateRequestDTO request, boolean showAdminDetails) {
     ContractStatus target = request.status().orElse(null);

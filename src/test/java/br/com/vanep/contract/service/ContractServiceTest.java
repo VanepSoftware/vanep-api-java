@@ -240,7 +240,8 @@ class ContractServiceTest {
     when(items.findByContractIdIn(List.of(30L))).thenReturn(List.of(item));
     when(contracts.findStatusesByClientDriverId(3L)).thenReturn(List.of(ContractStatus.SIGNED));
 
-    ContractResponseDTO response = service.update("contract", statusPatch(ContractStatus.SIGNED));
+    ContractResponseDTO response =
+        service.update("contract", statusPatch(ContractStatus.SIGNED), false);
 
     assertThat(response.status()).isEqualTo(ContractStatus.SIGNED);
     InOrder order = inOrder(dependents, items);
@@ -258,7 +259,7 @@ class ContractServiceTest {
         .thenReturn(List.of(takenSlot(DayOfWeek.MONDAY, RouteLeg.OUTBOUND)));
 
     assertRefused(
-        () -> service.update("contract", statusPatch(ContractStatus.SIGNED)),
+        () -> service.update("contract", statusPatch(ContractStatus.SIGNED), false),
         "409",
         "contract.item.slot_conflict");
     assertThat(contract.getStatus()).isEqualTo(ContractStatus.AWAITING_SIGNATURES);
@@ -273,7 +274,7 @@ class ContractServiceTest {
         .thenReturn(List.of(takenSlot(DayOfWeek.MONDAY, RouteLeg.RETURN)));
     when(contracts.findStatusesByClientDriverId(3L)).thenReturn(List.of(ContractStatus.SIGNED));
 
-    assertThat(service.update("contract", statusPatch(ContractStatus.SIGNED)).status())
+    assertThat(service.update("contract", statusPatch(ContractStatus.SIGNED), false).status())
         .isEqualTo(ContractStatus.SIGNED);
   }
 
@@ -282,7 +283,7 @@ class ContractServiceTest {
     contract(ContractStatus.AWAITING_SIGNATURES);
     when(contracts.findStatusesByClientDriverId(3L)).thenReturn(List.of(ContractStatus.CANCELLED));
 
-    service.update("contract", statusPatch(ContractStatus.CANCELLED));
+    service.update("contract", statusPatch(ContractStatus.CANCELLED), false);
 
     verify(dependents, never()).lockByIdIn(any());
     verify(items, never()).findSlotsByDependentIdAndContractStatusIn(anyLong(), any());
@@ -300,7 +301,7 @@ class ContractServiceTest {
     when(items.findByContractIdIn(List.of(30L))).thenReturn(List.of(lucasItem, anaItem));
     when(contracts.findStatusesByClientDriverId(3L)).thenReturn(List.of(ContractStatus.ACTIVE));
 
-    service.update("contract", statusPatch(ContractStatus.ACTIVE));
+    service.update("contract", statusPatch(ContractStatus.ACTIVE), false);
 
     verify(unlinkedPassengers)
         .retireMergedPassengers(
@@ -316,7 +317,7 @@ class ContractServiceTest {
     when(items.findByContractIdIn(List.of(30L))).thenReturn(List.of(restoredItem(contract)));
     when(contracts.findStatusesByClientDriverId(3L)).thenReturn(List.of(ContractStatus.ACTIVE));
 
-    service.update("contract", statusPatch(ContractStatus.ACTIVE));
+    service.update("contract", statusPatch(ContractStatus.ACTIVE), false);
 
     verify(unlinkedPassengers, never()).retireMergedPassengers(anyLong(), any());
   }
@@ -361,7 +362,7 @@ class ContractServiceTest {
         .thenThrow(new DataIntegrityViolationException("contract_client_driver_active_key"));
 
     assertRefused(
-        () -> service.update("contract", statusPatch(ContractStatus.ACTIVE)),
+        () -> service.update("contract", statusPatch(ContractStatus.ACTIVE), false),
         "409",
         "contract.active_conflict");
   }
@@ -413,7 +414,8 @@ class ContractServiceTest {
     link.setStatus(RelationshipStatus.ACTIVE);
     when(contracts.findStatusesByClientDriverId(3L)).thenReturn(List.of(ContractStatus.ENDED));
 
-    ContractResponseDTO response = service.update("contract", statusPatch(ContractStatus.ENDED));
+    ContractResponseDTO response =
+        service.update("contract", statusPatch(ContractStatus.ENDED), false);
 
     assertThat(contract.getStatus()).isEqualTo(ContractStatus.ENDED);
     assertThat(response.status()).isEqualTo(ContractStatus.ENDED);
@@ -426,7 +428,7 @@ class ContractServiceTest {
     link.setStatus(RelationshipStatus.ACTIVE);
     when(contracts.findStatusesByClientDriverId(3L)).thenReturn(List.of(ContractStatus.SUSPENDED));
 
-    service.update("contract", statusPatch(ContractStatus.SUSPENDED));
+    service.update("contract", statusPatch(ContractStatus.SUSPENDED), false);
 
     verify(links).updateStatusUnlessBlocked(3L, "ACTIVE");
   }
@@ -436,7 +438,7 @@ class ContractServiceTest {
     ContractModel contract = contract(ContractStatus.ENDED);
 
     assertRefused(
-        () -> service.update("contract", statusPatch(ContractStatus.ACTIVE)),
+        () -> service.update("contract", statusPatch(ContractStatus.ACTIVE), false),
         "409",
         "contract.status.invalid_transition");
     assertThat(contract.getStatus()).isEqualTo(ContractStatus.ENDED);
@@ -447,7 +449,7 @@ class ContractServiceTest {
     contract(ContractStatus.ACTIVE);
 
     assertRefused(
-        () -> service.update("contract", statusPatch(ContractStatus.SUPERSEDED)),
+        () -> service.update("contract", statusPatch(ContractStatus.SUPERSEDED), false),
         "422",
         "contract.status.requires_successor");
   }
@@ -457,7 +459,8 @@ class ContractServiceTest {
     contract(ContractStatus.ACTIVE);
 
     assertRefused(
-        () -> service.update("contract", new ContractUpdateRequestDTO(JsonNullable.of(null))),
+        () ->
+            service.update("contract", new ContractUpdateRequestDTO(JsonNullable.of(null)), false),
         "400",
         "contract.status.required");
   }
@@ -469,7 +472,7 @@ class ContractServiceTest {
     when(contracts.findActiveByClientDriverId(3L)).thenReturn(Optional.of(otherActive));
 
     assertRefused(
-        () -> service.update("contract", statusPatch(ContractStatus.ACTIVE)),
+        () -> service.update("contract", statusPatch(ContractStatus.ACTIVE), false),
         "409",
         "contract.active_conflict");
   }
@@ -481,7 +484,7 @@ class ContractServiceTest {
         .thenThrow(new DataIntegrityViolationException("contract_client_driver_active_key"));
 
     assertRefused(
-        () -> service.update("contract", statusPatch(ContractStatus.ACTIVE)),
+        () -> service.update("contract", statusPatch(ContractStatus.ACTIVE), false),
         "409",
         "contract.active_conflict");
   }
@@ -490,7 +493,7 @@ class ContractServiceTest {
   void anEmptyPatchChangesNothing() {
     ContractModel contract = contract(ContractStatus.ACTIVE);
 
-    service.update("contract", new ContractUpdateRequestDTO(null));
+    service.update("contract", new ContractUpdateRequestDTO(null), false);
 
     assertThat(contract.getStatus()).isEqualTo(ContractStatus.ACTIVE);
     verify(contracts, never()).save(any());
@@ -516,7 +519,7 @@ class ContractServiceTest {
     contract(ContractStatus.ACTIVE);
     when(contracts.findStatusesByClientDriverId(3L)).thenReturn(List.of(ContractStatus.ACTIVE));
 
-    service.restore("contract");
+    service.restore("contract", false);
 
     verify(contracts).restoreByToken("contract");
     verify(items).restoreByContractToken("contract");
@@ -537,7 +540,7 @@ class ContractServiceTest {
                 takenSlot(DayOfWeek.MONDAY, RouteLeg.OUTBOUND, 40L),
                 takenSlot(DayOfWeek.MONDAY, RouteLeg.OUTBOUND, 50L)));
 
-    assertRefused(() -> service.restore("contract"), "409", "contract.item.slot_conflict");
+    assertRefused(() -> service.restore("contract", false), "409", "contract.item.slot_conflict");
   }
 
   @Test
@@ -546,7 +549,7 @@ class ContractServiceTest {
     ContractModel contract = contract(ContractStatus.SIGNED);
     when(items.findByContractIdIn(List.of(30L))).thenReturn(List.of(restoredItem(contract)));
 
-    service.restore("contract");
+    service.restore("contract", false);
 
     InOrder order = inOrder(dependents, items);
     order.verify(dependents).lockByIdIn(List.of(11L));
@@ -565,7 +568,7 @@ class ContractServiceTest {
         .thenReturn(List.of(takenSlot(DayOfWeek.MONDAY, RouteLeg.OUTBOUND, 40L)));
     when(contracts.findStatusesByClientDriverId(3L)).thenReturn(List.of(ContractStatus.ACTIVE));
 
-    ContractResponseDTO response = service.restore("contract");
+    ContractResponseDTO response = service.restore("contract", false);
 
     assertThat(response.items()).hasSize(1);
   }
@@ -578,7 +581,7 @@ class ContractServiceTest {
     when(items.findByContractIdIn(List.of(30L))).thenReturn(List.of(restored));
     when(contracts.findStatusesByClientDriverId(3L)).thenReturn(List.of(ContractStatus.ENDED));
 
-    service.restore("contract");
+    service.restore("contract", false);
 
     verify(items, never()).findSlotsByDependentIdAndContractStatusIn(anyLong(), any());
   }
@@ -588,7 +591,7 @@ class ContractServiceTest {
     when(contracts.existsDeletedByToken("contract")).thenReturn(true);
     when(contracts.existsActiveConflictForRestore("contract")).thenReturn(true);
 
-    assertRefused(() -> service.restore("contract"), "409", "contract.active_conflict");
+    assertRefused(() -> service.restore("contract", false), "409", "contract.active_conflict");
     verify(contracts, never()).restoreByToken(anyString());
   }
 
@@ -599,7 +602,7 @@ class ContractServiceTest {
     when(contracts.restoreByToken("contract"))
         .thenThrow(new DataIntegrityViolationException("contract_client_driver_active_key"));
 
-    assertRefused(() -> service.restore("contract"), "409", "contract.active_conflict");
+    assertRefused(() -> service.restore("contract", false), "409", "contract.active_conflict");
     verify(items, never()).restoreByContractToken(anyString());
   }
 
@@ -607,7 +610,7 @@ class ContractServiceTest {
   void restoringAContractThatIsNotDeletedIsNotFound() {
     when(contracts.existsDeletedByToken("contract")).thenReturn(false);
 
-    assertRefused(() -> service.restore("contract"), "404", "contract.not_found");
+    assertRefused(() -> service.restore("contract", false), "404", "contract.not_found");
   }
 
   @Test
@@ -635,7 +638,7 @@ class ContractServiceTest {
         .when(documents)
         .ensureReadyForSigning(awaiting.getId());
 
-    assertThatThrownBy(() -> service.update("contract", statusPatch(ContractStatus.SIGNED)))
+    assertThatThrownBy(() -> service.update("contract", statusPatch(ContractStatus.SIGNED), false))
         .isInstanceOfSatisfying(
             ApiProblemException.class,
             error -> {
@@ -650,12 +653,12 @@ class ContractServiceTest {
   void signingAllowsReadyDocumentAndCancellingSkipsDocumentReadinessCheck() {
     ContractModel readyContract = contract(ContractStatus.AWAITING_SIGNATURES, "ready-c", 31L);
 
-    service.update("ready-c", statusPatch(ContractStatus.SIGNED));
+    service.update("ready-c", statusPatch(ContractStatus.SIGNED), false);
     assertThat(readyContract.getStatus()).isEqualTo(ContractStatus.SIGNED);
     verify(documents).ensureReadyForSigning(31L);
 
     ContractModel failedContract = contract(ContractStatus.AWAITING_SIGNATURES, "failed-c", 32L);
-    service.update("failed-c", statusPatch(ContractStatus.CANCELLED));
+    service.update("failed-c", statusPatch(ContractStatus.CANCELLED), false);
     assertThat(failedContract.getStatus()).isEqualTo(ContractStatus.CANCELLED);
     verify(documents, never()).ensureReadyForSigning(32L);
   }
@@ -668,13 +671,14 @@ class ContractServiceTest {
         .thenReturn(new PageImpl<>(List.of(failed)));
     when(contracts.findPage(pageable)).thenReturn(new PageImpl<>(List.of(failed)));
 
-    Page<ContractResponseDTO> filtered = service.findAll(ContractDocumentStatus.FAILED, pageable);
+    Page<ContractResponseDTO> filtered =
+        service.findAll(ContractDocumentStatus.FAILED, pageable, false);
     assertThat(filtered.getContent())
         .extracting(ContractResponseDTO::token)
         .containsExactly("failed-c");
     verify(contracts).findPageByDocumentStatus(ContractDocumentStatus.FAILED, pageable);
 
-    Page<ContractResponseDTO> unfiltered = service.findAll(pageable);
+    Page<ContractResponseDTO> unfiltered = service.findAll(null, pageable, false);
     assertThat(unfiltered.getContent()).hasSize(1);
     verify(contracts).findPage(pageable);
   }

@@ -117,17 +117,6 @@ public class ContractService {
   }
 
   @Transactional(readOnly = true)
-  public Page<ContractResponseDTO> findAll(Pageable pageable) {
-    return findAll(null, pageable, false);
-  }
-
-  @Transactional(readOnly = true)
-  public Page<ContractResponseDTO> findAll(
-      @Nullable ContractDocumentStatus documentStatus, Pageable pageable) {
-    return findAll(documentStatus, pageable, false);
-  }
-
-  @Transactional(readOnly = true)
   public Page<ContractResponseDTO> findAll(
       @Nullable ContractDocumentStatus documentStatus,
       Pageable pageable,
@@ -142,11 +131,6 @@ public class ContractService {
     return page.map(
         contract ->
             toResponse(contract, itemsByContract, tokens, documentsByContract, showAdminDetails));
-  }
-
-  @Transactional
-  public ContractResponseDTO update(String token, ContractUpdateRequestDTO request) {
-    return update(token, request, false);
   }
 
   @Transactional
@@ -165,11 +149,6 @@ public class ContractService {
     ContractModel contract = requireContract(token);
     contracts.delete(contract);
     recomputeLinkStatus(contract.getClientDriver());
-  }
-
-  @Transactional
-  public ContractResponseDTO restore(String token) {
-    return restore(token, false);
   }
 
   @Transactional

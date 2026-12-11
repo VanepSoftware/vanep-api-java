@@ -34,7 +34,6 @@ import lombok.Getter;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.annotations.UpdateTimestamp;
 import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 
@@ -164,7 +163,8 @@ public class ContractDocumentModel {
   @Column(name = "created_at", nullable = false, updatable = false)
   private Instant createdAt;
 
-  @UpdateTimestamp
+  // Set on insert only: every later change goes through the repository's guarded updates.
+  @CreationTimestamp
   @Column(name = "updated_at", nullable = false)
   private Instant updatedAt;
 
