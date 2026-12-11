@@ -25,9 +25,11 @@ public class OwnVehicleService {
     return requireOwn(driver, vehicleToken, false).getId();
   }
 
-  @Transactional(readOnly = true)
-  public VehicleModel requireOwnActiveVehicle(DriverModel driver, String vehicleToken) {
-    return requireOwn(driver, vehicleToken, true);
+  // Locked so the van cannot be deleted before the caller's transaction commits.
+  @Transactional
+  public VehicleModel lockOwnActiveVehicle(DriverModel driver, String vehicleToken) {
+    VehicleModel vehicle = requireOwn(driver, vehicleToken, true);
+    return vehicles.lockById(vehicle.getId()).orElseThrow(() -> vehicleError(true));
   }
 
   private VehicleModel requireOwn(DriverModel driver, String vehicleToken, boolean forWrite) {

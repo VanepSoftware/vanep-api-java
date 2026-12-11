@@ -111,6 +111,7 @@ class UnlinkedPassengerServiceTest {
     carlos.setUser(new UserModel());
     when(drivers.requireCallerDriver(CALLER)).thenReturn(carlos);
     when(vehicles.findByToken("van-a")).thenReturn(Optional.of(van(30L, carlos, true)));
+    when(vehicles.lockById(30L)).thenReturn(Optional.of(van(30L, carlos, true)));
 
     school = new SchoolModel();
     school.setId(7L);
@@ -421,6 +422,25 @@ class UnlinkedPassengerServiceTest {
 
     verify(passengers).save(savedPassenger.capture());
     assertThat(savedPassenger.getValue().getVehicleId()).isEqualTo(30L);
+  }
+
+  @Test
+  void aVanDeletedWhileBeingChosenIsRefusedWithoutSaving() {
+    UnlinkedPassengerModel passenger = passenger("lucas");
+    passenger.setVehicleId(29L);
+    when(passengers.findByTokenAndDriverId("lucas", 2L)).thenReturn(Optional.of(passenger));
+    when(vehicles.lockById(30L)).thenReturn(Optional.empty());
+
+    assertThatThrownBy(
+            () ->
+                service.update(CALLER, "lucas", patch().withVehicleToken(JsonNullable.of("van-a"))))
+        .isInstanceOfSatisfying(
+            ApiProblemException.class,
+            exception ->
+                assertThat(exception.getCode()).isEqualTo("unlinked_passenger.vehicle.not_owned"));
+
+    assertThat(passenger.getVehicleId()).isEqualTo(29L);
+    verify(passengers, never()).save(any());
   }
 
   @Test
