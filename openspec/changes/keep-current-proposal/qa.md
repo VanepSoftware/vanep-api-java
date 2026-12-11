@@ -34,3 +34,23 @@ Setup done through SQL on the disposable database only: the seed's open adjustme
 | K20 | two keeps at once answer once | 200 409 | PASS |
 | K21 | nothing left pending | 0 | PASS |
 | K22 | one notice per keep | 2 | PASS |
+
+## Review fixes (2026-12-10): 13/13 passed
+
+Same method: this branch alone against a disposable `postgres:17-alpine` loaded with a copy of the dev seed (Flyway applied V87..V92), mobile password grant tokens, job worker off. Seed proposal v3 was reopened and its validity set through SQL on the disposable database only. K11 of the run above (validity not renewed) now only holds when 24 hours or more are left.
+
+| id | scenario | expected | result |
+|---|---|---|---|
+| R1 | keep without token | 401 | PASS |
+| R2 | the client cannot keep | 403 | PASS |
+| R3 | another driver's proposal | 404 | PASS |
+| R4 | two keeps at once | 200 and 409 | PASS |
+| R5 | less than 24h left is extended to 24h | 24h | PASS |
+| R6 | the family summary carries `keptAt` | set | PASS |
+| R7 | a new adjustment after the keep | 201 | PASS |
+| R8 | `keptAt` hidden while an adjustment is pending | absent | PASS |
+| R9 | keep with 10 days left | 200 | PASS |
+| R10 | long validity unchanged | 240h | PASS |
+| R11 | keep on an expired proposal | 409 `proposal.expired` | PASS |
+| R12 | accept on an expired proposal | 409 `proposal.expired` | PASS |
+| R13 | adjustment on an expired proposal | 409 `proposal.expired` | PASS |

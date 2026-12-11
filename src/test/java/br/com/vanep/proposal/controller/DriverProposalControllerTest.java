@@ -4,6 +4,7 @@ import static br.com.vanep.proposal.controller.ProposalControllerFixtures.propos
 import static br.com.vanep.proposal.controller.ProposalControllerFixtures.proposalItemBody;
 import static br.com.vanep.servicerequest.controller.ServiceRequestControllerFixtures.as;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 import static org.hamcrest.Matchers.contains;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -25,7 +26,11 @@ import br.com.vanep.vehicle.model.VehicleModel;
 import br.com.vanep.vehicle.repository.VehicleRepository;
 import br.com.vanep.vehicledocument.enums.VehicleDocumentType;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -40,6 +45,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
@@ -467,6 +473,55 @@ class DriverProposalControllerTest {
             jdbc.queryForObject(
                 "select count(*) from notification where type = 'PROPOSAL_KEPT'", Integer.class))
         .isEqualTo(1);
+  }
+
+  @Test
+  void keepingNearTheEndOfTheValidityLeavesADayToAnswer() throws Exception {
+    String proposalToken = proposalFixtures.sendProposal(carlos, requestToken, van, lucas);
+    askForAPriceAdjustment(proposalToken).andExpect(status().isCreated());
+    setValidUntil(proposalToken, Instant.now().plus(Duration.ofHours(2)));
+
+    Instant before = Instant.now();
+    mockMvc
+        .perform(post(PROPOSALS + "/" + proposalToken + "/keep").with(as(carlosUser)))
+        .andExpect(status().isOk());
+
+    assertThat(
+            jdbc.queryForObject(
+                    "select valid_until from proposal where token = ?",
+                    Timestamp.class,
+                    proposalToken)
+                .toInstant())
+        .isCloseTo(before.plus(Duration.ofHours(24)), within(1, ChronoUnit.MINUTES));
+  }
+
+  @Test
+  void anExpiredProposalTakesNeitherAdjustmentsNorKeep() throws Exception {
+    String proposalToken = proposalFixtures.sendProposal(carlos, requestToken, van, lucas);
+    setValidUntil(proposalToken, Instant.now().minusSeconds(60));
+
+    askForAPriceAdjustment(proposalToken)
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.detail").value(message("proposal.expired")));
+    mockMvc
+        .perform(post(PROPOSALS + "/" + proposalToken + "/keep").with(as(carlosUser)))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.detail").value(message("proposal.expired")));
+  }
+
+  private ResultActions askForAPriceAdjustment(String proposalToken) throws Exception {
+    return mockMvc.perform(
+        postJson(
+                "/api/clients/me/proposals/" + proposalToken + "/adjustments",
+                Map.of("field", "PRICE", "suggestedValue", "320,00"))
+            .with(as(ana.getUser())));
+  }
+
+  private void setValidUntil(String proposalToken, Instant validUntil) {
+    jdbc.update(
+        "update proposal set valid_until = ? where token = ?",
+        Timestamp.from(validUntil),
+        proposalToken);
   }
 
   @Test

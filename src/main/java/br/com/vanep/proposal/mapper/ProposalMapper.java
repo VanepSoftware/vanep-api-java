@@ -198,7 +198,10 @@ public class ProposalMapper {
         row.getStartsOn(),
         row.getHasAdjustments() && row.getStatus() == ProposalStatus.SENT,
         awaitingCredentials,
-        pendingCredentials);
+        pendingCredentials,
+        !row.getHasAdjustments() && row.getStatus() == ProposalStatus.SENT
+            ? row.getKeptAt()
+            : null);
   }
 
   ProposalResponseDTO.Item toItemResponse(

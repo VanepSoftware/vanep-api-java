@@ -403,8 +403,8 @@ class ProposalRepositoryTest {
         .extracting(adjustment -> adjustment.getAnsweredAt())
         .containsExactly(now);
     assertThat(proposals.findCurrentByServiceRequestIdIn(List.of(request.getId())))
-        .extracting(row -> row.getHasAdjustments())
-        .containsExactly(false);
+        .extracting(row -> row.getHasAdjustments(), row -> row.getKeptAt())
+        .containsExactly(tuple(false, now));
 
     adjustments.save(newAdjustment(sent, ProposalAdjustmentField.PERIOD, "março", null));
     assertThat(proposals.findCurrentByServiceRequestIdIn(List.of(request.getId())))
