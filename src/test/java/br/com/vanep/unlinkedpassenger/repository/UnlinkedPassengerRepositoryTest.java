@@ -201,7 +201,9 @@ class UnlinkedPassengerRepositoryTest {
         .extracting(count -> count.shift(), count -> count.passengers())
         .containsExactlyInAnyOrder(
             tuple(OperationShift.MORNING, 2L), tuple(OperationShift.AFTERNOON, 2L));
-    assertThat(passengers.countStudents(driver.getId(), null, TODAY)).isEqualTo(2);
+    assertThat(
+            passengers.countStudents(driver.getId(), null, TODAY, List.of(ContractStatus.ACTIVE)))
+        .isEqualTo(2);
   }
 
   @Test

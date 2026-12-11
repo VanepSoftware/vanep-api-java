@@ -40,9 +40,13 @@ public class DriverOccupancyService {
 
   static final List<ContractStatus> RIDING = List.of(ContractStatus.ACTIVE);
 
-  // An accepted proposal holds its seat while the contract waits for the signatures.
+  // An accepted proposal holds its seat before the signatures, and a suspended one keeps it.
   static final List<ContractStatus> SEAT_HOLDING =
-      List.of(ContractStatus.AWAITING_SIGNATURES, ContractStatus.SIGNED, ContractStatus.ACTIVE);
+      List.of(
+          ContractStatus.AWAITING_SIGNATURES,
+          ContractStatus.SIGNED,
+          ContractStatus.ACTIVE,
+          ContractStatus.SUSPENDED);
 
   @Transactional(readOnly = true)
   public DriverOccupancyResponseDTO findMyOccupancy(
@@ -64,10 +68,11 @@ public class DriverOccupancyService {
   DriverOccupancyResponseDTO countOccupancy(
       DriverModel driver, @Nullable Long vehicleId, LocalDate day, List<ContractStatus> statuses) {
     Long driverId = driver.getId();
-    long contracted = contractItems.countActiveDependents(driverId, vehicleId, day);
+    long contracted = contractItems.countDependents(driverId, vehicleId, day, statuses);
     long studentsWithFamily =
-        contracted + unlinkedPassengers.countMergedStudents(driverId, vehicleId, day);
-    long students = contracted + unlinkedPassengers.countStudents(driverId, vehicleId, day);
+        contracted + unlinkedPassengers.countMergedStudents(driverId, vehicleId, day, statuses);
+    long students =
+        contracted + unlinkedPassengers.countStudents(driverId, vehicleId, day, statuses);
     return new DriverOccupancyResponseDTO(
         sumPassengersPerShift(
             contractItems.countPassengersByShift(driverId, vehicleId, day, statuses),

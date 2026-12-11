@@ -67,7 +67,11 @@ class ContractRepositoryTest {
   private static final LocalDate MONDAY_IN_TERM = LocalDate.of(2027, 3, 1);
   private static final List<ContractStatus> RIDING = List.of(ContractStatus.ACTIVE);
   private static final List<ContractStatus> SEAT_HOLDING =
-      List.of(ContractStatus.AWAITING_SIGNATURES, ContractStatus.SIGNED, ContractStatus.ACTIVE);
+      List.of(
+          ContractStatus.AWAITING_SIGNATURES,
+          ContractStatus.SIGNED,
+          ContractStatus.ACTIVE,
+          ContractStatus.SUSPENDED);
 
   @Autowired private ContractRepository contracts;
   @Autowired private ContractItemRepository items;
@@ -473,8 +477,8 @@ class ContractRepositoryTest {
     assertThat(items.findActiveStudentsOfDriver(driverId(), null, MONDAY_IN_TERM))
         .extracting(row -> row.dependentName())
         .containsExactlyInAnyOrder("Lucas", "Ana", "Bia");
-    assertThat(items.countActiveDependents(driverId(), vanB, MONDAY_IN_TERM)).isEqualTo(2);
-    assertThat(items.countActiveDependents(driverId(), null, MONDAY_IN_TERM)).isEqualTo(3);
+    assertThat(items.countDependents(driverId(), vanB, MONDAY_IN_TERM, RIDING)).isEqualTo(2);
+    assertThat(items.countDependents(driverId(), null, MONDAY_IN_TERM, RIDING)).isEqualTo(3);
     assertThat(items.countPassengersByShift(driverId(), vanB, MONDAY_IN_TERM, RIDING))
         .extracting(count -> count.shift(), count -> count.passengers())
         .containsExactly(tuple(OperationShift.MORNING, 2L));
@@ -497,7 +501,7 @@ class ContractRepositoryTest {
     assertThat(items.findActiveStudentsOfDriver(driverId(), vanB, MONDAY_IN_TERM))
         .extracting(row -> row.dependentName())
         .containsExactlyInAnyOrder("Lucas", "Ana");
-    assertThat(items.countActiveDependents(driverId(), vanB, MONDAY_IN_TERM)).isEqualTo(2);
+    assertThat(items.countDependents(driverId(), vanB, MONDAY_IN_TERM, RIDING)).isEqualTo(2);
     assertThat(items.countPassengersByShift(driverId(), vanB, MONDAY_IN_TERM, RIDING))
         .extracting(count -> count.passengers())
         .containsExactly(2L);
@@ -519,7 +523,7 @@ class ContractRepositoryTest {
         .extracting(count -> count.shift(), count -> count.passengers())
         .containsExactlyInAnyOrder(
             tuple(OperationShift.MORNING, 2L), tuple(OperationShift.AFTERNOON, 1L));
-    assertThat(items.countActiveDependents(driverId(), null, MONDAY_IN_TERM)).isEqualTo(2);
+    assertThat(items.countDependents(driverId(), null, MONDAY_IN_TERM, RIDING)).isEqualTo(2);
   }
 
   @Test
@@ -530,7 +534,7 @@ class ContractRepositoryTest {
     LocalDate beforeTerm = STARTS_ON.minusDays(1);
 
     assertThat(items.countPassengersByShift(driverId(), null, beforeTerm, RIDING)).isEmpty();
-    assertThat(items.countActiveDependents(driverId(), null, beforeTerm)).isZero();
+    assertThat(items.countDependents(driverId(), null, beforeTerm, RIDING)).isZero();
     assertThat(items.countPassengersByShift(driverId(), null, MONDAY_IN_TERM, RIDING))
         .extracting(count -> count.passengers())
         .containsExactly(1L);
@@ -553,6 +557,16 @@ class ContractRepositoryTest {
   }
 
   @Test
+  void aSuspendedContractKeepsItsSeatOnTheChosenDay() {
+    contracts.save(newContract(link, ContractStatus.SUSPENDED, newItem(lucas, RouteLeg.OUTBOUND)));
+
+    assertThat(items.countPassengersByShift(driverId(), null, MONDAY_IN_TERM, SEAT_HOLDING))
+        .extracting(count -> count.shift(), count -> count.passengers())
+        .containsExactly(tuple(OperationShift.MORNING, 1L));
+    assertThat(items.countDependents(driverId(), null, MONDAY_IN_TERM, SEAT_HOLDING)).isEqualTo(1);
+  }
+
+  @Test
   void aMergedPassengerWhoseDependentHoldsASeatByContractCountsOnce() {
     contracts.save(newContract(link, ContractStatus.SIGNED, newItem(lucas, RouteLeg.OUTBOUND)));
     unlinkedPassengers.save(newMergedPassenger(lucas));
@@ -564,6 +578,13 @@ class ContractRepositoryTest {
     assertThat(unlinkedPassengers.countPassengersByShift(driverId(), null, MONDAY_IN_TERM, RIDING))
         .extracting(count -> count.passengers())
         .containsExactly(1L);
+    assertThat(unlinkedPassengers.countStudents(driverId(), null, MONDAY_IN_TERM, SEAT_HOLDING))
+        .isZero();
+    assertThat(
+            unlinkedPassengers.countMergedStudents(driverId(), null, MONDAY_IN_TERM, SEAT_HOLDING))
+        .isZero();
+    assertThat(unlinkedPassengers.countStudents(driverId(), null, MONDAY_IN_TERM, RIDING))
+        .isEqualTo(1);
   }
 
   @Test
@@ -573,7 +594,7 @@ class ContractRepositoryTest {
 
     assertThat(items.countPassengersByShift(otherDriver.getId(), null, MONDAY_IN_TERM, RIDING))
         .isEmpty();
-    assertThat(items.countActiveDependents(otherDriver.getId(), null, MONDAY_IN_TERM)).isZero();
+    assertThat(items.countDependents(otherDriver.getId(), null, MONDAY_IN_TERM, RIDING)).isZero();
   }
 
   @Test

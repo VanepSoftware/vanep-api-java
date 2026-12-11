@@ -5,9 +5,9 @@ Ao montar uma proposta, o motorista vê as vagas da van pela ocupação de **hoj
 ## What Changes
 
 - `GET /api/drivers/me/occupancy` aceita `date` (ISO, `2027-02-01`), opcional.
-- Com `date`, os passageiros por turno contam os contratos em vigor naquele dia que **reservam vaga**: aguardando assinaturas, assinado ou ativo. O passageiro avulso já ligado a um desses alunos continua contando uma vez só.
+- Com `date`, os passageiros por turno contam os contratos em vigor naquele dia que **reservam vaga**: aguardando assinaturas, assinado, ativo ou suspenso. O passageiro avulso já ligado a um desses alunos continua contando uma vez só.
 - Sem `date`, nada muda: a ocupação é a de hoje, só com contratos ativos (Van Central e auxiliar).
-- `students` e `studentsWithFamily` não mudam.
+- Com `date`, `students` e `studentsWithFamily` contam os mesmos status das vagas.
 
 **Fora de escopo:** barrar o aceite de uma proposta quando a van está cheia; o app (change própria no `vanep-mobile`).
 

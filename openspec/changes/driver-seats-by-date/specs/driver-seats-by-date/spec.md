@@ -2,7 +2,7 @@
 
 ### Requirement: Seats held on a chosen day
 
-`GET /api/drivers/me/occupancy` SHALL accept an optional ISO `date`. With it, the passengers per shift MUST count every contract in force on that day whose status is `AWAITING_SIGNATURES`, `SIGNED` or `ACTIVE`, plus the driver's unlinked passengers, counting once an unlinked passenger already linked to one of those contracts' dependents.
+`GET /api/drivers/me/occupancy` SHALL accept an optional ISO `date`. With it, the passengers per shift MUST count every contract in force on that day whose status is `AWAITING_SIGNATURES`, `SIGNED`, `ACTIVE` or `SUSPENDED`, plus the driver's unlinked passengers, counting once an unlinked passenger already linked to one of those contracts' dependents. `students` and `studentsWithFamily` MUST count the same statuses.
 
 #### Scenario: Contract starting later
 
@@ -13,6 +13,11 @@
 #### Scenario: Proposal accepted, contract awaiting signatures
 
 - **WHEN** the driver asks for a day inside the term of a contract awaiting signatures
+- **THEN** its students are counted in their shifts
+
+#### Scenario: Suspended contract
+
+- **WHEN** a suspended contract is in force on the day
 - **THEN** its students are counted in their shifts
 
 #### Scenario: Cancelled contract

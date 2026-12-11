@@ -28,7 +28,11 @@ class DriverOccupancyServiceTest {
   private static final LocalDate TODAY = LocalDate.of(2027, 3, 1);
   private static final List<ContractStatus> RIDING = List.of(ContractStatus.ACTIVE);
   private static final List<ContractStatus> SEAT_HOLDING =
-      List.of(ContractStatus.AWAITING_SIGNATURES, ContractStatus.SIGNED, ContractStatus.ACTIVE);
+      List.of(
+          ContractStatus.AWAITING_SIGNATURES,
+          ContractStatus.SIGNED,
+          ContractStatus.ACTIVE,
+          ContractStatus.SUSPENDED);
 
   @Mock private DriverService drivers;
   @Mock private ContractItemRepository contractItems;
@@ -57,8 +61,8 @@ class DriverOccupancyServiceTest {
             List.of(
                 new ShiftOccupancyDTO(OperationShift.MORNING, 2L),
                 new ShiftOccupancyDTO(OperationShift.AFTERNOON, 3L)));
-    when(contractItems.countActiveDependents(7L, null, TODAY)).thenReturn(24L);
-    when(unlinkedPassengers.countStudents(7L, null, TODAY)).thenReturn(4L);
+    when(contractItems.countDependents(7L, null, TODAY, RIDING)).thenReturn(24L);
+    when(unlinkedPassengers.countStudents(7L, null, TODAY, RIDING)).thenReturn(4L);
 
     DriverOccupancyResponseDTO occupancy = service.findOccupancy(driver, null, TODAY);
 
@@ -107,8 +111,13 @@ class DriverOccupancyServiceTest {
         .thenReturn(List.of(new ShiftOccupancyDTO(OperationShift.MORNING, 5L)));
     when(unlinkedPassengers.countPassengersByShift(7L, null, startsOn, SEAT_HOLDING))
         .thenReturn(List.of(new ShiftOccupancyDTO(OperationShift.MORNING, 1L)));
+    when(contractItems.countDependents(7L, null, startsOn, SEAT_HOLDING)).thenReturn(5L);
+    when(unlinkedPassengers.countStudents(7L, null, startsOn, SEAT_HOLDING)).thenReturn(1L);
 
     DriverOccupancyResponseDTO occupancy = service.findMyOccupancy("driver-uid", null, startsOn);
+
+    assertThat(occupancy.students()).isEqualTo(6L);
+    assertThat(occupancy.studentsWithFamily()).isEqualTo(5L);
 
     assertThat(occupancy.shifts())
         .extracting(count -> count.shift(), count -> count.passengers())
@@ -117,9 +126,9 @@ class DriverOccupancyServiceTest {
 
   @Test
   void aMergedUnlinkedPassengerCountsAsAStudentWithFamily() {
-    when(contractItems.countActiveDependents(7L, null, TODAY)).thenReturn(24L);
-    when(unlinkedPassengers.countStudents(7L, null, TODAY)).thenReturn(4L);
-    when(unlinkedPassengers.countMergedStudents(7L, null, TODAY)).thenReturn(1L);
+    when(contractItems.countDependents(7L, null, TODAY, RIDING)).thenReturn(24L);
+    when(unlinkedPassengers.countStudents(7L, null, TODAY, RIDING)).thenReturn(4L);
+    when(unlinkedPassengers.countMergedStudents(7L, null, TODAY, RIDING)).thenReturn(1L);
 
     DriverOccupancyResponseDTO occupancy = service.findOccupancy(driver, null, TODAY);
 
@@ -131,7 +140,7 @@ class DriverOccupancyServiceTest {
   void filtersTheUnlinkedPassengersByTheChosenVan() {
     when(drivers.requireCallerDriver("driver-uid")).thenReturn(driver);
     when(ownVehicles.findOwnVehicleId(driver, "van-a")).thenReturn(30L);
-    when(unlinkedPassengers.countStudents(eq(7L), eq(30L), any())).thenReturn(2L);
+    when(unlinkedPassengers.countStudents(eq(7L), eq(30L), any(), eq(RIDING))).thenReturn(2L);
 
     DriverOccupancyResponseDTO occupancy = service.findMyOccupancy("driver-uid", "van-a", null);
 

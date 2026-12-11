@@ -34,3 +34,14 @@ Observed on van VAN2B34 after the acceptance (contract `AWAITING_SIGNATURES` fro
 | no `date` (today) | 12 | 16 |
 
 The afternoon stays at 16 because the same child was already an unlinked afternoon passenger of that van: counted once.
+
+## Review follow-up: suspended contracts and student totals
+
+Run date: 2026-12-10. Result: **4/4 passed**, against a disposable database. Setup through SQL: van VAN2B34 without unlinked passengers and one `SUSPENDED` contract with two students from 2027-03-01.
+
+| id | request | morning | afternoon | students | studentsWithFamily | result |
+|---|---|---|---|---|---|---|
+| R1 | `?date=2027-03-01` | 2 | 2 | 2 | 2 | PASS |
+| R2 | `?date=2027-01-01` (before the start) | 0 | 0 | 0 | 0 | PASS |
+| R3 | `?date=2026-12-10` | 0 | 0 | 0 | 0 | PASS |
+| R4 | no `date` (today) | 0 | 0 | 0 | 0 | PASS |

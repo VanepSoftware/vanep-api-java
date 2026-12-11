@@ -184,11 +184,12 @@ public interface UnlinkedPassengerRepository extends JpaRepository<UnlinkedPasse
             select item.id from ContractItemModel item
             where item.dependentId = passenger.dependentId
               and item.contract.clientDriver.driver.id = passenger.driver.id
-              and item.contract.status = br.com.vanep.contract.enums.ContractStatus.ACTIVE
-              and item.contract.startsOn <= :today
-              and item.contract.endsOn >= :today))
+              and item.contract.status in :statuses
+              and item.contract.startsOn <= :day
+              and item.contract.endsOn >= :day))
       """)
-  long countStudents(Long driverId, @Nullable Long vehicleId, LocalDate today);
+  long countStudents(
+      Long driverId, @Nullable Long vehicleId, LocalDate day, Collection<ContractStatus> statuses);
 
   @Query(
       """
@@ -205,9 +206,10 @@ public interface UnlinkedPassengerRepository extends JpaRepository<UnlinkedPasse
           select item.id from ContractItemModel item
           where item.dependentId = passenger.dependentId
             and item.contract.clientDriver.driver.id = passenger.driver.id
-            and item.contract.status = br.com.vanep.contract.enums.ContractStatus.ACTIVE
-            and item.contract.startsOn <= :today
-            and item.contract.endsOn >= :today)
+            and item.contract.status in :statuses
+            and item.contract.startsOn <= :day
+            and item.contract.endsOn >= :day)
       """)
-  long countMergedStudents(Long driverId, @Nullable Long vehicleId, LocalDate today);
+  long countMergedStudents(
+      Long driverId, @Nullable Long vehicleId, LocalDate day, Collection<ContractStatus> statuses);
 }

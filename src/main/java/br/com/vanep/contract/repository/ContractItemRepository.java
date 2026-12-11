@@ -109,8 +109,8 @@ public interface ContractItemRepository extends JpaRepository<ContractItemModel,
       from ContractItemModel item
       join item.contract contract
       where contract.clientDriver.driver.id = :driverId
-        and contract.status = br.com.vanep.contract.enums.ContractStatus.ACTIVE
-        and contract.startsOn <= :today and contract.endsOn >= :today
+        and contract.status in :statuses
+        and contract.startsOn <= :day and contract.endsOn >= :day
         and (
           :vehicleId is null
           or contract.vehicleId is null
@@ -119,7 +119,8 @@ public interface ContractItemRepository extends JpaRepository<ContractItemModel,
             select vehicle.id from VehicleModel vehicle
             where vehicle.id = contract.vehicleId and vehicle.active = true))
       """)
-  long countActiveDependents(Long driverId, @Nullable Long vehicleId, LocalDate today);
+  long countDependents(
+      Long driverId, @Nullable Long vehicleId, LocalDate day, Collection<ContractStatus> statuses);
 
   @Query(
       """
