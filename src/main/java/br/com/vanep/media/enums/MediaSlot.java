@@ -11,7 +11,9 @@ public enum MediaSlot {
   DRIVER_CNH_FILE("driver-cnh", "file", Kind.DOCUMENT, MediaVisibility.PRIVATE),
   DRIVER_DOCUMENT_FILE("driver-document", "file", Kind.DOCUMENT, MediaVisibility.PRIVATE),
   VEHICLE_DOCUMENT_FILE("vehicle-document", "file", Kind.DOCUMENT, MediaVisibility.PRIVATE),
-  CONTRACT_PDF("contract", "document", Kind.PDF, MediaVisibility.PRIVATE);
+  CONTRACT_PDF("contract", "document", Kind.PDF, MediaVisibility.PRIVATE),
+  CONTRACT_SIGNED_PDF("contract", "signed", Kind.PDF, MediaVisibility.PRIVATE),
+  CONTRACT_PADES_PDF("contract", "pades", Kind.PDF, MediaVisibility.PRIVATE);
 
   private static final Set<String> IMAGE_TYPES = Set.of("image/jpeg", "image/png", "image/webp");
   private static final Set<String> DOCUMENT_TYPES =

@@ -22,7 +22,7 @@ class ExpirySweepServiceTest {
   @Mock private ServiceRequestService requests;
 
   @Test
-  void expiresTheProposalsBeforeTheRequestsAtTheSameInstantAndBatchSize() {
+  void expiresProposalsThenRequests() {
     ExpirySweepService sweep =
         new ExpirySweepService(Clock.fixed(NOW, ZoneOffset.UTC), proposals, requests, 200);
 

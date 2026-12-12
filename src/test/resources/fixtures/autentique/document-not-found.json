@@ -1,0 +1,19 @@
+{
+  "errors": [
+    {
+      "message": "document_not_found",
+      "locations": [
+        {
+          "line": 1,
+          "column": 17
+        }
+      ],
+      "path": [
+        "document"
+      ]
+    }
+  ],
+  "data": {
+    "document": null
+  }
+}

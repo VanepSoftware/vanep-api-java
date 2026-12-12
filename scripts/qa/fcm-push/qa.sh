@@ -132,7 +132,7 @@ if [[ $QA_FCM_MODE == disabled ]]; then
 else
   check P2 "startup did not warn: push is on" 0 "$(log_lines "Push notifications are disabled")"
   check P3 "the FCM failure was logged after the response" "$((FAILED_BEFORE + 1))" "$(log_lines "$PUSH_FAILED")"
-  check P4 "on a push- pool thread" t "$(grep "$PUSH_FAILED" "$QA_API_LOG" | tail -1 | grep -q '\[ *push-' && echo t || echo f)"
+  check P4 "on the job worker's thread" t "$(grep "$PUSH_FAILED" "$QA_API_LOG" | tail -1 | grep -q '\[ *scheduling-' && echo t || echo f)"
 fi
 check P5 "the driver's devices survive a failed or skipped push" 2 "$(sql "select count(*) from device_token d join users u on u.id = d.user_id where u.email = 'fabio.teixeira@seed.vanep.com.br' and d.deleted_at is null")"
 request GET "/api/conversations/$CONV/messages" "$FABIO"

@@ -16,6 +16,9 @@ import br.com.vanep.contractdocument.event.ContractDocumentEvent;
 import br.com.vanep.contractdocument.model.ContractDocumentModel;
 import br.com.vanep.contractdocument.model.TermsSnapshotFixtures;
 import br.com.vanep.contractdocument.repository.ContractDocumentRepository;
+import br.com.vanep.contractsignature.event.ContractSignatureEvent;
+import br.com.vanep.contractsignature.service.ContractNoticeService;
+import br.com.vanep.contractsignature.service.ContractNoticeService.Notice;
 import br.com.vanep.conversation.dto.ConversationMessageResponseDTO;
 import br.com.vanep.conversation.enums.ConversationParticipant;
 import br.com.vanep.conversation.event.ConversationMessageSentEvent;
@@ -30,6 +33,7 @@ import br.com.vanep.proposal.event.ProposalEvent;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,6 +52,7 @@ class NotificationEventListenerTest {
   @Mock private DriverRepository drivers;
   @Mock private ContractRepository contracts;
   @Mock private ContractDocumentRepository contractDocuments;
+  @Mock private ContractNoticeService contractNotices;
 
   private NotificationEventListener listener;
   private UserModel maria;
@@ -63,7 +68,14 @@ class NotificationEventListenerTest {
     messages.setFallbackToSystemLocale(false);
     listener =
         new NotificationEventListener(
-            notifications, users, conversations, drivers, contracts, contractDocuments, messages);
+            notifications,
+            users,
+            conversations,
+            drivers,
+            contracts,
+            contractDocuments,
+            contractNotices,
+            messages);
 
     maria = user(1L, "maria-uid", "Maria");
     carlos = user(2L, "carlos-uid", "Carlos");
@@ -262,6 +274,24 @@ class NotificationEventListenerTest {
 
     verify(notifications, never()).notifyUser(anyLong(), any(), any(), any(), any());
     verify(contractDocuments, never()).findByContractId(anyLong());
+  }
+
+  @Test
+  void everyNoticeOfAContractSignatureIsSentWithTheContractToken() {
+    ContractSignatureEvent event = new ContractSignatureEvent.Signed("contract-1");
+    when(contractNotices.write(event))
+        .thenReturn(
+            List.of(
+                new Notice(maria, NotificationType.CONTRACT_SIGNED, "Title", "For Maria"),
+                new Notice(carlos, NotificationType.CONTRACT_SIGNED, "Title", "For Carlos")));
+
+    listener.notifyContractSignature(event);
+
+    Map<String, String> data = Map.of("contractToken", "contract-1");
+    verify(notifications)
+        .notifyUser(1L, NotificationType.CONTRACT_SIGNED, "Title", "For Maria", data);
+    verify(notifications)
+        .notifyUser(2L, NotificationType.CONTRACT_SIGNED, "Title", "For Carlos", data);
   }
 
   private void stubContractWithDocument(String contractToken) {

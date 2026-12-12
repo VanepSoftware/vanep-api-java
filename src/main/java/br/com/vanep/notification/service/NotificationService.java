@@ -59,10 +59,15 @@ public class NotificationService {
     NotificationModel notification = new NotificationModel();
     notification.setUserId(userId);
     notification.setType(type);
-    notification.setTitle(title);
-    notification.setBody(body);
+    notification.setTitle(shorten(title, NotificationModel.TITLE_MAX_LENGTH));
+    notification.setBody(shorten(body, NotificationModel.BODY_MAX_LENGTH));
     notification.setData(Map.copyOf(data));
     return notification;
+  }
+
+  // Long names must not fail the insert: it would undo the change the notification tells about.
+  static String shorten(String text, int maxLength) {
+    return text.length() <= maxLength ? text : text.substring(0, maxLength - 1) + "…";
   }
 
   public Map<String, String> pushData(NotificationModel notification) {
