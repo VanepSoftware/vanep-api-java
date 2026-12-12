@@ -1,10 +1,20 @@
 name: CD
 
+# Roda no push da main, que só recebe merge de PR (ruleset) com a branch atualizada:
+# o código já passou pela CI no PR, então não há CI repetida aqui. Commits que não
+# mudam a imagem (docs, testes, configs do GitHub) não deployam; mudanças neste
+# arquivo deployam, para o próprio CD ser exercitado.
 on:
-  workflow_run:
-    workflows: ["CI"]
-    types: [completed]
+  push:
     branches: [main]
+    paths:
+      - "**"
+      - "!**/*.md"
+      - "!docs/**"
+      - "!openspec/**"
+      - "!src/test/**"
+      - "!.github/**"
+      - ".github/workflows/cd.yml"
   workflow_dispatch:
 
 permissions:
@@ -15,19 +25,78 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+  DEPLOY_SHA: ${{ github.sha }}
 
 jobs:
+  # A CI pula o Maven em PR do Dependabot que só mexe em dependências. Esse é o
+  # único caso em que o código da main não foi testado: aqui ele é testado antes
+  # do build da imagem. Qualquer outro merge segue direto para o build.
+  dependabot-check:
+    name: Precisa testar antes do deploy?
+    if: github.event_name == 'push'
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      verify: ${{ steps.check.outputs.verify }}
+    steps:
+      - name: Confere o PR mergeado
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          author="$(gh api "repos/$GITHUB_REPOSITORY/commits/$DEPLOY_SHA/pulls" --jq '.[0].user.login // ""' 2>/dev/null)" || author="?"
+          echo "Autor do PR: ${author:-(nenhum)}"
+          if [ "$author" = "?" ]; then
+            echo "Não deu para consultar o PR — testa por segurança."
+            echo "verify=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$author" != "dependabot[bot]" ]; then
+            echo "verify=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files="$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$DEPLOY_SHA" --jq '.files[].filename' 2>/dev/null)" || files="pom.xml"
+          if printf '%s\n' "$files" | grep -qE '^pom\.xml$|^mvnw(\.cmd)?$|^\.mvn/'; then
+            echo "Bump de dependência do Dependabot — roda o Maven antes do deploy."
+            echo "verify=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "verify=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  verify:
+    name: Testes do bump do Dependabot
+    needs: dependabot-check
+    if: needs.dependabot-check.outputs.verify == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+
+      - name: Lint + testes + JaCoCo
+        run: chmod +x mvnw && ./mvnw verify -B -DforkCount=2
+
   build:
-    # Repo público: o filtro `branches` do workflow_run compara só o NOME da branch, então um PR
-    # vindo da `main` de um fork dispararia o CD com os secrets deste repo. Só deploya push
-    # direto na main deste repositório (ou disparo manual a partir da main).
+    needs: [dependabot-check, verify]
+    # Só a main deste repositório deploya (push direto é bloqueado; o dispatch tem
+    # que partir da main). Testes pulados contam como ok; falha ou cancelamento não.
     if: >-
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
-      (github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.event == 'push' &&
-       github.event.workflow_run.head_branch == 'main' &&
-       github.event.workflow_run.head_repository.full_name == github.repository)
+      !cancelled() &&
+      github.ref == 'refs/heads/main' &&
+      needs.dependabot-check.result != 'failure' &&
+      needs.verify.result != 'failure'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -68,7 +137,10 @@ jobs:
 
   deploy:
     needs: build
-    runs-on: ubuntu-slim
+    # Job leve (só SSH), mas fica fora do ubuntu-slim de propósito: o slim mata
+    # qualquer job em 15 min, e o pull com retry abaixo pode levar até 40 min.
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     permissions:
       packages: read
     steps:
@@ -180,9 +252,16 @@ jobs:
 
   notify:
     name: Avisa no Slack
-    needs: [build, deploy]
-    if: ${{ always() && needs.build.result != 'skipped' }}
-    runs-on: ubuntu-latest
+    needs: [dependabot-check, verify, build, deploy]
+    # Também avisa quando os testes do bump do Dependabot barram o deploy.
+    if: >-
+      always() && (
+        needs.build.result != 'skipped' ||
+        needs.verify.result == 'failure' ||
+        needs.dependabot-check.result == 'failure'
+      )
+    # Só curl + jq: runner de 1 vCPU.
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:
       - name: "Notifica #alertas-deploys"
