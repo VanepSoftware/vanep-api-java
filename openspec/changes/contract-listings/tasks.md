@@ -28,7 +28,7 @@
 - [x] 1.6 Atualizar `ContractDocumentModel` (`updatedAt`), `ContractDocumentRepository` (`updatedAt` nas escritas condicionais exceto `markReconciled`), `ContractDocumentFailureListener` e `ContractSignatureSendFailureListener`. Verificar testes do item 1.2 verdes
 - [x] 1.7 Criar enum `ContractSituation` com `deriveFrom(ContractStatus, ContractDocumentModel)`, atualizar `ContractDocumentResponseDTO`, `ContractSignatureResponseDTO`, `ContractResponseDTO`, `ContractDocumentMapper`, `ContractMapper`, `ContractService.findAll(..., boolean showAdminDetails)` e `ContractController.list` (passando `SecurityHelper.hasAuthority(authentication, "show_contract")`). Verificar testes 1.3 e 1.4 verdes
 - [x] 1.8 `make lint`, `./mvnw verify -B` e `make audit-n-plus-one-suite` sem regressões
-- [ ] 1.9 QA da regra 55 (`scripts/qa/contract-listings/qa-pr1.sh`, registrado em `openspec/changes/contract-listings/qa.md`): `V92` aplicada sobre PostgreSQL descartável com documentos existentes, backfill sem `signature_last_reconciled_at`, e checagem de `GET /api/contracts` e `GET /api/contracts/{token}` com e sem `show_contract`
+- [x] 1.9 QA da regra 55 (`scripts/qa/contract-listings/qa-pr1.sh`, registrado em `openspec/changes/contract-listings/qa.md`): `V92` aplicada sobre PostgreSQL descartável com documentos existentes, backfill sem `signature_last_reconciled_at`, e checagem de `GET /api/contracts` e `GET /api/contracts/{token}` com e sem `show_contract`
 
 ## 2. PR 2 — Filtros dinâmicos e ordenação em `GET /api/contracts` (VAN-125)
 
