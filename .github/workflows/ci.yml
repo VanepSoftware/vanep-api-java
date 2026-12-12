@@ -71,13 +71,16 @@ jobs:
             echo "code=false" >> "$GITHUB_OUTPUT"
           fi
 
-  scripts:
-    name: Migrations + scripts de deploy
+  # Um job só para tudo que precisa do código: cada job é cobrado arredondado
+  # para cima no minuto, então separar os scripts (segundos) num job à parte
+  # custaria um minuto a mais. Com nome "ci" ele é o próprio check obrigatório:
+  # num PR sem código ele é pulado, e job pulado conta como aprovado.
+  ci:
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    # Só bash e git: cabe no runner de 1 vCPU.
-    runs-on: ubuntu-slim
-    timeout-minutes: 5
+    # Maven com ~3200 testes não cabe com folga no limite de 15 min do ubuntu-slim.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -91,17 +94,6 @@ jobs:
       - name: Retry do pull no deploy
         run: bash scripts/cd/pull-with-retry.test.sh
 
-  maven:
-    name: Lint + testes + JaCoCo
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    # Pesado (compile + ~3200 testes): fica no runner de 4 vCPU.
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
       - name: Set up JDK 25
         uses: actions/setup-java@v6
         with:
@@ -109,30 +101,16 @@ jobs:
           java-version: "25"
           cache: maven
 
-      # forkCount=2: duas JVMs de teste em paralelo (cada uma com seu H2 em memória);
-      # o JaCoCo junta a cobertura das duas. Só na CI, o build local não muda.
+      # forkCount=2: duas JVMs de teste em paralelo no mesmo runner (cada uma com
+      # seu H2 em memória); o JaCoCo junta a cobertura. Menos minutos cobrados,
+      # sem runner extra. Só na CI, o build local não muda.
       - name: Lint + testes + JaCoCo (Spotless + NullAway no compile + cobertura ≥ 75% linhas)
         run: chmod +x mvnw && ./mvnw verify -B -DforkCount=2
 
       - name: Upload relatório JaCoCo (HTML)
         uses: actions/upload-artifact@v7
-        if: always()
+        if: failure()
         with:
           name: jacoco-html
           path: target/site/jacoco/
           retention-days: 7
-
-  # Check obrigatório da main ("ci"). Passa quando os jobs acima passaram ou foram
-  # pulados (PR sem código) e falha se algum falhou ou foi cancelado.
-  ci:
-    needs: [changes, scripts, maven]
-    if: always()
-    runs-on: ubuntu-slim
-    timeout-minutes: 2
-    steps:
-      - name: Resultado
-        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
-        run: |
-          echo "::error::Algum job da CI falhou ou foi cancelado: ${{ toJSON(needs.*.result) }}"
-          exit 1
-      - run: echo "CI ok"

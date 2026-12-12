@@ -28,79 +28,15 @@ env:
   DEPLOY_SHA: ${{ github.sha }}
 
 jobs:
-  # A CI pula o Maven em PR do Dependabot que só mexe em dependências. Esse é o
-  # único caso em que o código da main não foi testado: aqui ele é testado antes
-  # do build da imagem. Qualquer outro merge segue direto para o build.
-  dependabot-check:
-    name: Precisa testar antes do deploy?
-    if: github.event_name == 'push'
-    runs-on: ubuntu-slim
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      pull-requests: read
-    outputs:
-      verify: ${{ steps.check.outputs.verify }}
-    steps:
-      - name: Confere o PR mergeado
-        id: check
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BEFORE: ${{ github.event.before }}
-        run: |
-          set -euo pipefail
-          author="$(gh api "repos/$GITHUB_REPOSITORY/commits/$DEPLOY_SHA/pulls" --jq '.[0].user.login // ""' 2>/dev/null)" || author="?"
-          echo "Autor do PR: ${author:-(nenhum)}"
-          if [ "$author" = "?" ]; then
-            echo "Não deu para consultar o PR — testa por segurança."
-            echo "verify=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if [ "$author" != "dependabot[bot]" ]; then
-            echo "verify=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          files="$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$DEPLOY_SHA" --jq '.files[].filename' 2>/dev/null)" || files="pom.xml"
-          if printf '%s\n' "$files" | grep -qE '^pom\.xml$|^mvnw(\.cmd)?$|^\.mvn/'; then
-            echo "Bump de dependência do Dependabot — roda o Maven antes do deploy."
-            echo "verify=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "verify=false" >> "$GITHUB_OUTPUT"
-          fi
-
-  verify:
-    name: Testes do bump do Dependabot
-    needs: dependabot-check
-    if: needs.dependabot-check.outputs.verify == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Set up JDK 25
-        uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: "25"
-          cache: maven
-
-      - name: Lint + testes + JaCoCo
-        run: chmod +x mvnw && ./mvnw verify -B -DforkCount=2
-
   build:
-    needs: [dependabot-check, verify]
     # Só a main deste repositório deploya (push direto é bloqueado; o dispatch tem
-    # que partir da main). Testes pulados contam como ok; falha ou cancelamento não.
-    if: >-
-      !cancelled() &&
-      github.ref == 'refs/heads/main' &&
-      needs.dependabot-check.result != 'failure' &&
-      needs.verify.result != 'failure'
+    # que partir da main).
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
+      pull-requests: read
     outputs:
       image: ${{ steps.image.outputs.name }}
     steps:
@@ -108,6 +44,43 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ env.DEPLOY_SHA }}
+
+      # A CI pula o Maven em PR do Dependabot que só mexe em dependências. Esse é o
+      # único caso em que o código da main não foi testado: aqui ele é testado antes
+      # da imagem, no mesmo job (um job à parte custaria minutos arredondados a mais).
+      - name: Merge de bump do Dependabot? (precisa testar antes)
+        id: deps
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          author="$(gh api "repos/$GITHUB_REPOSITORY/commits/$DEPLOY_SHA/pulls" --jq '.[0].user.login // ""' 2>/dev/null)" || author="?"
+          echo "Autor do PR: ${author:-(nenhum)}"
+          verify=false
+          if [ "$author" = "?" ]; then
+            echo "Não deu para consultar o PR — testa por segurança."
+            verify=true
+          elif [ "$author" = "dependabot[bot]" ]; then
+            files="$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$DEPLOY_SHA" --jq '.files[].filename' 2>/dev/null)" || files="pom.xml"
+            if printf '%s\n' "$files" | grep -qE '^pom\.xml$|^mvnw(\.cmd)?$|^\.mvn/'; then
+              verify=true
+            fi
+          fi
+          echo "verify=$verify" >> "$GITHUB_OUTPUT"
+
+      - name: Set up JDK 25 (só para o bump do Dependabot)
+        if: steps.deps.outputs.verify == 'true'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+
+      - name: Testes do bump do Dependabot
+        if: steps.deps.outputs.verify == 'true'
+        run: chmod +x mvnw && ./mvnw verify -B -DforkCount=2
 
       - name: Nome da imagem (GHCR exige minúsculas)
         id: image
@@ -137,10 +110,11 @@ jobs:
 
   deploy:
     needs: build
-    # Job leve (só SSH), mas fica fora do ubuntu-slim de propósito: o slim mata
-    # qualquer job em 15 min, e o pull com retry abaixo pode levar até 40 min.
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # Só SSH e espera: runner de 1 vCPU. O slim corta qualquer job em 15 min; o
+    # deploy normal leva ~1,5 min, e um pull travado acima disso falha o job (o
+    # Slack avisa) em vez de pagar runner caro em todo deploy.
+    runs-on: ubuntu-slim
+    timeout-minutes: 15
     permissions:
       packages: read
     steps:
@@ -252,14 +226,8 @@ jobs:
 
   notify:
     name: Avisa no Slack
-    needs: [dependabot-check, verify, build, deploy]
-    # Também avisa quando os testes do bump do Dependabot barram o deploy.
-    if: >-
-      always() && (
-        needs.build.result != 'skipped' ||
-        needs.verify.result == 'failure' ||
-        needs.dependabot-check.result == 'failure'
-      )
+    needs: [build, deploy]
+    if: ${{ always() && needs.build.result != 'skipped' }}
     # Só curl + jq: runner de 1 vCPU.
     runs-on: ubuntu-slim
     timeout-minutes: 5
