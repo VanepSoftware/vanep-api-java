@@ -1,51 +1,50 @@
 name: CI
 
+# Roda só em PR. A main exige branch atualizada antes do merge (strict), então o
+# commit que chega na main tem exatamente o código que esta CI já testou: repetir
+# tudo no push seria pagar duas vezes. O push da main dispara só o CD (cd.yml),
+# que também cobre a exceção do Dependabot (bump de dependência sem teste no PR).
 on:
-  push:
-    branches: [main, master]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.head_ref || github.sha }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   changes:
     name: Detecta mudanças de código
     runs-on: ubuntu-slim
+    timeout-minutes: 5
     outputs:
       code: ${{ steps.filter.outputs.code }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      # Feito em bash de proposito: este repo restringe Actions a uma allowlist
-      # (github_owned + docker/* + appleboy/ssh-action), entao dorny/paths-filter
-      # daria startup_failure. Frontend e mobile usam a action.
+      # Feito em bash de propósito: este repo restringe Actions a uma allowlist
+      # (github_owned + docker/* + appleboy/ssh-action). A lista de arquivos vem da
+      # API do PR, sem checkout.
       - name: Filtra caminhos
         id: filter
         env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
           set -euo pipefail
 
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            range="${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}"
-          elif git rev-parse --quiet --verify "${{ github.event.before }}^{commit}" >/dev/null 2>&1; then
-            range="${{ github.event.before }}..${{ github.sha }}"
-          else
-            # Branch nova ou force-push: sem base confiavel, roda a CI inteira.
-            echo "Sem base para comparar — tratando como mudanca de codigo."
+          if [ -z "${PR_NUMBER:-}" ]; then
+            echo "Disparo manual — roda a CI inteira."
             echo "code=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
-          files="$(git diff --name-only "$range")"
+          # previous_filename entra junto: renomear src/ para docs/ ainda conta como código.
+          files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" \
+            --jq '.[] | .filename, (.previous_filename // empty)')"
           echo "Arquivos alterados:"
           echo "${files:-(nenhum)}"
 
@@ -54,64 +53,64 @@ jobs:
             exit 0
           fi
 
-          # docs-only = todo arquivo alterado e' .md ou esta em docs/ ou openspec/.
-          # Testa a saida do grep, nao o exit code de -v: nem toda implementacao
-          # de grep concorda sobre o status de saida com -v.
+          # docs-only = todo arquivo alterado é .md ou está em docs/ ou openspec/.
           ignore='(\.md$|^docs/|^openspec/)'
-          # Bump do Dependabot que so mexe em workflows (Actions) nao tem codigo da app
-          # para testar: pula o Maven. Bump de pom.xml/Dockerfile continua rodando tudo.
+          # Bump do Dependabot que só mexe em workflows ou dependências do Maven pula
+          # os testes aqui; o CD roda o Maven completo depois do merge, antes do deploy.
           if [ "${PR_AUTHOR:-}" = "dependabot[bot]" ]; then
             ignore='(\.md$|^docs/|^openspec/|^\.github/workflows/|^pom\.xml$|^mvnw(\.cmd)?$|^\.mvn/)'
           fi
           code_files="$(printf '%s\n' "$files" | grep -vE "$ignore" || true)"
 
           if [ -n "$code_files" ]; then
-            echo "Mudou codigo:"
+            echo "Mudou código:"
             echo "$code_files"
             echo "code=true" >> "$GITHUB_OUTPUT"
           else
-            echo "Somente documentacao."
+            echo "Sem código para testar."
             echo "code=false" >> "$GITHUB_OUTPUT"
           fi
 
+  # Um job só para tudo que precisa do código: cada job é cobrado arredondado
+  # para cima no minuto, então separar os scripts (segundos) num job à parte
+  # custaria um minuto a mais. Com nome "ci" ele é o próprio check obrigatório:
+  # num PR sem código ele é pulado, e job pulado conta como aprovado.
   ci:
     needs: changes
+    if: needs.changes.outputs.code == 'true'
+    # Maven com ~3200 testes não cabe com folga no limite de 15 min do ubuntu-slim.
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - name: Docs-only PR — skip
-        if: needs.changes.outputs.code != 'true'
-        run: echo "No code changes — skipping CI"
-
       - name: Checkout
-        if: needs.changes.outputs.code == 'true'
         uses: actions/checkout@v7
         with:
-          # 2 commits: HEAD^1 é a main antes deste PR/merge, a base da checagem das migrations.
+          # 2 commits: HEAD^1 é a main antes deste PR, a base da checagem das migrations.
           fetch-depth: 2
 
       - name: Numeração das migrations (sem versão repetida nem atrás da main)
-        if: needs.changes.outputs.code == 'true'
         run: bash scripts/check-migrations.sh HEAD^1
 
       - name: Retry do pull no deploy
-        if: needs.changes.outputs.code == 'true'
         run: bash scripts/cd/pull-with-retry.test.sh
 
       - name: Set up JDK 25
-        if: needs.changes.outputs.code == 'true'
         uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "25"
           cache: maven
 
+      # forkCount=2: duas JVMs de teste em paralelo no mesmo runner (cada uma com
+      # seu H2 em memória); o JaCoCo junta a cobertura. Menos minutos cobrados,
+      # sem runner extra. Só na CI, o build local não muda.
       - name: Lint + testes + JaCoCo (Spotless + NullAway no compile + cobertura ≥ 75% linhas)
-        if: needs.changes.outputs.code == 'true'
-        run: chmod +x mvnw && ./mvnw verify -B
+        run: chmod +x mvnw && ./mvnw verify -B -DforkCount=2
 
       - name: Upload relatório JaCoCo (HTML)
         uses: actions/upload-artifact@v7
-        if: always() && needs.changes.outputs.code == 'true'
+        if: failure()
         with:
           name: jacoco-html
           path: target/site/jacoco/
+          retention-days: 7

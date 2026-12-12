@@ -1,10 +1,20 @@
 name: CD
 
+# Roda no push da main, que só recebe merge de PR (ruleset) com a branch atualizada:
+# o código já passou pela CI no PR, então não há CI repetida aqui. Commits que não
+# mudam a imagem (docs, testes, configs do GitHub) não deployam; mudanças neste
+# arquivo deployam, para o próprio CD ser exercitado.
 on:
-  workflow_run:
-    workflows: ["CI"]
-    types: [completed]
+  push:
     branches: [main]
+    paths:
+      - "**"
+      - "!**/*.md"
+      - "!docs/**"
+      - "!openspec/**"
+      - "!src/test/**"
+      - "!.github/**"
+      - ".github/workflows/cd.yml"
   workflow_dispatch:
 
 permissions:
@@ -15,23 +25,18 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+  DEPLOY_SHA: ${{ github.sha }}
 
 jobs:
   build:
-    # Repo público: o filtro `branches` do workflow_run compara só o NOME da branch, então um PR
-    # vindo da `main` de um fork dispararia o CD com os secrets deste repo. Só deploya push
-    # direto na main deste repositório (ou disparo manual a partir da main).
-    if: >-
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
-      (github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.event == 'push' &&
-       github.event.workflow_run.head_branch == 'main' &&
-       github.event.workflow_run.head_repository.full_name == github.repository)
+    # Só a main deste repositório deploya (push direto é bloqueado; o dispatch tem
+    # que partir da main).
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
+      pull-requests: read
     outputs:
       image: ${{ steps.image.outputs.name }}
     steps:
@@ -39,6 +44,43 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ env.DEPLOY_SHA }}
+
+      # A CI pula o Maven em PR do Dependabot que só mexe em dependências. Esse é o
+      # único caso em que o código da main não foi testado: aqui ele é testado antes
+      # da imagem, no mesmo job (um job à parte custaria minutos arredondados a mais).
+      - name: Merge de bump do Dependabot? (precisa testar antes)
+        id: deps
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          author="$(gh api "repos/$GITHUB_REPOSITORY/commits/$DEPLOY_SHA/pulls" --jq '.[0].user.login // ""' 2>/dev/null)" || author="?"
+          echo "Autor do PR: ${author:-(nenhum)}"
+          verify=false
+          if [ "$author" = "?" ]; then
+            echo "Não deu para consultar o PR — testa por segurança."
+            verify=true
+          elif [ "$author" = "dependabot[bot]" ]; then
+            files="$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$DEPLOY_SHA" --jq '.files[].filename' 2>/dev/null)" || files="pom.xml"
+            if printf '%s\n' "$files" | grep -qE '^pom\.xml$|^mvnw(\.cmd)?$|^\.mvn/'; then
+              verify=true
+            fi
+          fi
+          echo "verify=$verify" >> "$GITHUB_OUTPUT"
+
+      - name: Set up JDK 25 (só para o bump do Dependabot)
+        if: steps.deps.outputs.verify == 'true'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+
+      - name: Testes do bump do Dependabot
+        if: steps.deps.outputs.verify == 'true'
+        run: chmod +x mvnw && ./mvnw verify -B -DforkCount=2
 
       - name: Nome da imagem (GHCR exige minúsculas)
         id: image
@@ -68,7 +110,11 @@ jobs:
 
   deploy:
     needs: build
+    # Só SSH e espera: runner de 1 vCPU. O slim corta qualquer job em 15 min; o
+    # deploy normal leva ~1,5 min, e um pull travado acima disso falha o job (o
+    # Slack avisa) em vez de pagar runner caro em todo deploy.
     runs-on: ubuntu-slim
+    timeout-minutes: 15
     permissions:
       packages: read
     steps:
@@ -182,7 +228,8 @@ jobs:
     name: Avisa no Slack
     needs: [build, deploy]
     if: ${{ always() && needs.build.result != 'skipped' }}
-    runs-on: ubuntu-latest
+    # Só curl + jq: runner de 1 vCPU.
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:
       - name: "Notifica #alertas-deploys"
