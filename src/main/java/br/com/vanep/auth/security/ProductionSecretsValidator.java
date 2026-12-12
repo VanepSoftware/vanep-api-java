@@ -6,7 +6,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 @Component
-@Profile("prod")
+@Profile({"prod", "staging"})
 public class ProductionSecretsValidator implements InitializingBean {
 
   private static final String DEFAULT_REMEMBER_ME_KEY = "vanep-remember-me-change-me";

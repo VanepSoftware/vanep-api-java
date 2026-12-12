@@ -41,7 +41,7 @@ public class NotificationModel {
   private Long userId;
 
   @Enumerated(EnumType.STRING)
-  @Column(nullable = false, length = 32)
+  @Column(nullable = false, length = 64)
   private NotificationType type;
 
   @Column(nullable = false, length = TITLE_MAX_LENGTH)
