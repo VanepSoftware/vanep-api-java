@@ -86,7 +86,9 @@ public class ContractController {
   @PreAuthorize("isAuthenticated()")
   public Page<ContractListItemDTO> listMine(
       @RequestParam ContractMeGroup group,
-      @RequestParam(name = "q", required = false) String text,
+      @RequestParam(name = "q", required = false)
+          @Size(max = SEARCH_MAX_LENGTH, message = "{contract.search.too_long}")
+          String text,
       @PageableDefault Pageable pageable,
       Authentication authentication) {
     return meService.findPage(

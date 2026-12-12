@@ -725,6 +725,25 @@ class ContractControllerTest {
   }
 
   @Test
+  void aSearchLongerThanTheLimitIsRejectedInMyContracts() throws Exception {
+    mockMvc
+        .perform(
+            get("/api/contracts/me")
+                .param("group", "ACTIVE")
+                .param("q", "a".repeat(ContractController.SEARCH_MAX_LENGTH + 1))
+                .with(partyJwt(carlosUid, "DRIVER")))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("request.parameter_invalid"));
+    mockMvc
+        .perform(
+            get("/api/contracts/me")
+                .param("group", "ACTIVE")
+                .param("q", "a".repeat(ContractController.SEARCH_MAX_LENGTH))
+                .with(partyJwt(carlosUid, "DRIVER")))
+        .andExpect(status().isOk());
+  }
+
+  @Test
   void theSearchTextFiltersByTheNameOfTheOtherPartyIgnoringAccents() throws Exception {
     ClientModel joao = createClient("João Pedro", "joao@vanep.com", "98765432100");
     ContractModel byName = saveContract(createLink(joao, link.getDriver()), ContractStatus.ACTIVE);
