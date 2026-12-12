@@ -61,7 +61,7 @@ jobs:
           # Bump do Dependabot que so mexe em workflows (Actions) nao tem codigo da app
           # para testar: pula o Maven. Bump de pom.xml/Dockerfile continua rodando tudo.
           if [ "${PR_AUTHOR:-}" = "dependabot[bot]" ]; then
-            ignore='(\.md$|^docs/|^openspec/|^\.github/workflows/)'
+            ignore='(\.md$|^docs/|^openspec/|^\.github/workflows/|^pom\.xml$|^mvnw(\.cmd)?$|^\.mvn/)'
           fi
           code_files="$(printf '%s\n' "$files" | grep -vE "$ignore" || true)"
 
