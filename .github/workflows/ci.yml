@@ -20,7 +20,7 @@ jobs:
       code: ${{ steps.filter.outputs.code }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -29,6 +29,8 @@ jobs:
       # daria startup_failure. Frontend e mobile usam a action.
       - name: Filtra caminhos
         id: filter
+        env:
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
           set -euo pipefail
 
@@ -55,7 +57,13 @@ jobs:
           # docs-only = todo arquivo alterado e' .md ou esta em docs/ ou openspec/.
           # Testa a saida do grep, nao o exit code de -v: nem toda implementacao
           # de grep concorda sobre o status de saida com -v.
-          code_files="$(printf '%s\n' "$files" | grep -vE '(\.md$|^docs/|^openspec/)' || true)"
+          ignore='(\.md$|^docs/|^openspec/)'
+          # Bump do Dependabot que so mexe em workflows (Actions) nao tem codigo da app
+          # para testar: pula o Maven. Bump de pom.xml/Dockerfile continua rodando tudo.
+          if [ "${PR_AUTHOR:-}" = "dependabot[bot]" ]; then
+            ignore='(\.md$|^docs/|^openspec/|^\.github/workflows/)'
+          fi
+          code_files="$(printf '%s\n' "$files" | grep -vE "$ignore" || true)"
 
           if [ -n "$code_files" ]; then
             echo "Mudou codigo:"
@@ -76,7 +84,7 @@ jobs:
 
       - name: Checkout
         if: needs.changes.outputs.code == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           # 2 commits: HEAD^1 é a main antes deste PR/merge, a base da checagem das migrations.
           fetch-depth: 2
@@ -102,7 +110,7 @@ jobs:
         run: chmod +x mvnw && ./mvnw verify -B
 
       - name: Upload relatório JaCoCo (HTML)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: always() && needs.changes.outputs.code == 'true'
         with:
           name: jacoco-html

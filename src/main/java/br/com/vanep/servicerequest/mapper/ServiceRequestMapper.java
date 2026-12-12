@@ -14,6 +14,7 @@ import br.com.vanep.servicerequest.model.ServiceRequestDayModel;
 import br.com.vanep.servicerequest.model.ServiceRequestItemModel;
 import br.com.vanep.servicerequest.model.ServiceRequestModel;
 import br.com.vanep.shared.enums.SchoolShift;
+import br.com.vanep.shared.text.PersonNames;
 import java.time.LocalDate;
 import java.time.Period;
 import java.util.Comparator;
@@ -93,7 +94,7 @@ public class ServiceRequestMapper {
         request.getToken(),
         request.getClientDriver().getToken(),
         conversationToken,
-        firstNameOf(request.getClientDriver().getClient().getUser().getName()),
+        PersonNames.findFirstName(request.getClientDriver().getClient().getUser().getName()),
         request.getStatus(),
         request.getDesiredStartDate(),
         request.getNotes(),
@@ -126,7 +127,7 @@ public class ServiceRequestMapper {
     ServiceRequestItemModel.Snapshot snapshot = item.getSnapshot();
     return new ServiceRequestDriverItemResponseDTO(
         dependentTokens.get(item.getDependentId()),
-        firstNameOf(snapshot.dependent().name()),
+        PersonNames.findFirstName(snapshot.dependent().name()),
         ageOn(snapshot.dependent().birthDate(), today),
         snapshot.school().name(),
         snapshot.pickup().cityName(),
@@ -150,11 +151,6 @@ public class ServiceRequestMapper {
                     day.isNeedsOutbound(),
                     day.isNeedsReturn()))
         .toList();
-  }
-
-  @Nullable
-  public String firstNameOf(String name) {
-    return name.strip().split("\\s+", 2)[0];
   }
 
   @Nullable Integer ageOn(LocalDate birthDate, LocalDate today) {
