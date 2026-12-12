@@ -12,6 +12,7 @@ import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.enums.DriverRejectionReason;
 import br.com.vanep.driver.event.DriverReviewEvent;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.shared.deeplink.Deeplinks;
 import br.com.vanep.user.model.UserModel;
 import java.util.Locale;
 import java.util.Map;
@@ -44,7 +45,9 @@ class DriverNotificationServiceTest {
 
   @BeforeEach
   void setUp() {
-    service = new DriverNotificationService(drivers, mailService, messages);
+    service =
+        new DriverNotificationService(
+            drivers, mailService, messages, new Deeplinks("https://www.vanep.com.br"));
 
     user = new UserModel();
     user.setId(10L);
@@ -72,7 +75,9 @@ class DriverNotificationServiceTest {
             variablesCaptor.capture());
 
     Map<String, Object> variables = variablesCaptor.getValue();
-    assertThat(variables).containsEntry("name", "Carlos Driver");
+    assertThat(variables)
+        .containsEntry("name", "Carlos Driver")
+        .containsEntry("deeplink", "https://www.vanep.com.br/deeplink/motorista/cadastro");
   }
 
   @Test
@@ -212,6 +217,26 @@ class DriverNotificationServiceTest {
     assertThat(rendered).contains("Cadastro aprovado!");
     assertThat(rendered).contains("Olá, Carlos Driver!");
     assertThat(rendered).contains("Equipe Vanep.");
+    assertThat(rendered).doesNotContain("Abrir no app Vanep");
+  }
+
+  @Test
+  void rendersTheAppButtonWhenTheEmailCarriesADeeplink() {
+    SpringTemplateEngine engine = createTemplateEngine();
+    Context context = new Context(Locale.forLanguageTag("pt-BR"));
+    context.setVariables(
+        Map.of(
+            "name",
+            "Carlos Driver",
+            "deeplink",
+            "https://www.vanep.com.br/deeplink/motorista/cadastro"));
+
+    String rendered = engine.process("email/driver-approved", context);
+
+    assertThat(rendered)
+        .contains("Abrir no app Vanep")
+        .contains("href=\"https://www.vanep.com.br/deeplink/motorista/cadastro\"")
+        .contains("Equipe Vanep.");
   }
 
   @Test

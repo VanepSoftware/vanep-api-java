@@ -2,6 +2,7 @@ package br.com.vanep.contractsignature.service;
 
 import br.com.vanep.auth.mail.MailService;
 import br.com.vanep.contractsignature.event.ContractSignatureEvent;
+import br.com.vanep.shared.deeplink.Deeplinks;
 import br.com.vanep.shared.text.PersonNames;
 import java.util.List;
 import java.util.Map;
@@ -25,15 +26,18 @@ public class ContractSignatureEmailService {
 
   private final MailService mail;
   private final ContractNoticeService notices;
+  private final Deeplinks deeplinks;
   private final TransactionTemplate ownTransaction;
   private final TransactionTemplate readTransaction;
 
   public ContractSignatureEmailService(
       MailService mail,
       ContractNoticeService notices,
-      PlatformTransactionManager transactionManager) {
+      PlatformTransactionManager transactionManager,
+      Deeplinks deeplinks) {
     this.mail = mail;
     this.notices = notices;
+    this.deeplinks = deeplinks;
     this.ownTransaction = new TransactionTemplate(transactionManager);
     this.ownTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     this.readTransaction = new TransactionTemplate(transactionManager);
@@ -89,7 +93,13 @@ public class ContractSignatureEmailService {
                   recipient.email(),
                   recipient.title(),
                   template,
-                  Map.of("name", recipient.firstName(), "message", recipient.body())));
+                  Map.of(
+                      "name",
+                      recipient.firstName(),
+                      "message",
+                      recipient.body(),
+                      Deeplinks.DATA_KEY,
+                      deeplinks.contract(contractToken))));
     } catch (RuntimeException failure) {
       log.error(
           "Could not enqueue contract signature e-mail for contract={} recipient={}.",

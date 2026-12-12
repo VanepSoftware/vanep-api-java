@@ -13,6 +13,7 @@ import br.com.vanep.assistant.repository.AssistantRepository;
 import br.com.vanep.auth.mail.MailService;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.shared.deeplink.Deeplinks;
 import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
@@ -42,6 +43,7 @@ public class AssistantInviteService {
   private final MailService mail;
   private final AssistantMapper mapper;
   private final MessageSource messages;
+  private final Deeplinks deeplinks;
   private final Duration inviteTtl;
 
   public AssistantInviteService(
@@ -53,6 +55,7 @@ public class AssistantInviteService {
       MailService mail,
       AssistantMapper mapper,
       MessageSource messages,
+      Deeplinks deeplinks,
       @Value("${vanep.mail.assistant-invite-ttl-hours:72}") long inviteTtlHours) {
     this.inviteRepository = inviteRepository;
     this.assistantRepository = assistantRepository;
@@ -62,6 +65,7 @@ public class AssistantInviteService {
     this.mail = mail;
     this.mapper = mapper;
     this.messages = messages;
+    this.deeplinks = deeplinks;
     this.inviteTtl = Duration.ofHours(inviteTtlHours);
   }
 
@@ -123,7 +127,7 @@ public class AssistantInviteService {
     assistant.setStatus(AssistantStatus.PENDING);
     assistantRepository.save(assistant);
 
-    sendInviteEmail(assistant, driver);
+    sendInviteEmail(assistant, driver, invite.getToken());
 
     return mapper.toInviteResponse(invite);
   }
@@ -249,7 +253,7 @@ public class AssistantInviteService {
     }
   }
 
-  private void sendInviteEmail(AssistantModel assistant, DriverModel driver) {
+  private void sendInviteEmail(AssistantModel assistant, DriverModel driver, String inviteToken) {
     mail.send(
         assistant.getUser().getEmail(),
         message("assistant.invite.email.subject"),
@@ -260,7 +264,9 @@ public class AssistantInviteService {
             "driverName",
             driver.getUser().getName(),
             "expiryHours",
-            String.valueOf(inviteTtl.toHours())));
+            String.valueOf(inviteTtl.toHours()),
+            Deeplinks.DATA_KEY,
+            deeplinks.assistantInvite(inviteToken)));
   }
 
   private AssistantModel resolveAssistant(String callerUid) {

@@ -14,9 +14,9 @@
 
 ## 3. API — e-mails — PR 2, branch `VAN-100/deeplinks-emails` (sobre a PR 1)
 
-- [ ] 3.1 Fragmento Thymeleaf de botão "Abrir no app Vanep" reaproveitado pelos templates
-- [ ] 3.2 `deeplink` nas variáveis e botão em: `proposal-sent`, `proposal-accepted`, `proposal-declined`, `proposal-adjustment-requested`, `service-request-sent`, `service-request-declined`, `contract-signed`, `contract-cancelled`, `assistant-invite` (VAN-22), `driver-approved`, `driver-rejected`, `document-rejected`
-- [ ] 3.3 Testes dos serviços de e-mail com o link esperado
+- [x] 3.1 Fragmento Thymeleaf de botão "Abrir no app Vanep" reaproveitado pelos templates
+- [x] 3.2 `deeplink` nas variáveis e botão em: `proposal-sent`, `proposal-accepted`, `proposal-declined`, `proposal-adjustment-requested`, `service-request-sent`, `service-request-declined`, `contract-signed`, `contract-cancelled`, `assistant-invite` (VAN-22, com o token do convite: o assistente já tem conta e não há código), `driver-approved`, `driver-rejected`, `document-rejected`
+- [x] 3.3 Testes dos serviços de e-mail com o link esperado
 
 ## 4. Mobile (`vanep-mobile`)
 

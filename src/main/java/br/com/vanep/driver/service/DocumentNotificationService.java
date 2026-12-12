@@ -4,6 +4,7 @@ import br.com.vanep.auth.mail.MailService;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.drivercnh.repository.DriverCnhRepository;
 import br.com.vanep.driverdocument.repository.DriverDocumentRepository;
+import br.com.vanep.shared.deeplink.Deeplinks;
 import br.com.vanep.shared.document.enums.DocumentRejectionReason;
 import br.com.vanep.shared.document.event.DocumentRejectedEvent;
 import br.com.vanep.shared.document.model.DocumentReview;
@@ -37,18 +38,21 @@ public class DocumentNotificationService {
   private final DriverCnhRepository cnhs;
   private final MailService mailService;
   private final MessageSource messages;
+  private final Deeplinks deeplinks;
 
   public DocumentNotificationService(
       DriverDocumentRepository driverDocuments,
       VehicleDocumentRepository vehicleDocuments,
       DriverCnhRepository cnhs,
       MailService mailService,
-      MessageSource messages) {
+      MessageSource messages,
+      Deeplinks deeplinks) {
     this.driverDocuments = driverDocuments;
     this.vehicleDocuments = vehicleDocuments;
     this.cnhs = cnhs;
     this.mailService = mailService;
     this.messages = messages;
+    this.deeplinks = deeplinks;
   }
 
   // A new transaction after the decision's commit: a failed e-mail never undoes the decision.
@@ -120,6 +124,7 @@ public class DocumentNotificationService {
         variables.put("details", review.getRejectionReason());
       }
       variables.put("action", message("email.document_rejected.action"));
+      variables.put(Deeplinks.DATA_KEY, deeplinks.driverDocuments());
       mailService.send(
           notice.driver().getUser().getEmail(),
           message("email.document_rejected.subject"),

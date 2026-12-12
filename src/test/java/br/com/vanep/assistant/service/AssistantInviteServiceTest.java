@@ -21,6 +21,7 @@ import br.com.vanep.assistant.repository.AssistantRepository;
 import br.com.vanep.auth.mail.MailService;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.shared.deeplink.Deeplinks;
 import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
@@ -69,6 +70,7 @@ class AssistantInviteServiceTest {
             mail,
             mapper,
             messages,
+            new Deeplinks("https://www.vanep.com.br"),
             72L);
 
     lenient()
