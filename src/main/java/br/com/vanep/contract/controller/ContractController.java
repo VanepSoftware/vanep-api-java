@@ -9,6 +9,7 @@ import br.com.vanep.contract.service.ContractService;
 import br.com.vanep.contractdocument.enums.ContractDocumentStatus;
 import br.com.vanep.contractsignature.service.ContractAdminStatusService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -35,6 +36,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/contracts")
 public class ContractController {
 
+  // A search is a name or a token prefix: anything longer is not a search.
+  static final int SEARCH_MAX_LENGTH = 100;
+
   private final ContractService service;
   private final ContractAdminStatusService adminStatus;
 
@@ -49,7 +53,9 @@ public class ContractController {
       @RequestParam(required = false) ContractDocumentStatus documentStatus,
       @RequestParam(name = "situation", required = false) List<ContractSituation> situations,
       @RequestParam(defaultValue = "false") boolean needsAction,
-      @RequestParam(name = "q", required = false) String text,
+      @RequestParam(name = "q", required = false)
+          @Size(max = SEARCH_MAX_LENGTH, message = "{contract.search.too_long}")
+          String text,
       @RequestParam(name = "driver", required = false) String driverToken,
       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
           Instant updatedFrom,

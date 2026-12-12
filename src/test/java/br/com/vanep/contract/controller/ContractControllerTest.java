@@ -498,6 +498,23 @@ class ContractControllerTest {
   }
 
   @Test
+  void aSearchLongerThanTheLimitIsRejected() throws Exception {
+    mockMvc
+        .perform(
+            get("/api/contracts")
+                .with(adminJwt())
+                .param("q", "a".repeat(ContractController.SEARCH_MAX_LENGTH + 1)))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("request.parameter_invalid"));
+    mockMvc
+        .perform(
+            get("/api/contracts")
+                .with(adminJwt())
+                .param("q", "a".repeat(ContractController.SEARCH_MAX_LENGTH)))
+        .andExpect(status().isOk());
+  }
+
+  @Test
   void qMatchesNamesIgnoringCaseAndAccentsAndTheTokenPrefix() throws Exception {
     ClientDriverModel joaoLink =
         createLink(

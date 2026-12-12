@@ -42,7 +42,7 @@
 - [x] 2.4 Testes HTTP em `ContractControllerTest` para `GET /api/contracts` com `situation` repetível, `needsAction=true`, `needsAction=true&situation=...`, `q`, `driver`, `updatedFrom`, `sort=updatedAt,asc` e `sort=updatedAt,desc`. Verificar com `./mvnw test -Dtest=ContractControllerTest`
 - [x] 2.5 Implementar helper compartilhado de normalização sem acento (alinhado a `LocationNameNormalizer`), `ContractAdminFilter` e `ContractAdminQueryRepository` (Criteria com `LEFT JOIN` para `ContractDocumentModel`, `fetch` na query de dados e `COUNT` limpo para totais), atualizando `ContractService.findAll` e `ContractController.list` (removendo as `@Query` fixas antigas substituídas). Verificar testes 2.2, 2.3 e 2.4 verdes
 - [x] 2.6 `make lint`, `./mvnw verify -B` e `make audit-n-plus-one-suite` verdes
-- [ ] 2.7 QA da regra 55 (`scripts/qa/contract-listings/qa-pr2.sh`, atualizado em `openspec/changes/contract-listings/qa.md`): validar todos os filtros do admin contra PostgreSQL real (`situation`, `needsAction=true&size=1`, `q` com acento e prefixo de token, `driver`, `updatedFrom`, `sort=updatedAt,asc|desc`) com token OAuth real
+- [x] 2.7 QA da regra 55 (`scripts/qa/contract-listings/qa-pr2.sh`, atualizado em `openspec/changes/contract-listings/qa.md`): validar todos os filtros do admin contra PostgreSQL real (`situation`, `needsAction=true&size=1`, `q` com acento e prefixo de token, `driver`, `updatedFrom`, `sort=updatedAt,asc|desc`) com token OAuth real
 
 ## 3. PR 3 — Lista "Meus Contratos" e contadores (`GET /api/contracts/me`, VAN-62/VAN-63)
 
