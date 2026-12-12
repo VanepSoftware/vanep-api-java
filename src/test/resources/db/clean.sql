@@ -19,6 +19,7 @@ delete from proposal;
 delete from service_request_day;
 delete from service_request_item;
 delete from service_request;
+delete from signature_webhook_event;
 delete from contract_document;
 delete from contract_template;
 delete from contract_item;

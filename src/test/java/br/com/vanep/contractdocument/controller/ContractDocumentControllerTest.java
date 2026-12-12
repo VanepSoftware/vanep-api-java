@@ -7,6 +7,7 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -23,9 +24,11 @@ import br.com.vanep.contractdocument.enums.ContractDocumentFailureCode;
 import br.com.vanep.contractdocument.enums.ContractDocumentStatus;
 import br.com.vanep.contractdocument.model.ContractDocumentModel;
 import br.com.vanep.contractdocument.repository.ContractDocumentRepository;
+import br.com.vanep.contractsignature.handler.SendContractForSignatureJobHandler;
 import br.com.vanep.contracttemplate.service.PublishedContractTemplates;
 import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.job.enums.JobType;
 import br.com.vanep.job.handler.JobHandlerRegistry;
 import br.com.vanep.job.service.FailedJobService;
 import br.com.vanep.job.service.JobService;
@@ -530,6 +533,43 @@ class ContractDocumentControllerTest {
     long linkAfter =
         countGet(counter, "/api/client-drivers/" + linkToken + "/contracts", as(anaUser));
     assertThat(linkAfter).isEqualTo(linkBefore);
+  }
+
+  @Test
+  void withSigningOffNothingIsSentAndTheAdminStillSignsTheContract() throws Exception {
+    worker.runCycle();
+    assertThat(jdbc.queryForObject("select count(*) from jobs", Long.class)).isZero();
+    mockMvc
+        .perform(get("/api/contracts/" + contractToken).with(as(anaUser)))
+        .andExpect(jsonPath("$.signature.status").value("NOT_SENT"));
+    mockMvc
+        .perform(get("/api/contracts/" + contractToken + "/signature-link").with(as(anaUser)))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("contract.signature.disabled"));
+    mockMvc
+        .perform(
+            post("/api/contracts/" + contractToken + "/signature/retry")
+                .with(admin("update_contract")))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("contract.signature.disabled"));
+
+    // A sending requested before signing was switched off.
+    transaction.executeWithoutResult(
+        status ->
+            jobService.enqueue(
+                JobType.SEND_CONTRACT_FOR_SIGNATURE,
+                new SendContractForSignatureJobHandler.Payload(contractToken)));
+    worker.runCycle();
+    assertThat(jdbc.queryForObject("select count(*) from jobs", Long.class)).isZero();
+
+    mockMvc
+        .perform(
+            patch("/api/contracts/" + contractToken)
+                .with(admin("update_contract"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\": \"SIGNED\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.signature.status").value("SIGNED"));
   }
 
   private long countGet(SqlStatementCounter counter, String path, JwtRequestPostProcessor caller) {

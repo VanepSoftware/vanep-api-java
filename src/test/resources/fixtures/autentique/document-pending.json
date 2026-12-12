@@ -1,0 +1,43 @@
+{
+  "data": {
+    "document": {
+      "id": "provider-document-1",
+      "name": "Contrato nº qacontracttoken0000000001 — Responsável Teste e Motorista Teste",
+      "sandbox": true,
+      "created_at": "2026-12-04T05:56:02.000000Z",
+      "deadline_at": "2026-12-08T05:56:01.000000Z",
+      "signatures": [
+        {
+          "public_id": "owner-signature",
+          "email": "owner@example.com",
+          "action": null,
+          "link": null,
+          "signed": null,
+          "rejected": null
+        },
+        {
+          "public_id": "client-signature",
+          "email": "client@example.com",
+          "action": {
+            "name": "SIGN"
+          },
+          "link": {
+            "short_link": "https://assina.ae/client"
+          },
+          "signed": null,
+          "rejected": null
+        },
+        {
+          "public_id": "driver-signature",
+          "email": "driver@example.com",
+          "action": {
+            "name": "SIGN"
+          },
+          "link": null,
+          "signed": null,
+          "rejected": null
+        }
+      ]
+    }
+  }
+}

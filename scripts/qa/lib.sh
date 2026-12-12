@@ -115,14 +115,15 @@ count() {
 }
 
 in_parallel() {
-  local method=$1 token=$2 body=$3 dir path
+  local method=$1 token=$2 body=$3 dir path pids=()
   shift 3
   dir="$(mktemp -d)"
   for path in "$@"; do
     curl -s -o /dev/null -w '%{http_code}\n' -X "$method" "$BASE_URL$path" -H "Authorization: Bearer $token" \
       -H "Content-Type: application/json" ${body:+--data-binary "$body"} >"$(mktemp "$dir/status.XXXXXX")" &
+    pids+=($!)
   done
-  wait
+  wait "${pids[@]}"
   cat "$dir"/* | sort | paste -sd ' ' -
   rm -rf "$dir"
 }

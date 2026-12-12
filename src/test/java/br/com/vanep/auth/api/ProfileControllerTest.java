@@ -313,6 +313,24 @@ class ProfileControllerTest {
   }
 
   @Test
+  void emailChangeWithPlusReturns400StructuredBody() throws Exception {
+    mockMvc
+        .perform(
+            post("/api/user/me/email-change")
+                .with(jwt().jwt(token -> token.claim("uid", uid).subject(EMAIL)))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"maria+vanep@gmail.com\"}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("validation.failed"))
+        .andExpect(jsonPath("$.field").value("email"))
+        .andExpect(jsonPath("$.errors[?(@.code == 'user.email.plus_not_allowed')]").exists())
+        .andExpect(jsonPath("$.retryAfter").doesNotExist());
+
+    UserModel reloaded = users.findByToken(uid).orElseThrow();
+    assertThat(reloaded.getPendingEmail()).isNull();
+  }
+
+  @Test
   void emailChangeTooLongReturns400StructuredBody() throws Exception {
     String tooLong = "a".repeat(UserProfileFieldLimits.EMAIL_MAX) + "@x.co";
     mockMvc

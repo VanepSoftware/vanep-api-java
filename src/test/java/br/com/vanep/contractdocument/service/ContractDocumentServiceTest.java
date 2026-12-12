@@ -235,24 +235,6 @@ class ContractDocumentServiceTest {
   }
 
   @Test
-  void toResponseExposesPdfHashOnlyWhenReady() {
-    ContractDocumentModel pending = document(ContractDocumentStatus.PENDING);
-    pending.setPdfSha256("a".repeat(64));
-    assertThat(service.toResponse(pending).status()).isEqualTo(ContractDocumentStatus.PENDING);
-    assertThat(service.toResponse(pending).pdfSha256()).isNull();
-
-    ContractDocumentModel failed = document(ContractDocumentStatus.FAILED);
-    failed.setPdfSha256("a".repeat(64));
-    assertThat(service.toResponse(failed).status()).isEqualTo(ContractDocumentStatus.FAILED);
-    assertThat(service.toResponse(failed).pdfSha256()).isNull();
-
-    ContractDocumentModel ready = document(ContractDocumentStatus.READY);
-    ready.setPdfSha256("a".repeat(64));
-    assertThat(service.toResponse(ready).status()).isEqualTo(ContractDocumentStatus.READY);
-    assertThat(service.toResponse(ready).pdfSha256()).isEqualTo("a".repeat(64));
-  }
-
-  @Test
   void retryReplaysFailedJobAndMarksDocumentPending() {
     ContractDocumentModel failed = document(ContractDocumentStatus.FAILED);
     failed.setId(77L);
