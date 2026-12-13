@@ -4,23 +4,58 @@ Constitution rule 55. Everything runs against throwaway infrastructure, never th
 
 ## How to run
 
+Compose topology: an isolated project (`van106qa`) with its own `.env` and volume, running the
+repository's `docker-compose.yml`, torn down at the end. From the repository root:
+
 ```bash
-# Compose topology (isolated project van106qa, own .env and volume; tears down on exit)
-./mvnw -DskipTests package && scripts/qa/async-job-queue/compose-qa.sh
+# 1. The image, from the repository's Dockerfile, and a copy of the project outside the repository
+docker build -t van106-qa:local .
+WORK=$HOME/.cache/van106-compose   # under $HOME: Colima and Docker Desktop share it with the VM
+rm -rf "$WORK" && mkdir -p "$WORK/logs" "$WORK/media" && chmod 777 "$WORK/logs" "$WORK/media"
+cp docker-compose.yml "$WORK/"
+cat >"$WORK/.env" <<EOF
+VANEP_IMAGE=van106-qa:local
+APP_PORT=8090
+POSTGRES_DB=vanep
+POSTGRES_USER=vanep
+POSTGRES_PASSWORD=vanep
+POSTGRES_PORT=5438
+MEDIA_STORAGE_ROOT=$WORK/media
+VANEP_LOG_DIR=$WORK/logs
+VANEP_MAIL_ENABLED=false
+VANEP_SEED_ENABLED=true
+EXPIRY_SWEEP_ENABLED=true
+VANEP_PASSWORD_PEPPER=qa-pepper
+VANEP_REMEMBER_ME_KEY=qa-remember-me
+VANEP_CHAT_ENCRYPTION_KEY=7e577e577e577e577e577e577e577e577e577e577e577e577e577e577e577e57
+GOOGLE_CLIENT_ID=qa
+GOOGLE_CLIENT_SECRET=qa
+VANEP_OAUTH_CLIENT_SECRET=qa-web-client-secret
+JAVA_OPTS=-XX:+UseContainerSupport -XX:MaxRAMPercentage=40.0
+EOF
+
+# 2. Up: the API on 8090, Postgres on 5438
+(cd "$WORK" && docker compose -p van106qa up -d --no-build)
+
+# 3. Run the Compose scenarios below once http://localhost:8090/login answers and
+#    `docker compose -p van106qa logs vanep-worker` shows "Job worker started"
+
+# 4. Tear down, the volume included
+(cd "$WORK" && docker compose -p van106qa down -v) && rm -rf "$WORK"
 ```
 
-The local runs below (`qa.sh` against a disposable Postgres, API and worker processes) were executed during development; those scripts were not kept in the repository.
+The local runs below (the main run against a disposable Postgres, API and worker processes) were executed during development.
 
 ## Results
 
 | Run | Passed |
 |---|---|
-| `qa.sh`, `QA_FCM_MODE=disabled` | 40 / 40 |
-| `qa.sh`, `QA_FCM_MODE=unreachable` | 46 / 46 |
-| `compose-qa.sh` | 13 / 13 |
+| the main run, `QA_FCM_MODE=disabled` | 40 / 40 |
+| the main run, `QA_FCM_MODE=unreachable` | 46 / 46 |
+| the Compose run | 13 / 13 |
 | `./mvnw verify` (final code) | 2615 tests, coverage gate met |
 
-The two `qa.sh` runs were recorded before the last two fixes (network failures with no FCM error code now retry; a missing handler now logs a warning). Those fixes are covered by unit and integration tests; `compose-qa.sh` and `verify` ran on the final code.
+The two local runs were recorded before the last two fixes (network failures with no FCM error code now retry; a missing handler now logs a warning). Those fixes are covered by unit and integration tests; the Compose run and `verify` ran on the final code.
 
 ## Scenarios
 

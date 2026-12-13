@@ -4,17 +4,28 @@ Latest run: API built from `fix/remove-mocks`, merged with `main`. Run date: 202
 
 ## How to run
 
-The script signs up two assistants and changes invites, vehicles, documents, schedules and contracts, so it must only point at a throwaway database seeded on an empty schema. Run it once per fresh environment. It needs Docker, curl and jq (no local Java).
+The run signs up two assistants and changes invites, vehicles, documents, schedules and contracts, so it must only point at a throwaway database seeded on an empty schema. Run it once per fresh environment. It needs Docker, curl and jq (no local Java).
 
 ```bash
-# 1. Throwaway Postgres + the API image built from the branch, seeded, on 8082
-scripts/qa/remove-app-mocks/local-env.sh start
+# 1. Throwaway Postgres and the API image built from the branch, on 8082
+docker build -t vanep-qa-api:van95 .
+docker network create vanep-van95-qa
+docker run -d --rm --name vanep-van95-qa-db --network vanep-van95-qa -e POSTGRES_USER=vanep \
+  -e POSTGRES_PASSWORD=vanep -e POSTGRES_DB=vanep postgres:17-alpine
+docker run -d --name vanep-van95-qa-api --network vanep-van95-qa -p 127.0.0.1:8082:8080 \
+  -e SPRING_PROFILES_ACTIVE=docker -e POSTGRES_HOST=vanep-van95-qa-db -e POSTGRES_DB=vanep \
+  -e POSTGRES_USER=vanep -e POSTGRES_PASSWORD=vanep \
+  -e VANEP_PASSWORD_PEPPER=$(openssl rand -hex 32) -e VANEP_CHAT_ENCRYPTION_KEY=$(openssl rand -hex 32) \
+  -e VANEP_REMEMBER_ME_KEY=$(openssl rand -hex 32) -e VANEP_OAUTH_CLIENT_SECRET=$(openssl rand -hex 32) \
+  -e VANEP_OAUTH_ISSUER= -e GOOGLE_CLIENT_ID=qa -e GOOGLE_CLIENT_SECRET=qa \
+  -e VANEP_MAIL_ENABLED=false -e VANEP_RATE_LIMIT_ENABLED=false -e VANEP_SEED_ENABLED=true \
+  -e MEDIA_STORAGE_ROOT=/tmp/media -e VANEP_APP_INVITE_BASE_URL=https://vanep.com.br/convite \
+  vanep-qa-api:van95
 
-# 2. The QA
-scripts/qa/remove-app-mocks/qa.sh
+# 2. Run the scenarios below with curl and jq, once the API log shows the seeded trips
 
 # 3. Clean up (all data is lost)
-scripts/qa/remove-app-mocks/local-env.sh stop
+docker rm -f vanep-van95-qa-api vanep-van95-qa-db && docker network rm vanep-van95-qa
 ```
 
 Tokens come from the mobile password grant (`/oauth2/token`) for the drivers, the clients and the assistants. The assistants use the public sign-up endpoint; only `users.verified` is set in the database, because the environment sends no mail. Rate limiting is disabled in this environment.

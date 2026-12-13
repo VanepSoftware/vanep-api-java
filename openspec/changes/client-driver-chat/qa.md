@@ -1,16 +1,16 @@
 # QA — client-driver-chat (constitution rule 55)
 
-Latest run: API built from `VAN-30/12-conversation-on-request` (service-request-proposal PR 12), 2026-10-26: **56/56 passed** (36 HTTP, 9 encryption at rest, 11 realtime). That PR removed `POST /api/conversations`: a conversation now opens with the pair's first service request (`conversation-opening`, D23 of `service-request-proposal`). The script inserts its three conversations by SQL, and the open section keeps M1 (no token, 401) and gains M35 (the client gets 404 and nothing is created). H1–H3 and M2–M12 left with the endpoint; the open, its races and its refusals are in `scripts/qa/service-request-proposal/conversation.sh`.
+Latest run: API built from `VAN-30/12-conversation-on-request` (service-request-proposal PR 12), 2026-10-26: **56/56 passed** (36 HTTP, 9 encryption at rest, 11 realtime). That PR removed `POST /api/conversations`: a conversation now opens with the pair's first service request (`conversation-opening`, D23 of `service-request-proposal`). The run inserts its three conversations by SQL, and the open section keeps M1 (no token, 401) and gains M35 (the client gets 404 and nothing is created). H1–H3 and M2–M12 left with the endpoint; the open, its races and its refusals are in the conversation run of `service-request-proposal`.
 
 Previous run: API built from `feat/161-chat-client-inbox`, which contains phases B1–B5, so it covers the whole spec. Run date: 2026-10-12. Result: **69/69 passed** (49 HTTP, 9 encryption at rest, 11 realtime) on three consecutive runs.
 
 Earlier runs: B4 passed 68/68 on five consecutive runs.
 
-History: B3 (`feat/161-chat-realtime`) passed 59/59 twice, before the encryption checks existed. During the B4 run, the first two attempts stopped during setup without a message. After the setup steps were changed to fail with an explicit reason, five consecutive runs passed. The most likely cause is an interrupted run that left the seeded driver Helena under review, so the next setup could not find her; the script now reports that case directly.
+History: B3 (`feat/161-chat-realtime`) passed 59/59 twice, before the encryption checks existed. During the B4 run, the first two attempts stopped during setup without a message. After the setup steps were changed to fail with an explicit reason, five consecutive runs passed. The most likely cause is an interrupted run that left the seeded driver Helena under review, so the next setup could not find her; the run now reports that case directly.
 
 ## How to run
 
-The script wipes the chat tables, so it must only point at a throwaway database. (Before PR 12 it also flipped a seeded driver to `UNDER_REVIEW` for M10.)
+The run wipes the chat tables, so it must only point at a throwaway database. (Before PR 12 it also flipped a seeded driver to `UNDER_REVIEW` for M10.)
 
 ```bash
 # 1. Throwaway Postgres (never the shared dev database)
@@ -25,8 +25,7 @@ SPRING_PROFILES_ACTIVE=local SERVER_PORT=8081 POSTGRES_PORT=5433 POSTGRES_USER=v
   VANEP_OAUTH_ISSUER= VANEP_CHAT_ENCRYPTION_KEY=$(openssl rand -hex 32) \
   java -jar target/vanep-0.0.1-SNAPSHOT.jar
 
-# 3. The QA (needs curl, jq, docker and Node 22+)
-QA_DB_CONTAINER=vanep-chat-qa-db BASE_URL=http://localhost:8081 scripts/qa/client-driver-chat/qa.sh
+# 3. Run the scenarios below (needs curl, jq, docker and Node 22+)
 
 # 4. Clean up
 docker stop vanep-chat-qa-db
@@ -34,7 +33,7 @@ docker stop vanep-chat-qa-db
 
 Tokens come from the mobile password grant (`urn:vanep:params:oauth:grant-type:password` on `/oauth2/token`), so every request carries the real `uid` and the real permission bundles from `role_permissions`. Driver tokens come from `GET /api/drivers/recommended`, as in the app. Actors: clients Ana, Bruno (outsider to Ana's conversation) and Carla; drivers Fabio, Gustavo and Helena.
 
-The script stops at the first mismatch with a non-zero exit. That was checked by running a copy that expected `200` on M33: it failed on M33 with exit code 1.
+The run stops at the first mismatch with a non-zero exit. That was checked by running a copy that expected `200` on M33: it failed on M33 with exit code 1.
 
 ## Startup and migration
 
@@ -46,7 +45,7 @@ Flyway applied `V53`, `V54` and `V55` on an empty database at boot. `role_permis
 
 ### `POST /api/conversations` — open or resume
 
-Run of 2026-10-12. Since PR 12 of `service-request-proposal`, only M1 (no token, 401) remains in the script, next to the new M35 (the client gets 404 and no conversation is created).
+Run of 2026-10-12. Since PR 12 of `service-request-proposal`, only M1 (no token, 401) remains in the run, next to the new M35 (the client gets 404 and no conversation is created).
 
 | id | scenario | expected | result |
 |---|---|---|---|

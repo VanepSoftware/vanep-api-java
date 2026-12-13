@@ -38,7 +38,7 @@
 - [x] 1.7 Pacote `signature`: `ContractSignatureGateway` e os records (`SignatureRequest`, `Signer`, `SignatureEnvelope`, `SignatureEnvelopeState`, `SignedFileKind`), `SignatureProviderException` (transitória ou permanente, com `SignatureProviderErrorCode`); `FakeContractSignatureGateway` em `src/test` com estado programável
 - [x] 1.8 `MediaSlot.CONTRACT_SIGNED_PDF` (`contract/signed`) e `CONTRACT_PADES_PDF` (`contract/pades`), `Kind.PDF`, privados; teste do slot
 - [x] 1.9 `make lint` + `./mvnw verify -B` + `make audit-n-plus-one-suite`
-- [x] 1.10 QA da regra 55 (`scripts/qa/contract-signature/qa.sh`, resultado no `qa.md`): `V90` sobre um banco com contratos da fase 3; cada `CHECK` recusa a combinação proibida (envio pela metade, motorista assinado sem o responsável, nota sem `OTHER`, `cancel_reason` sem `cancelled_at`); o único do webhook recusa o evento repetido; regressão do QA da `contract-generation`
+- [x] 1.10 QA da regra 55 (resultado no `qa.md`): `V90` sobre um banco com contratos da fase 3; cada `CHECK` recusa a combinação proibida (envio pela metade, motorista assinado sem o responsável, nota sem `OTHER`, `cancel_reason` sem `cancelled_at`); o único do webhook recusa o evento repetido; regressão do QA da `contract-generation`
 
 ## 2. PR 2 — Experimento E3 e o adaptador da Autentique
 
@@ -59,7 +59,7 @@
 - [x] 2.5 Propriedades `vanep.signature.*` e `vanep.signature.autentique.*` no `application.properties` (do ambiente, regra 1); `application-prod.properties` com `sandbox=false`; `.env.example` com as variáveis vazias e um comentário de onde achar cada uma
 - [x] 2.6 `AutentiqueRestClientConfig`, `AutentiqueSignatureGateway` e `AutentiqueConfigGuard`. Testes 2.3 e 2.4 verdes
 - [x] 2.7 `make lint` + `./mvnw verify -B`
-- [x] 2.8 QA da regra 55: com a chave do `.env`, um teste manual guiado pelo `qa.sh` (`signature-smoke`) cria um documento real no sandbox pelo adaptador, lê o estado e cancela; o mesmo com a chave errada falha como permanente
+- [x] 2.8 QA da regra 55: com a chave do `.env`, um teste manual cria um documento real no sandbox pelo adaptador, lê o estado e cancela; o mesmo com a chave errada falha como permanente
 
 ## 3. PR 3 — Envio para assinatura e o link no app
 
@@ -201,9 +201,9 @@
 - [x] 7.5 **Aviso de recusa (D11):** só a outra parte recebe; "O contrato com {quem recusou} foi cancelado. Motivo: {motivo da lista}."; sem motivo no "Outro"; sai a chave `contract.cancel.reason.REFUSED`. Testes no `ContractNoticeServiceTest` e no `ContractSignatureNotificationTest`
 - [x] 7.6 **Link só para as partes (D5):** sai o `show_contract` da rota do link
 - [x] 7.7 **Interruptor só para envios novos (D3):** link e recusa de contrato já enviado funcionam com a assinatura desligada; a varredura roda sempre; o `PATCH` para `SIGNED` é recusado em contrato enviado. Testes no `SigningDisabledTest`
-- [x] 7.8 Scripts de QA: `sending.sh` (U5 e U9), `signing.sh` (F0, `FINISHING`), `notifying.sh` (C1 a C3, E2, só a outra parte na recusa), `closing.sh` (bloco "signing off"); `VANEP_SIGNATURE_SWEEP_INTERVAL=PT15S` onde a varredura é acelerada
+- [x] 7.8 Rodadas de QA: sending (U5 e U9), signing (F0, `FINISHING`), notifying (C1 a C3, E2, só a outra parte na recusa), closing (bloco "signing off"); `VANEP_SIGNATURE_SWEEP_INTERVAL=PT15S` onde a varredura é acelerada
 - [x] 7.9 Testes inteiros verdes e `spotless:check` (04/12/2026)
-- [x] 7.10 QA da regra 55 no sandbox: `signing.sh` (F0), `notifying.sh cancelled`, `sending.sh` e `closing.sh` (04/12/2026; também `signing.sh sweep`, `refusing.sh` e `notifying.sh signed`, porque a reconciliação e os avisos mudaram)
+- [x] 7.10 QA da regra 55 no sandbox: signing (F0), notifying cancelled, sending e closing (04/12/2026; também signing com a varredura, refusing e notifying signed, porque a reconciliação e os avisos mudaram)
 - [x] 7.11 App (vanep-mobile): tratar `FINISHING` como no estudo "Finalizando" do canvas, tratar `SEND_FAILED` (+ `sendFailureCode` `INVALID_CLIENT_EMAIL` / `INVALID_DRIVER_EMAIL` / `INVALID_SIGNER_EMAIL`), e não pedir mais o link como admin
 
 ## Depois do merge

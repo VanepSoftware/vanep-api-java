@@ -4,11 +4,11 @@ Latest run: API built from `feat/VAN-120-redis-caches` on the dev compose stack 
 
 ## How to run
 
-The script stops and starts the `redis` container and restarts `vanep`, so run it on dev only. It writes only throwaway lock counters (`qa-van120-*@vanep.test`, no account behind them) and a CEP cache entry. It needs Docker, curl and jq, and the seeded admin (`admin@vanep.com.br` / `password`). The CEP lookup calls the real ViaCEP (free, no key). Places Details is not called, to avoid spending Google quota: its cache uses the same `FailSafeCache` + `CacheConfig` path as ViaCEP, and `PlacesClientTest` covers it.
+The run stops and starts the `redis` container and restarts `vanep`, so run it on dev only. It writes only throwaway lock counters (`qa-van120-*@vanep.test`, no account behind them) and a CEP cache entry. It needs Docker, curl and jq, and the seeded admin (`admin@vanep.com.br` / `password`). The CEP lookup calls the real ViaCEP (free, no key). Places Details is not called, to avoid spending Google quota: its cache uses the same `FailSafeCache` + `CacheConfig` path as ViaCEP, and `PlacesClientTest` covers it.
 
 ```bash
 make up            # API + worker + postgres + redis
-scripts/qa/van-120-redis-caches/qa.sh
+# then run the scenarios below
 ```
 
 ## Scenarios

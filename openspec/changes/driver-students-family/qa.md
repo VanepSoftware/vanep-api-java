@@ -4,22 +4,30 @@ Run from `feat/VAN-57-driver-students-family`. Run date: 2026-11-08. Result: **7
 
 ## How to run
 
-The script writes rows (passengers, dependents, links, a contract) and must only point at a throwaway database seeded on an empty schema.
+The run writes rows (passengers, dependents, links, a contract) and must only point at a throwaway database seeded on an empty schema.
 
 ```bash
-# 1. Throwaway Postgres (5435) + the API from the branch (8082), seed on
-scripts/qa/driver-students-family/local-env.sh start
+# 1. Throwaway Postgres (never the shared dev database)
+docker run -d --rm --name vanep-van57-qa-db -e POSTGRES_USER=vanep -e POSTGRES_PASSWORD=vanep \
+  -e POSTGRES_DB=vanep -p 127.0.0.1:5435:5432 postgres:17-alpine
 
-# 2. The QA (needs curl, jq and docker)
-scripts/qa/driver-students-family/qa.sh
+# 2. The API from the branch, on 8082 (Android emulator: http://10.0.2.2:8082), with the seed on
+./mvnw -DskipTests package
+set -a; . ./.env; set +a
+SPRING_PROFILES_ACTIVE=local SERVER_PORT=8082 POSTGRES_PORT=5435 POSTGRES_USER=vanep \
+  POSTGRES_PASSWORD=vanep POSTGRES_DB=vanep VANEP_MAIL_ENABLED=false VANEP_SEED_ENABLED=true \
+  VANEP_OAUTH_ISSUER= MEDIA_STORAGE_ROOT=/tmp/vanep-van57-media \
+  VANEP_APP_INVITE_BASE_URL=https://vanep.com.br/convite java -jar target/vanep-0.0.1-SNAPSHOT.jar
 
-# 3. Clean up
-scripts/qa/driver-students-family/local-env.sh stop
+# 3. Run the scenarios below with curl and jq, once the seed log shows the trips
+
+# 4. Clean up
+docker stop vanep-van57-qa-db
 ```
 
 Tokens come from the mobile password grant on `/oauth2/token` for Fabio and Gustavo (drivers), Bruno, Carla and Diego (clients) and the admin, so every request carries the real `uid` and the real permission bundles.
 
-`local-env.sh demo` leaves Fabio with one student in each family state (not invited, invited, family joined), for testing the app by hand.
+To test the app by hand, give Fabio one unlinked student in each family state (not invited, invited, family joined) through `/api/drivers/me/unlinked-passengers`, its `/invite` route and `/api/family-invites/{code}/accept`.
 
 ## Findings fixed during the run
 

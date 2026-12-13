@@ -45,7 +45,7 @@
 ## 5. QA contra a API rodando (regra 55)
 
 - [x] 5.1 Subir a API do branch contra um Postgres descartável, com tokens reais do password grant mobile para cliente, motorista e um terceiro
-- [x] 5.2 `scripts/qa/chat-realtime-connection/qa.sh` + `realtime.mjs` (Node, STOMP 1.2 sobre o WebSocket nativo, reaproveitando o formato de `scripts/qa/client-driver-chat`). Caminho feliz: cada cenário do spec, para cliente e motorista, incluindo a publicação dupla (um assinante legado e um da fila recebem a mesma mensagem) e o heartbeat negociado
+- [x] 5.2 QA com um cliente Node (STOMP 1.2 sobre o WebSocket nativo), no mesmo formato do QA da `client-driver-chat`. Caminho feliz: cada cenário do spec, para cliente e motorista, incluindo a publicação dupla (um assinante legado e um da fila recebem a mesma mensagem) e o heartbeat negociado
 - [x] 5.3 Uso indevido: handshake sem token e com token inválido (401); `SUBSCRIBE` na fila com destino forjado (`/user/{outro-uid}/queue/...`, `/queue/conversation-events` cru); tópico legado de conversa alheia; `SEND`; `after` vazio, inexistente, de outra conversa e de conversa alheia; envio recusado não gera evento; cliente que para de mandar heartbeat é desconectado
 - [ ] 5.4 Conferir a cadeia de produção (Cloudflare → `cloudflared` → Nginx da VAN-113, se já estiver no ar → API): upgrade do WebSocket repassado e idle timeout maior que 10s em cada salto. O checklist está na VAN-113. Registrar o resultado no `qa.md`
 - [x] 5.5 `openspec/changes/chat-realtime-connection/qa.md`: como rodar e a tabela cenário → requisição → esperado → observado

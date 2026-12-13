@@ -45,5 +45,5 @@
 ## Fechamento
 
 - [x] `make lint` + `./mvnw verify -B` (2169 testes, cobertura 94%)
-- [x] QA da regra 55 (`scripts/qa/driver-students-family/qa.sh`, 70/70, resultado no `qa.md`)
+- [x] QA da regra 55 (70/70, resultado no `qa.md`)
 - [ ] Abrir o PR, depois do teste manual e da aprovação do desenvolvedor
