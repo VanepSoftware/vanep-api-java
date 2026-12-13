@@ -20,7 +20,7 @@ O VAN-100 propunha rotas na raiz (`/convite/...`, `/propostas/...`). O prefixo �
 |---|---|---|---|
 | `/deeplink/home` | todos | home do papel | reserva |
 | `/deeplink/convite/{code}` | responsável | aceitar convite da família | VAN-57 (alias `/convite/{code}`) |
-| `/deeplink/convite-assistente/{code}` | assistente | cadastro de assistente com o código | e-mail `assistant-invite` (VAN-22) |
+| `/deeplink/convite-assistente` | assistente | home do assistente, que já mostra o convite pendente (sem token: o aceite olha só a sessão) | e-mail `assistant-invite` (VAN-22) |
 | `/deeplink/conversas/{conversationToken}` | as duas partes | chat | push `CHAT_MESSAGE` |
 | `/deeplink/solicitacoes/{requestToken}` | as duas partes | detalhe da solicitação | e-mails `service-request-*` |
 | `/deeplink/propostas/{proposalToken}` | as duas partes | detalhe da proposta | push e e-mails de proposta |

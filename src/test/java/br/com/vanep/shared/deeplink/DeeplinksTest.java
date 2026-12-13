@@ -10,11 +10,10 @@ class DeeplinksTest {
 
   @Test
   void everyRouteLivesUnderTheDeeplinkPrefix() {
-    assertThat(deeplinks.home()).isEqualTo("https://www.vanep.com.br/deeplink/home");
     assertThat(deeplinks.familyInvite("ABC123"))
         .isEqualTo("https://www.vanep.com.br/deeplink/convite/ABC123");
-    assertThat(deeplinks.assistantInvite("XYZ789"))
-        .isEqualTo("https://www.vanep.com.br/deeplink/convite-assistente/XYZ789");
+    assertThat(deeplinks.assistantInvite())
+        .isEqualTo("https://www.vanep.com.br/deeplink/convite-assistente");
     assertThat(deeplinks.conversation("conv-1"))
         .isEqualTo("https://www.vanep.com.br/deeplink/conversas/conv-1");
     assertThat(deeplinks.serviceRequest("req-1"))

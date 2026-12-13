@@ -1,6 +1,6 @@
 ## 1. API — base (`vanep-api-java`) — PR 1, branch `VAN-100/deeplinks`
 
-- [x] 1.1 `vanep.app.deeplink-base-url=${VANEP_DEEPLINK_BASE_URL:http://localhost:3000}` em `application.properties`; staging e prod pela env
+- [x] 1.1 `vanep.app.deeplink-base-url=${VANEP_DEEPLINK_BASE_URL:http://localhost:3000}` em `application.properties`; staging e prod pela env, sem default (`application-prod`/`application-staging`): sem a env a API não sobe
 - [x] 1.2 `shared/deeplink/Deeplinks` com um método por rota da tabela D1 (tokens com `encode`, sem barra dupla)
 - [x] 1.3 `FamilyInviteService.inviteUrlOf` passa a usar `Deeplinks.familyInvite`; `vanep.app.invite-base-url` sai
 - [x] 1.4 Testes unitários do `Deeplinks` (cada rota, base com e sem barra final, token com caractere especial)

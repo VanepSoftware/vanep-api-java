@@ -18,16 +18,12 @@ public class Deeplinks {
     this.root = stripTrailingSlashes(baseUrl) + "/deeplink";
   }
 
-  public String home() {
-    return root + "/home";
-  }
-
   public String familyInvite(String code) {
     return withToken("/convite/", code);
   }
 
-  public String assistantInvite(String code) {
-    return withToken("/convite-assistente/", code);
+  public String assistantInvite() {
+    return root + "/convite-assistente";
   }
 
   public String conversation(String conversationToken) {

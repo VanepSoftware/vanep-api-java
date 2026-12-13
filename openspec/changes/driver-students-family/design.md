@@ -49,7 +49,7 @@ family_invite: id, token, code (único, 12 caracteres sem ambíguos), driver_id,
 - O convite não expira. O motorista manda no grupo de pais, que é lido dias depois.
 - Reenviar só atualiza `sent_at`. O código continua o mesmo, para o link antigo seguir valendo.
 - O `code` é o identificador público no link. O `token` segue a regra 13 para as outras referências.
-- `inviteUrl = ${vanep.app.invite-base-url}/{code}`. O app do responsável trata esse caminho como deep link (task própria no vanep-mobile).
+- `inviteUrl = ${vanep.app.deeplink-base-url}/deeplink/convite/{code}`, montado pelo `Deeplinks.familyInvite` (change `deeplinks`). O app do responsável trata esse caminho como deep link (task própria no vanep-mobile).
 - Apagar o aluno não vinculado apaga o convite dele.
 
 ### D3. Aceite pelo responsável
