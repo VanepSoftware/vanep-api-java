@@ -46,6 +46,25 @@ public interface ContractItemRepository extends JpaRepository<ContractItemModel,
       """)
   List<ContractItemModel> findActiveOfClientBetween(Long clientId, LocalDate from, LocalDate to);
 
+  /**
+   * Same as {@link #findActiveOfClientBetween}, for dependents shared with a secondary guardian.
+   */
+  @Query(
+      """
+      select distinct item from ContractItemModel item
+      join fetch item.contract contract
+      join fetch contract.clientDriver clientDriver
+      join fetch clientDriver.driver driver
+      join fetch driver.user
+      join fetch item.schedule schedule
+      left join fetch schedule.slots
+      where item.dependentId in :dependentIds
+        and contract.status = br.com.vanep.contract.enums.ContractStatus.ACTIVE
+        and contract.startsOn <= :to and contract.endsOn >= :from
+      """)
+  List<ContractItemModel> findActiveOfDependentsBetween(
+      Collection<Long> dependentIds, LocalDate from, LocalDate to);
+
   @Query(
       """
       select slot from ScheduleSlotModel slot

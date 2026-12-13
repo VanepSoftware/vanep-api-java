@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.groups.Tuple.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import br.com.vanep.client.model.ClientModel;
@@ -21,6 +23,9 @@ import br.com.vanep.contract.model.ContractModel;
 import br.com.vanep.contract.repository.ContractItemRepository;
 import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.dependent.repository.DependentRepository;
+import br.com.vanep.dependentguardian.model.DependentGuardianModel;
+import br.com.vanep.dependentguardian.repository.DependentGuardianRepository.SharedDependentRow;
+import br.com.vanep.dependentguardian.service.DependentGuardianService;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.routepassenger.dto.RoutePassengerDTO;
 import br.com.vanep.routepassenger.service.RoutePassengerQueryService;
@@ -77,6 +82,7 @@ class ClientDayServiceTest {
   @Mock private VehicleRepository vehicles;
   @Mock private VehicleDocumentRepository vehicleDocuments;
   @Mock private RoutePassengerQueryService passengers;
+  @Mock private DependentGuardianService guardians;
 
   private ClientDayService service;
   private DriverModel carlos;
@@ -94,7 +100,8 @@ class ClientDayServiceTest {
             vehicles,
             vehicleDocuments,
             passengers,
-            CLOCK);
+            CLOCK,
+            guardians);
 
     UserModel user = new UserModel();
     user.setId(1L);
@@ -169,6 +176,59 @@ class ClientDayServiceTest {
         .as("falls back to the family's own pickup when the route is empty")
         .isEqualTo(LocalTime.of(11, 40));
     assertThat(afternoon.schoolDeparture()).isNull();
+  }
+
+  @Test
+  void includesTheVanOfAChildSharedWithTheClient() {
+    DependentModel pedro = dependent("dep-pedro", "Pedro");
+    DependentModel shared = dependent("dep-shared", "Lia");
+    givenItems(
+        item(
+            carlos,
+            pedro,
+            slot(DayOfWeek.MONDAY, RouteLeg.OUTBOUND, OperationShift.MORNING, 6, 50)));
+    DependentGuardianModel guardian = new DependentGuardianModel();
+    guardian.setDependentId(shared.getId());
+    when(guardians.findSharedWith(10L)).thenReturn(List.of(sharedRow(guardian)));
+    when(items.findActiveOfDependentsBetween(List.of(shared.getId()), MONDAY, MONDAY.plusDays(14)))
+        .thenReturn(
+            List.of(
+                item(
+                    rita,
+                    shared,
+                    slot(DayOfWeek.MONDAY, RouteLeg.OUTBOUND, OperationShift.AFTERNOON, 11, 40))));
+
+    ClientDayResponseDTO day = service.findMyDay(CALLER);
+
+    assertThat(day.vans())
+        .extracting(ClientDayVanDTO::driverName)
+        .containsExactly("Carlos Souza", "Rita Lima");
+    assertThat(day.vans().get(1).riders())
+        .extracting(ClientDayRiderDTO::dependentToken)
+        .containsExactly("dep-shared");
+  }
+
+  @Test
+  void skipsTheSharedQueryWhenNothingIsShared() {
+    givenItems();
+
+    service.findMyDay(CALLER);
+
+    verify(items, never()).findActiveOfDependentsBetween(any(), any(), any());
+  }
+
+  private static SharedDependentRow sharedRow(DependentGuardianModel guardian) {
+    return new SharedDependentRow() {
+      @Override
+      public DependentGuardianModel getGuardian() {
+        return guardian;
+      }
+
+      @Override
+      public String getOwnerName() {
+        return "Marta";
+      }
+    };
   }
 
   @Test
