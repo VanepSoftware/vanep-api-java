@@ -43,7 +43,7 @@ O nome é o mesmo da propriedade e do prefixo da URL. Ele fica no `notification.
 
 ### D4. Mobile sem `go_router`
 
-O app navega de forma imperativa, pelo `app.dart`. O resolver devolve um `PushNavigationTarget`, cujo sealed class ganha alvos com token (`ProposalPushTarget(token)`, `ContractPushTarget(token)`, `ServiceRequestPushTarget(token)`, `InvitePushTarget(code)`, `AssistantInvitePushTarget(code)`, `DriverStatusPushTarget`, `DriverDocumentsPushTarget`, `HomePushTarget`), e o `PushNavigationCubit`/`PushNavigationListener`, que já existem, abrem a tela. O `PushMessageRouter` passa a ler `deeplink` antes de `type`. `FlutterDeepLinkingEnabled` = false no Android e no iOS, para o Flutter não navegar duas vezes.
+O app navega de forma imperativa, pelo `app.dart`. O resolver devolve um `PushNavigationTarget`, cujo sealed class ganha alvos com token (`ProposalPushTarget(token)`, `ContractPushTarget(token)`, `ServiceRequestPushTarget(token)`, `InvitePushTarget(code)`, `DriverStatusPushTarget`, `DriverDocumentsPushTarget`, `HomePushTarget`), e o `PushNavigationCubit`/`PushNavigationListener`, que já existem, abrem a tela. O `PushMessageRouter` passa a ler `deeplink` antes de `type`. `FlutterDeepLinkingEnabled` = false no Android e no iOS, para o Flutter não navegar duas vezes.
 
 ### D5. iOS preparado, desligado
 
