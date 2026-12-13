@@ -177,6 +177,7 @@ class ContractSignatureNotificationTest extends SignatureFlowTestBase {
                   .containsAnyOf(told.getFirst().getBody(), told.getLast().getBody())
                   .contains(
                       "Olá, " + (email.get("to").equals("ana@vanep.com") ? "Ana!" : "Carlos!"))
+                  .contains("/deeplink/contratos/" + contractToken)
                   .doesNotContainIgnoringCase("autentique");
             });
   }

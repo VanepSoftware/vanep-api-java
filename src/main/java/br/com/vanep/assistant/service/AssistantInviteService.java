@@ -127,7 +127,7 @@ public class AssistantInviteService {
     assistant.setStatus(AssistantStatus.PENDING);
     assistantRepository.save(assistant);
 
-    sendInviteEmail(assistant, driver, invite.getToken());
+    sendInviteEmail(assistant, driver);
 
     return mapper.toInviteResponse(invite);
   }
@@ -253,7 +253,7 @@ public class AssistantInviteService {
     }
   }
 
-  private void sendInviteEmail(AssistantModel assistant, DriverModel driver, String inviteToken) {
+  private void sendInviteEmail(AssistantModel assistant, DriverModel driver) {
     mail.send(
         assistant.getUser().getEmail(),
         message("assistant.invite.email.subject"),
@@ -266,7 +266,7 @@ public class AssistantInviteService {
             "expiryHours",
             String.valueOf(inviteTtl.toHours()),
             Deeplinks.DATA_KEY,
-            deeplinks.assistantInvite(inviteToken)));
+            deeplinks.assistantInvite()));
   }
 
   private AssistantModel resolveAssistant(String callerUid) {

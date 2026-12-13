@@ -3,7 +3,7 @@ package br.com.vanep.assistant.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
@@ -134,7 +134,10 @@ class AssistantInviteServiceTest {
             eq("assistant@vanep.com"),
             eq("assistant.invite.email.subject"),
             eq("email/assistant-invite"),
-            anyMap());
+            argThat(
+                model ->
+                    "https://www.vanep.com.br/deeplink/convite-assistente"
+                        .equals(model.get(Deeplinks.DATA_KEY))));
   }
 
   @Test
