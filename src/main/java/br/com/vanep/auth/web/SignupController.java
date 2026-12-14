@@ -71,12 +71,13 @@ public class SignupController {
       HttpServletRequest request,
       HttpServletResponse response) {
 
-    if (principal == null) {
+    String email = principal == null ? null : principal.getEmail();
+    if (principal == null || email == null) {
       return "redirect:/login";
     }
-    rejectDuplicates(principal.getEmail(), form, bindingResult);
+    rejectDuplicates(email, form, bindingResult);
     if (bindingResult.hasErrors()) {
-      model.addAttribute("email", principal.getEmail());
+      model.addAttribute("email", email);
       model.addAttribute("name", principal.getFullName());
       return "signup-complete";
     }
@@ -86,11 +87,7 @@ public class SignupController {
 
     UserModel user =
         accounts.completeRegistration(
-            AuthProvider.GOOGLE,
-            principal.getSubject(),
-            principal.getEmail(),
-            principal.getFullName(),
-            form);
+            AuthProvider.GOOGLE, principal.getSubject(), email, principal.getFullName(), form);
 
     reauthenticate(user, request, response);
 

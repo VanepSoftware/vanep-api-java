@@ -3,6 +3,7 @@ package br.com.vanep.dependent.service;
 import br.com.vanep.address.dto.AddressResponseDTO;
 import br.com.vanep.address.dto.DependentAddressRequestDTO;
 import br.com.vanep.address.service.AddressService;
+import br.com.vanep.auth.security.SecurityHelper;
 import br.com.vanep.client.repository.ClientRepository;
 import br.com.vanep.dependent.dto.DependentCreateDTO;
 import br.com.vanep.dependent.dto.DependentResponseDTO;
@@ -438,7 +439,7 @@ public class DependentService {
 
   private UserModel requireUser(Jwt jwt) {
     return users
-        .findByEmail(jwt.getSubject())
+        .findByEmail(SecurityHelper.requireSubject(jwt))
         .orElseThrow(() -> ApiProblemException.notFound("user.account.not_found"));
   }
 

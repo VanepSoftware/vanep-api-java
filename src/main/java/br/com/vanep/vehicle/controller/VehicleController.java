@@ -50,7 +50,7 @@ public class VehicleController {
   @PreAuthorize("hasAuthority('create_vehicle')")
   public VehicleResponseDTO create(
       @Valid @RequestBody VehicleRequestDTO request, @AuthenticationPrincipal Jwt jwt) {
-    return service.create(request, jwt.getSubject());
+    return service.create(request, SecurityHelper.requireSubject(jwt));
   }
 
   // A driver manages their own vans here; the caller is the owner, so no permission is needed.
@@ -71,7 +71,7 @@ public class VehicleController {
   @GetMapping
   @PreAuthorize("hasAuthority('list_vehicles')")
   public List<VehicleResponseDTO> list(@AuthenticationPrincipal Jwt jwt) {
-    return service.findAll(jwt.getSubject());
+    return service.findAll(SecurityHelper.requireSubject(jwt));
   }
 
   @GetMapping("/{token}")
