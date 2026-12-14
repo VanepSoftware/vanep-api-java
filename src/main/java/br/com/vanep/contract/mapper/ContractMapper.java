@@ -4,12 +4,14 @@ import br.com.vanep.clientdriver.model.ClientDriverModel;
 import br.com.vanep.contract.dto.ContractItemResponseDTO;
 import br.com.vanep.contract.dto.ContractResponseDTO;
 import br.com.vanep.contract.dto.ContractTokensDTO;
+import br.com.vanep.contract.enums.ContractSituation;
 import br.com.vanep.contract.model.ContractItemModel;
 import br.com.vanep.contract.model.ContractModel;
 import br.com.vanep.contractdocument.mapper.ContractDocumentMapper;
 import br.com.vanep.contractdocument.model.ContractDocumentModel;
 import br.com.vanep.schedule.mapper.ScheduleMapper;
 import br.com.vanep.shared.mapper.InstallmentMapper;
+import java.time.Instant;
 import java.util.Collection;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -35,7 +37,7 @@ public class ContractMapper {
       Collection<ContractItemModel> contractItems,
       ContractTokensDTO tokens,
       @Nullable ContractDocumentModel document,
-      boolean showRefusalNote) {
+      boolean showAdminDetails) {
     ClientDriverModel link = contract.getClientDriver();
     return new ContractResponseDTO(
         contract.getToken(),
@@ -46,6 +48,7 @@ public class ContractMapper {
         link.getDriver().getUser().getName(),
         tokens.vehicleOf(contract.getVehicleId()),
         contract.getStatus(),
+        ContractSituation.deriveFrom(contract.getStatus(), document),
         contract.getStartsOn(),
         contract.getEndsOn(),
         contract.getTotalAmount(),
@@ -54,12 +57,22 @@ public class ContractMapper {
         installmentMapper.lastAmountOf(contract.getTotalAmount(), contract.getInstallments()),
         contract.getDueDay(),
         contractItems.stream().map(item -> toItemResponse(item, tokens)).toList(),
-        document == null ? null : documentMapper.toResponse(document),
+        document == null ? null : documentMapper.toResponse(document, showAdminDetails),
         document == null
             ? null
-            : documentMapper.toSignatureResponse(document, contract.getStatus(), showRefusalNote),
+            : documentMapper.toSignatureResponse(document, contract.getStatus(), showAdminDetails),
         contract.getCreatedAt(),
-        contract.getUpdatedAt());
+        lastActivityAt(contract.getUpdatedAt(), document == null ? null : document.getUpdatedAt()));
+  }
+
+  static Instant lastActivityAt(Instant contractUpdatedAt, @Nullable Instant documentUpdatedAt) {
+    if (documentUpdatedAt == null) {
+      return contractUpdatedAt;
+    }
+    if (contractUpdatedAt == null) {
+      return documentUpdatedAt;
+    }
+    return documentUpdatedAt.isAfter(contractUpdatedAt) ? documentUpdatedAt : contractUpdatedAt;
   }
 
   public ContractItemResponseDTO toItemResponse(ContractItemModel item, ContractTokensDTO tokens) {

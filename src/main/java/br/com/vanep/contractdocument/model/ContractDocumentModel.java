@@ -163,6 +163,11 @@ public class ContractDocumentModel {
   @Column(name = "created_at", nullable = false, updatable = false)
   private Instant createdAt;
 
+  // Set on insert only: every later change goes through the repository's guarded updates.
+  @CreationTimestamp
+  @Column(name = "updated_at", nullable = false, updatable = false)
+  private Instant updatedAt;
+
   public boolean isSent() {
     return signatureSentAt != null;
   }

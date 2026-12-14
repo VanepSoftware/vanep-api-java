@@ -104,7 +104,7 @@ public class ContractSignatureService {
         .ifPresent(
             document ->
                 documents.markSendRequested(
-                    document.getId(), enqueueSending(contractToken).getToken()));
+                    document.getId(), enqueueSending(contractToken).getToken(), clock.instant()));
   }
 
   @Transactional
@@ -124,8 +124,9 @@ public class ContractSignatureService {
 
     JobModel queued = replayOrEnqueue(document.getSignatureSendJobToken(), contractToken);
     // The failed attempt may have created a document the provider does not list yet.
-    queued.setRunAt(clock.instant().plus(JobType.SEND_CONTRACT_FOR_SIGNATURE.backoffAfter(1)));
-    documents.markSendRequested(document.getId(), queued.getToken());
+    Instant now = clock.instant();
+    queued.setRunAt(now.plus(JobType.SEND_CONTRACT_FOR_SIGNATURE.backoffAfter(1)));
+    documents.markSendRequested(document.getId(), queued.getToken(), now);
   }
 
   // The lock lasts through the calls to the provider: two sendings of the same contract at once

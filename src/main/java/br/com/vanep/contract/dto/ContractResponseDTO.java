@@ -1,5 +1,6 @@
 package br.com.vanep.contract.dto;
 
+import br.com.vanep.contract.enums.ContractSituation;
 import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contractdocument.dto.ContractDocumentResponseDTO;
 import br.com.vanep.contractdocument.dto.ContractSignatureResponseDTO;
@@ -18,6 +19,7 @@ public record ContractResponseDTO(
     String driverName,
     @Nullable String vehicleToken,
     ContractStatus status,
+    ContractSituation situation,
     LocalDate startsOn,
     LocalDate endsOn,
     BigDecimal totalAmount,

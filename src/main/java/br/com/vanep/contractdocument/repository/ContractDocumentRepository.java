@@ -62,7 +62,11 @@ public interface ContractDocumentRepository extends JpaRepository<ContractDocume
         document.pdfSha256 = :pdfSha256,
         document.renderedAt = :renderedAt,
         document.failureCode = null,
-        document.failedAt = null
+        document.failedAt = null,
+        document.updatedAt = case
+          when :renderedAt > document.updatedAt then :renderedAt
+          else document.updatedAt
+        end
       where document.id = :id
         and document.status <> br.com.vanep.contractdocument.enums.ContractDocumentStatus.READY
       """)
@@ -76,11 +80,15 @@ public interface ContractDocumentRepository extends JpaRepository<ContractDocume
       set document.status = br.com.vanep.contractdocument.enums.ContractDocumentStatus.PENDING,
         document.renderJobToken = :renderJobToken,
         document.failureCode = null,
-        document.failedAt = null
+        document.failedAt = null,
+        document.updatedAt = case
+          when :updatedAt > document.updatedAt then :updatedAt
+          else document.updatedAt
+        end
       where document.id = :id
         and document.status = br.com.vanep.contractdocument.enums.ContractDocumentStatus.FAILED
       """)
-  int markPending(Long id, String renderJobToken);
+  int markPending(Long id, String renderJobToken, Instant updatedAt);
 
   Optional<ContractDocumentModel> findBySignatureProviderDocumentId(String providerDocumentId);
 
@@ -130,12 +138,16 @@ public interface ContractDocumentRepository extends JpaRepository<ContractDocume
       update ContractDocumentModel document
       set document.signatureSendJobToken = :sendJobToken,
         document.signatureSendFailureCode = null,
-        document.signatureSendFailedAt = null
+        document.signatureSendFailedAt = null,
+        document.updatedAt = case
+          when :updatedAt > document.updatedAt then :updatedAt
+          else document.updatedAt
+        end
       where document.id = :id
         and document.signatureProviderDocumentId is null
         and document.cancelReason is null
       """)
-  int markSendRequested(Long id, String sendJobToken);
+  int markSendRequested(Long id, String sendJobToken, Instant updatedAt);
 
   @Modifying(flushAutomatically = true, clearAutomatically = true)
   @Query(
@@ -150,7 +162,11 @@ public interface ContractDocumentRepository extends JpaRepository<ContractDocume
         document.signatureDriverUrl = :driverUrl,
         document.signatureSentAt = :sentAt,
         document.signatureSendFailureCode = null,
-        document.signatureSendFailedAt = null
+        document.signatureSendFailedAt = null,
+        document.updatedAt = case
+          when :sentAt > document.updatedAt then :sentAt
+          else document.updatedAt
+        end
       where document.id = :id
         and document.signatureProviderDocumentId is null
         and document.cancelReason is null
@@ -170,7 +186,11 @@ public interface ContractDocumentRepository extends JpaRepository<ContractDocume
   @Query(
       """
       update ContractDocumentModel document
-      set document.signatureClientSignedAt = :signedAt
+      set document.signatureClientSignedAt = :signedAt,
+        document.updatedAt = case
+          when :signedAt > document.updatedAt then :signedAt
+          else document.updatedAt
+        end
       where document.id = :id
         and document.signatureSentAt is not null
         and document.signatureClientSignedAt is null
@@ -182,7 +202,11 @@ public interface ContractDocumentRepository extends JpaRepository<ContractDocume
   @Query(
       """
       update ContractDocumentModel document
-      set document.signatureDriverSignedAt = :signedAt
+      set document.signatureDriverSignedAt = :signedAt,
+        document.updatedAt = case
+          when :signedAt > document.updatedAt then :signedAt
+          else document.updatedAt
+        end
       where document.id = :id
         and document.signatureClientSignedAt is not null
         and document.signatureDriverSignedAt is null
@@ -197,7 +221,11 @@ public interface ContractDocumentRepository extends JpaRepository<ContractDocume
       set document.signedPdfMediaId = :signedPdfMediaId,
         document.signedPdfSha256 = :signedPdfSha256,
         document.padesMediaId = :padesMediaId,
-        document.signatureFinishedAt = :finishedAt
+        document.signatureFinishedAt = :finishedAt,
+        document.updatedAt = case
+          when :finishedAt > document.updatedAt then :finishedAt
+          else document.updatedAt
+        end
       where document.id = :id
         and document.signatureDriverSignedAt is not null
         and document.signatureFinishedAt is null
@@ -218,7 +246,11 @@ public interface ContractDocumentRepository extends JpaRepository<ContractDocume
       set document.cancelReason = :cancelReason,
         document.refusalReason = :refusalReason,
         document.refusalNote = :refusalNote,
-        document.cancelledAt = :cancelledAt
+        document.cancelledAt = :cancelledAt,
+        document.updatedAt = case
+          when :cancelledAt > document.updatedAt then :cancelledAt
+          else document.updatedAt
+        end
       where document.id = :id and document.cancelReason is null
       """)
   int markCancelled(
@@ -228,6 +260,7 @@ public interface ContractDocumentRepository extends JpaRepository<ContractDocume
       @Nullable String refusalNote,
       Instant cancelledAt);
 
+  // No-op reconciliation sweeps must not advance updatedAt or distort the needs-action queue order.
   @Modifying(flushAutomatically = true, clearAutomatically = true)
   @Query(
       """
@@ -244,7 +277,11 @@ public interface ContractDocumentRepository extends JpaRepository<ContractDocume
   @Query(
       """
       update ContractDocumentModel document
-      set document.signatureDeliveryFailedAt = :failedAt
+      set document.signatureDeliveryFailedAt = :failedAt,
+        document.updatedAt = case
+          when :failedAt > document.updatedAt then :failedAt
+          else document.updatedAt
+        end
       where document.id = :id
         and document.signatureSentAt is not null
         and document.signatureDeliveryFailedAt is null
@@ -255,7 +292,12 @@ public interface ContractDocumentRepository extends JpaRepository<ContractDocume
   @Query(
       """
       update ContractDocumentModel document
-      set document.signatureDocumentMissingAt = :missingAt
+      set document.updatedAt = case
+          when document.signatureDocumentMissingAt is null and :missingAt > document.updatedAt
+            then :missingAt
+          else document.updatedAt
+        end,
+        document.signatureDocumentMissingAt = :missingAt
       where document.id = :id
       """)
   int markDocumentMissing(Long id, Instant missingAt);
@@ -264,8 +306,12 @@ public interface ContractDocumentRepository extends JpaRepository<ContractDocume
   @Query(
       """
       update ContractDocumentModel document
-      set document.signatureDocumentMissingAt = null
+      set document.signatureDocumentMissingAt = null,
+        document.updatedAt = case
+          when :updatedAt > document.updatedAt then :updatedAt
+          else document.updatedAt
+        end
       where document.id = :id and document.signatureDocumentMissingAt is not null
       """)
-  int markDocumentFound(Long id);
+  int markDocumentFound(Long id, Instant updatedAt);
 }
