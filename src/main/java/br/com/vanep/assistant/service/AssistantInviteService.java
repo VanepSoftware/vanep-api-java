@@ -43,6 +43,7 @@ public class AssistantInviteService {
   private final AssistantMapper mapper;
   private final MessageSource messages;
   private final Duration inviteTtl;
+  private final String inviteLinkBaseUrl;
 
   public AssistantInviteService(
       AssistantInviteRepository inviteRepository,
@@ -53,7 +54,8 @@ public class AssistantInviteService {
       MailService mail,
       AssistantMapper mapper,
       MessageSource messages,
-      @Value("${vanep.mail.assistant-invite-ttl-hours:72}") long inviteTtlHours) {
+      @Value("${vanep.mail.assistant-invite-ttl-hours:72}") long inviteTtlHours,
+      @Value("${vanep.app.assistant-invite-base-url}") String inviteLinkBaseUrl) {
     this.inviteRepository = inviteRepository;
     this.assistantRepository = assistantRepository;
     this.driverRepository = driverRepository;
@@ -63,6 +65,7 @@ public class AssistantInviteService {
     this.mapper = mapper;
     this.messages = messages;
     this.inviteTtl = Duration.ofHours(inviteTtlHours);
+    this.inviteLinkBaseUrl = inviteLinkBaseUrl;
   }
 
   private String message(String key) {
@@ -123,7 +126,7 @@ public class AssistantInviteService {
     assistant.setStatus(AssistantStatus.PENDING);
     assistantRepository.save(assistant);
 
-    sendInviteEmail(assistant, driver);
+    sendInviteEmail(assistant, driver, invite);
 
     return mapper.toInviteResponse(invite);
   }
@@ -249,7 +252,8 @@ public class AssistantInviteService {
     }
   }
 
-  private void sendInviteEmail(AssistantModel assistant, DriverModel driver) {
+  private void sendInviteEmail(
+      AssistantModel assistant, DriverModel driver, AssistantInviteModel invite) {
     mail.send(
         assistant.getUser().getEmail(),
         message("assistant.invite.email.subject"),
@@ -260,7 +264,15 @@ public class AssistantInviteService {
             "driverName",
             driver.getUser().getName(),
             "expiryHours",
-            String.valueOf(inviteTtl.toHours())));
+            String.valueOf(inviteTtl.toHours()),
+            "inviteUrl",
+            inviteUrlOf(invite.getToken())));
+  }
+
+  String inviteUrlOf(String token) {
+    return inviteLinkBaseUrl.endsWith("/")
+        ? inviteLinkBaseUrl + token
+        : inviteLinkBaseUrl + "/" + token;
   }
 
   private AssistantModel resolveAssistant(String callerUid) {
