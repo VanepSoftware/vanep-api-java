@@ -118,7 +118,7 @@ public class AssistantController {
   public AssistantInviteResponseDTO createInvite(
       @Valid @RequestBody AssistantInviteCreateRequestDTO request,
       @AuthenticationPrincipal Jwt jwt) {
-    return inviteService.createInvite(jwt.getSubject(), request);
+    return inviteService.createInvite(SecurityHelper.requireSubject(jwt), request);
   }
 
   @DeleteMapping("/invites/{token}")
@@ -126,13 +126,13 @@ public class AssistantController {
   @PreAuthorize(
       "hasAuthority('cancel_assistant_invite') and @assistantSecurity.ownsInvite(#token, authentication)")
   public void cancelInvite(@PathVariable String token, @AuthenticationPrincipal Jwt jwt) {
-    inviteService.cancelInvite(jwt.getSubject(), token);
+    inviteService.cancelInvite(SecurityHelper.requireSubject(jwt), token);
   }
 
   @GetMapping
   @PreAuthorize("hasAuthority('list_assistants')")
   public List<AssistantListItemResponseDTO> list(@AuthenticationPrincipal Jwt jwt) {
-    return linkService.listForDriver(jwt.getSubject());
+    return linkService.listForDriver(SecurityHelper.requireSubject(jwt));
   }
 
   @PostMapping("/{token}/pause")
@@ -140,7 +140,7 @@ public class AssistantController {
   @PreAuthorize(
       "hasAuthority('pause_assistant') and @assistantSecurity.isDriverOfAssistant(#token, authentication)")
   public void pause(@PathVariable String token, @AuthenticationPrincipal Jwt jwt) {
-    linkService.pause(jwt.getSubject(), token);
+    linkService.pause(SecurityHelper.requireSubject(jwt), token);
   }
 
   @PostMapping("/{token}/resume")
@@ -148,7 +148,7 @@ public class AssistantController {
   @PreAuthorize(
       "hasAuthority('resume_assistant') and @assistantSecurity.isDriverOfAssistant(#token, authentication)")
   public void resume(@PathVariable String token, @AuthenticationPrincipal Jwt jwt) {
-    linkService.resume(jwt.getSubject(), token);
+    linkService.resume(SecurityHelper.requireSubject(jwt), token);
   }
 
   @PostMapping("/{token}/revoke")
@@ -156,7 +156,7 @@ public class AssistantController {
   @PreAuthorize(
       "hasAuthority('revoke_assistant') and @assistantSecurity.isDriverOfAssistant(#token, authentication)")
   public void revokeByDriver(@PathVariable String token, @AuthenticationPrincipal Jwt jwt) {
-    linkService.revokeByDriver(jwt.getSubject(), token);
+    linkService.revokeByDriver(SecurityHelper.requireSubject(jwt), token);
   }
 
   @PostMapping(value = "/{token}/photo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

@@ -72,6 +72,7 @@ public final class MobileGoogleGrantAuthenticationProvider implements Authentica
 
     return tokenIssuer.issue(
         clientPrincipal,
+        registeredClient,
         userPrincipalOf(Objects.requireNonNull(resolution.user())),
         MobileAuthorizationGrantTypes.GOOGLE,
         request);

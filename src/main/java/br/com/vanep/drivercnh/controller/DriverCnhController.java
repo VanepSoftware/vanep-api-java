@@ -52,13 +52,13 @@ public class DriverCnhController {
   @PreAuthorize("hasAuthority('create_driver_cnh')")
   public DriverCnhResponseDTO create(
       @Valid @ModelAttribute DriverCnhRequestDTO request, @AuthenticationPrincipal Jwt jwt) {
-    return service.create(request, jwt.getSubject());
+    return service.create(request, SecurityHelper.requireSubject(jwt));
   }
 
   @GetMapping
   @PreAuthorize("hasAuthority('list_driver_cnhs')")
   public List<DriverCnhResponseDTO> list(@AuthenticationPrincipal Jwt jwt) {
-    return service.findAll(jwt.getSubject());
+    return service.findAll(SecurityHelper.requireSubject(jwt));
   }
 
   @GetMapping("/{token}")

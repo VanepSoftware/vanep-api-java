@@ -9,6 +9,7 @@ import br.com.vanep.user.repository.UserRepository;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.server.authorization.OAuth2TokenType;
 import org.springframework.security.oauth2.server.authorization.token.JwtEncodingContext;
 import org.springframework.security.oauth2.server.authorization.token.OAuth2TokenCustomizer;
@@ -38,8 +39,11 @@ public class JwtTokenCustomizer implements OAuth2TokenCustomizer<JwtEncodingCont
     if (!OAuth2TokenType.ACCESS_TOKEN.equals(context.getTokenType())) {
       return;
     }
-    String email = context.getPrincipal().getName();
-    Optional<UserModel> maybe = users.findByEmail(email);
+    Authentication principal = context.getPrincipal();
+    if (principal == null) {
+      return;
+    }
+    Optional<UserModel> maybe = users.findByEmail(principal.getName());
     if (maybe.isEmpty()) {
       return;
     }

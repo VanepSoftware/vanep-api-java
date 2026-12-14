@@ -32,7 +32,8 @@ public class VanepOidcUserService extends OidcUserService {
     OidcUser oidcUser = super.loadUser(userRequest);
 
     AuthProvider provider = providerOf(userRequest.getClientRegistration().getRegistrationId());
-    String providerUid = oidcUser.getSubject();
+    // Spring's OidcIdTokenValidator already rejects ID tokens without "sub".
+    String providerUid = Objects.requireNonNull(oidcUser.getSubject());
     String email = oidcUser.getEmail();
     boolean emailVerified = Boolean.TRUE.equals(oidcUser.getEmailVerified());
     String name = oidcUser.getFullName() != null ? oidcUser.getFullName() : email;

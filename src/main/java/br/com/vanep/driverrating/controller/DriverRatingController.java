@@ -1,5 +1,6 @@
 package br.com.vanep.driverrating.controller;
 
+import br.com.vanep.auth.security.SecurityHelper;
 import br.com.vanep.driverrating.dto.DriverRatingCreateRequestDTO;
 import br.com.vanep.driverrating.dto.DriverRatingResponseDTO;
 import br.com.vanep.driverrating.dto.DriverRatingStatusResponseDTO;
@@ -37,7 +38,7 @@ public class DriverRatingController {
   @PreAuthorize("hasAuthority('create_driver_rating')")
   public DriverRatingResponseDTO create(
       @Valid @RequestBody DriverRatingCreateRequestDTO request, @AuthenticationPrincipal Jwt jwt) {
-    return service.create(request, jwt.getSubject());
+    return service.create(request, SecurityHelper.requireSubject(jwt));
   }
 
   @GetMapping
@@ -52,7 +53,7 @@ public class DriverRatingController {
   @PreAuthorize("hasAuthority('create_driver_rating')")
   public DriverRatingStatusResponseDTO status(
       @RequestParam String driverToken, @AuthenticationPrincipal Jwt jwt) {
-    return service.findRatingStatus(driverToken, jwt.getSubject());
+    return service.findRatingStatus(driverToken, SecurityHelper.requireSubject(jwt));
   }
 
   @GetMapping("/{token}")

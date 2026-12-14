@@ -1,5 +1,6 @@
 package br.com.vanep.clientrating.controller;
 
+import br.com.vanep.auth.security.SecurityHelper;
 import br.com.vanep.clientrating.dto.ClientRatingCreateRequestDTO;
 import br.com.vanep.clientrating.dto.ClientRatingResponseDTO;
 import br.com.vanep.clientrating.service.ClientRatingService;
@@ -36,7 +37,7 @@ public class ClientRatingController {
   @PreAuthorize("hasAuthority('create_client_rating')")
   public ClientRatingResponseDTO create(
       @Valid @RequestBody ClientRatingCreateRequestDTO request, @AuthenticationPrincipal Jwt jwt) {
-    return service.create(request, jwt.getSubject());
+    return service.create(request, SecurityHelper.requireSubject(jwt));
   }
 
   @GetMapping
