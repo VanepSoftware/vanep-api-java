@@ -42,7 +42,7 @@ Detalhes e regras completas: [docs/project-overview.md](docs/project-overview.md
 | --- | --- |
 | Java | **25** |
 | Spring Boot | **4.1.3** |
-| Maven (wrapper) | **3.9.12** (`.mvn/wrapper/maven-wrapper.properties`) |
+| Maven (wrapper) | **3.9.16** (`.mvn/wrapper/maven-wrapper.properties`) |
 | Build | **`pom.xml`** |
 
 Outras dependências transitivas seguem o BOM do Spring Boot (`spring-boot-starter-parent`).
