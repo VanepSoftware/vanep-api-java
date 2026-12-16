@@ -104,6 +104,7 @@ public interface ContractRepository extends JpaRepository<ContractModel, Long> {
       left join fetch schedule.slots
       where contract.status = br.com.vanep.contract.enums.ContractStatus.AWAITING_SIGNATURES
         and contract.id <> :excludedContractId
+        and link.id <> :excludedLinkId
         and contract.startsOn <= :endsOn
         and contract.endsOn >= :startsOn
         and exists (
@@ -113,5 +114,9 @@ public interface ContractRepository extends JpaRepository<ContractModel, Long> {
       order by contract.id
       """)
   List<ContractModel> findCompetingAwaitingSignatureContracts(
-      Long excludedContractId, LocalDate startsOn, LocalDate endsOn, Collection<Long> dependentIds);
+      Long excludedContractId,
+      Long excludedLinkId,
+      LocalDate startsOn,
+      LocalDate endsOn,
+      Collection<Long> dependentIds);
 }

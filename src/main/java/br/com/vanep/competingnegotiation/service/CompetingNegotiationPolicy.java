@@ -44,10 +44,12 @@ public class CompetingNegotiationPolicy {
     if (takenSlots.isEmpty()) {
       return List.of();
     }
+    Long signedLinkId = signedContract.getClientDriver().getId();
     LocalDate startsOn = signedContract.getStartsOn();
     LocalDate endsOn = signedContract.getEndsOn();
     return candidates.stream()
         .filter(candidate -> !Objects.equals(candidate.getId(), signedContract.getId()))
+        .filter(candidate -> !Objects.equals(candidate.getClientDriver().getId(), signedLinkId))
         .filter(candidate -> termsOverlap(startsOn, endsOn, candidate))
         .filter(candidate -> sharesAnySlot(candidate.getItems(), takenSlots))
         .toList();

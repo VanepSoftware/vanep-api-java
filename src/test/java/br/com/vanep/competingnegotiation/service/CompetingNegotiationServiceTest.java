@@ -1,6 +1,7 @@
 package br.com.vanep.competingnegotiation.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import br.com.vanep.client.model.ClientModel;
 import br.com.vanep.clientdriver.enums.LinkOrigin;
@@ -21,6 +22,7 @@ import br.com.vanep.contractsignature.event.ContractSignatureEvent;
 import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.job.enums.JobType;
+import br.com.vanep.job.handler.PermanentJobFailureException;
 import br.com.vanep.job.worker.JobWorker;
 import br.com.vanep.proposal.controller.ProposalControllerFixtures;
 import br.com.vanep.proposal.dto.ProposalAcceptRequestDTO;
@@ -242,16 +244,19 @@ class CompetingNegotiationServiceTest {
 
   @Test
   void
-      retiringDoesNothingWhenWinningContractIsNoLongerSignedOrActiveAndSkipsNonAwaitingCompetitors() {
+      retiringDoesNothingWhenWinningContractIsNoLongerSignedOrActiveAndLeavesNonAwaitingCompetitorsUnchanged() {
     String joaoRequest = sendRequest(joao, TERM_START, pedro, true, false);
     String carlosRequest = sendRequest(carlos, TERM_START, pedro, true, false);
     String joaoProposal =
         sendProposal(joao, joaoRequest, vanJoao, TERM_START, TERM_END, pedro, RouteLeg.OUTBOUND);
+    String carlosProposal =
+        sendProposal(
+            carlos, carlosRequest, vanCarlos, TERM_START, TERM_END, pedro, RouteLeg.OUTBOUND);
     String joaoContract = acceptAndRender(joaoProposal);
 
     // Still AWAITING_SIGNATURES -> nothing retired.
     service.retireFor(joaoContract);
-    assertRequestStatus(carlosRequest, ServiceRequestStatus.OPEN, null);
+    assertRequestStatus(carlosRequest, ServiceRequestStatus.ANSWERED, null);
 
     // Cancelled winning contract -> nothing retired.
     contractService.update(
@@ -259,7 +264,24 @@ class CompetingNegotiationServiceTest {
         new ContractUpdateRequestDTO(JsonNullable.of(ContractStatus.CANCELLED)),
         false);
     service.retireFor(joaoContract);
-    assertRequestStatus(carlosRequest, ServiceRequestStatus.OPEN, null);
+    assertRequestStatus(carlosRequest, ServiceRequestStatus.ANSWERED, null);
+
+    // A competing contract that already left AWAITING_SIGNATURES is untouched.
+    String carlosContract = acceptAndSign(carlosProposal);
+    DriverModel diego =
+        fixtures.createAvailableDriver("Diego Reis", "diego@vanep.com", "98765432100");
+    String alreadyCancelled =
+        saveLegacyAwaitingContract(diego, TERM_START, TERM_END, pedro, RouteLeg.OUTBOUND);
+    contractService.update(
+        alreadyCancelled,
+        new ContractUpdateRequestDTO(JsonNullable.of(ContractStatus.CANCELLED)),
+        false);
+
+    service.retireFor(carlosContract);
+
+    assertThat(contractStatus(carlosContract)).isEqualTo(ContractStatus.SIGNED);
+    assertThat(contractStatus(alreadyCancelled)).isEqualTo(ContractStatus.CANCELLED);
+    assertThat(applicationEvents.stream(ContractSignatureEvent.Cancelled.class).toList()).isEmpty();
   }
 
   @Test
@@ -315,13 +337,16 @@ class CompetingNegotiationServiceTest {
   }
 
   @Test
-  void handlerDelegatesToService() {
+  void handlerDelegatesToServiceAndRejectsBlankContractToken() {
     RetireCompetingNegotiationsJobHandler handler =
         new RetireCompetingNegotiationsJobHandler(service);
     assertThat(handler.type()).isEqualTo(JobType.RETIRE_COMPETING_NEGOTIATIONS);
     assertThat(handler.payloadType())
         .isEqualTo(RetireCompetingNegotiationsJobHandler.Payload.class);
     assertThat(handler.transactional()).isFalse();
+    assertThatThrownBy(
+            () -> handler.perform(new RetireCompetingNegotiationsJobHandler.Payload(" ")))
+        .isInstanceOf(PermanentJobFailureException.class);
   }
 
   private long countCompetingRequestsQuery(SqlStatementCounter counter, ContractModel signed) {
@@ -354,6 +379,7 @@ class CompetingNegotiationServiceTest {
                   contracts
                       .findCompetingAwaitingSignatureContracts(
                           signed.getId(),
+                          signed.getClientDriver().getId(),
                           signed.getStartsOn(),
                           signed.getEndsOn(),
                           List.of(pedro.getId()))
