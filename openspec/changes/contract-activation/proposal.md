@@ -7,7 +7,7 @@ Esta change é a **fase 5 do spike de Propostas e Contratos** (VAN-33). As decis
 ## What Changes
 
 - **O horário reservado vale pelo período do contrato:** um dependente não pode ter o mesmo (dia, trecho) em dois contratos `SIGNED`, `ACTIVE` ou `SUSPENDED` **cujos períodos se cruzam**. Hoje a conferência ignora as datas, e um contrato de 2027 impede assinar o de 2028 com outro motorista. Vale para o aceite, a transição para `SIGNED` e a restauração.
-- **Solicitação com horário já contratado é recusada no envio:** se um dependente já tem o mesmo (dia, trecho) num contrato `SIGNED`, `ACTIVE` ou `SUSPENDED` que ainda vale na data de início pedida, o envio responde 422 `service_request.item.slot_taken`, com os horários ocupados no corpo. Hoje a solicitação sai e só falha no aceite.
+- **Solicitação com horário já contratado é recusada no envio:** se um dependente já tem o mesmo (dia, trecho) num contrato `SIGNED`, `ACTIVE` ou `SUSPENDED` que ainda vale na data de início pedida, o envio responde 422 `service_request.item.slot_taken`, com os horários ocupados no corpo. Hoje a solicitação sai e só falha no aceite. Para o app travar esses horários antes do envio, a prontidão (`GET /api/clients/me/contract-readiness`) passa a trazer `contractedSlots`, com o motorista e o fim de cada contrato.
 - **Retirada das negociações concorrentes quando o contrato fica `SIGNED`:** no mesmo commit da assinatura, entra na fila um job que:
   - retira as solicitações abertas (`OPEN`, `ANSWERED`) com outros motoristas que pedem algum (dia, trecho) desse contrato no mesmo período. A solicitação inteira sai, mesmo quando só um dos irmãos bate, e fica `WITHDRAWN` com o motivo `CONTRACTED_ELSEWHERE`; a proposta vigente fecha como recusada;
   - cancela os contratos `AWAITING_SIGNATURES` concorrentes, com o motivo de cancelamento `CONTRACTED_ELSEWHERE`, e bloqueia o documento deles na Autentique pelo caminho da fase 4.
@@ -35,7 +35,7 @@ Esta change é a **fase 5 do spike de Propostas e Contratos** (VAN-33). As decis
 ### New Capabilities
 
 - `contract-slot-period`: o horário reservado do dependente vale pelo período do contrato, no aceite, na assinatura e na restauração.
-- `service-request-slot-check`: a recusa no envio da solicitação com horário já contratado.
+- `service-request-slot-check`: a recusa no envio da solicitação com horário já contratado e os horários contratados na prontidão.
 - `competing-negotiation-retirement`: a retirada das solicitações e o cancelamento dos contratos concorrentes quando um contrato fica `SIGNED`, e o motivo da retirada.
 - `contract-term-transitions`: ativação e encerramento automáticos pelas datas, e o limite do admin.
 - `driver-students-upcoming`: os alunos de contrato assinado na lista de alunos do motorista, com a data de início.
@@ -48,6 +48,7 @@ Esta change é a **fase 5 do spike de Propostas e Contratos** (VAN-33). As decis
 A `contract-generation`, a `service-request-proposal` e a `driver-students-family` ainda não foram arquivadas. Ao arquivar, esta change estende:
 - `contract-signed-slot-conflict`: a colisão passa a considerar o período;
 - `service-request`: o envio ganha a recusa por horário contratado, e a visão ganha `withdrawalReason`;
+- `contract-readiness`: a prontidão ganha os horários contratados dos dependentes;
 - `driver-students`: a lista ganha os alunos de contrato assinado.
 
 ## Impact
@@ -59,6 +60,7 @@ A `contract-generation`, a `service-request-proposal` e a `driver-students-famil
 - **Pacotes alterados:**
   - `contract`: período na colisão (`ContractService`, `ContractGenerationService`, `ContractItemRepository`); `ContractTermService` (ativação e encerramento); limite do admin em `changeStatus`; job da retirada pedido na transição para `SIGNED` e na restauração;
   - `servicerequest`: recusa por horário no envio, `withdrawalReason`, evento `RetiredForCompetingContract`;
+  - `contractreadiness`: `contractedSlots` na prontidão;
   - `contractsignature`: motivo `CONTRACTED_ELSEWHERE` e o texto do aviso de cancelado;
   - `driverstudent` e `unlinkedpassenger`: lista de alunos com contrato assinado e `startsOn`;
   - `notification`: tipos `SERVICE_REQUEST_WITHDRAWN` e `CONTRACT_STARTED`, push agendado;
@@ -67,11 +69,12 @@ A `contract-generation`, a `service-request-proposal` e a `driver-students-famil
 - **Configuração:** `vanep.contract-term.start-notice-time` (padrão `06:00`) em `application.properties`; nada novo no `.env`.
 - **API:**
   - `POST /api/clients/me/service-requests` responde 422 `service_request.item.slot_taken` com `takenSlots`;
+  - `GET /api/clients/me/contract-readiness` ganha `contractedSlots`;
   - as visões da solicitação ganham `withdrawalReason`;
   - `GET /api/drivers/me/students` traz alunos de contrato `SIGNED` e ganha `startsOn`;
   - `PATCH /api/contracts/{token}` para `ACTIVE` antes do início responde 422 `contract.activation.before_start`;
   - o bloco `signature` do contrato pode trazer `cancelReason` `CONTRACTED_ELSEWHERE`;
   - erros novos pela `ApiProblemException` (regra 57).
-- **App (vanep-mobile, change própria):** "Início em" e "Em vigor" no contrato e na lista de alunos, o texto da solicitação retirada, a folha de horário já contratado no envio, o motivo novo no contrato cancelado e os dois pushes novos. Nada quebra o app atual: os campos são novos, e o 422 novo usa o formato de erro da VAN-89.
+- **App (vanep-mobile, change própria):** "Início em" e "Em vigor" no contrato e na lista de alunos, o texto da solicitação retirada, o horário já contratado travado na tabela de dias e trechos do pedido, o motivo novo no contrato cancelado e os dois pushes novos. Nada quebra o app atual: os campos são novos, e o 422 novo usa o formato de erro da VAN-89.
 - **Changes de que depende, todas já na `main`:** `contract-signature` (VAN-32), `contract-generation` (VAN-31), `service-request-proposal` (VAN-30), `driver-students-family` (VAN-57), `async-job-queue` (VAN-106/107), `fcm-push` (VAN-18) e `deeplinks` (VAN-100).
 - **Task:** VAN-33 no Genwork.
