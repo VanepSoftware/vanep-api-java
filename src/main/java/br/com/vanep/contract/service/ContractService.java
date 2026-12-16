@@ -9,6 +9,7 @@ import br.com.vanep.clientdriver.enums.RelationshipStatus;
 import br.com.vanep.clientdriver.model.ClientDriverModel;
 import br.com.vanep.clientdriver.repository.ClientDriverRepository;
 import br.com.vanep.clientdriver.service.LinkStatusPolicy;
+import br.com.vanep.competingnegotiation.handler.RetireCompetingNegotiationsJobHandler;
 import br.com.vanep.contract.dto.ContractResponseDTO;
 import br.com.vanep.contract.dto.ContractTokensDTO;
 import br.com.vanep.contract.dto.ContractUpdateRequestDTO;
@@ -27,6 +28,8 @@ import br.com.vanep.contractdocument.service.ContractDocumentService;
 import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.dependent.repository.DependentRepository;
 import br.com.vanep.driver.DriverApprovalStatus;
+import br.com.vanep.job.enums.JobType;
+import br.com.vanep.job.service.JobService;
 import br.com.vanep.schedule.dto.ScheduleSlotRequestDTO;
 import br.com.vanep.schedule.model.ScheduleSlotModel;
 import br.com.vanep.schedule.service.ScheduleService;
@@ -76,6 +79,7 @@ public class ContractService {
   private final UnlinkedPassengerService unlinkedPassengers;
   private final ContractDocumentService documents;
   private final ContractAdminQueryRepository adminQueries;
+  private final JobService jobs;
 
   public ContractService(
       ContractRepository contracts,
@@ -94,7 +98,8 @@ public class ContractService {
       ContractMapper mapper,
       UnlinkedPassengerService unlinkedPassengers,
       ContractDocumentService documents,
-      ContractAdminQueryRepository adminQueries) {
+      ContractAdminQueryRepository adminQueries,
+      JobService jobs) {
     this.contracts = contracts;
     this.items = items;
     this.links = links;
@@ -112,6 +117,7 @@ public class ContractService {
     this.unlinkedPassengers = unlinkedPassengers;
     this.documents = documents;
     this.adminQueries = adminQueries;
+    this.jobs = jobs;
   }
 
   @Transactional(readOnly = true)
@@ -199,6 +205,10 @@ public class ContractService {
     }
     recomputeLinkStatus(contract.getClientDriver());
     retireMergedPassengers(contract, restoredItems);
+    if (contract.getStatus() == ContractStatus.SIGNED
+        || contract.getStatus() == ContractStatus.ACTIVE) {
+      enqueueCompetingRetirement(contract.getToken());
+    }
     return toResponse(contract, restoredItems, showAdminDetails);
   }
 
@@ -240,9 +250,18 @@ public class ContractService {
     contract.setStatus(target);
     writeKeepingOneActiveContract(() -> contracts.saveAndFlush(contract));
     recomputeLinkStatus(contract.getClientDriver());
+    if (target == ContractStatus.SIGNED) {
+      enqueueCompetingRetirement(contract.getToken());
+    }
     if (target == ContractStatus.ACTIVE) {
       retireMergedPassengers(contract, items.findByContractIdIn(List.of(contract.getId())));
     }
+  }
+
+  void enqueueCompetingRetirement(String contractToken) {
+    jobs.enqueue(
+        JobType.RETIRE_COMPETING_NEGOTIATIONS,
+        new RetireCompetingNegotiationsJobHandler.Payload(contractToken));
   }
 
   void retireMergedPassengers(ContractModel contract, Collection<ContractItemModel> contractItems) {

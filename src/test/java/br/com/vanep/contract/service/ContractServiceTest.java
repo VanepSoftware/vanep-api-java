@@ -27,6 +27,7 @@ import br.com.vanep.clientdriver.enums.RelationshipStatus;
 import br.com.vanep.clientdriver.model.ClientDriverModel;
 import br.com.vanep.clientdriver.repository.ClientDriverRepository;
 import br.com.vanep.clientdriver.service.LinkStatusPolicy;
+import br.com.vanep.competingnegotiation.handler.RetireCompetingNegotiationsJobHandler;
 import br.com.vanep.contract.dto.ContractResponseDTO;
 import br.com.vanep.contract.dto.ContractUpdateRequestDTO;
 import br.com.vanep.contract.enums.ContractStatus;
@@ -45,6 +46,8 @@ import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.dependent.repository.DependentRepository;
 import br.com.vanep.driver.DriverApprovalStatus;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.job.enums.JobType;
+import br.com.vanep.job.service.JobService;
 import br.com.vanep.schedule.dto.ScheduleSlotRequestDTO;
 import br.com.vanep.schedule.mapper.ScheduleMapper;
 import br.com.vanep.schedule.model.ScheduleModel;
@@ -108,6 +111,7 @@ class ContractServiceTest {
   @Mock private ScheduleRepository scheduleRepository;
   @Mock private UnlinkedPassengerService unlinkedPassengers;
   @Mock private ContractDocumentService documents;
+  @Mock private JobService jobs;
 
   private ContractService service;
   private ClientDriverModel link;
@@ -150,7 +154,8 @@ class ContractServiceTest {
                 new ContractDocumentMapper(new SignatureDeadlinePolicy(Duration.ofHours(48)))),
             unlinkedPassengers,
             documents,
-            adminQueries);
+            adminQueries,
+            jobs);
 
     StateModel saoPaulo = new StateModel();
     saoPaulo.setUf("SP");
@@ -316,6 +321,10 @@ class ContractServiceTest {
 
     assertThat(service.update("contract", statusPatch(ContractStatus.SIGNED), false).status())
         .isEqualTo(ContractStatus.SIGNED);
+    verify(jobs)
+        .enqueue(
+            JobType.RETIRE_COMPETING_NEGOTIATIONS,
+            new RetireCompetingNegotiationsJobHandler.Payload("contract"));
   }
 
   @Test
@@ -355,6 +364,10 @@ class ContractServiceTest {
     verify(items, times(2))
         .findSlotsByDependentIdAndContractStatusIn(
             11L, ContractStatus.SIGNED_AND_NOT_ENDED, nextStart, nextEnd);
+    verify(jobs)
+        .enqueue(
+            JobType.RETIRE_COMPETING_NEGOTIATIONS,
+            new RetireCompetingNegotiationsJobHandler.Payload("contract"));
   }
 
   @Test
@@ -379,6 +392,7 @@ class ContractServiceTest {
     verify(dependents, never()).lockByIdIn(any());
     verify(items, never())
         .findSlotsByDependentIdAndContractStatusIn(anyLong(), any(), any(), any());
+    verify(jobs, never()).enqueue(any(), any());
   }
 
   @Test
@@ -618,6 +632,10 @@ class ContractServiceTest {
     verify(items).restoreSchedulesByContractToken("contract");
     verify(items).restoreSlotsByContractToken("contract");
     verify(links).updateStatusUnlessBlocked(3L, "ACTIVE");
+    verify(jobs)
+        .enqueue(
+            JobType.RETIRE_COMPETING_NEGOTIATIONS,
+            new RetireCompetingNegotiationsJobHandler.Payload("contract"));
   }
 
   @Test
@@ -702,6 +720,7 @@ class ContractServiceTest {
 
     verify(items, never())
         .findSlotsByDependentIdAndContractStatusIn(anyLong(), any(), any(), any());
+    verify(jobs, never()).enqueue(any(), any());
   }
 
   @Test

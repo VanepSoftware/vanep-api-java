@@ -132,6 +132,20 @@ class DriverServiceRequestControllerTest {
   }
 
   @Test
+  void theDriverReadsWithdrawalReasonOnARetiredRequestWithoutOtherDriverDetails() throws Exception {
+    jdbc.update(
+        "update service_request set status = 'WITHDRAWN', withdrawal_reason = 'CONTRACTED_ELSEWHERE'"
+            + " where token = ?",
+        requestToken);
+
+    mockMvc
+        .perform(get(BASE + "/" + requestToken).with(as(carlosUser)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("WITHDRAWN"))
+        .andExpect(jsonPath("$.withdrawalReason").value("CONTRACTED_ELSEWHERE"));
+  }
+
+  @Test
   void theDriverTalksToTheClientInTheConversationOfTheRequest() throws Exception {
     mockMvc
         .perform(
