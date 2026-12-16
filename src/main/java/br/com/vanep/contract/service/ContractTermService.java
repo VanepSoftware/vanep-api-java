@@ -13,6 +13,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
@@ -32,12 +34,13 @@ public class ContractTermService {
       ContractRepository contracts,
       ClientDriverRepository links,
       ContractService contractService,
-      TransactionTemplate transactions,
+      PlatformTransactionManager transactionManager,
       ApplicationEventPublisher events) {
     this.contracts = contracts;
     this.links = links;
     this.contractService = contractService;
-    this.transactions = transactions;
+    this.transactions = new TransactionTemplate(transactionManager);
+    this.transactions.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     this.events = events;
   }
 
@@ -72,7 +75,7 @@ public class ContractTermService {
                     || !contract.getEndsOn().isBefore(today)) {
                   return false;
                 }
-                contractService.changeStatus(contract, ContractStatus.ENDED);
+                contractService.changeStatus(contract, ContractStatus.ENDED, today);
                 return true;
               });
       return Boolean.TRUE.equals(changed);
@@ -93,7 +96,7 @@ public class ContractTermService {
                     || contract.getStartsOn().isAfter(today)) {
                   return false;
                 }
-                contractService.changeStatus(contract, ContractStatus.ACTIVE);
+                contractService.changeStatus(contract, ContractStatus.ACTIVE, today);
                 if (contract.getStartsOn().equals(today)) {
                   events.publishEvent(new ContractTermEvent.Started(contract.getToken()));
                 }

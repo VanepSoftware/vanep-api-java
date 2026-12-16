@@ -173,6 +173,13 @@ public class ContractService {
   @Transactional
   public ContractResponseDTO update(
       String token, ContractUpdateRequestDTO request, boolean showAdminDetails) {
+    if (request.status().isPresent()) {
+      // Lock the link before loading the contract so concurrent term transitions or manual updates
+      // finish first and Hibernate reads fresh post-lock contract state.
+      contracts
+          .findClientDriverTokenByToken(token)
+          .ifPresent(linkToken -> links.lockByToken(linkToken));
+    }
     ContractModel contract = requireContract(token);
     if (request.status().isPresent()) {
       changeStatus(contract, request.status().get());
@@ -208,7 +215,7 @@ public class ContractService {
       ensureSlotsFree(contract, restoredItems);
     }
     recomputeLinkStatus(contract.getClientDriver());
-    retireMergedPassengers(contract, restoredItems);
+    retireMergedPassengers(contract, restoredItems, today());
     if (contract.getStatus() == ContractStatus.SIGNED
         || contract.getStatus() == ContractStatus.ACTIVE) {
       enqueueCompetingRetirement(contract.getToken());
@@ -233,6 +240,10 @@ public class ContractService {
   }
 
   void changeStatus(ContractModel contract, ContractStatus target) {
+    changeStatus(contract, target, today());
+  }
+
+  void changeStatus(ContractModel contract, ContractStatus target, LocalDate today) {
     if (target == null) {
       throw ApiProblemException.badRequest("contract.status.required");
     }
@@ -242,7 +253,7 @@ public class ContractService {
     if (!transitionPolicy.allows(contract.getStatus(), target)) {
       throw ApiProblemException.conflict("contract.status.invalid_transition");
     }
-    if (target == ContractStatus.ACTIVE && contract.getStartsOn().isAfter(today())) {
+    if (target == ContractStatus.ACTIVE && contract.getStartsOn().isAfter(today)) {
       throw ApiProblemException.unprocessable("contract.activation.before_start");
     }
     // Every transition ends by updating the link, so it is locked before the contract is written.
@@ -261,7 +272,7 @@ public class ContractService {
       enqueueCompetingRetirement(contract.getToken());
     }
     if (target == ContractStatus.ACTIVE) {
-      retireMergedPassengers(contract, items.findByContractIdIn(List.of(contract.getId())));
+      retireMergedPassengers(contract, items.findByContractIdIn(List.of(contract.getId())), today);
     }
   }
 
@@ -271,8 +282,9 @@ public class ContractService {
         new RetireCompetingNegotiationsJobHandler.Payload(contractToken));
   }
 
-  void retireMergedPassengers(ContractModel contract, Collection<ContractItemModel> contractItems) {
-    if (!inForce(contract)) {
+  void retireMergedPassengers(
+      ContractModel contract, Collection<ContractItemModel> contractItems, LocalDate today) {
+    if (!inForce(contract, today)) {
       return;
     }
     unlinkedPassengers.retireMergedPassengers(
@@ -299,11 +311,10 @@ public class ContractService {
             item -> collidesWithSignedContract(item, contract.getStartsOn(), contract.getEndsOn()));
   }
 
-  boolean inForce(ContractModel contract) {
+  boolean inForce(ContractModel contract, LocalDate today) {
     if (contract.getStatus() != ContractStatus.ACTIVE) {
       return false;
     }
-    LocalDate today = today();
     return !contract.getStartsOn().isAfter(today) && !contract.getEndsOn().isBefore(today);
   }
 
