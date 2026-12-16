@@ -42,7 +42,7 @@ Fechadas com o João a partir da explicação da fase:
 | P1 | Quando retirar os concorrentes | Na conclusão da assinatura, no commit que leva o contrato a `SIGNED` (D4) |
 | P2 | O que é concorrente | Só quem disputa o mesmo (dia, trecho) do mesmo dependente; a ida com um motorista e a volta com outro continuam possíveis |
 | P3 | Solicitação com irmãos em que só um bate | Sai a solicitação inteira: o preço foi dado para a família |
-| P4 | Solicitação para horário já contratado | Recusada no envio, com os horários ocupados no corpo (D3) |
+| P4 | Solicitação para horário já contratado | O app trava o horário antes, com os horários contratados vindos da prontidão; o envio recusa o que escapar, com os horários ocupados no corpo (D3) |
 | P5 | Aluno assinado na lista do motorista | Aparece com "Início em"; a rota do dia continua só com quem está em vigor (D8). A contagem na ocupação fica com a VAN-127 |
 | P6 | Encerramento no fim do período | Entra nesta fase, pelo mesmo mecanismo da ativação (D6) |
 | P7 | Admin ativando na mão | Continua, mas só a partir da data de início (D7) |
@@ -69,11 +69,15 @@ A conferência de vaga passa a considerar o período: um horário está tomado s
 
 Em `ServiceRequestService.send`, depois de travar os dependentes e montar o rascunho e **antes** de criar o vínculo e a conversa, a API confere os horários pedidos:
 
-- uma consulta só (`ContractItemRepository.findTakenSlotsOfDependents`) devolve (dependente, dia, trecho) dos contratos `SIGNED`, `ACTIVE` ou `SUSPENDED` dos dependentes escolhidos com `ends_on >= desiredStartDate`;
+- uma consulta só (`ContractItemRepository.findContractedSlotsOfDependents`) devolve (dependente, dia, trecho, `ends_on`) dos contratos `SIGNED`, `ACTIVE` ou `SUSPENDED` dos dependentes escolhidos com `ends_on >= desiredStartDate`;
 - uma política pura (`ServiceRequestSlotPolicy`) cruza esses horários com os dias do rascunho: `needsOutbound` com `OUTBOUND`, `needsReturn` com `RETURN`;
 - se algum bate, responde 422 `service_request.item.slot_taken` com `takenSlots` (`dependentToken`, `weekday`, `leg`) por `withProperty`, e nada é gravado.
 
-A mensagem é genérica ("Um ou mais horários pedidos já têm contrato com outro motorista."), e o app monta o texto de cada horário a partir de `takenSlots`. O par do próprio motorista já é recusado antes por `service_request.link.has_contract`.
+A mensagem é genérica ("Um ou mais horários pedidos já têm contrato com outro motorista."). O par do próprio motorista já é recusado antes por `service_request.link.has_contract`.
+
+**Trava antes do envio, pela prontidão:** o app já chama `GET /api/clients/me/contract-readiness?dependentTokens=…` ao abrir o pedido de orçamento, com todos os dependentes. A resposta ganha `contractedSlots`, a lista dos horários contratados dos dependentes pedidos: `dependentToken`, `weekday`, `leg` e `endsOn`. Sai da mesma consulta do envio, com `ends_on >= hoje` (fuso de Brasília), numa ida ao banco para todos os dependentes. O app trava na tabela de dias e trechos o horário cujo `endsOn` é igual ou posterior à data de início escolhida, com um aviso genérico de que o trecho já possui contrato. A data de início é escolhida depois de a prontidão carregar, por isso a comparação fica no app, que recalcula a trava quando a data muda, sem nova chamada. Com a trava, o 422 só aparece quando outra assinatura termina entre a abertura do pedido e o envio, e o app mostra a mensagem genérica.
+
+**Alternativa descartada:** `startsOn` como parâmetro da prontidão, com a API decidindo quais horários travar. Custaria uma chamada a cada troca de data, sem ganho: a regra continua conferida no envio.
 
 **Corrida com uma assinatura:** o envio trava os dependentes, e a conclusão da assinatura também (`lockAndCheckSlots`), então os dois se enfileiram. Se a solicitação passar antes da assinatura, a retirada (D4) a encerra logo depois.
 
@@ -81,15 +85,17 @@ A mensagem é genérica ("Um ou mais horários pedidos já têm contrato com out
 
 `ContractService.changeStatus`, quando o destino é `SIGNED`, e `restore`, quando o contrato restaurado está `SIGNED` ou `ACTIVE`, enfileiram `RETIRE_COMPETING_NEGOTIATIONS` com o token do contrato. O `enqueue` é `MANDATORY`: o pedido entra no mesmo commit da assinatura, então não existe contrato assinado sem retirada pedida. O job roda segundos depois.
 
-`CompetingNegotiationService.retireFor(contractToken)`, numa transação:
+`CompetingNegotiationService.retireFor(contractToken)` levanta as candidatas numa transação só de leitura (passos 1 a 3) e retira cada solicitação e cancela cada contrato na sua própria transação (passos 4 e 5; o `RetireCompetingNegotiationsJobHandler` retorna `transactional() == false`):
 
 1. Lê o contrato com os itens e os horários. Se ele não está mais `SIGNED` nem `ACTIVE`, para.
 2. Busca as candidatas numa consulta cada, por id dos dependentes do contrato e sem N+1 (regra 17):
    - solicitações `OPEN` ou `ANSWERED` de outros vínculos com `desired_start_date <= ends_on`, com itens e dias;
-   - contratos `AWAITING_SIGNATURES` diferentes deste, com período que cruza o deste, com itens e horários.
+   - contratos `AWAITING_SIGNATURES` de outros vínculos, com período que cruza o deste, com itens e horários.
 3. `CompetingNegotiationPolicy`, pura, escolhe as que pedem algum (dependente, dia, trecho) do contrato (P2). Uma solicitação que bate em um irmão sai inteira (P3).
-4. Cada solicitação escolhida é retirada por `ServiceRequestService.withdrawForCompetingContract`: escrita condicional de `OPEN`/`ANSWERED` para `WITHDRAWN` com `withdrawal_reason = CONTRACTED_ELSEWHERE`, a proposta `SENT` fecha como `DECLINED` sem publicar `ProposalEvent.Declined`, e sai `ServiceRequestEvent.RetiredForCompetingContract`.
-5. Cada contrato escolhido tem o documento travado (`lockByContractToken`). Se ainda está `AWAITING_SIGNATURES`, é cancelado por `ContractCancellationService.cancel(documento, CONTRACTED_ELSEWHERE, null, null)`, que já cuida do bloqueio na Autentique e do evento. Um contrato antigo sem documento é cancelado pelo `changeStatus`, como o `ContractAdminStatusService` já faz.
+4. Em sua própria transação, cada solicitação escolhida é retirada por `ServiceRequestService.withdrawForCompetingContract`: escrita condicional de `OPEN`/`ANSWERED` para `WITHDRAWN` com `withdrawal_reason = CONTRACTED_ELSEWHERE`, a proposta `SENT` fecha como `DECLINED` sem publicar `ProposalEvent.Declined`, e sai `ServiceRequestEvent.RetiredForCompetingContract`.
+5. Em sua própria transação, cada contrato escolhido tem o documento travado (`lockByContractToken`). Se ainda está `AWAITING_SIGNATURES`, é cancelado por `ContractCancellationService.cancel(documento, CONTRACTED_ELSEWHERE, null, null)`, que já cuida do bloqueio na Autentique e do evento. Um contrato antigo sem documento trava o vínculo e é cancelado pelo `changeStatus`, como o `ContractAdminStatusService` já faz.
+
+**Por que uma transação só de leitura e uma transação por alvo:** trava apenas um documento (ou vínculo) por vez, evitando deadlock entre concorrentes e leitura de cópia velha no cache da sessão; uma falha num alvo não desfaz o que já foi encerrado, e a nova tentativa do job pula com segurança o que já saiu, sem repetir avisos.
 
 **Por que job, e não na mesma transação da assinatura:**
 
@@ -228,7 +234,7 @@ A pilha é em sequência, como nas fases 3 e 4: cada branch nasce da anterior, e
 | Phase | Contents | Depends on | Parallel with |
 | --- | --- | --- | --- |
 | PR 1 | Horário reservado pelo período (D2): consulta com período, `collidesWithSignedContract` com período nos quatro chamadores, testes de período no aceite, na assinatura e na restauração | spec | — |
-| PR 2 | Recusa no envio da solicitação (D3): consulta dos horários tomados, `ServiceRequestSlotPolicy`, 422 `service_request.item.slot_taken` com `takenSlots`, mensagens | PR 1 | — |
+| PR 2 | Recusa no envio da solicitação (D3): consulta dos horários contratados, `ServiceRequestSlotPolicy`, 422 `service_request.item.slot_taken` com `takenSlots`, mensagens, `contractedSlots` na prontidão | PR 1 | — |
 | PR 3 | Retirada dos concorrentes (D4, D5): `V95`, `ServiceRequestWithdrawalReason`, `ContractCancelReason.CONTRACTED_ELSEWHERE` com o aviso só ao motorista, `RETIRE_COMPETING_NEGOTIATIONS`, `CompetingNegotiationService` e `CompetingNegotiationPolicy`, pedido no `SIGNED` e na restauração, `withdrawalReason` nas visões, `ServiceRequestEvent.RetiredForCompetingContract` na retirada automática, seeder | PR 2 | — |
 | PR 4 | Ativação, encerramento e limite do admin (D6, D7): `ContractTermService`, passos na varredura de prazos, `contract.activation.before_start`, `Clock` no `ContractService`, `ContractTermEvent.Started`, seeder | PR 3 | — |
 | PR 5 | Lista de alunos com contrato assinado (D8): consultas, `startsOn` na linha e no DTO, juntado sem linha duplicada | PR 4 | — |
