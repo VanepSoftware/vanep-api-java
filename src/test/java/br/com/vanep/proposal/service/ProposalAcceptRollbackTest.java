@@ -147,6 +147,17 @@ class ProposalAcceptRollbackTest {
 
   @Test
   void acceptingWithAnotherDriverAllowsNextYearAndOtherLegButRefusesOverlappingTerms() {
+    DriverModel fabio =
+        fixtures.createAvailableDriver("Fabio Costa", "fabio@vanep.com", "98765432100");
+    VehicleModel vanFabio = proposalFixtures.createVehicle(fabio, "VAN2B34");
+    DriverModel diego =
+        fixtures.createAvailableDriver("Diego Silva", "diego@vanep.com", "39053344705");
+    VehicleModel vanDiego = proposalFixtures.createVehicle(diego, "VAN3C45");
+
+    // Both requests are sent before the first contract is signed (multi-driver negotiation).
+    String requestFabio = fixtures.sendRequest(ana, fabio, lucas);
+    String requestDiego = fixtures.sendRequest(ana, diego, lucas);
+
     String firstContract =
         proposals
             .accept(ana.getUser().getToken(), proposalToken, new ProposalAcceptRequestDTO(true))
@@ -159,10 +170,6 @@ class ProposalAcceptRollbackTest {
         firstEnd,
         firstContract);
 
-    DriverModel fabio =
-        fixtures.createAvailableDriver("Fabio Costa", "fabio@vanep.com", "98765432100");
-    VehicleModel vanFabio = proposalFixtures.createVehicle(fabio, "VAN2B34");
-    String requestFabio = fixtures.sendRequest(ana, fabio, lucas);
     String overlappingProposal =
         sendSingleSlotProposal(
             fabio,
@@ -204,10 +211,6 @@ class ProposalAcceptRollbackTest {
     assertThat(acceptedNextYear.contractToken()).isNotBlank();
 
     jdbc.update("delete from schedule_slot where leg = 'RETURN'");
-    DriverModel diego =
-        fixtures.createAvailableDriver("Diego Silva", "diego@vanep.com", "39053344705");
-    VehicleModel vanDiego = proposalFixtures.createVehicle(diego, "VAN3C45");
-    String requestDiego = fixtures.sendRequest(ana, diego, lucas);
     String otherLegProposal =
         sendSingleSlotProposal(
             diego, requestDiego, vanDiego, firstStart, firstEnd, RouteLeg.RETURN);
