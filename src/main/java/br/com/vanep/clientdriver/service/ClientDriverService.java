@@ -71,9 +71,9 @@ public class ClientDriverService {
     return mapper.toResponse(insertLink(newLink(client, driver, request.origin())));
   }
 
-  @Transactional(readOnly = true)
-  public Optional<ClientDriverModel> findByPair(ClientModel client, DriverModel driver) {
-    return links.findByPair(client.getId(), driver.getId());
+  @Transactional
+  public Optional<ClientDriverModel> lockByPair(ClientModel client, DriverModel driver) {
+    return links.lockByPair(client.getId(), driver.getId());
   }
 
   // The lock makes a block of the same pair wait for the request, or the request see the block. A

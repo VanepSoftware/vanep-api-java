@@ -271,7 +271,7 @@ class ServiceRequestServiceTest {
     when(schoolDays.findByDependentIdIn(any())).thenReturn(grids);
     when(readiness.isReady(any(), any(), any())).thenReturn(true);
     when(contractItems.findTakenSlotsOfDependents(any(), any(), any())).thenReturn(List.of());
-    when(linkService.findByPair(ana, carlos)).thenReturn(Optional.empty());
+    when(linkService.lockByPair(ana, carlos)).thenReturn(Optional.empty());
   }
 
   @Test
@@ -608,7 +608,7 @@ class ServiceRequestServiceTest {
 
   @Test
   void anExistingContractWithTheSameDriverStillFailsWithHasContractBeforeSlotCheck() {
-    when(linkService.findByPair(ana, carlos)).thenReturn(Optional.of(link));
+    when(linkService.lockByPair(ana, carlos)).thenReturn(Optional.of(link));
     when(contracts.findStatusesByClientDriverId(40L)).thenReturn(List.of(ContractStatus.ACTIVE));
     when(contractItems.findTakenSlotsOfDependents(
             List.of(21L), ContractStatus.SIGNED_AND_NOT_ENDED, DESIRED_START))
@@ -618,7 +618,42 @@ class ServiceRequestServiceTest {
         () -> service.send(ANA_UID, request(item("lucas", mondayRoundTrip()))),
         HttpStatus.UNPROCESSABLE_CONTENT,
         "service_request.link.has_contract");
+    verify(dependents, never()).lockByTokenInAndClientId(any(), anyLong());
     verify(contractItems, never()).findTakenSlotsOfDependents(any(), any(), any());
+    verify(linkService, never()).findOrCreateForRequest(any(), any());
+  }
+
+  @Test
+  void anExistingBlockedLinkFailsBeforeLockingDependentsOrCheckingSlots() {
+    link.setStatus(RelationshipStatus.BLOCKED);
+    when(linkService.lockByPair(ana, carlos)).thenReturn(Optional.of(link));
+    when(contractItems.findTakenSlotsOfDependents(
+            List.of(21L), ContractStatus.SIGNED_AND_NOT_ENDED, DESIRED_START))
+        .thenReturn(List.of(new DependentSlotDTO(21L, DayOfWeek.MONDAY, RouteLeg.OUTBOUND)));
+
+    assertRefused(
+        () -> service.send(ANA_UID, request(item("lucas", mondayRoundTrip()))),
+        HttpStatus.UNPROCESSABLE_CONTENT,
+        "service_request.link.blocked");
+    verify(dependents, never()).lockByTokenInAndClientId(any(), anyLong());
+    verify(contractItems, never()).findTakenSlotsOfDependents(any(), any(), any());
+    verify(linkService, never()).findOrCreateForRequest(any(), any());
+  }
+
+  @Test
+  void anExistingPendingLinkIsLockedOnceBeforeDependentsAndNotRecheckedOrRecreated() {
+    when(linkService.lockByPair(ana, carlos)).thenReturn(Optional.of(link));
+
+    service.send(ANA_UID, request(item("lucas", mondayRoundTrip())));
+
+    InOrder order = inOrder(linkService, dependents, contractItems);
+    order.verify(linkService).lockByPair(ana, carlos);
+    order.verify(dependents).lockByTokenInAndClientId(List.of("lucas"), 10L);
+    order
+        .verify(contractItems)
+        .findTakenSlotsOfDependents(
+            List.of(21L), ContractStatus.SIGNED_AND_NOT_ENDED, DESIRED_START);
+    verify(contracts, times(1)).findStatusesByClientDriverId(40L);
     verify(linkService, never()).findOrCreateForRequest(any(), any());
   }
 
@@ -1138,7 +1173,8 @@ class ServiceRequestServiceTest {
   }
 
   private void assertNothingWritten() {
-    verifyNoInteractions(linkService, conversationService, events);
+    verify(linkService, never()).findOrCreateForRequest(any(), any());
+    verifyNoInteractions(conversationService, events);
     verify(requests, never()).saveAndFlush(any());
   }
 

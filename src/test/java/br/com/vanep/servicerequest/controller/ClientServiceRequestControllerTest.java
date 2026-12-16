@@ -600,6 +600,65 @@ class ClientServiceRequestControllerTest {
     assertThat(countRequests()).isZero();
   }
 
+  @Test
+  void aSuspendedContractAndAnExactEndDateBoundaryAlsoRefuseTheRequest() throws Exception {
+    DriverModel other =
+        fixtures.createAvailableDriver("Diego Souza", "diego@vanep.com", "39053344705");
+    LocalDate startsOn = LocalDate.now(TripService.SERVICE_ZONE).plusDays(5);
+    LocalDate endsOn = startsOn.plusMonths(6);
+    saveContract(
+        other,
+        ContractStatus.SUSPENDED,
+        startsOn,
+        endsOn,
+        lucas,
+        DayOfWeek.MONDAY,
+        RouteLeg.OUTBOUND);
+
+    Map<String, Object> body =
+        new HashMap<>(
+            createBody(
+                carlos.getToken(),
+                List.of(itemWithDays(lucas.getToken(), List.of(dayBody("MONDAY", true, false))))));
+    body.put("desiredStartDate", endsOn.toString());
+
+    mockMvc
+        .perform(postJson(BASE, body).with(as(anaUser)))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("service_request.item.slot_taken"))
+        .andExpect(jsonPath("$.takenSlots[0].dependentToken").value(lucas.getToken()))
+        .andExpect(jsonPath("$.takenSlots[0].weekday").value("MONDAY"))
+        .andExpect(jsonPath("$.takenSlots[0].leg").value("OUTBOUND"));
+    assertThat(countRequests()).isZero();
+  }
+
+  @Test
+  void aContractWithTheSameDriverStillAnswersHasContractRatherThanSlotTaken() throws Exception {
+    LocalDate startsOn = LocalDate.now(TripService.SERVICE_ZONE).plusDays(5);
+    LocalDate endsOn = startsOn.plusMonths(6);
+    saveContract(
+        carlos,
+        ContractStatus.ACTIVE,
+        startsOn,
+        endsOn,
+        lucas,
+        DayOfWeek.MONDAY,
+        RouteLeg.OUTBOUND);
+
+    Map<String, Object> body =
+        new HashMap<>(
+            createBody(
+                carlos.getToken(),
+                List.of(itemWithDays(lucas.getToken(), List.of(dayBody("MONDAY", true, true))))));
+    body.put("desiredStartDate", startsOn.plusDays(10).toString());
+
+    mockMvc
+        .perform(postJson(BASE, body).with(as(anaUser)))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("service_request.link.has_contract"));
+    assertThat(countRequests()).isZero();
+  }
+
   private Map<String, Object> itemWithDays(String dependentToken, List<Map<String, Object>> days) {
     return Map.of("dependentToken", dependentToken, "days", days);
   }
@@ -634,7 +693,7 @@ class ClientServiceRequestControllerTest {
     ContractItemModel item = new ContractItemModel();
     item.setDependentId(dependent.getId());
     item.setSchoolId(dependent.getSchoolId());
-    item.setPickupCityId(1L);
+    item.setPickupCityId(fixtures.city.getId());
     item.setSnapshot(
         new ContractItemModel.Snapshot(
             ContractItemModel.Snapshot.CURRENT_VERSION,
