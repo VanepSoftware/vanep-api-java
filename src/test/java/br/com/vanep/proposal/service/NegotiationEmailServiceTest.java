@@ -80,7 +80,7 @@ class NegotiationEmailServiceTest {
 
   @Test
   void aNewRequestEmailsTheDriverWithFirstNamesOnly() {
-    fixtures.sendRequest(ana, carlos, lucas);
+    String request = fixtures.sendRequest(ana, carlos, lucas);
 
     Email email = onlyEmail();
     assertThat(email.to()).isEqualTo("carlos@vanep.com");
@@ -88,7 +88,8 @@ class NegotiationEmailServiceTest {
     assertThat(email.template()).isEqualTo("email/service-request-sent");
     assertThat(email.html())
         .contains("Carlos", "Ana", "Lucas")
-        .doesNotContain("Souza", "2016", "Rua A", "Cambuí", "13015904");
+        .doesNotContain("Souza", "2016", "Rua A", "Cambuí", "13015904")
+        .contains("http://localhost:3000/deeplink/solicitacoes/" + request);
   }
 
   @Test
@@ -102,7 +103,9 @@ class NegotiationEmailServiceTest {
     Email email = onlyEmail();
     assertThat(email.to()).isEqualTo("ana@vanep.com");
     assertThat(email.template()).isEqualTo("email/service-request-declined");
-    assertThat(email.html()).contains("Ana", "Carlos Lima", "Sem vaga à tarde");
+    assertThat(email.html())
+        .contains("Ana", "Carlos Lima", "Sem vaga à tarde")
+        .contains("http://localhost:3000/deeplink/solicitacoes/" + request);
   }
 
   @Test
@@ -117,7 +120,8 @@ class NegotiationEmailServiceTest {
     assertThat(emails).extracting(email -> email.to()).containsOnly("ana@vanep.com");
     assertThat(emails).extracting(email -> email.template()).containsOnly("email/proposal-sent");
     assertThat(emails).extracting(email -> email.variables().get("version")).containsExactly(1, 2);
-    assertThat(emails.getLast().html()).contains("Carlos Lima", "Lucas Souza", "R$");
+    assertThat(emails.getLast().html())
+        .contains("Carlos Lima", "Lucas Souza", "R$", "http://localhost:3000/deeplink/propostas/");
   }
 
   @Test
@@ -134,6 +138,7 @@ class NegotiationEmailServiceTest {
     assertThat(email.template()).isEqualTo("email/proposal-adjustment-requested");
     assertThat(email.html())
         .contains("Ana", message("proposal.adjustment.field.PRICE"), "320,00", "Cabe?")
+        .contains("http://localhost:3000/deeplink/propostas/" + proposal)
         .doesNotContain("Souza");
   }
 
@@ -146,7 +151,9 @@ class NegotiationEmailServiceTest {
     Email email = onlyEmail();
     assertThat(email.to()).isEqualTo("carlos@vanep.com");
     assertThat(email.template()).isEqualTo("email/proposal-accepted");
-    assertThat(email.html()).contains("Ana", "Lucas").doesNotContain("Souza");
+    assertThat(email.html())
+        .contains("Ana", "Lucas", "http://localhost:3000/deeplink/contratos/")
+        .doesNotContain("Souza");
   }
 
   @Test
@@ -158,7 +165,9 @@ class NegotiationEmailServiceTest {
     Email email = onlyEmail();
     assertThat(email.to()).isEqualTo("carlos@vanep.com");
     assertThat(email.template()).isEqualTo("email/proposal-declined");
-    assertThat(email.html()).contains("Ana", "Muito caro").doesNotContain("Souza");
+    assertThat(email.html())
+        .contains("Ana", "Muito caro", "http://localhost:3000/deeplink/propostas/" + proposal)
+        .doesNotContain("Souza");
   }
 
   @Test

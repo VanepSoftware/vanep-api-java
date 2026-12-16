@@ -15,6 +15,7 @@ import br.com.vanep.driver.event.DriverReviewEvent;
 import br.com.vanep.notification.enums.NotificationType;
 import br.com.vanep.notification.service.NotificationService;
 import br.com.vanep.proposal.event.ProposalEvent;
+import br.com.vanep.shared.deeplink.Deeplinks;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
 import java.util.List;
@@ -45,6 +46,7 @@ public class NotificationEventListener {
   private final ContractDocumentRepository contractDocuments;
   private final ContractNoticeService contractNotices;
   private final MessageSource messages;
+  private final Deeplinks deeplinks;
 
   public NotificationEventListener(
       NotificationService notifications,
@@ -54,7 +56,8 @@ public class NotificationEventListener {
       ContractRepository contracts,
       ContractDocumentRepository contractDocuments,
       ContractNoticeService contractNotices,
-      MessageSource messages) {
+      MessageSource messages,
+      Deeplinks deeplinks) {
     this.notifications = notifications;
     this.users = users;
     this.conversations = conversations;
@@ -63,6 +66,7 @@ public class NotificationEventListener {
     this.contractDocuments = contractDocuments;
     this.contractNotices = contractNotices;
     this.messages = messages;
+    this.deeplinks = deeplinks;
   }
 
   @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
@@ -83,7 +87,13 @@ public class NotificationEventListener {
               send(
                   recipient,
                   NotificationType.CHAT_MESSAGE,
-                  Map.of("conversationToken", event.conversationToken()),
+                  Map.of(
+                      "conversationToken",
+                      event.conversationToken(),
+                      "counterpartName",
+                      sender.getName(),
+                      Deeplinks.DATA_KEY,
+                      deeplinks.conversation(event.conversationToken())),
                   sender.getName());
             },
             () -> logSkipped("conversation", event.conversationToken()));
@@ -99,7 +109,13 @@ public class NotificationEventListener {
     send(
         event.driverUid(),
         NotificationType.PROPOSAL_ACCEPTED,
-        Map.of("proposalToken", event.proposalToken(), "contractToken", event.contractToken()));
+        Map.of(
+            "proposalToken",
+            event.proposalToken(),
+            "contractToken",
+            event.contractToken(),
+            Deeplinks.DATA_KEY,
+            deeplinks.contract(event.contractToken())));
   }
 
   @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
@@ -126,7 +142,7 @@ public class NotificationEventListener {
                             sendWithBodyArgs(
                                 contract.getClientDriver().getClient().getUser(),
                                 NotificationType.CONTRACT_DOCUMENT_READY,
-                                Map.of("contractToken", event.contractToken()),
+                                contractData(event.contractToken()),
                                 document.getTermsSnapshot().driver().name()),
                         () -> logSkipped("contract document", event.contractToken())),
             () -> logSkipped("contract", event.contractToken()));
@@ -142,7 +158,7 @@ public class NotificationEventListener {
           "Could not format contract signature notice for {}.", event.contractToken(), failure);
       return;
     }
-    Map<String, String> data = Map.of("contractToken", event.contractToken());
+    Map<String, String> data = contractData(event.contractToken());
     for (Notice notice : notices) {
       notifications.notifyUser(
           notice.recipient().getId(), notice.type(), notice.title(), notice.body(), data);
@@ -159,12 +175,22 @@ public class NotificationEventListener {
     drivers
         .findByToken(event.driverToken())
         .ifPresentOrElse(
-            driver -> send(driver.getUser(), type, Map.of()),
+            driver ->
+                send(driver.getUser(), type, Map.of(Deeplinks.DATA_KEY, deeplinks.driverStatus())),
             () -> logSkipped("driver", event.driverToken()));
   }
 
   Map<String, String> proposalData(ProposalEvent event) {
-    return Map.of("proposalToken", event.proposalToken());
+    return Map.of(
+        "proposalToken",
+        event.proposalToken(),
+        Deeplinks.DATA_KEY,
+        deeplinks.proposal(event.proposalToken()));
+  }
+
+  Map<String, String> contractData(String contractToken) {
+    return Map.of(
+        "contractToken", contractToken, Deeplinks.DATA_KEY, deeplinks.contract(contractToken));
   }
 
   void send(String recipientUid, NotificationType type, Map<String, String> data) {

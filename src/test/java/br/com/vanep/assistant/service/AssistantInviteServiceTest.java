@@ -3,7 +3,7 @@ package br.com.vanep.assistant.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
@@ -21,6 +21,7 @@ import br.com.vanep.assistant.repository.AssistantRepository;
 import br.com.vanep.auth.mail.MailService;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.shared.deeplink.Deeplinks;
 import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
@@ -69,6 +70,7 @@ class AssistantInviteServiceTest {
             mail,
             mapper,
             messages,
+            new Deeplinks("https://www.vanep.com.br"),
             72L);
 
     lenient()
@@ -132,7 +134,10 @@ class AssistantInviteServiceTest {
             eq("assistant@vanep.com"),
             eq("assistant.invite.email.subject"),
             eq("email/assistant-invite"),
-            anyMap());
+            argThat(
+                model ->
+                    "https://www.vanep.com.br/deeplink/convite-assistente"
+                        .equals(model.get(Deeplinks.DATA_KEY))));
   }
 
   @Test

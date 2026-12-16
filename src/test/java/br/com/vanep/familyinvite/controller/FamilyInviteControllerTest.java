@@ -87,7 +87,8 @@ class FamilyInviteControllerTest {
     JsonNode first = invite(passenger);
     JsonNode second = invite(passenger);
 
-    assertThat(first.get("inviteUrl").asText()).endsWith("/" + first.get("code").asText());
+    assertThat(first.get("inviteUrl").asText())
+        .endsWith("/deeplink/convite/" + first.get("code").asText());
     assertThat(second.get("code").asText()).isEqualTo(first.get("code").asText());
     assertThat(second.get("sentAt").asText()).isGreaterThanOrEqualTo(first.get("sentAt").asText());
     String passengerView =

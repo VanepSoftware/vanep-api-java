@@ -30,6 +30,7 @@ import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.notification.enums.NotificationType;
 import br.com.vanep.notification.service.NotificationService;
 import br.com.vanep.proposal.event.ProposalEvent;
+import br.com.vanep.shared.deeplink.Deeplinks;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
 import java.time.Instant;
@@ -75,7 +76,8 @@ class NotificationEventListenerTest {
             contracts,
             contractDocuments,
             contractNotices,
-            messages);
+            messages,
+            new Deeplinks("https://www.vanep.com.br"));
 
     maria = user(1L, "maria-uid", "Maria");
     carlos = user(2L, "carlos-uid", "Carlos");
@@ -97,7 +99,7 @@ class NotificationEventListenerTest {
             NotificationType.CHAT_MESSAGE,
             "Nova mensagem de Maria",
             "Toque para abrir a conversa.",
-            Map.of("conversationToken", "conv-1"));
+            chatData("Maria"));
   }
 
   @Test
@@ -112,7 +114,7 @@ class NotificationEventListenerTest {
             NotificationType.CHAT_MESSAGE,
             "Nova mensagem de Carlos",
             "Toque para abrir a conversa.",
-            Map.of("conversationToken", "conv-1"));
+            chatData("Carlos"));
   }
 
   @Test
@@ -136,7 +138,7 @@ class NotificationEventListenerTest {
             NotificationType.PROPOSAL_RECEIVED,
             "Nova proposta",
             "Você recebeu uma proposta de transporte. Toque para ver os detalhes.",
-            Map.of("proposalToken", "prop-1"));
+            proposalData());
   }
 
   @Test
@@ -152,7 +154,13 @@ class NotificationEventListenerTest {
             NotificationType.PROPOSAL_ACCEPTED,
             "Proposta aceita, contrato gerado",
             "O responsável aceitou a sua proposta e o contrato foi gerado. Ele aguarda as assinaturas.",
-            Map.of("proposalToken", "prop-1", "contractToken", "contract-1"));
+            Map.of(
+                "proposalToken",
+                "prop-1",
+                "contractToken",
+                "contract-1",
+                "deeplink",
+                "https://www.vanep.com.br/deeplink/contratos/contract-1"));
   }
 
   @Test
@@ -167,7 +175,7 @@ class NotificationEventListenerTest {
             NotificationType.PROPOSAL_DECLINED,
             "Proposta recusada",
             "O responsável recusou a sua proposta.",
-            Map.of("proposalToken", "prop-1"));
+            proposalData());
   }
 
   @Test
@@ -182,7 +190,7 @@ class NotificationEventListenerTest {
             NotificationType.DRIVER_APPROVED,
             "Cadastro aprovado",
             "Seu cadastro de motorista foi aprovado. Você já pode receber pedidos.",
-            Map.of());
+            Map.of("deeplink", "https://www.vanep.com.br/deeplink/motorista/cadastro"));
   }
 
   @Test
@@ -197,7 +205,7 @@ class NotificationEventListenerTest {
             NotificationType.DRIVER_REJECTED,
             "Cadastro recusado",
             "Seu cadastro de motorista foi recusado. Toque para ver o motivo.",
-            Map.of());
+            Map.of("deeplink", "https://www.vanep.com.br/deeplink/motorista/cadastro"));
   }
 
   @Test
@@ -231,7 +239,7 @@ class NotificationEventListenerTest {
             NotificationType.CONTRACT_DOCUMENT_READY,
             "Seu contrato está pronto",
             "Revise e assine o contrato com Carlos Ribeiro.",
-            Map.of("contractToken", "contract-1"));
+            contractData());
     verify(notifications, never()).notifyUser(eq(2L), any(), any(), any(), any());
   }
 
@@ -248,7 +256,7 @@ class NotificationEventListenerTest {
             NotificationType.CONTRACT_DOCUMENT_READY,
             "Seu contrato está pronto",
             "Revise e assine o contrato com Carlos Ribeiro.",
-            Map.of("contractToken", "contract-1"));
+            contractData());
     verify(notifications, never()).notifyUser(eq(2L), any(), any(), any(), any());
   }
 
@@ -287,11 +295,37 @@ class NotificationEventListenerTest {
 
     listener.notifyContractSignature(event);
 
-    Map<String, String> data = Map.of("contractToken", "contract-1");
+    Map<String, String> data = contractData();
     verify(notifications)
         .notifyUser(1L, NotificationType.CONTRACT_SIGNED, "Title", "For Maria", data);
     verify(notifications)
         .notifyUser(2L, NotificationType.CONTRACT_SIGNED, "Title", "For Carlos", data);
+  }
+
+  private static Map<String, String> chatData(String counterpartName) {
+    return Map.of(
+        "conversationToken",
+        "conv-1",
+        "counterpartName",
+        counterpartName,
+        "deeplink",
+        "https://www.vanep.com.br/deeplink/conversas/conv-1");
+  }
+
+  private static Map<String, String> proposalData() {
+    return Map.of(
+        "proposalToken",
+        "prop-1",
+        "deeplink",
+        "https://www.vanep.com.br/deeplink/propostas/prop-1");
+  }
+
+  private static Map<String, String> contractData() {
+    return Map.of(
+        "contractToken",
+        "contract-1",
+        "deeplink",
+        "https://www.vanep.com.br/deeplink/contratos/contract-1");
   }
 
   private void stubContractWithDocument(String contractToken) {
