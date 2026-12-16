@@ -63,10 +63,13 @@ public interface ContractItemRepository extends JpaRepository<ContractItemModel,
       join fetch slot.schedule schedule
       where schedule.id in (
         select item.schedule.id from ContractItemModel item
-        where item.dependentId = :dependentId and item.contract.status in :statuses)
+        where item.dependentId = :dependentId
+          and item.contract.status in :statuses
+          and item.contract.startsOn <= :to
+          and item.contract.endsOn >= :from)
       """)
   List<ScheduleSlotModel> findSlotsByDependentIdAndContractStatusIn(
-      Long dependentId, Collection<ContractStatus> statuses);
+      Long dependentId, Collection<ContractStatus> statuses, LocalDate from, LocalDate to);
 
   @Query(
       """

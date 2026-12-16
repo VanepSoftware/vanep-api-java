@@ -196,7 +196,10 @@ class ContractRepositoryTest {
 
     List<ScheduleSlotModel> slots =
         items.findSlotsByDependentIdAndContractStatusIn(
-            lucas.getId(), ContractStatus.SIGNED_AND_NOT_ENDED);
+            lucas.getId(),
+            ContractStatus.SIGNED_AND_NOT_ENDED,
+            STARTS_ON,
+            STARTS_ON.plusMonths(10));
 
     assertThat(slots)
         .extracting(slot -> slot.getSchedule().getId(), slot -> slot.getLeg())
@@ -204,6 +207,69 @@ class ContractRepositoryTest {
             tuple(scheduleIdOf(active), RouteLeg.OUTBOUND),
             tuple(scheduleIdOf(suspended), RouteLeg.RETURN),
             tuple(scheduleIdOf(signed), RouteLeg.RETURN));
+  }
+
+  @Test
+  void findsTakenSlotsOnlyWhenContractTermsOverlapIncludingBoundaryDays() {
+    ContractModel active2027 =
+        newContract(link, ContractStatus.ACTIVE, newItem(lucas, RouteLeg.OUTBOUND));
+    active2027.setStartsOn(LocalDate.of(2027, 2, 1));
+    active2027.setEndsOn(LocalDate.of(2027, 12, 15));
+    contracts.save(active2027);
+
+    ContractModel awaiting2028 =
+        newContract(link, ContractStatus.AWAITING_SIGNATURES, newItem(lucas, RouteLeg.OUTBOUND));
+    awaiting2028.setStartsOn(LocalDate.of(2028, 2, 1));
+    awaiting2028.setEndsOn(LocalDate.of(2028, 12, 15));
+    contracts.save(awaiting2028);
+
+    // Next year does not overlap 2027.
+    assertThat(
+            items.findSlotsByDependentIdAndContractStatusIn(
+                lucas.getId(),
+                ContractStatus.SIGNED_AND_NOT_ENDED,
+                LocalDate.of(2028, 2, 1),
+                LocalDate.of(2028, 12, 15)))
+        .isEmpty();
+
+    // Previous year ending the day before does not overlap.
+    assertThat(
+            items.findSlotsByDependentIdAndContractStatusIn(
+                lucas.getId(),
+                ContractStatus.SIGNED_AND_NOT_ENDED,
+                LocalDate.of(2026, 2, 1),
+                LocalDate.of(2027, 1, 31)))
+        .isEmpty();
+
+    // Overlapping terms return the taken slot.
+    assertThat(
+            items.findSlotsByDependentIdAndContractStatusIn(
+                lucas.getId(),
+                ContractStatus.SIGNED_AND_NOT_ENDED,
+                LocalDate.of(2027, 11, 1),
+                LocalDate.of(2028, 6, 30)))
+        .extracting(slot -> slot.getSchedule().getId(), slot -> slot.getLeg())
+        .containsExactly(tuple(scheduleIdOf(active2027), RouteLeg.OUTBOUND));
+
+    // Touching on the end date (2027-12-15) still overlaps.
+    assertThat(
+            items.findSlotsByDependentIdAndContractStatusIn(
+                lucas.getId(),
+                ContractStatus.SIGNED_AND_NOT_ENDED,
+                LocalDate.of(2027, 12, 15),
+                LocalDate.of(2028, 6, 30)))
+        .extracting(slot -> slot.getSchedule().getId(), slot -> slot.getLeg())
+        .containsExactly(tuple(scheduleIdOf(active2027), RouteLeg.OUTBOUND));
+
+    // Touching on the start date (2027-02-01) still overlaps.
+    assertThat(
+            items.findSlotsByDependentIdAndContractStatusIn(
+                lucas.getId(),
+                ContractStatus.SIGNED_AND_NOT_ENDED,
+                LocalDate.of(2026, 6, 1),
+                LocalDate.of(2027, 2, 1)))
+        .extracting(slot -> slot.getSchedule().getId(), slot -> slot.getLeg())
+        .containsExactly(tuple(scheduleIdOf(active2027), RouteLeg.OUTBOUND));
   }
 
   @Test
@@ -233,7 +299,10 @@ class ContractRepositoryTest {
     assertThat(items.findByContractIdIn(List.of(saved.getId()))).isEmpty();
     assertThat(
             items.findSlotsByDependentIdAndContractStatusIn(
-                lucas.getId(), ContractStatus.SIGNED_AND_NOT_ENDED))
+                lucas.getId(),
+                ContractStatus.SIGNED_AND_NOT_ENDED,
+                STARTS_ON,
+                STARTS_ON.plusMonths(10)))
         .isEmpty();
     assertThat(countSoftDeleted("contract")).isEqualTo(1);
     assertThat(countSoftDeleted("contract_item")).isEqualTo(2);
