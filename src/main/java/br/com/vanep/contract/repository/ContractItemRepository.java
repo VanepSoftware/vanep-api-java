@@ -1,6 +1,7 @@
 package br.com.vanep.contract.repository;
 
 import br.com.vanep.contract.dto.ContractDependentNameDTO;
+import br.com.vanep.contract.dto.DependentSlotDTO;
 import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contract.model.ContractItemModel;
 import br.com.vanep.driveroccupancy.dto.ShiftOccupancyDTO;
@@ -71,6 +72,23 @@ public interface ContractItemRepository extends JpaRepository<ContractItemModel,
       """)
   List<ScheduleSlotModel> findSlotsByDependentIdAndContractStatusIn(
       Long dependentId, Collection<ContractStatus> statuses, LocalDate from, LocalDate to);
+
+  @Query(
+      """
+      select distinct new br.com.vanep.contract.dto.DependentSlotDTO(
+        item.dependentId, slot.weekday, slot.leg)
+      from ContractItemModel item
+      join item.contract contract
+      join item.schedule schedule
+      join schedule.slots slot
+      where item.dependentId in :dependentIds
+        and contract.status in :statuses
+        and contract.endsOn >= :desiredStartDate
+      """)
+  List<DependentSlotDTO> findTakenSlotsOfDependents(
+      Collection<Long> dependentIds,
+      Collection<ContractStatus> statuses,
+      LocalDate desiredStartDate);
 
   @Query(
       """

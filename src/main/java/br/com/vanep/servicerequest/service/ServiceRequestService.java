@@ -8,7 +8,9 @@ import br.com.vanep.client.repository.ClientRepository;
 import br.com.vanep.clientdriver.enums.RelationshipStatus;
 import br.com.vanep.clientdriver.model.ClientDriverModel;
 import br.com.vanep.clientdriver.service.ClientDriverService;
+import br.com.vanep.contract.dto.DependentSlotDTO;
 import br.com.vanep.contract.enums.ContractStatus;
+import br.com.vanep.contract.repository.ContractItemRepository;
 import br.com.vanep.contract.repository.ContractRepository;
 import br.com.vanep.contractreadiness.service.ContractReadinessService;
 import br.com.vanep.conversation.model.ConversationModel;
@@ -36,6 +38,7 @@ import br.com.vanep.servicerequest.dto.ServiceRequestDayRequestDTO;
 import br.com.vanep.servicerequest.dto.ServiceRequestDeclineRequestDTO;
 import br.com.vanep.servicerequest.dto.ServiceRequestDriverResponseDTO;
 import br.com.vanep.servicerequest.dto.ServiceRequestItemRequestDTO;
+import br.com.vanep.servicerequest.dto.TakenSlotResponseDTO;
 import br.com.vanep.servicerequest.enums.ServiceRequestItemsViolation;
 import br.com.vanep.servicerequest.enums.ServiceRequestStatus;
 import br.com.vanep.servicerequest.event.ServiceRequestEvent;
@@ -93,6 +96,7 @@ public class ServiceRequestService {
   private final ClientDriverService linkService;
   private final ConversationService conversationService;
   private final ContractRepository contracts;
+  private final ContractItemRepository contractItems;
   private final ContractReadinessService readiness;
   private final UserService users;
   private final ClientRepository clients;
@@ -103,6 +107,7 @@ public class ServiceRequestService {
   private final SchoolService schoolService;
   private final AddressRepository addresses;
   private final ServiceRequestItemsPolicy itemsPolicy;
+  private final ServiceRequestSlotPolicy slotPolicy;
   private final ServiceRequestTransitionPolicy transitionPolicy;
   private final ServiceRequestMapper mapper;
   private final ProposalMapper proposalMapper;
@@ -116,6 +121,7 @@ public class ServiceRequestService {
       ClientDriverService linkService,
       ConversationService conversationService,
       ContractRepository contracts,
+      ContractItemRepository contractItems,
       ContractReadinessService readiness,
       UserService users,
       ClientRepository clients,
@@ -126,6 +132,7 @@ public class ServiceRequestService {
       SchoolService schoolService,
       AddressRepository addresses,
       ServiceRequestItemsPolicy itemsPolicy,
+      ServiceRequestSlotPolicy slotPolicy,
       ServiceRequestTransitionPolicy transitionPolicy,
       ServiceRequestMapper mapper,
       ProposalMapper proposalMapper,
@@ -137,6 +144,7 @@ public class ServiceRequestService {
     this.linkService = linkService;
     this.conversationService = conversationService;
     this.contracts = contracts;
+    this.contractItems = contractItems;
     this.readiness = readiness;
     this.users = users;
     this.clients = clients;
@@ -147,6 +155,7 @@ public class ServiceRequestService {
     this.schoolService = schoolService;
     this.addresses = addresses;
     this.itemsPolicy = itemsPolicy;
+    this.slotPolicy = slotPolicy;
     this.transitionPolicy = transitionPolicy;
     this.mapper = mapper;
     this.proposalMapper = proposalMapper;
@@ -166,6 +175,8 @@ public class ServiceRequestService {
     List<DependentSchoolDayModel> grids = schoolDays.findByDependentIdIn(idsOf(chosen));
     ensureReady(caller, chosen, grids);
     ServiceRequestModel draft = newRequest(request, chosen, grids);
+    linkService.findByPair(client, driver).ifPresent(existing -> ensureLinkTakesRequests(existing));
+    ensureSlotsFree(draft, chosen);
 
     ClientDriverModel link =
         keepingOneOpenRequestPerPair(() -> linkService.findOrCreateForRequest(client, driver));
@@ -356,6 +367,18 @@ public class ServiceRequestService {
       UserModel caller, List<DependentModel> chosen, List<DependentSchoolDayModel> grids) {
     if (!readiness.isReady(caller, chosen, grids)) {
       throw ApiProblemException.unprocessable("service_request.not_ready");
+    }
+  }
+
+  void ensureSlotsFree(ServiceRequestModel draft, List<DependentModel> chosen) {
+    List<DependentSlotDTO> contracted =
+        contractItems.findTakenSlotsOfDependents(
+            idsOf(chosen), ContractStatus.SIGNED_AND_NOT_ENDED, draft.getDesiredStartDate());
+    List<TakenSlotResponseDTO> taken =
+        slotPolicy.findTakenSlots(draft, contracted, tokensById(chosen));
+    if (!taken.isEmpty()) {
+      throw ApiProblemException.unprocessable("service_request.item.slot_taken")
+          .withProperty("takenSlots", taken);
     }
   }
 

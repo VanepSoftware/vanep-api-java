@@ -12,6 +12,7 @@ import br.com.vanep.client.repository.ClientRepository;
 import br.com.vanep.clientdriver.enums.LinkOrigin;
 import br.com.vanep.clientdriver.model.ClientDriverModel;
 import br.com.vanep.clientdriver.repository.ClientDriverRepository;
+import br.com.vanep.contract.dto.DependentSlotDTO;
 import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contract.model.ContractItemModel;
 import br.com.vanep.contract.model.ContractModel;
@@ -291,6 +292,69 @@ class ContractRepositoryTest {
                 LocalDate.of(2027, 2, 1)))
         .extracting(slot -> slot.getSchedule().getId(), slot -> slot.getLeg())
         .containsExactly(tuple(scheduleIdOf(active2027), RouteLeg.OUTBOUND));
+  }
+
+  @Test
+  void findsTakenSlotsOfMultipleDependentsInOneQueryRespectingStatusAndEndDate() {
+    SqlStatementCounter counter = new SqlStatementCounter(entityManagerFactory);
+    ContractModel signed =
+        newContract(link, ContractStatus.SIGNED, newItem(lucas, RouteLeg.OUTBOUND));
+    signed.setStartsOn(LocalDate.of(2027, 2, 1));
+    signed.setEndsOn(LocalDate.of(2027, 12, 15));
+    contracts.save(signed);
+
+    ClientDriverModel secondLink =
+        createLink(client, createDriver("second-taken@vanep.com", "52998224725"));
+    ContractModel suspended =
+        newContract(secondLink, ContractStatus.SUSPENDED, newItem(ana, RouteLeg.RETURN));
+    suspended.setStartsOn(LocalDate.of(2027, 2, 1));
+    suspended.setEndsOn(LocalDate.of(2027, 12, 15));
+    contracts.save(suspended);
+
+    ContractModel awaiting =
+        newContract(
+            secondLink, ContractStatus.AWAITING_SIGNATURES, newItem(lucas, RouteLeg.RETURN));
+    awaiting.setStartsOn(LocalDate.of(2027, 2, 1));
+    awaiting.setEndsOn(LocalDate.of(2027, 12, 15));
+    contracts.save(awaiting);
+
+    ContractModel ended = newContract(link, ContractStatus.ENDED, newItem(ana, RouteLeg.OUTBOUND));
+    ended.setStartsOn(LocalDate.of(2027, 2, 1));
+    ended.setEndsOn(LocalDate.of(2027, 12, 15));
+    contracts.save(ended);
+
+    List<DependentSlotDTO> found =
+        items.findTakenSlotsOfDependents(
+            List.of(lucas.getId(), ana.getId()),
+            ContractStatus.SIGNED_AND_NOT_ENDED,
+            LocalDate.of(2027, 3, 1));
+    assertThat(found)
+        .containsExactlyInAnyOrder(
+            new DependentSlotDTO(lucas.getId(), DayOfWeek.MONDAY, RouteLeg.OUTBOUND),
+            new DependentSlotDTO(ana.getId(), DayOfWeek.MONDAY, RouteLeg.RETURN));
+
+    // Ends on exact desiredStartDate still counts; day after endsOn does not.
+    assertThat(
+            items.findTakenSlotsOfDependents(
+                List.of(lucas.getId(), ana.getId()),
+                ContractStatus.SIGNED_AND_NOT_ENDED,
+                LocalDate.of(2027, 12, 15)))
+        .hasSize(2);
+    assertThat(
+            items.findTakenSlotsOfDependents(
+                List.of(lucas.getId(), ana.getId()),
+                ContractStatus.SIGNED_AND_NOT_ENDED,
+                LocalDate.of(2027, 12, 16)))
+        .isEmpty();
+
+    long statements =
+        counter.countStatements(
+            () ->
+                items.findTakenSlotsOfDependents(
+                    List.of(lucas.getId(), ana.getId()),
+                    ContractStatus.SIGNED_AND_NOT_ENDED,
+                    LocalDate.of(2027, 3, 1)));
+    assertThat(statements).isEqualTo(1);
   }
 
   @Test

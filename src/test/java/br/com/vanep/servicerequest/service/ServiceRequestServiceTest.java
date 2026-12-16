@@ -26,7 +26,9 @@ import br.com.vanep.client.repository.ClientRepository;
 import br.com.vanep.clientdriver.enums.RelationshipStatus;
 import br.com.vanep.clientdriver.model.ClientDriverModel;
 import br.com.vanep.clientdriver.service.ClientDriverService;
+import br.com.vanep.contract.dto.DependentSlotDTO;
 import br.com.vanep.contract.enums.ContractStatus;
+import br.com.vanep.contract.repository.ContractItemRepository;
 import br.com.vanep.contract.repository.ContractRepository;
 import br.com.vanep.contractreadiness.service.ContractReadinessService;
 import br.com.vanep.conversation.model.ConversationModel;
@@ -57,6 +59,7 @@ import br.com.vanep.servicerequest.dto.ServiceRequestDayRequestDTO;
 import br.com.vanep.servicerequest.dto.ServiceRequestDeclineRequestDTO;
 import br.com.vanep.servicerequest.dto.ServiceRequestDriverResponseDTO;
 import br.com.vanep.servicerequest.dto.ServiceRequestItemRequestDTO;
+import br.com.vanep.servicerequest.dto.TakenSlotResponseDTO;
 import br.com.vanep.servicerequest.enums.ServiceRequestStatus;
 import br.com.vanep.servicerequest.event.ServiceRequestEvent;
 import br.com.vanep.servicerequest.mapper.ServiceRequestMapper;
@@ -64,6 +67,7 @@ import br.com.vanep.servicerequest.model.ServiceRequestDayModel;
 import br.com.vanep.servicerequest.model.ServiceRequestItemModel;
 import br.com.vanep.servicerequest.model.ServiceRequestModel;
 import br.com.vanep.servicerequest.repository.ServiceRequestRepository;
+import br.com.vanep.shared.enums.RouteLeg;
 import br.com.vanep.shared.enums.SchoolShift;
 import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.shared.mapper.InstallmentMapper;
@@ -128,6 +132,7 @@ class ServiceRequestServiceTest {
   @Mock private ClientDriverService linkService;
   @Mock private ConversationService conversationService;
   @Mock private ContractRepository contracts;
+  @Mock private ContractItemRepository contractItems;
   @Mock private ContractReadinessService readiness;
   @Mock private UserService users;
   @Mock private ClientRepository clients;
@@ -161,6 +166,7 @@ class ServiceRequestServiceTest {
             linkService,
             conversationService,
             contracts,
+            contractItems,
             readiness,
             users,
             clients,
@@ -171,6 +177,7 @@ class ServiceRequestServiceTest {
             schoolService,
             addresses,
             new ServiceRequestItemsPolicy(),
+            new ServiceRequestSlotPolicy(),
             new ServiceRequestTransitionPolicy(),
             new ServiceRequestMapper(),
             new ProposalMapper(new ScheduleMapper(), new InstallmentMapper()),
@@ -263,6 +270,8 @@ class ServiceRequestServiceTest {
             SchoolShift.MORNING));
     when(schoolDays.findByDependentIdIn(any())).thenReturn(grids);
     when(readiness.isReady(any(), any(), any())).thenReturn(true);
+    when(contractItems.findTakenSlotsOfDependents(any(), any(), any())).thenReturn(List.of());
+    when(linkService.findByPair(ana, carlos)).thenReturn(Optional.empty());
   }
 
   @Test
@@ -565,6 +574,52 @@ class ServiceRequestServiceTest {
         HttpStatus.FORBIDDEN,
         "user.type.forbidden");
     verifyNoInteractions(drivers, dependents, linkService, requests);
+  }
+
+  @Test
+  void sendingForAContractedSlotIsRefusedBeforeCreatingLinkOrConversation() {
+    when(contractItems.findTakenSlotsOfDependents(
+            List.of(21L), ContractStatus.SIGNED_AND_NOT_ENDED, DESIRED_START))
+        .thenReturn(List.of(new DependentSlotDTO(21L, DayOfWeek.MONDAY, RouteLeg.OUTBOUND)));
+
+    assertThatThrownBy(() -> service.send(ANA_UID, request(item("lucas", mondayRoundTrip()))))
+        .isInstanceOfSatisfying(
+            ApiProblemException.class,
+            error -> {
+              assertThat(error.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+              assertThat(error.getCode()).isEqualTo("service_request.item.slot_taken");
+              assertThat(error.getBody().getProperties())
+                  .containsEntry(
+                      "takenSlots",
+                      List.of(
+                          new TakenSlotResponseDTO("lucas", DayOfWeek.MONDAY, RouteLeg.OUTBOUND)));
+            });
+
+    InOrder order = inOrder(dependents, contractItems);
+    order.verify(dependents).lockByTokenInAndClientId(List.of("lucas"), 10L);
+    order
+        .verify(contractItems)
+        .findTakenSlotsOfDependents(
+            List.of(21L), ContractStatus.SIGNED_AND_NOT_ENDED, DESIRED_START);
+    verify(linkService, never()).findOrCreateForRequest(any(), any());
+    verify(requests, never()).saveAndFlush(any());
+    verifyNoInteractions(conversationService);
+  }
+
+  @Test
+  void anExistingContractWithTheSameDriverStillFailsWithHasContractBeforeSlotCheck() {
+    when(linkService.findByPair(ana, carlos)).thenReturn(Optional.of(link));
+    when(contracts.findStatusesByClientDriverId(40L)).thenReturn(List.of(ContractStatus.ACTIVE));
+    when(contractItems.findTakenSlotsOfDependents(
+            List.of(21L), ContractStatus.SIGNED_AND_NOT_ENDED, DESIRED_START))
+        .thenReturn(List.of(new DependentSlotDTO(21L, DayOfWeek.MONDAY, RouteLeg.OUTBOUND)));
+
+    assertRefused(
+        () -> service.send(ANA_UID, request(item("lucas", mondayRoundTrip()))),
+        HttpStatus.UNPROCESSABLE_CONTENT,
+        "service_request.link.has_contract");
+    verify(contractItems, never()).findTakenSlotsOfDependents(any(), any(), any());
+    verify(linkService, never()).findOrCreateForRequest(any(), any());
   }
 
   @Test
