@@ -134,6 +134,9 @@ class ContractGenerationServiceTest {
 
     assertThat(generated.getStartsOn()).isEqualTo(LocalDate.of(2028, 2, 1));
     assertThat(generated.getEndsOn()).isEqualTo(LocalDate.of(2028, 12, 15));
+    verify(contractService, times(2))
+        .collidesWithSignedContract(
+            any(), eq(LocalDate.of(2028, 2, 1)), eq(LocalDate.of(2028, 12, 15)));
     verify(contracts).saveAndFlush(generated);
     verify(documents).createPending(generated, nextYear);
   }

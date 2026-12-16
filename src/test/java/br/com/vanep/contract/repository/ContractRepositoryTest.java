@@ -191,6 +191,8 @@ class ContractRepositoryTest {
         contracts.save(newContract(link, ContractStatus.SIGNED, newItem(lucas, RouteLeg.RETURN)));
     contracts.save(newContract(link, ContractStatus.ENDED, newItem(lucas, RouteLeg.RETURN)));
     contracts.save(newContract(link, ContractStatus.CANCELLED, newItem(lucas, RouteLeg.OUTBOUND)));
+    contracts.save(newContract(link, ContractStatus.TERMINATED, newItem(lucas, RouteLeg.OUTBOUND)));
+    contracts.save(newContract(link, ContractStatus.SUPERSEDED, newItem(lucas, RouteLeg.OUTBOUND)));
     contracts.save(
         newContract(secondDriverLink, ContractStatus.ACTIVE, newItem(ana, RouteLeg.RETURN)));
 
@@ -217,20 +219,39 @@ class ContractRepositoryTest {
     active2027.setEndsOn(LocalDate.of(2027, 12, 15));
     contracts.save(active2027);
 
-    ContractModel awaiting2028 =
-        newContract(link, ContractStatus.AWAITING_SIGNATURES, newItem(lucas, RouteLeg.OUTBOUND));
-    awaiting2028.setStartsOn(LocalDate.of(2028, 2, 1));
-    awaiting2028.setEndsOn(LocalDate.of(2028, 12, 15));
-    contracts.save(awaiting2028);
+    ClientDriverModel secondDriverLink =
+        createLink(client, createDriver("second2028@vanep.com", "52998224725"));
+    ContractModel signed2028 =
+        newContract(secondDriverLink, ContractStatus.SIGNED, newItem(lucas, RouteLeg.OUTBOUND));
+    signed2028.setStartsOn(LocalDate.of(2028, 2, 1));
+    signed2028.setEndsOn(LocalDate.of(2028, 12, 15));
+    contracts.save(signed2028);
 
-    // Next year does not overlap 2027.
+    ContractModel awaiting2027 =
+        newContract(
+            secondDriverLink, ContractStatus.AWAITING_SIGNATURES, newItem(lucas, RouteLeg.RETURN));
+    awaiting2027.setStartsOn(LocalDate.of(2027, 2, 1));
+    awaiting2027.setEndsOn(LocalDate.of(2027, 12, 15));
+    contracts.save(awaiting2027);
+
+    // Day immediately after 2027 ends until before 2028 starts does not overlap either contract.
     assertThat(
             items.findSlotsByDependentIdAndContractStatusIn(
                 lucas.getId(),
                 ContractStatus.SIGNED_AND_NOT_ENDED,
-                LocalDate.of(2028, 2, 1),
-                LocalDate.of(2028, 12, 15)))
+                LocalDate.of(2027, 12, 16),
+                LocalDate.of(2028, 1, 31)))
         .isEmpty();
+
+    // Querying 2027 returns only the 2027 contract, not the 2028 contract or AWAITING_SIGNATURES.
+    assertThat(
+            items.findSlotsByDependentIdAndContractStatusIn(
+                lucas.getId(),
+                ContractStatus.SIGNED_AND_NOT_ENDED,
+                LocalDate.of(2027, 2, 1),
+                LocalDate.of(2027, 12, 15)))
+        .extracting(slot -> slot.getSchedule().getId(), slot -> slot.getLeg())
+        .containsExactly(tuple(scheduleIdOf(active2027), RouteLeg.OUTBOUND));
 
     // Previous year ending the day before does not overlap.
     assertThat(
@@ -247,7 +268,7 @@ class ContractRepositoryTest {
                 lucas.getId(),
                 ContractStatus.SIGNED_AND_NOT_ENDED,
                 LocalDate.of(2027, 11, 1),
-                LocalDate.of(2028, 6, 30)))
+                LocalDate.of(2028, 1, 15)))
         .extracting(slot -> slot.getSchedule().getId(), slot -> slot.getLeg())
         .containsExactly(tuple(scheduleIdOf(active2027), RouteLeg.OUTBOUND));
 
@@ -257,7 +278,7 @@ class ContractRepositoryTest {
                 lucas.getId(),
                 ContractStatus.SIGNED_AND_NOT_ENDED,
                 LocalDate.of(2027, 12, 15),
-                LocalDate.of(2028, 6, 30)))
+                LocalDate.of(2028, 1, 31)))
         .extracting(slot -> slot.getSchedule().getId(), slot -> slot.getLeg())
         .containsExactly(tuple(scheduleIdOf(active2027), RouteLeg.OUTBOUND));
 
