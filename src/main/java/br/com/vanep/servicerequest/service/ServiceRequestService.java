@@ -41,6 +41,7 @@ import br.com.vanep.servicerequest.dto.ServiceRequestItemRequestDTO;
 import br.com.vanep.servicerequest.dto.TakenSlotResponseDTO;
 import br.com.vanep.servicerequest.enums.ServiceRequestItemsViolation;
 import br.com.vanep.servicerequest.enums.ServiceRequestStatus;
+import br.com.vanep.servicerequest.enums.ServiceRequestWithdrawalReason;
 import br.com.vanep.servicerequest.event.ServiceRequestEvent;
 import br.com.vanep.servicerequest.mapper.ServiceRequestMapper;
 import br.com.vanep.servicerequest.model.ServiceRequestItemModel;
@@ -77,6 +78,7 @@ import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
@@ -310,9 +312,27 @@ public class ServiceRequestService {
             open -> {
               if (requests.updateStatus(open.getId(), ServiceRequestStatus.OPEN_STATUSES, closedAs)
                   > 0) {
-                closeSentProposalOf(link, proposalClosedAs);
+                closeSentProposalOf(link.getId(), proposalClosedAs);
               }
             });
+  }
+
+  @Transactional(propagation = Propagation.MANDATORY)
+  public boolean withdrawForCompetingContract(
+      Long requestId, String requestToken, Long clientDriverId, String driverUid) {
+    int updated =
+        requests.updateStatusWithWithdrawalReason(
+            requestId,
+            ServiceRequestStatus.OPEN_STATUSES,
+            ServiceRequestStatus.WITHDRAWN,
+            ServiceRequestWithdrawalReason.CONTRACTED_ELSEWHERE);
+    if (updated == 0) {
+      return false;
+    }
+    closeSentProposalOf(clientDriverId, ProposalStatus.DECLINED);
+    events.publishEvent(
+        new ServiceRequestEvent.RetiredForCompetingContract(requestToken, driverUid));
+    return true;
   }
 
   public int expireOverdue(Instant now, int limit) {
@@ -516,13 +536,13 @@ public class ServiceRequestService {
   void closeSentProposalIfAnswered(
       ServiceRequestStatus from, ServiceRequestModel request, ProposalStatus closedAs) {
     if (from == ServiceRequestStatus.ANSWERED) {
-      closeSentProposalOf(request.getClientDriver(), closedAs);
+      closeSentProposalOf(request.getClientDriver().getId(), closedAs);
     }
   }
 
-  void closeSentProposalOf(ClientDriverModel link, ProposalStatus closedAs) {
+  void closeSentProposalOf(Long clientDriverId, ProposalStatus closedAs) {
     proposals
-        .findByClientDriverIdAndStatus(link.getId(), ProposalStatus.SENT)
+        .findByClientDriverIdAndStatus(clientDriverId, ProposalStatus.SENT)
         .ifPresent(
             proposal -> proposals.updateStatus(proposal.getId(), ProposalStatus.SENT, closedAs));
   }

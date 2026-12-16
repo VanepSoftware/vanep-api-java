@@ -1,8 +1,10 @@
 package br.com.vanep.servicerequest.repository;
 
 import br.com.vanep.servicerequest.enums.ServiceRequestStatus;
+import br.com.vanep.servicerequest.enums.ServiceRequestWithdrawalReason;
 import br.com.vanep.servicerequest.model.ServiceRequestModel;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -195,4 +197,45 @@ public interface ServiceRequestRepository extends JpaRepository<ServiceRequestMo
       Collection<ServiceRequestStatus> from,
       ServiceRequestStatus to,
       @Nullable String declineReason);
+
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(
+      """
+      update ServiceRequestModel request
+      set request.status = :to, request.withdrawalReason = :withdrawalReason,
+        request.updatedAt = instant
+      where request.id = :id and request.status in :from
+      """)
+  int updateStatusWithWithdrawalReason(
+      Long id,
+      Collection<ServiceRequestStatus> from,
+      ServiceRequestStatus to,
+      ServiceRequestWithdrawalReason withdrawalReason);
+
+  @Query(
+      """
+      select distinct request from ServiceRequestModel request
+      join fetch request.clientDriver link
+      join fetch link.client client
+      join fetch client.user
+      join fetch link.driver driver
+      join fetch driver.user
+      join fetch request.items item
+      join fetch item.days
+      where request.status in :statuses
+        and link.id <> :excludedLinkId
+        and request.desiredStartDate <= :endsOn
+        and exists (
+          select candidateItem.id from ServiceRequestItemModel candidateItem
+          where candidateItem.serviceRequest = request
+            and candidateItem.dependentId in :dependentIds)
+      order by request.id
+      """)
+  List<ServiceRequestModel> findCompetingOpenRequests(
+      Collection<ServiceRequestStatus> statuses,
+      Long excludedLinkId,
+      LocalDate endsOn,
+      Collection<Long> dependentIds);
+
+  boolean existsByWithdrawalReasonIsNotNull();
 }

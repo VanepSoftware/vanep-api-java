@@ -61,6 +61,7 @@ import br.com.vanep.servicerequest.dto.ServiceRequestDriverResponseDTO;
 import br.com.vanep.servicerequest.dto.ServiceRequestItemRequestDTO;
 import br.com.vanep.servicerequest.dto.TakenSlotResponseDTO;
 import br.com.vanep.servicerequest.enums.ServiceRequestStatus;
+import br.com.vanep.servicerequest.enums.ServiceRequestWithdrawalReason;
 import br.com.vanep.servicerequest.event.ServiceRequestEvent;
 import br.com.vanep.servicerequest.mapper.ServiceRequestMapper;
 import br.com.vanep.servicerequest.model.ServiceRequestDayModel;
@@ -1176,6 +1177,40 @@ class ServiceRequestServiceTest {
     service.withdraw(ANA_UID, "request");
 
     verifyNoInteractions(events);
+  }
+
+  @Test
+  void withdrawingForACompetingContractClosesTheSentProposalAndPublishesRetirementEvent() {
+    ProposalModel sent = new ProposalModel();
+    sent.setId(90L);
+    when(requests.updateStatusWithWithdrawalReason(
+            100L,
+            ServiceRequestStatus.OPEN_STATUSES,
+            ServiceRequestStatus.WITHDRAWN,
+            ServiceRequestWithdrawalReason.CONTRACTED_ELSEWHERE))
+        .thenReturn(1);
+    when(proposals.findByClientDriverIdAndStatus(40L, ProposalStatus.SENT))
+        .thenReturn(Optional.of(sent));
+
+    assertThat(service.withdrawForCompetingContract(100L, "request", 40L, CARLOS_UID)).isTrue();
+
+    verify(proposals).updateStatus(90L, ProposalStatus.SENT, ProposalStatus.DECLINED);
+    verify(events)
+        .publishEvent(new ServiceRequestEvent.RetiredForCompetingContract("request", CARLOS_UID));
+  }
+
+  @Test
+  void withdrawingForACompetingContractIsIdempotentWhenAlreadyClosed() {
+    when(requests.updateStatusWithWithdrawalReason(
+            100L,
+            ServiceRequestStatus.OPEN_STATUSES,
+            ServiceRequestStatus.WITHDRAWN,
+            ServiceRequestWithdrawalReason.CONTRACTED_ELSEWHERE))
+        .thenReturn(0);
+
+    assertThat(service.withdrawForCompetingContract(100L, "request", 40L, CARLOS_UID)).isFalse();
+
+    verifyNoInteractions(proposals, events);
   }
 
   private void assertNothingWritten() {

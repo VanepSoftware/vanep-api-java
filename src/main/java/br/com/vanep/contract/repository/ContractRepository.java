@@ -2,6 +2,7 @@ package br.com.vanep.contract.repository;
 
 import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contract.model.ContractModel;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -87,4 +88,28 @@ public interface ContractRepository extends JpaRepository<ContractModel, Long> {
   @Modifying
   @Query(value = "UPDATE contract SET deleted_at = NULL WHERE token = :token", nativeQuery = true)
   int restoreByToken(@Param("token") String token);
+
+  @Query(
+      """
+      select distinct contract from ContractModel contract
+      join fetch contract.clientDriver link
+      join fetch link.client client
+      join fetch client.user
+      join fetch link.driver driver
+      join fetch driver.user
+      join fetch contract.items item
+      join fetch item.schedule schedule
+      left join fetch schedule.slots
+      where contract.status = br.com.vanep.contract.enums.ContractStatus.AWAITING_SIGNATURES
+        and contract.id <> :excludedContractId
+        and contract.startsOn <= :endsOn
+        and contract.endsOn >= :startsOn
+        and exists (
+          select candidateItem.id from ContractItemModel candidateItem
+          where candidateItem.contract = contract
+            and candidateItem.dependentId in :dependentIds)
+      order by contract.id
+      """)
+  List<ContractModel> findCompetingAwaitingSignatureContracts(
+      Long excludedContractId, LocalDate startsOn, LocalDate endsOn, Collection<Long> dependentIds);
 }
