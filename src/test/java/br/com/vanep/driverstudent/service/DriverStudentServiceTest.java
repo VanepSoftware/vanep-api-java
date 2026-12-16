@@ -13,12 +13,15 @@ import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.driver.service.DriverService;
 import br.com.vanep.driverstudent.dto.ContractStudentRowDTO;
 import br.com.vanep.driverstudent.dto.DriverStudentResponseDTO;
+import br.com.vanep.driverstudent.dto.UnlinkedStudentRowDTO;
 import br.com.vanep.schedule.mapper.ScheduleMapper;
 import br.com.vanep.schedule.repository.ScheduleRepository;
+import br.com.vanep.shared.enums.SchoolShift;
 import br.com.vanep.unlinkedpassenger.repository.UnlinkedPassengerRepository;
 import br.com.vanep.unlinkedpassenger.service.UnlinkedPassengerFamilyService;
 import br.com.vanep.vehicle.repository.VehicleRepository;
 import br.com.vanep.vehicle.service.OwnVehicleService;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -67,29 +70,59 @@ class DriverStudentServiceTest {
   }
 
   @Test
-  void aContractStudentAnswersTheVanOfItsContract() {
-    when(contractItems.findActiveStudentsOfDriver(any(), any(), any()))
+  void aContractStudentAnswersTheVanAndStartsOnOfItsContractAndUnlinkedHasNullStartsOn() {
+    LocalDate startsOn = LocalDate.of(2027, 2, 1);
+    when(contractItems.findStudentsOfDriver(any(), any(), any()))
         .thenReturn(
             List.of(
-                new ContractStudentRowDTO("item-1", "Lucas", "lucas", "school", "Escola", 1L, 501L),
-                new ContractStudentRowDTO("item-2", "Bia", "bia", "school", "Escola", 2L, null)));
+                new ContractStudentRowDTO(
+                    "item-1", "Lucas", "lucas", "school", "Escola", 1L, 501L, startsOn),
+                new ContractStudentRowDTO(
+                    "item-2", "Bia", "bia", "school", "Escola", 2L, null, startsOn)));
+    when(passengers.findStudentsOfDriver(any(), any(), any()))
+        .thenReturn(
+            List.of(
+                new UnlinkedStudentRowDTO(
+                    9L,
+                    "unlinked-1",
+                    "Ana",
+                    "school",
+                    "Escola",
+                    SchoolShift.MORNING,
+                    null,
+                    null,
+                    3L)));
     when(vehicles.findTokensByIdIn(List.of(501L)))
         .thenReturn(List.of(new VehicleToken(501L, "van-a")));
 
     List<DriverStudentResponseDTO> students = service.findMyStudents("driver-uid", "van-a");
 
     assertThat(students)
-        .extracting(student -> student.name(), student -> student.vehicleToken())
-        .containsExactly(tuple("Bia", null), tuple("Lucas", "van-a"));
-    verify(contractItems).findActiveStudentsOfDriver(eq(7L), eq(501L), any());
+        .extracting(
+            student -> student.name(),
+            student -> student.vehicleToken(),
+            student -> student.startsOn())
+        .containsExactly(
+            tuple("Ana", null, null),
+            tuple("Bia", null, startsOn),
+            tuple("Lucas", "van-a", startsOn));
+    verify(contractItems).findStudentsOfDriver(eq(7L), eq(501L), any());
   }
 
   @Test
   void contractsWithoutAVanLookNoVanUp() {
-    when(contractItems.findActiveStudentsOfDriver(any(), any(), any()))
+    when(contractItems.findStudentsOfDriver(any(), any(), any()))
         .thenReturn(
             List.of(
-                new ContractStudentRowDTO("item-2", "Bia", "bia", "school", "Escola", 2L, null)));
+                new ContractStudentRowDTO(
+                    "item-2",
+                    "Bia",
+                    "bia",
+                    "school",
+                    "Escola",
+                    2L,
+                    null,
+                    LocalDate.of(2027, 2, 1))));
 
     service.findMyStudents("driver-uid", null);
 

@@ -653,10 +653,10 @@ class ContractRepositoryTest {
         newContract(link, ContractStatus.ACTIVE, newItem(ana, RouteLeg.OUTBOUND)), vanB);
     contracts.save(newContract(link, ContractStatus.ACTIVE, newItem(bia, RouteLeg.OUTBOUND)));
 
-    assertThat(items.findActiveStudentsOfDriver(driverId(), vanA, MONDAY_IN_TERM))
+    assertThat(items.findStudentsOfDriver(driverId(), vanA, MONDAY_IN_TERM))
         .extracting(row -> row.dependentName(), row -> row.vehicleId())
         .containsExactlyInAnyOrder(tuple("Lucas", vanA), tuple("Bia", null));
-    assertThat(items.findActiveStudentsOfDriver(driverId(), null, MONDAY_IN_TERM))
+    assertThat(items.findStudentsOfDriver(driverId(), null, MONDAY_IN_TERM))
         .extracting(row -> row.dependentName())
         .containsExactlyInAnyOrder("Lucas", "Ana", "Bia");
     assertThat(items.countDependents(driverId(), vanB, MONDAY_IN_TERM, RIDING)).isEqualTo(2);
@@ -680,7 +680,7 @@ class ContractRepositoryTest {
     vehicles.save(deactivated);
     vehicles.delete(removed);
 
-    assertThat(items.findActiveStudentsOfDriver(driverId(), vanB, MONDAY_IN_TERM))
+    assertThat(items.findStudentsOfDriver(driverId(), vanB, MONDAY_IN_TERM))
         .extracting(row -> row.dependentName())
         .containsExactlyInAnyOrder("Lucas", "Ana");
     assertThat(items.countDependents(driverId(), vanB, MONDAY_IN_TERM, RIDING)).isEqualTo(2);
@@ -713,6 +713,66 @@ class ContractRepositoryTest {
 
     assertThat(contracts.existsByVehicleIdAndStatusIn(vanA, ContractStatus.IN_PROGRESS)).isTrue();
     assertThat(contracts.existsByVehicleIdAndStatusIn(vanB, ContractStatus.IN_PROGRESS)).isFalse();
+  }
+
+  @Test
+  void listsActiveContractsInForceAndSignedContractsNotEndedWithStartsOnAndVehicleFilter() {
+    Long vanA = createVehicle("VANA001").getId();
+    Long vanB = createVehicle("VANB001").getId();
+    LocalDate today = LocalDate.of(2026, 12, 20);
+    LocalDate feb2027 = LocalDate.of(2027, 2, 1);
+
+    ContractModel activeInForce =
+        newContract(link, ContractStatus.ACTIVE, newItem(lucas, RouteLeg.OUTBOUND));
+    activeInForce.setStartsOn(today.minusMonths(2));
+    activeInForce.setEndsOn(today.plusMonths(2));
+    activeInForce.setVehicleId(vanA);
+    contracts.save(activeInForce);
+
+    ClientDriverModel secondLink =
+        createLink(createClient("second-upcoming@vanep.com", "39053344705"), link.getDriver());
+    DependentModel pedro = createDependent(secondLink.getClient(), "Pedro");
+    ContractModel signedUpcoming =
+        newContract(secondLink, ContractStatus.SIGNED, newItem(pedro, RouteLeg.OUTBOUND));
+    signedUpcoming.setStartsOn(feb2027);
+    signedUpcoming.setEndsOn(LocalDate.of(2027, 12, 15));
+    signedUpcoming.setVehicleId(vanB);
+    contracts.save(signedUpcoming);
+
+    // Excluded: SIGNED already past endsOn, CANCELLED, AWAITING_SIGNATURES, ENDED, SUSPENDED.
+    DependentModel expiredSignedDep = createDependent(secondLink.getClient(), "ExpiredSigned");
+    ContractModel expiredSigned =
+        newContract(
+            secondLink, ContractStatus.SIGNED, newItem(expiredSignedDep, RouteLeg.OUTBOUND));
+    expiredSigned.setStartsOn(today.minusMonths(6));
+    expiredSigned.setEndsOn(today.minusDays(1));
+    contracts.save(expiredSigned);
+
+    DependentModel cancelledDep = createDependent(secondLink.getClient(), "Cancelled");
+    ContractModel cancelled =
+        newContract(secondLink, ContractStatus.CANCELLED, newItem(cancelledDep, RouteLeg.OUTBOUND));
+    cancelled.setStartsOn(feb2027);
+    cancelled.setEndsOn(LocalDate.of(2027, 12, 15));
+    contracts.save(cancelled);
+
+    DependentModel awaitingDep = createDependent(secondLink.getClient(), "Awaiting");
+    ContractModel awaiting =
+        newContract(
+            secondLink,
+            ContractStatus.AWAITING_SIGNATURES,
+            newItem(awaitingDep, RouteLeg.OUTBOUND));
+    awaiting.setStartsOn(feb2027);
+    awaiting.setEndsOn(LocalDate.of(2027, 12, 15));
+    contracts.save(awaiting);
+
+    assertThat(items.findStudentsOfDriver(driverId(), null, today))
+        .extracting(row -> row.dependentName(), row -> row.startsOn(), row -> row.vehicleId())
+        .containsExactlyInAnyOrder(
+            tuple("Lucas", today.minusMonths(2), vanA), tuple("Pedro", feb2027, vanB));
+
+    assertThat(items.findStudentsOfDriver(driverId(), vanB, today))
+        .extracting(row -> row.dependentName(), row -> row.startsOn())
+        .containsExactly(tuple("Pedro", feb2027));
   }
 
   @Test
