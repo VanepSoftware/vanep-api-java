@@ -58,7 +58,7 @@ public class ContractGenerationService {
       ContractItemModel item =
           contractService.buildItem(
               link, Objects.requireNonNull(locked.get(requested.dependentId())), requested.slots());
-      if (contractService.collidesWithSignedContract(item)) {
+      if (contractService.collidesWithSignedContract(item, request.startsOn(), request.endsOn())) {
         throw ApiProblemException.conflict("proposal.accept.slot_taken");
       }
       contract.addItem(item);

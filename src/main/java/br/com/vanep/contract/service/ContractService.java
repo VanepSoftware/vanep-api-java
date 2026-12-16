@@ -195,7 +195,7 @@ public class ContractService {
     List<ContractItemModel> restoredItems = items.findByContractIdIn(List.of(contract.getId()));
     if (ContractStatus.SIGNED_AND_NOT_ENDED.contains(contract.getStatus())) {
       links.lockByToken(contract.getClientDriver().getToken());
-      ensureSlotsFree(restoredItems);
+      ensureSlotsFree(contract, restoredItems);
     }
     recomputeLinkStatus(contract.getClientDriver());
     retireMergedPassengers(contract, restoredItems);
@@ -206,7 +206,7 @@ public class ContractService {
   @Transactional(propagation = Propagation.MANDATORY)
   public SignatureOutcome markSignedBySignature(ContractModel contract) {
     links.lockByToken(contract.getClientDriver().getToken());
-    if (!lockAndCheckSlots(items.findByContractIdIn(List.of(contract.getId())))) {
+    if (!lockAndCheckSlots(contract, items.findByContractIdIn(List.of(contract.getId())))) {
       return SignatureOutcome.SLOT_TAKEN;
     }
     changeStatus(contract, ContractStatus.SIGNED);
@@ -235,7 +235,7 @@ public class ContractService {
     }
     if (target == ContractStatus.SIGNED) {
       ensureDocumentReady(contract);
-      ensureSlotsFree(items.findByContractIdIn(List.of(contract.getId())));
+      ensureSlotsFree(contract, items.findByContractIdIn(List.of(contract.getId())));
     }
     contract.setStatus(target);
     writeKeepingOneActiveContract(() -> contracts.saveAndFlush(contract));
@@ -258,17 +258,19 @@ public class ContractService {
     documents.ensureReadyForSigning(contract.getId());
   }
 
-  void ensureSlotsFree(List<ContractItemModel> contractItems) {
-    if (!lockAndCheckSlots(contractItems)) {
+  void ensureSlotsFree(ContractModel contract, List<ContractItemModel> contractItems) {
+    if (!lockAndCheckSlots(contract, contractItems)) {
       throw ApiProblemException.conflict("contract.item.slot_conflict");
     }
   }
 
   // A signed contract reserves the slot, so two contracts of the same dependent can never both get
   // there by signing or restoring at once: the lock makes the second one see the first.
-  boolean lockAndCheckSlots(List<ContractItemModel> contractItems) {
+  boolean lockAndCheckSlots(ContractModel contract, List<ContractItemModel> contractItems) {
     dependents.lockByIdIn(contractItems.stream().map(item -> item.getDependentId()).toList());
-    return contractItems.stream().noneMatch(item -> collidesWithSignedContract(item));
+    return contractItems.stream()
+        .noneMatch(
+            item -> collidesWithSignedContract(item, contract.getStartsOn(), contract.getEndsOn()));
   }
 
   boolean inForce(ContractModel contract) {
@@ -375,18 +377,12 @@ public class ContractService {
     }
   }
 
-  void ensureNoSlotConflict(ContractItemModel item) {
-    if (collidesWithSignedContract(item)) {
-      throw ApiProblemException.conflict("contract.item.slot_conflict");
-    }
-  }
-
-  boolean collidesWithSignedContract(ContractItemModel item) {
+  boolean collidesWithSignedContract(ContractItemModel item, LocalDate from, LocalDate to) {
     Long ownScheduleId = item.getSchedule().getId();
     List<ScheduleSlotModel> taken =
         items
             .findSlotsByDependentIdAndContractStatusIn(
-                item.getDependentId(), ContractStatus.SIGNED_AND_NOT_ENDED)
+                item.getDependentId(), ContractStatus.SIGNED_AND_NOT_ENDED, from, to)
             .stream()
             .filter(slot -> !Objects.equals(slot.getSchedule().getId(), ownScheduleId))
             .toList();

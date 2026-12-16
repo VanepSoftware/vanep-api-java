@@ -3,7 +3,9 @@ package br.com.vanep.contract.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -98,14 +100,19 @@ class ContractGenerationServiceTest {
         .extracting(item -> item.getDependentId())
         .containsExactly(21L, 22L);
     verify(contractService).buildItem(link, lucas, SLOTS);
+    verify(contractService, times(2))
+        .collidesWithSignedContract(
+            any(), eq(LocalDate.of(2027, 2, 1)), eq(LocalDate.of(2027, 12, 15)));
     verify(contractService).ensureLinkCanBeContracted(link);
     verify(contractService).recomputeLinkStatus(link);
     verify(documents).createPending(contract, request());
   }
 
   @Test
-  void aSlotAlreadySignedForADependentRefusesTheAcceptance() {
-    when(contractService.collidesWithSignedContract(any())).thenReturn(true);
+  void aSlotAlreadySignedForADependentInAnOverlappingTermRefusesTheAcceptance() {
+    when(contractService.collidesWithSignedContract(
+            any(), eq(LocalDate.of(2027, 2, 1)), eq(LocalDate.of(2027, 12, 15))))
+        .thenReturn(true);
 
     assertThatThrownBy(() -> service.generate(request()))
         .isInstanceOfSatisfying(
@@ -113,6 +120,22 @@ class ContractGenerationServiceTest {
             error -> assertThat(error.getMessageKey()).isEqualTo("proposal.accept.slot_taken"));
     verify(contracts, never()).saveAndFlush(any());
     verify(documents, never()).createPending(any(), any());
+  }
+
+  @Test
+  void acceptingAProposalForNextYearPassesTheNewTermAndGeneratesTheContract() {
+    ContractGenerationRequestDTO nextYear =
+        request(LocalDate.of(2028, 2, 1), LocalDate.of(2028, 12, 15));
+    when(contractService.collidesWithSignedContract(
+            any(), eq(LocalDate.of(2027, 2, 1)), eq(LocalDate.of(2027, 12, 15))))
+        .thenReturn(true);
+
+    ContractModel generated = service.generate(nextYear);
+
+    assertThat(generated.getStartsOn()).isEqualTo(LocalDate.of(2028, 2, 1));
+    assertThat(generated.getEndsOn()).isEqualTo(LocalDate.of(2028, 12, 15));
+    verify(contracts).saveAndFlush(generated);
+    verify(documents).createPending(generated, nextYear);
   }
 
   @Test
@@ -124,11 +147,15 @@ class ContractGenerationServiceTest {
   }
 
   private ContractGenerationRequestDTO request() {
+    return request(LocalDate.of(2027, 2, 1), LocalDate.of(2027, 12, 15));
+  }
+
+  private ContractGenerationRequestDTO request(LocalDate startsOn, LocalDate endsOn) {
     Instant acceptedAt = Instant.parse("2027-01-10T15:20:00Z");
     return new ContractGenerationRequestDTO(
         "link",
-        LocalDate.of(2027, 2, 1),
-        LocalDate.of(2027, 12, 15),
+        startsOn,
+        endsOn,
         new BigDecimal("4200.00"),
         12,
         5,

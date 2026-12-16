@@ -30,6 +30,7 @@ import br.com.vanep.clientdriver.service.LinkStatusPolicy;
 import br.com.vanep.contract.dto.ContractResponseDTO;
 import br.com.vanep.contract.dto.ContractUpdateRequestDTO;
 import br.com.vanep.contract.enums.ContractStatus;
+import br.com.vanep.contract.enums.SignatureOutcome;
 import br.com.vanep.contract.mapper.ContractMapper;
 import br.com.vanep.contract.model.ContractItemModel;
 import br.com.vanep.contract.model.ContractModel;
@@ -121,7 +122,8 @@ class ContractServiceTest {
     when(links.updateStatusUnlessBlocked(anyLong(), anyString())).thenReturn(1);
     when(scheduleRepository.save(any())).thenAnswer(call -> call.getArgument(0));
     when(contracts.findActiveByClientDriverId(anyLong())).thenReturn(Optional.empty());
-    when(items.findSlotsByDependentIdAndContractStatusIn(anyLong(), any())).thenReturn(List.of());
+    when(items.findSlotsByDependentIdAndContractStatusIn(anyLong(), any(), any(), any()))
+        .thenReturn(List.of());
     when(items.findByContractIdIn(any())).thenReturn(List.of());
     when(schoolService.findAddressesBySchoolIds(any())).thenReturn(Map.of());
 
@@ -283,14 +285,16 @@ class ContractServiceTest {
     order.verify(dependents).lockByIdIn(List.of(11L));
     order
         .verify(items)
-        .findSlotsByDependentIdAndContractStatusIn(11L, ContractStatus.SIGNED_AND_NOT_ENDED);
+        .findSlotsByDependentIdAndContractStatusIn(
+            11L, ContractStatus.SIGNED_AND_NOT_ENDED, STARTS_ON, ENDS_ON);
   }
 
   @Test
   void signingIsRefusedWhenADependentAlreadyHasTheSlotInAnotherSignedContract() {
     ContractModel contract = contract(ContractStatus.AWAITING_SIGNATURES);
     when(items.findByContractIdIn(List.of(30L))).thenReturn(List.of(restoredItem(contract)));
-    when(items.findSlotsByDependentIdAndContractStatusIn(11L, ContractStatus.SIGNED_AND_NOT_ENDED))
+    when(items.findSlotsByDependentIdAndContractStatusIn(
+            11L, ContractStatus.SIGNED_AND_NOT_ENDED, STARTS_ON, ENDS_ON))
         .thenReturn(List.of(takenSlot(DayOfWeek.MONDAY, RouteLeg.OUTBOUND)));
 
     assertRefused(
@@ -305,12 +309,44 @@ class ContractServiceTest {
   void signingWithAnotherLegOfTheSameDayIsAccepted() {
     ContractModel contract = contract(ContractStatus.AWAITING_SIGNATURES);
     when(items.findByContractIdIn(List.of(30L))).thenReturn(List.of(restoredItem(contract)));
-    when(items.findSlotsByDependentIdAndContractStatusIn(11L, ContractStatus.SIGNED_AND_NOT_ENDED))
+    when(items.findSlotsByDependentIdAndContractStatusIn(
+            11L, ContractStatus.SIGNED_AND_NOT_ENDED, STARTS_ON, ENDS_ON))
         .thenReturn(List.of(takenSlot(DayOfWeek.MONDAY, RouteLeg.RETURN)));
     when(contracts.findStatusesByClientDriverId(3L)).thenReturn(List.of(ContractStatus.SIGNED));
 
     assertThat(service.update("contract", statusPatch(ContractStatus.SIGNED), false).status())
         .isEqualTo(ContractStatus.SIGNED);
+  }
+
+  @Test
+  void markSignedBySignatureChecksSlotsWithinTheContractsOwnTerm() {
+    ContractModel contract = contract(ContractStatus.AWAITING_SIGNATURES);
+    LocalDate nextStart = LocalDate.of(2028, 2, 1);
+    LocalDate nextEnd = LocalDate.of(2028, 12, 15);
+    contract.setStartsOn(nextStart);
+    contract.setEndsOn(nextEnd);
+    when(items.findByContractIdIn(List.of(30L))).thenReturn(List.of(restoredItem(contract)));
+    when(items.findSlotsByDependentIdAndContractStatusIn(
+            11L, ContractStatus.SIGNED_AND_NOT_ENDED, STARTS_ON, ENDS_ON))
+        .thenReturn(List.of(takenSlot(DayOfWeek.MONDAY, RouteLeg.OUTBOUND)));
+    when(contracts.findStatusesByClientDriverId(3L)).thenReturn(List.of(ContractStatus.SIGNED));
+
+    assertThat(service.markSignedBySignature(contract)).isEqualTo(SignatureOutcome.SIGNED);
+    verify(items, times(2))
+        .findSlotsByDependentIdAndContractStatusIn(
+            11L, ContractStatus.SIGNED_AND_NOT_ENDED, nextStart, nextEnd);
+  }
+
+  @Test
+  void markSignedBySignatureReturnsSlotTakenWhenAnOverlappingTermConflicts() {
+    ContractModel contract = contract(ContractStatus.AWAITING_SIGNATURES);
+    when(items.findByContractIdIn(List.of(30L))).thenReturn(List.of(restoredItem(contract)));
+    when(items.findSlotsByDependentIdAndContractStatusIn(
+            11L, ContractStatus.SIGNED_AND_NOT_ENDED, STARTS_ON, ENDS_ON))
+        .thenReturn(List.of(takenSlot(DayOfWeek.MONDAY, RouteLeg.OUTBOUND)));
+
+    assertThat(service.markSignedBySignature(contract)).isEqualTo(SignatureOutcome.SLOT_TAKEN);
+    assertThat(contract.getStatus()).isEqualTo(ContractStatus.AWAITING_SIGNATURES);
   }
 
   @Test
@@ -321,7 +357,8 @@ class ContractServiceTest {
     service.update("contract", statusPatch(ContractStatus.CANCELLED), false);
 
     verify(dependents, never()).lockByIdIn(any());
-    verify(items, never()).findSlotsByDependentIdAndContractStatusIn(anyLong(), any());
+    verify(items, never())
+        .findSlotsByDependentIdAndContractStatusIn(anyLong(), any(), any(), any());
   }
 
   @Test
@@ -569,7 +606,8 @@ class ContractServiceTest {
     ContractModel contract = contract(ContractStatus.SUSPENDED);
     ContractItemModel restored = restoredItem(contract);
     when(items.findByContractIdIn(List.of(30L))).thenReturn(List.of(restored));
-    when(items.findSlotsByDependentIdAndContractStatusIn(11L, ContractStatus.SIGNED_AND_NOT_ENDED))
+    when(items.findSlotsByDependentIdAndContractStatusIn(
+            11L, ContractStatus.SIGNED_AND_NOT_ENDED, STARTS_ON, ENDS_ON))
         .thenReturn(
             List.of(
                 takenSlot(DayOfWeek.MONDAY, RouteLeg.OUTBOUND, 40L),
@@ -590,7 +628,8 @@ class ContractServiceTest {
     order.verify(dependents).lockByIdIn(List.of(11L));
     order
         .verify(items)
-        .findSlotsByDependentIdAndContractStatusIn(11L, ContractStatus.SIGNED_AND_NOT_ENDED);
+        .findSlotsByDependentIdAndContractStatusIn(
+            11L, ContractStatus.SIGNED_AND_NOT_ENDED, STARTS_ON, ENDS_ON);
   }
 
   @Test
@@ -599,7 +638,8 @@ class ContractServiceTest {
     ContractModel contract = contract(ContractStatus.ACTIVE);
     ContractItemModel restored = restoredItem(contract);
     when(items.findByContractIdIn(List.of(30L))).thenReturn(List.of(restored));
-    when(items.findSlotsByDependentIdAndContractStatusIn(11L, ContractStatus.SIGNED_AND_NOT_ENDED))
+    when(items.findSlotsByDependentIdAndContractStatusIn(
+            11L, ContractStatus.SIGNED_AND_NOT_ENDED, STARTS_ON, ENDS_ON))
         .thenReturn(List.of(takenSlot(DayOfWeek.MONDAY, RouteLeg.OUTBOUND, 40L)));
     when(contracts.findStatusesByClientDriverId(3L)).thenReturn(List.of(ContractStatus.ACTIVE));
 
@@ -618,7 +658,8 @@ class ContractServiceTest {
 
     service.restore("contract", false);
 
-    verify(items, never()).findSlotsByDependentIdAndContractStatusIn(anyLong(), any());
+    verify(items, never())
+        .findSlotsByDependentIdAndContractStatusIn(anyLong(), any(), any(), any());
   }
 
   @Test
