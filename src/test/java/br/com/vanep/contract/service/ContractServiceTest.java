@@ -71,8 +71,10 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -432,6 +434,71 @@ class ContractServiceTest {
     assertThat(contract.getStatus()).isEqualTo(ContractStatus.SIGNED);
     verify(contracts, never()).saveAndFlush(any());
     verify(unlinkedPassengers, never()).retireMergedPassengers(anyLong(), any());
+  }
+
+  @Test
+  void activatingUsesSaoPauloTimezoneWhenCheckingStartDate() {
+    // 2027-02-01T01:00:00Z is still 2027-01-31 in America/Sao_Paulo.
+    Clock utcNextDayClock = Clock.fixed(Instant.parse("2027-02-01T01:00:00Z"), ZoneOffset.UTC);
+    ContractService saoPauloService =
+        new ContractService(
+            contracts,
+            items,
+            links,
+            dependents,
+            schools,
+            schoolService,
+            cities,
+            vehicles,
+            addresses,
+            new ScheduleService(scheduleRepository, new ScheduleSlotPolicy()),
+            new ContractTermsPolicy(),
+            new ContractTransitionPolicy(),
+            new LinkStatusPolicy(),
+            new ContractMapper(
+                new ScheduleMapper(),
+                new InstallmentMapper(),
+                new ContractDocumentMapper(new SignatureDeadlinePolicy(Duration.ofHours(48)))),
+            unlinkedPassengers,
+            documents,
+            adminQueries,
+            jobs,
+            utcNextDayClock);
+    ContractModel contract = contract(ContractStatus.SIGNED);
+    contract.setStartsOn(LocalDate.of(2027, 2, 1));
+
+    assertRefused(
+        () -> saoPauloService.update("contract", statusPatch(ContractStatus.ACTIVE), false),
+        "422",
+        "contract.activation.before_start");
+  }
+
+  @Test
+  void activatingAnAlreadyExpiredSignedContractDoesNotRetireMergedPassengers() {
+    ContractModel contract = contract(ContractStatus.SIGNED);
+    contract.setStartsOn(STARTS_ON.minusMonths(6));
+    contract.setEndsOn(STARTS_ON.minusDays(1));
+    when(items.findByContractIdIn(List.of(30L))).thenReturn(List.of(restoredItem(contract)));
+    when(contracts.findStatusesByClientDriverId(3L)).thenReturn(List.of(ContractStatus.ACTIVE));
+
+    service.update("contract", statusPatch(ContractStatus.ACTIVE), false);
+
+    verify(unlinkedPassengers, never()).retireMergedPassengers(anyLong(), any());
+  }
+
+  @Test
+  void statusUpdateLocksTheLinkBeforeLoadingTheContract() {
+    ContractModel contract = contract(ContractStatus.SUSPENDED);
+    when(contracts.findClientDriverTokenByToken("contract")).thenReturn(Optional.of("link"));
+    when(contracts.findStatusesByClientDriverId(3L)).thenReturn(List.of(ContractStatus.ACTIVE));
+
+    service.update("contract", statusPatch(ContractStatus.ACTIVE), false);
+
+    assertThat(contract.getStatus()).isEqualTo(ContractStatus.ACTIVE);
+    InOrder order = inOrder(contracts, links);
+    order.verify(contracts).findClientDriverTokenByToken("contract");
+    order.verify(links).lockByToken("link");
+    order.verify(contracts).findByToken("contract");
   }
 
   @Test

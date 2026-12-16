@@ -47,8 +47,11 @@ import java.time.LocalTime;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.event.ApplicationEvents;
@@ -58,6 +61,7 @@ import org.springframework.test.context.jdbc.Sql;
 @SpringBootTest
 @ActiveProfiles("test")
 @RecordApplicationEvents
+@ExtendWith(OutputCaptureExtension.class)
 @Sql(scripts = "/db/clean.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 class ContractTermServiceTest {
 
@@ -180,14 +184,37 @@ class ContractTermServiceTest {
         saveContract(
             thirdLink, ContractStatus.ACTIVE, today.minusMonths(6), today, lucas, DayOfWeek.MONDAY);
 
+    ClientDriverModel fourthLink =
+        createLink(
+            ana, createDriver("gustavo@vanep.com", "86288366757"), RelationshipStatus.ACTIVE);
+    DependentModel bia = createDependent(ana, "Bia Souza");
+    ContractModel suspendedLastDay =
+        saveContract(
+            fourthLink,
+            ContractStatus.SUSPENDED,
+            today.minusMonths(6),
+            today,
+            bia,
+            DayOfWeek.MONDAY);
+
+    // A link that also has a future SIGNED contract stays ACTIVE when the old contract ends.
+    saveContract(
+        secondLink,
+        ContractStatus.SIGNED,
+        today.plusDays(10),
+        today.plusMonths(6),
+        clara,
+        DayOfWeek.MONDAY);
+
     int ended = termService.endDue(today, 50);
 
     assertThat(ended).isEqualTo(2);
     assertThat(statusOf(endedActive.getToken())).isEqualTo(ContractStatus.ENDED);
     assertThat(statusOf(endedSuspended.getToken())).isEqualTo(ContractStatus.ENDED);
     assertThat(statusOf(lastDay.getToken())).isEqualTo(ContractStatus.ACTIVE);
+    assertThat(statusOf(suspendedLastDay.getToken())).isEqualTo(ContractStatus.SUSPENDED);
     assertThat(linkStatusOf(link.getId())).isEqualTo(RelationshipStatus.INACTIVE);
-    assertThat(linkStatusOf(secondLink.getId())).isEqualTo(RelationshipStatus.INACTIVE);
+    assertThat(linkStatusOf(secondLink.getId())).isEqualTo(RelationshipStatus.ACTIVE);
     assertThat(linkStatusOf(thirdLink.getId())).isEqualTo(RelationshipStatus.ACTIVE);
   }
 
@@ -216,7 +243,8 @@ class ContractTermServiceTest {
   }
 
   @Test
-  void aFailingContractStaysSignedAndDoesNotStopOtherDueContractsFromActivating() {
+  void aFailingContractLogsWarnStaysSignedAndDoesNotStopOtherDueContractsFromActivating(
+      CapturedOutput output) {
     // Link already has an ACTIVE contract that has not ended yet -> second SIGNED contract on the
     // same link fails with contract.active_conflict.
     saveContract(
@@ -242,8 +270,40 @@ class ContractTermServiceTest {
     assertThat(activated).isEqualTo(1);
     assertThat(statusOf(blocked.getToken())).isEqualTo(ContractStatus.SIGNED);
     assertThat(statusOf(healthy.getToken())).isEqualTo(ContractStatus.ACTIVE);
+    assertThat(output).contains("WARN", blocked.getToken(), "failed to activate");
     assertThat(applicationEvents.stream(ContractTermEvent.Started.class).toList())
         .containsExactly(new ContractTermEvent.Started(healthy.getToken()));
+  }
+
+  @Test
+  void respectsTheBatchLimitAndCanAdvanceOnAnExplicitDate() {
+    LocalDate nextMonth = today.plusMonths(1);
+    ContractModel first =
+        saveContract(
+            link,
+            ContractStatus.SIGNED,
+            nextMonth,
+            nextMonth.plusMonths(6),
+            pedro,
+            DayOfWeek.MONDAY);
+    ClientDriverModel secondLink =
+        createLink(ana, createDriver("diego@vanep.com", "39053344705"), RelationshipStatus.ACTIVE);
+    DependentModel clara = createDependent(ana, "Clara Souza");
+    ContractModel second =
+        saveContract(
+            secondLink,
+            ContractStatus.SIGNED,
+            nextMonth,
+            nextMonth.plusMonths(6),
+            clara,
+            DayOfWeek.MONDAY);
+
+    assertThat(termService.activateDue(nextMonth, 1)).isEqualTo(1);
+    assertThat(statusOf(first.getToken())).isEqualTo(ContractStatus.ACTIVE);
+    assertThat(statusOf(second.getToken())).isEqualTo(ContractStatus.SIGNED);
+
+    assertThat(termService.activateDue(nextMonth, 1)).isEqualTo(1);
+    assertThat(statusOf(second.getToken())).isEqualTo(ContractStatus.ACTIVE);
   }
 
   private ContractModel saveContract(
