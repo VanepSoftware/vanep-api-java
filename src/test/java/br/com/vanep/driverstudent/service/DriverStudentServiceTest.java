@@ -21,7 +21,10 @@ import br.com.vanep.unlinkedpassenger.repository.UnlinkedPassengerRepository;
 import br.com.vanep.unlinkedpassenger.service.UnlinkedPassengerFamilyService;
 import br.com.vanep.vehicle.repository.VehicleRepository;
 import br.com.vanep.vehicle.service.OwnVehicleService;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,6 +46,10 @@ class DriverStudentServiceTest {
   @Mock private UnlinkedPassengerFamilyService families;
   @Mock private ScheduleRepository schedules;
   @Mock private VehicleRepository vehicles;
+
+  private static final Clock FIXED_CLOCK =
+      Clock.fixed(Instant.parse("2026-12-20T15:00:00Z"), ZoneOffset.UTC);
+  private static final LocalDate TODAY = LocalDate.of(2026, 12, 20);
 
   private DriverStudentService service;
   private DriverModel driver;
@@ -66,7 +73,8 @@ class DriverStudentServiceTest {
             schedules,
             new ScheduleMapper(),
             new FamilyStatusPolicy(),
-            vehicles);
+            vehicles,
+            FIXED_CLOCK);
   }
 
   @Test
@@ -106,26 +114,51 @@ class DriverStudentServiceTest {
             tuple("Ana", null, null),
             tuple("Bia", null, startsOn),
             tuple("Lucas", "van-a", startsOn));
-    verify(contractItems).findStudentsOfDriver(eq(7L), eq(501L), any());
+    verify(contractItems).findStudentsOfDriver(eq(7L), eq(501L), eq(TODAY));
+    verify(passengers).findStudentsOfDriver(eq(7L), eq(501L), eq(TODAY));
   }
 
   @Test
-  void contractsWithoutAVanLookNoVanUp() {
+  void ordersSameNameStudentsDeterministicallyByStartsOnThenToken() {
+    LocalDate currentTerm = LocalDate.of(2026, 2, 1);
+    LocalDate renewalTerm = LocalDate.of(2027, 2, 1);
     when(contractItems.findStudentsOfDriver(any(), any(), any()))
         .thenReturn(
             List.of(
                 new ContractStudentRowDTO(
-                    "item-2",
-                    "Bia",
-                    "bia",
-                    "school",
-                    "Escola",
-                    2L,
-                    null,
-                    LocalDate.of(2027, 2, 1))));
+                    "item-b", "Lucas", "lucas", "school", "Escola", 1L, null, renewalTerm),
+                new ContractStudentRowDTO(
+                    "item-a", "Lucas", "lucas", "school", "Escola", 2L, null, renewalTerm),
+                new ContractStudentRowDTO(
+                    "item-current", "Lucas", "lucas", "school", "Escola", 3L, null, currentTerm)));
 
-    service.findMyStudents("driver-uid", null);
+    List<DriverStudentResponseDTO> students = service.findMyStudents("driver-uid", null);
 
+    assertThat(students)
+        .extracting(student -> student.token(), student -> student.startsOn())
+        .containsExactly(
+            tuple("item-current", currentTerm),
+            tuple("item-a", renewalTerm),
+            tuple("item-b", renewalTerm));
+  }
+
+  @Test
+  void contractsWithoutAVanLookNoVanUp() {
+    LocalDate startsOn = LocalDate.of(2027, 2, 1);
+    when(contractItems.findStudentsOfDriver(any(), any(), any()))
+        .thenReturn(
+            List.of(
+                new ContractStudentRowDTO(
+                    "item-2", "Bia", "bia", "school", "Escola", 2L, null, startsOn)));
+
+    List<DriverStudentResponseDTO> students = service.findMyStudents("driver-uid", null);
+
+    assertThat(students)
+        .extracting(
+            student -> student.token(),
+            student -> student.vehicleToken(),
+            student -> student.startsOn())
+        .containsExactly(tuple("item-2", null, startsOn));
     verify(vehicles, never()).findTokensByIdIn(any());
   }
 
