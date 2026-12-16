@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import br.com.vanep.client.model.ClientModel;
@@ -65,6 +66,7 @@ class NotificationEventListenerTest {
   @Mock private ContractDocumentRepository contractDocuments;
   @Mock private ContractNoticeService contractNotices;
 
+  private ResourceBundleMessageSource messages;
   private NotificationEventListener listener;
   private UserModel maria;
   private UserModel carlos;
@@ -73,24 +75,11 @@ class NotificationEventListenerTest {
 
   @BeforeEach
   void setUp() {
-    ResourceBundleMessageSource messages = new ResourceBundleMessageSource();
+    messages = new ResourceBundleMessageSource();
     messages.setBasename("messages");
     messages.setDefaultEncoding("UTF-8");
     messages.setFallbackToSystemLocale(false);
-    listener =
-        new NotificationEventListener(
-            notifications,
-            users,
-            conversations,
-            drivers,
-            serviceRequests,
-            contracts,
-            contractItems,
-            contractDocuments,
-            contractNotices,
-            messages,
-            new Deeplinks("https://www.vanep.com.br"),
-            LocalTime.of(6, 0));
+    listener = listenerAt(LocalTime.of(6, 0));
 
     maria = user(1L, "maria-uid", "Maria");
     carlos = user(2L, "carlos-uid", "Carlos");
@@ -98,6 +87,22 @@ class NotificationEventListenerTest {
     mariaClient.setUser(maria);
     carlosDriver = new DriverModel();
     carlosDriver.setUser(carlos);
+  }
+
+  private NotificationEventListener listenerAt(LocalTime startNoticeTime) {
+    return new NotificationEventListener(
+        notifications,
+        users,
+        conversations,
+        drivers,
+        serviceRequests,
+        contracts,
+        contractItems,
+        contractDocuments,
+        contractNotices,
+        messages,
+        new Deeplinks("https://www.vanep.com.br"),
+        startNoticeTime);
   }
 
   @Test
@@ -349,25 +354,52 @@ class NotificationEventListenerTest {
     listener.notifyServiceRequestWithdrawn(
         new ServiceRequestEvent.RetiredForCompetingContract("req-1", "carlos-uid"));
 
-    verify(notifications, never()).notifyUser(anyLong(), any(), any(), any(), any());
+    verifyNoInteractions(notifications);
+  }
+
+  @Test
+  void aStartedContractFormatsOneTwoAndThreeDependentsAndUsesConfiguredNoticeTime() {
+    ContractModel single = startedContract(98L, "contract-1");
+    when(contracts.findByToken("contract-1")).thenReturn(Optional.of(single));
+    when(contractItems.findDependentNamesByContractIdIn(List.of(98L)))
+        .thenReturn(
+            List.of(
+                new ContractDependentNameDTO(98L, (String) null),
+                new ContractDependentNameDTO(98L, "   "),
+                new ContractDependentNameDTO(98L, "Lucas Costa")));
+
+    listenerAt(LocalTime.of(7, 30))
+        .notifyContractStarted(new ContractTermEvent.Started("contract-1"));
+
+    Instant expectedSevenThirty = Instant.parse("2027-02-01T10:30:00Z");
+    verify(notifications)
+        .notifyUser(
+            1L,
+            NotificationType.CONTRACT_STARTED,
+            "Início do transporte",
+            "O transporte de Lucas com Carlos tem início hoje.",
+            contractData(),
+            expectedSevenThirty);
+    verify(notifications)
+        .notifyUser(
+            2L,
+            NotificationType.CONTRACT_STARTED,
+            "Início do transporte",
+            "O transporte de Lucas (Maria) tem início hoje.",
+            contractData(),
+            expectedSevenThirty);
   }
 
   @Test
   void aStartedContractNotifiesBothPartiesWithFirstNamesAndSixAmSaoPauloPush() {
-    ClientDriverModel link = new ClientDriverModel();
-    link.setClient(mariaClient);
-    link.setDriver(carlosDriver);
-    ContractModel contract = new ContractModel();
-    contract.setId(99L);
-    contract.setToken("contract-1");
-    contract.setStartsOn(LocalDate.of(2027, 2, 1));
-    contract.setClientDriver(link);
+    ContractModel contract = startedContract(99L, "contract-1");
     when(contracts.findByToken("contract-1")).thenReturn(Optional.of(contract));
     when(contractItems.findDependentNamesByContractIdIn(List.of(99L)))
         .thenReturn(
             List.of(
                 new ContractDependentNameDTO(99L, "Lucas Costa"),
-                new ContractDependentNameDTO(99L, "Ana Clara Costa")));
+                new ContractDependentNameDTO(99L, "Ana Clara Costa"),
+                new ContractDependentNameDTO(99L, "Pedro Henrique Costa")));
 
     listener.notifyContractStarted(new ContractTermEvent.Started("contract-1"));
 
@@ -377,7 +409,7 @@ class NotificationEventListenerTest {
             1L,
             NotificationType.CONTRACT_STARTED,
             "Início do transporte",
-            "O transporte de Lucas e Ana com Carlos tem início hoje.",
+            "O transporte de Lucas, Ana e Pedro com Carlos tem início hoje.",
             contractData(),
             expectedPushAt);
     verify(notifications)
@@ -385,29 +417,51 @@ class NotificationEventListenerTest {
             2L,
             NotificationType.CONTRACT_STARTED,
             "Início do transporte",
-            "O transporte de Lucas e Ana (Maria) tem início hoje.",
+            "O transporte de Lucas, Ana e Pedro (Maria) tem início hoje.",
             contractData(),
             expectedPushAt);
   }
 
   @Test
-  void aStartedContractThatVanishedOrHasNoItemsNotifiesNoOne() {
+  void aStartedContractThatVanishedHasNoValidNamesOrFailsFormattingNotifiesNoOne() {
     when(contracts.findByToken("missing")).thenReturn(Optional.empty());
     listener.notifyContractStarted(new ContractTermEvent.Started("missing"));
 
+    ContractModel emptyContract = startedContract(100L, "empty");
+    when(contracts.findByToken("empty")).thenReturn(Optional.of(emptyContract));
+    when(contractItems.findDependentNamesByContractIdIn(List.of(100L)))
+        .thenReturn(
+            List.of(
+                new ContractDependentNameDTO(100L, (String) null),
+                new ContractDependentNameDTO(100L, "   ")));
+    listener.notifyContractStarted(new ContractTermEvent.Started("empty"));
+
+    ContractModel broken = startedContract(101L, "broken");
+    broken.setStartsOn(null);
+    when(contracts.findByToken("broken")).thenReturn(Optional.of(broken));
+    when(contractItems.findDependentNamesByContractIdIn(List.of(101L)))
+        .thenReturn(List.of(new ContractDependentNameDTO(101L, "Lucas Costa")));
+    listener.notifyContractStarted(new ContractTermEvent.Started("broken"));
+
+    ServiceRequestModel brokenRequest = new ServiceRequestModel();
+    brokenRequest.setToken("broken-req");
+    when(serviceRequests.findByToken("broken-req")).thenReturn(Optional.of(brokenRequest));
+    listener.notifyServiceRequestWithdrawn(
+        new ServiceRequestEvent.RetiredForCompetingContract("broken-req", "carlos-uid"));
+
+    verifyNoInteractions(notifications);
+  }
+
+  private ContractModel startedContract(Long id, String token) {
     ClientDriverModel link = new ClientDriverModel();
     link.setClient(mariaClient);
     link.setDriver(carlosDriver);
-    ContractModel emptyContract = new ContractModel();
-    emptyContract.setId(100L);
-    emptyContract.setToken("empty");
-    emptyContract.setStartsOn(LocalDate.of(2027, 2, 1));
-    emptyContract.setClientDriver(link);
-    when(contracts.findByToken("empty")).thenReturn(Optional.of(emptyContract));
-    when(contractItems.findDependentNamesByContractIdIn(List.of(100L))).thenReturn(List.of());
-    listener.notifyContractStarted(new ContractTermEvent.Started("empty"));
-
-    verify(notifications, never()).notifyUser(anyLong(), any(), any(), any(), any(), any());
+    ContractModel contract = new ContractModel();
+    contract.setId(id);
+    contract.setToken(token);
+    contract.setStartsOn(LocalDate.of(2027, 2, 1));
+    contract.setClientDriver(link);
+    return contract;
   }
 
   private static Map<String, String> chatData(String counterpartName) {

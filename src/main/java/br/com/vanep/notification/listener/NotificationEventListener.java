@@ -2,6 +2,7 @@ package br.com.vanep.notification.listener;
 
 import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contract.event.ContractTermEvent;
+import br.com.vanep.contract.model.ContractModel;
 import br.com.vanep.contract.repository.ContractItemRepository;
 import br.com.vanep.contract.repository.ContractRepository;
 import br.com.vanep.contractdocument.event.ContractDocumentEvent;
@@ -18,6 +19,7 @@ import br.com.vanep.notification.enums.NotificationType;
 import br.com.vanep.notification.service.NotificationService;
 import br.com.vanep.proposal.event.ProposalEvent;
 import br.com.vanep.servicerequest.event.ServiceRequestEvent;
+import br.com.vanep.servicerequest.model.ServiceRequestModel;
 import br.com.vanep.servicerequest.repository.ServiceRequestRepository;
 import br.com.vanep.shared.deeplink.Deeplinks;
 import br.com.vanep.shared.text.PersonNames;
@@ -150,13 +152,32 @@ public class NotificationEventListener {
     serviceRequests
         .findByToken(event.requestToken())
         .ifPresentOrElse(
-            request ->
-                sendWithBodyArgs(
-                    request.getClientDriver().getDriver().getUser(),
-                    NotificationType.SERVICE_REQUEST_WITHDRAWN,
-                    serviceRequestData(event.requestToken()),
-                    request.getClientDriver().getClient().getUser().getName()),
+            request -> sendServiceRequestWithdrawn(event.requestToken(), request),
             () -> logSkipped("service request", event.requestToken()));
+  }
+
+  void sendServiceRequestWithdrawn(String requestToken, ServiceRequestModel request) {
+    UserModel driver;
+    String title;
+    String body;
+    Map<String, String> data;
+    try {
+      driver = request.getClientDriver().getDriver().getUser();
+      String clientName = request.getClientDriver().getClient().getUser().getName();
+      title =
+          messages.getMessage(NotificationType.SERVICE_REQUEST_WITHDRAWN.titleKey(), null, PT_BR);
+      body =
+          messages.getMessage(
+              NotificationType.SERVICE_REQUEST_WITHDRAWN.bodyKey(),
+              new Object[] {clientName},
+              PT_BR);
+      data = serviceRequestData(requestToken);
+    } catch (RuntimeException failure) {
+      log.error("Could not format service request withdrawn notice for {}.", requestToken, failure);
+      return;
+    }
+    notifications.notifyUser(
+        driver.getId(), NotificationType.SERVICE_REQUEST_WITHDRAWN, title, body, data);
   }
 
   @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
@@ -164,51 +185,53 @@ public class NotificationEventListener {
     contracts
         .findByToken(event.contractToken())
         .ifPresentOrElse(
-            contract -> {
-              List<String> students =
-                  contractItems.findDependentNamesByContractIdIn(List.of(contract.getId())).stream()
-                      .map(row -> row.name())
-                      .filter(name -> name != null && !name.isBlank())
-                      .map(PersonNames::findFirstName)
-                      .toList();
-              if (students.isEmpty()) {
-                logSkipped("contract items", event.contractToken());
-                return;
-              }
-              String studentNames = PersonNames.join(students);
-              UserModel client = contract.getClientDriver().getClient().getUser();
-              UserModel driver = contract.getClientDriver().getDriver().getUser();
-              String title =
-                  messages.getMessage(NotificationType.CONTRACT_STARTED.titleKey(), null, PT_BR);
-              Map<String, String> data = contractData(event.contractToken());
-              Instant pushAt =
-                  contract
-                      .getStartsOn()
-                      .atTime(startNoticeTime)
-                      .atZone(TripService.SERVICE_ZONE)
-                      .toInstant();
-              notifications.notifyUser(
-                  client.getId(),
-                  NotificationType.CONTRACT_STARTED,
-                  title,
-                  messages.getMessage(
-                      CONTRACT_STARTED_CLIENT_BODY,
-                      new Object[] {studentNames, driver.getName()},
-                      PT_BR),
-                  data,
-                  pushAt);
-              notifications.notifyUser(
-                  driver.getId(),
-                  NotificationType.CONTRACT_STARTED,
-                  title,
-                  messages.getMessage(
-                      CONTRACT_STARTED_DRIVER_BODY,
-                      new Object[] {studentNames, client.getName()},
-                      PT_BR),
-                  data,
-                  pushAt);
-            },
-            () -> logSkipped("contract", event.contractToken()));
+            this::sendContractStarted, () -> logSkipped("contract", event.contractToken()));
+  }
+
+  void sendContractStarted(ContractModel contract) {
+    UserModel client;
+    UserModel driver;
+    String title;
+    String clientBody;
+    String driverBody;
+    Map<String, String> data;
+    Instant pushAt;
+    try {
+      List<String> students =
+          contractItems.findDependentNamesByContractIdIn(List.of(contract.getId())).stream()
+              .map(row -> row.name())
+              .filter(name -> name != null && !name.isBlank())
+              .map(PersonNames::findFirstName)
+              .toList();
+      if (students.isEmpty()) {
+        logSkipped("contract items", contract.getToken());
+        return;
+      }
+      String studentNames = PersonNames.join(students);
+      client = contract.getClientDriver().getClient().getUser();
+      driver = contract.getClientDriver().getDriver().getUser();
+      title = messages.getMessage(NotificationType.CONTRACT_STARTED.titleKey(), null, PT_BR);
+      clientBody =
+          messages.getMessage(
+              CONTRACT_STARTED_CLIENT_BODY, new Object[] {studentNames, driver.getName()}, PT_BR);
+      driverBody =
+          messages.getMessage(
+              CONTRACT_STARTED_DRIVER_BODY, new Object[] {studentNames, client.getName()}, PT_BR);
+      data = contractData(contract.getToken());
+      pushAt =
+          contract
+              .getStartsOn()
+              .atTime(startNoticeTime)
+              .atZone(TripService.SERVICE_ZONE)
+              .toInstant();
+    } catch (RuntimeException failure) {
+      log.error("Could not format contract started notice for {}.", contract.getToken(), failure);
+      return;
+    }
+    notifications.notifyUser(
+        client.getId(), NotificationType.CONTRACT_STARTED, title, clientBody, data, pushAt);
+    notifications.notifyUser(
+        driver.getId(), NotificationType.CONTRACT_STARTED, title, driverBody, data, pushAt);
   }
 
   // Only notify when printing took longer than usual or recovered from a failure: in the normal
