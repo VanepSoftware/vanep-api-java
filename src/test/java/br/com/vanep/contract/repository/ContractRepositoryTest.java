@@ -716,7 +716,16 @@ class ContractRepositoryTest {
     signedUpcoming.setVehicleId(vanB);
     contracts.save(signedUpcoming);
 
-    // Excluded: SIGNED already past endsOn, CANCELLED, AWAITING_SIGNATURES, ENDED, SUSPENDED.
+    // Included: SIGNED with endsOn == today and startsOn <= today (waiting for sweep), no van.
+    DependentModel endsTodayDep = createDependent(secondLink.getClient(), "EndsToday");
+    ContractModel signedEndsToday =
+        newContract(secondLink, ContractStatus.SIGNED, newItem(endsTodayDep, RouteLeg.OUTBOUND));
+    signedEndsToday.setStartsOn(today.minusDays(1));
+    signedEndsToday.setEndsOn(today);
+    contracts.save(signedEndsToday);
+
+    // Excluded: SIGNED already past endsOn, soft-deleted SIGNED, CANCELLED, AWAITING_SIGNATURES,
+    // ENDED, and SUSPENDED.
     DependentModel expiredSignedDep = createDependent(secondLink.getClient(), "ExpiredSigned");
     ContractModel expiredSigned =
         newContract(
@@ -724,6 +733,14 @@ class ContractRepositoryTest {
     expiredSigned.setStartsOn(today.minusMonths(6));
     expiredSigned.setEndsOn(today.minusDays(1));
     contracts.save(expiredSigned);
+
+    DependentModel deletedSignedDep = createDependent(secondLink.getClient(), "DeletedSigned");
+    ContractModel deletedSigned =
+        newContract(
+            secondLink, ContractStatus.SIGNED, newItem(deletedSignedDep, RouteLeg.OUTBOUND));
+    deletedSigned.setStartsOn(feb2027);
+    deletedSigned.setEndsOn(LocalDate.of(2027, 12, 15));
+    contracts.delete(contracts.save(deletedSigned));
 
     DependentModel cancelledDep = createDependent(secondLink.getClient(), "Cancelled");
     ContractModel cancelled =
@@ -742,14 +759,30 @@ class ContractRepositoryTest {
     awaiting.setEndsOn(LocalDate.of(2027, 12, 15));
     contracts.save(awaiting);
 
+    DependentModel endedDep = createDependent(secondLink.getClient(), "Ended");
+    ContractModel ended =
+        newContract(secondLink, ContractStatus.ENDED, newItem(endedDep, RouteLeg.OUTBOUND));
+    ended.setStartsOn(today.minusMonths(2));
+    ended.setEndsOn(today.plusMonths(2));
+    contracts.save(ended);
+
+    DependentModel suspendedDep = createDependent(secondLink.getClient(), "Suspended");
+    ContractModel suspended =
+        newContract(secondLink, ContractStatus.SUSPENDED, newItem(suspendedDep, RouteLeg.OUTBOUND));
+    suspended.setStartsOn(today.minusMonths(2));
+    suspended.setEndsOn(today.plusMonths(2));
+    contracts.save(suspended);
+
     assertThat(items.findStudentsOfDriver(driverId(), null, today))
         .extracting(row -> row.dependentName(), row -> row.startsOn(), row -> row.vehicleId())
         .containsExactlyInAnyOrder(
-            tuple("Lucas", today.minusMonths(2), vanA), tuple("Pedro", feb2027, vanB));
+            tuple("Lucas", today.minusMonths(2), vanA),
+            tuple("Pedro", feb2027, vanB),
+            tuple("EndsToday", today.minusDays(1), null));
 
     assertThat(items.findStudentsOfDriver(driverId(), vanB, today))
         .extracting(row -> row.dependentName(), row -> row.startsOn())
-        .containsExactly(tuple("Pedro", feb2027));
+        .containsExactlyInAnyOrder(tuple("Pedro", feb2027), tuple("EndsToday", today.minusDays(1)));
   }
 
   @Test
