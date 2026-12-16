@@ -1,5 +1,6 @@
 package br.com.vanep.competingnegotiation.service;
 
+import br.com.vanep.clientdriver.repository.ClientDriverRepository;
 import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contract.model.ContractItemModel;
 import br.com.vanep.contract.model.ContractModel;
@@ -34,6 +35,7 @@ public class CompetingNegotiationService {
   private final ContractRepository contracts;
   private final ContractItemRepository contractItems;
   private final ContractDocumentRepository documents;
+  private final ClientDriverRepository links;
   private final ServiceRequestRepository requests;
   private final ServiceRequestService serviceRequestService;
   private final ContractCancellationService cancellations;
@@ -46,6 +48,7 @@ public class CompetingNegotiationService {
       ContractRepository contracts,
       ContractItemRepository contractItems,
       ContractDocumentRepository documents,
+      ClientDriverRepository links,
       ServiceRequestRepository requests,
       ServiceRequestService serviceRequestService,
       ContractCancellationService cancellations,
@@ -55,6 +58,7 @@ public class CompetingNegotiationService {
     this.contracts = contracts;
     this.contractItems = contractItems;
     this.documents = documents;
+    this.links = links;
     this.requests = requests;
     this.serviceRequestService = serviceRequestService;
     this.cancellations = cancellations;
@@ -113,7 +117,11 @@ public class CompetingNegotiationService {
 
     List<ContractModel> candidateContracts =
         contracts.findCompetingAwaitingSignatureContracts(
-            signed.getId(), signed.getStartsOn(), signed.getEndsOn(), dependentIds);
+            signed.getId(),
+            signed.getClientDriver().getId(),
+            signed.getStartsOn(),
+            signed.getEndsOn(),
+            dependentIds);
     List<String> competingContractTokens =
         policy.findCompetingContracts(signed, signedItems, candidateContracts).stream()
             .map(contract -> contract.getToken())
@@ -135,9 +143,17 @@ public class CompetingNegotiationService {
       }
       return;
     }
+    // Legacy contract without a document: lock the link before reading the contract so a
+    // concurrent signing on the same link finishes first and we read fresh post-lock status.
     contracts
-        .findByToken(competingContractToken)
-        .filter(contract -> contract.getStatus() == ContractStatus.AWAITING_SIGNATURES)
-        .ifPresent(contract -> contractService.cancelBySignature(contract));
+        .findClientDriverTokenByToken(competingContractToken)
+        .ifPresent(
+            linkToken -> {
+              links.lockByToken(linkToken);
+              contracts
+                  .findByToken(competingContractToken)
+                  .filter(contract -> contract.getStatus() == ContractStatus.AWAITING_SIGNATURES)
+                  .ifPresent(contract -> contractService.cancelBySignature(contract));
+            });
   }
 }

@@ -724,6 +724,31 @@ class ContractServiceTest {
   }
 
   @Test
+  void restoringASignedContractEnqueuesCompetingRetirementWhileSuspendedDoesNot() {
+    when(contracts.existsDeletedByToken("signed-c")).thenReturn(true);
+    ContractModel signed = contract(ContractStatus.SIGNED, "signed-c", 31L);
+    when(items.findByContractIdIn(List.of(31L))).thenReturn(List.of(restoredItem(signed)));
+
+    service.restore("signed-c", false);
+
+    verify(jobs)
+        .enqueue(
+            JobType.RETIRE_COMPETING_NEGOTIATIONS,
+            new RetireCompetingNegotiationsJobHandler.Payload("signed-c"));
+
+    when(contracts.existsDeletedByToken("suspended-c")).thenReturn(true);
+    ContractModel suspended = contract(ContractStatus.SUSPENDED, "suspended-c", 32L);
+    when(items.findByContractIdIn(List.of(32L))).thenReturn(List.of(restoredItem(suspended)));
+
+    service.restore("suspended-c", false);
+
+    verify(jobs, never())
+        .enqueue(
+            JobType.RETIRE_COMPETING_NEGOTIATIONS,
+            new RetireCompetingNegotiationsJobHandler.Payload("suspended-c"));
+  }
+
+  @Test
   void restoringOverAnotherActiveContractOfTheLinkIsRefused() {
     when(contracts.existsDeletedByToken("contract")).thenReturn(true);
     when(contracts.existsActiveConflictForRestore("contract")).thenReturn(true);

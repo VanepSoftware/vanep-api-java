@@ -1200,6 +1200,24 @@ class ServiceRequestServiceTest {
   }
 
   @Test
+  void withdrawingAnOpenRequestForACompetingContractPublishesEventWithoutClosingAnyProposal() {
+    when(requests.updateStatusWithWithdrawalReason(
+            100L,
+            ServiceRequestStatus.OPEN_STATUSES,
+            ServiceRequestStatus.WITHDRAWN,
+            ServiceRequestWithdrawalReason.CONTRACTED_ELSEWHERE))
+        .thenReturn(1);
+    when(proposals.findByClientDriverIdAndStatus(40L, ProposalStatus.SENT))
+        .thenReturn(Optional.empty());
+
+    assertThat(service.withdrawForCompetingContract(100L, "request", 40L, CARLOS_UID)).isTrue();
+
+    verify(proposals, never()).updateStatus(any(), any(), any());
+    verify(events)
+        .publishEvent(new ServiceRequestEvent.RetiredForCompetingContract("request", CARLOS_UID));
+  }
+
+  @Test
   void withdrawingForACompetingContractIsIdempotentWhenAlreadyClosed() {
     when(requests.updateStatusWithWithdrawalReason(
             100L,

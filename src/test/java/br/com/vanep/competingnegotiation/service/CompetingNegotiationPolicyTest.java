@@ -109,6 +109,22 @@ class CompetingNegotiationPolicyTest {
             contractItem(21L, DayOfWeek.MONDAY, RouteLeg.OUTBOUND));
     ContractModel otherLeg =
         contract(5L, 23L, START, END, contractItem(21L, DayOfWeek.MONDAY, RouteLeg.RETURN));
+    ContractModel touchingStart =
+        contract(
+            6L,
+            24L,
+            LocalDate.of(2026, 6, 1),
+            START,
+            contractItem(21L, DayOfWeek.MONDAY, RouteLeg.OUTBOUND));
+    ContractModel previousYear =
+        contract(
+            7L,
+            25L,
+            LocalDate.of(2026, 2, 1),
+            START.minusDays(1),
+            contractItem(21L, DayOfWeek.MONDAY, RouteLeg.OUTBOUND));
+    ContractModel sameLinkContract =
+        contract(8L, 10L, START, END, contractItem(21L, DayOfWeek.MONDAY, RouteLeg.OUTBOUND));
     ContractModel sameContract =
         contract(1L, 10L, START, END, contractItem(21L, DayOfWeek.MONDAY, RouteLeg.OUTBOUND));
 
@@ -116,9 +132,19 @@ class CompetingNegotiationPolicyTest {
         policy.findCompetingContracts(
             signed,
             signed.getItems(),
-            List.of(overlapping, touchingEnd, nextYear, otherLeg, sameContract));
+            List.of(
+                overlapping,
+                touchingEnd,
+                touchingStart,
+                previousYear,
+                nextYear,
+                otherLeg,
+                sameLinkContract,
+                sameContract));
 
-    assertThat(competing).containsExactly(overlapping, touchingEnd);
+    assertThat(competing).containsExactly(overlapping, touchingEnd, touchingStart);
+    assertThat(policy.findCompetingRequests(signed, List.of(), List.of())).isEmpty();
+    assertThat(policy.findCompetingContracts(signed, List.of(), List.of(overlapping))).isEmpty();
   }
 
   private ContractModel contract(
