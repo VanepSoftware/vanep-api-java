@@ -323,6 +323,31 @@ class ContractRepositoryTest {
     ended.setEndsOn(LocalDate.of(2027, 12, 15));
     contracts.save(ended);
 
+    ContractModel cancelled =
+        newContract(link, ContractStatus.CANCELLED, newItem(ana, RouteLeg.OUTBOUND));
+    cancelled.setStartsOn(LocalDate.of(2027, 2, 1));
+    cancelled.setEndsOn(LocalDate.of(2027, 12, 15));
+    contracts.save(cancelled);
+
+    ContractModel terminated =
+        newContract(link, ContractStatus.TERMINATED, newItem(ana, RouteLeg.OUTBOUND));
+    terminated.setStartsOn(LocalDate.of(2027, 2, 1));
+    terminated.setEndsOn(LocalDate.of(2027, 12, 15));
+    contracts.save(terminated);
+
+    ContractModel superseded =
+        newContract(link, ContractStatus.SUPERSEDED, newItem(ana, RouteLeg.OUTBOUND));
+    superseded.setStartsOn(LocalDate.of(2027, 2, 1));
+    superseded.setEndsOn(LocalDate.of(2027, 12, 15));
+    contracts.save(superseded);
+
+    ContractModel softDeleted =
+        newContract(secondLink, ContractStatus.ACTIVE, newItem(lucas, RouteLeg.RETURN));
+    softDeleted.setStartsOn(LocalDate.of(2027, 2, 1));
+    softDeleted.setEndsOn(LocalDate.of(2027, 12, 15));
+    softDeleted = contracts.save(softDeleted);
+    contracts.delete(softDeleted);
+
     List<DependentSlotDTO> found =
         items.findTakenSlotsOfDependents(
             List.of(lucas.getId(), ana.getId()),
@@ -347,14 +372,30 @@ class ContractRepositoryTest {
                 LocalDate.of(2027, 12, 16)))
         .isEmpty();
 
-    long statements =
+    long withOne =
         counter.countStatements(
             () ->
-                items.findTakenSlotsOfDependents(
-                    List.of(lucas.getId(), ana.getId()),
-                    ContractStatus.SIGNED_AND_NOT_ENDED,
-                    LocalDate.of(2027, 3, 1)));
-    assertThat(statements).isEqualTo(1);
+                transactions.execute(
+                    status -> {
+                      status.setRollbackOnly();
+                      return items.findTakenSlotsOfDependents(
+                          List.of(lucas.getId()),
+                          ContractStatus.SIGNED_AND_NOT_ENDED,
+                          LocalDate.of(2027, 3, 1));
+                    }));
+    long withTwo =
+        counter.countStatements(
+            () ->
+                transactions.execute(
+                    status -> {
+                      status.setRollbackOnly();
+                      return items.findTakenSlotsOfDependents(
+                          List.of(lucas.getId(), ana.getId()),
+                          ContractStatus.SIGNED_AND_NOT_ENDED,
+                          LocalDate.of(2027, 3, 1));
+                    }));
+    assertThat(withOne).isEqualTo(1);
+    assertThat(withTwo).isEqualTo(1);
   }
 
   @Test

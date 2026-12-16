@@ -61,6 +61,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -171,16 +172,25 @@ public class ServiceRequestService {
     ensureValidItems(request.items());
     ClientModel client = requireClientOf(caller);
     DriverModel driver = requireDriverTakingRequests(request.driverToken());
+    // Lock an existing link before locking dependents so we match the global client_driver ->
+    // dependent lock order and avoid stale L1 reads against a concurrent block.
+    Optional<ClientDriverModel> existingLink = linkService.lockByPair(client, driver);
+    existingLink.ifPresent(existing -> ensureLinkTakesRequests(existing));
     List<DependentModel> chosen = lockOwnDependents(client, request.items());
     List<DependentSchoolDayModel> grids = schoolDays.findByDependentIdIn(idsOf(chosen));
     ensureReady(caller, chosen, grids);
     ServiceRequestModel draft = newRequest(request, chosen, grids);
-    linkService.findByPair(client, driver).ifPresent(existing -> ensureLinkTakesRequests(existing));
     ensureSlotsFree(draft, chosen);
 
     ClientDriverModel link =
-        keepingOneOpenRequestPerPair(() -> linkService.findOrCreateForRequest(client, driver));
-    ensureLinkTakesRequests(link);
+        existingLink.orElseGet(
+            () -> {
+              ClientDriverModel created =
+                  keepingOneOpenRequestPerPair(
+                      () -> linkService.findOrCreateForRequest(client, driver));
+              ensureLinkTakesRequests(created);
+              return created;
+            });
     ensureNoOpenRequest(link);
     ensureBelowOpenLimit(client);
     draft.setClientDriver(link);
@@ -371,6 +381,9 @@ public class ServiceRequestService {
   }
 
   void ensureSlotsFree(ServiceRequestModel draft, List<DependentModel> chosen) {
+    if (chosen.isEmpty()) {
+      return;
+    }
     List<DependentSlotDTO> contracted =
         contractItems.findTakenSlotsOfDependents(
             idsOf(chosen), ContractStatus.SIGNED_AND_NOT_ENDED, draft.getDesiredStartDate());

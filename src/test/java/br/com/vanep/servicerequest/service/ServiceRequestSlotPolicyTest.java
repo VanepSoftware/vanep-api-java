@@ -85,6 +85,33 @@ class ServiceRequestSlotPolicyTest {
     assertThat(policy.findTakenSlots(draft, List.of(), Map.of(21L, "pedro"))).isEmpty();
   }
 
+  @Test
+  void ordersConflictsByWeekdayAndOutboundBeforeReturnAndDeduplicatesContractedSlots() {
+    ServiceRequestModel draft =
+        draftOf(
+            itemOf(
+                21L, dayOf(DayOfWeek.WEDNESDAY, true, true), dayOf(DayOfWeek.MONDAY, true, true)),
+            itemOf(22L, dayOf(DayOfWeek.TUESDAY, true, false)));
+
+    List<TakenSlotResponseDTO> taken =
+        policy.findTakenSlots(
+            draft,
+            List.of(
+                new DependentSlotDTO(21L, DayOfWeek.WEDNESDAY, RouteLeg.RETURN),
+                new DependentSlotDTO(21L, DayOfWeek.MONDAY, RouteLeg.RETURN),
+                new DependentSlotDTO(21L, DayOfWeek.MONDAY, RouteLeg.OUTBOUND),
+                new DependentSlotDTO(21L, DayOfWeek.MONDAY, RouteLeg.OUTBOUND),
+                new DependentSlotDTO(22L, DayOfWeek.TUESDAY, RouteLeg.OUTBOUND)),
+            Map.of(21L, "pedro", 22L, "ana"));
+
+    assertThat(taken)
+        .containsExactly(
+            new TakenSlotResponseDTO("pedro", DayOfWeek.MONDAY, RouteLeg.OUTBOUND),
+            new TakenSlotResponseDTO("pedro", DayOfWeek.MONDAY, RouteLeg.RETURN),
+            new TakenSlotResponseDTO("pedro", DayOfWeek.WEDNESDAY, RouteLeg.RETURN),
+            new TakenSlotResponseDTO("ana", DayOfWeek.TUESDAY, RouteLeg.OUTBOUND));
+  }
+
   private ServiceRequestModel draftOf(ServiceRequestItemModel... items) {
     ServiceRequestModel draft = new ServiceRequestModel();
     for (ServiceRequestItemModel item : items) {
