@@ -17,10 +17,21 @@ import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.proposal.controller.ProposalControllerFixtures;
 import br.com.vanep.proposal.dto.ProposalAcceptRequestDTO;
+import br.com.vanep.proposal.dto.ProposalCreateRequestDTO;
+import br.com.vanep.proposal.dto.ProposalItemRequestDTO;
 import br.com.vanep.proposal.dto.ProposalResponseDTO;
+import br.com.vanep.schedule.dto.ScheduleSlotRequestDTO;
 import br.com.vanep.servicerequest.controller.ServiceRequestControllerFixtures;
+import br.com.vanep.shared.enums.AdjustmentPolicy;
+import br.com.vanep.shared.enums.CancellationPolicy;
+import br.com.vanep.shared.enums.OperationShift;
+import br.com.vanep.shared.enums.RouteLeg;
+import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.vehicle.model.VehicleModel;
+import java.math.BigDecimal;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,6 +59,7 @@ class ProposalAcceptRollbackTest {
   private ServiceRequestControllerFixtures fixtures;
   private ProposalControllerFixtures proposalFixtures;
   private ClientModel ana;
+  private DependentModel lucas;
   private String proposalToken;
 
   @BeforeEach
@@ -57,8 +69,7 @@ class ProposalAcceptRollbackTest {
     ana = fixtures.createReadyClient("Ana Souza", "ana@vanep.com", "11144477735");
     DriverModel carlos =
         fixtures.createAvailableDriver("Carlos Lima", "carlos@vanep.com", "52998224725");
-    DependentModel lucas =
-        fixtures.createDependentGoingEveryWeekday(ana, "Lucas Souza", LocalDate.of(2016, 5, 4));
+    lucas = fixtures.createDependentGoingEveryWeekday(ana, "Lucas Souza", LocalDate.of(2016, 5, 4));
     VehicleModel van = proposalFixtures.createVehicle(carlos, "VAN1A23");
     proposalFixtures.publishContractTemplate();
     String requestToken = fixtures.sendRequest(ana, carlos, lucas);
@@ -132,6 +143,111 @@ class ProposalAcceptRollbackTest {
             jdbc.queryForObject(
                 "select count(*) from jobs where type = 'GENERATE_CONTRACT_PDF'", Integer.class))
         .isEqualTo(2);
+  }
+
+  @Test
+  void acceptingWithAnotherDriverAllowsNextYearAndOtherLegButRefusesOverlappingTerms() {
+    String firstContract =
+        proposals
+            .accept(ana.getUser().getToken(), proposalToken, new ProposalAcceptRequestDTO(true))
+            .contractToken();
+    LocalDate firstStart = LocalDate.now().plusDays(1);
+    LocalDate firstEnd = firstStart.plusMonths(6);
+    jdbc.update(
+        "update contract set status = 'ACTIVE', starts_on = ?, ends_on = ? where token = ?",
+        firstStart,
+        firstEnd,
+        firstContract);
+
+    DriverModel fabio =
+        fixtures.createAvailableDriver("Fabio Costa", "fabio@vanep.com", "98765432100");
+    VehicleModel vanFabio = proposalFixtures.createVehicle(fabio, "VAN2B34");
+    String requestFabio = fixtures.sendRequest(ana, fabio, lucas);
+    String overlappingProposal =
+        sendSingleSlotProposal(
+            fabio,
+            requestFabio,
+            vanFabio,
+            firstEnd.minusDays(5),
+            firstEnd.plusMonths(4),
+            RouteLeg.OUTBOUND);
+
+    assertThatThrownBy(
+            () ->
+                proposals.accept(
+                    ana.getUser().getToken(),
+                    overlappingProposal,
+                    new ProposalAcceptRequestDTO(true)))
+        .isInstanceOfSatisfying(
+            ApiProblemException.class,
+            error -> {
+              assertThat(error.getStatusCode().value()).isEqualTo(409);
+              assertThat(error.getCode()).isEqualTo("proposal.accept.slot_taken");
+            });
+    assertThat(
+            jdbc.queryForObject(
+                "select status from proposal where token = ?", String.class, overlappingProposal))
+        .isEqualTo("SENT");
+    assertThat(jdbc.queryForObject("select count(*) from contract", Integer.class)).isEqualTo(1);
+
+    String nextYearProposal =
+        sendSingleSlotProposal(
+            fabio,
+            requestFabio,
+            vanFabio,
+            firstEnd.plusDays(1),
+            firstEnd.plusMonths(6),
+            RouteLeg.OUTBOUND);
+    ProposalResponseDTO acceptedNextYear =
+        proposals.accept(
+            ana.getUser().getToken(), nextYearProposal, new ProposalAcceptRequestDTO(true));
+    assertThat(acceptedNextYear.contractToken()).isNotBlank();
+
+    jdbc.update("delete from schedule_slot where leg = 'RETURN'");
+    DriverModel diego =
+        fixtures.createAvailableDriver("Diego Silva", "diego@vanep.com", "39053344705");
+    VehicleModel vanDiego = proposalFixtures.createVehicle(diego, "VAN3C45");
+    String requestDiego = fixtures.sendRequest(ana, diego, lucas);
+    String otherLegProposal =
+        sendSingleSlotProposal(
+            diego, requestDiego, vanDiego, firstStart, firstEnd, RouteLeg.RETURN);
+    ProposalResponseDTO acceptedOtherLeg =
+        proposals.accept(
+            ana.getUser().getToken(), otherLegProposal, new ProposalAcceptRequestDTO(true));
+    assertThat(acceptedOtherLeg.contractToken()).isNotBlank();
+  }
+
+  private String sendSingleSlotProposal(
+      DriverModel driver,
+      String requestToken,
+      VehicleModel van,
+      LocalDate startsOn,
+      LocalDate endsOn,
+      RouteLeg leg) {
+    ScheduleSlotRequestDTO slot =
+        new ScheduleSlotRequestDTO(
+            DayOfWeek.MONDAY,
+            leg,
+            leg == RouteLeg.OUTBOUND ? OperationShift.MORNING : OperationShift.AFTERNOON,
+            leg == RouteLeg.OUTBOUND ? LocalTime.of(6, 40) : LocalTime.of(12, 10));
+    return proposals
+        .send(
+            driver.getUser().getToken(),
+            requestToken,
+            new ProposalCreateRequestDTO(
+                startsOn,
+                endsOn,
+                new BigDecimal("4200.00"),
+                10,
+                5,
+                BigDecimal.ZERO,
+                AdjustmentPolicy.NONE,
+                CancellationPolicy.NOTICE_30_DAYS,
+                van.getToken(),
+                null,
+                null,
+                List.of(new ProposalItemRequestDTO(lucas.getToken(), List.of(slot)))))
+        .token();
   }
 
   private void assertNothingPersisted() {

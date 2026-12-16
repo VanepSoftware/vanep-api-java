@@ -319,6 +319,26 @@ class ContractServiceTest {
   }
 
   @Test
+  void signingByPatchUsesTheContractsOwnTermWhenCheckingSlots() {
+    ContractModel contract = contract(ContractStatus.AWAITING_SIGNATURES);
+    LocalDate nextStart = LocalDate.of(2028, 2, 1);
+    LocalDate nextEnd = LocalDate.of(2028, 12, 15);
+    contract.setStartsOn(nextStart);
+    contract.setEndsOn(nextEnd);
+    when(items.findByContractIdIn(List.of(30L))).thenReturn(List.of(restoredItem(contract)));
+    when(items.findSlotsByDependentIdAndContractStatusIn(
+            11L, ContractStatus.SIGNED_AND_NOT_ENDED, STARTS_ON, ENDS_ON))
+        .thenReturn(List.of(takenSlot(DayOfWeek.MONDAY, RouteLeg.OUTBOUND)));
+    when(contracts.findStatusesByClientDriverId(3L)).thenReturn(List.of(ContractStatus.SIGNED));
+
+    assertThat(service.update("contract", statusPatch(ContractStatus.SIGNED), false).status())
+        .isEqualTo(ContractStatus.SIGNED);
+    verify(items)
+        .findSlotsByDependentIdAndContractStatusIn(
+            11L, ContractStatus.SIGNED_AND_NOT_ENDED, nextStart, nextEnd);
+  }
+
+  @Test
   void markSignedBySignatureChecksSlotsWithinTheContractsOwnTerm() {
     ContractModel contract = contract(ContractStatus.AWAITING_SIGNATURES);
     LocalDate nextStart = LocalDate.of(2028, 2, 1);
@@ -646,6 +666,28 @@ class ContractServiceTest {
     ContractResponseDTO response = service.restore("contract", false);
 
     assertThat(response.items()).hasSize(1);
+  }
+
+  @Test
+  void restoringAContractInANonOverlappingTermChecksItsOwnPeriodAndSucceeds() {
+    when(contracts.existsDeletedByToken("contract")).thenReturn(true);
+    ContractModel contract = contract(ContractStatus.SIGNED);
+    LocalDate nextStart = LocalDate.of(2028, 2, 1);
+    LocalDate nextEnd = LocalDate.of(2028, 12, 15);
+    contract.setStartsOn(nextStart);
+    contract.setEndsOn(nextEnd);
+    when(items.findByContractIdIn(List.of(30L))).thenReturn(List.of(restoredItem(contract)));
+    when(items.findSlotsByDependentIdAndContractStatusIn(
+            11L, ContractStatus.SIGNED_AND_NOT_ENDED, STARTS_ON, ENDS_ON))
+        .thenReturn(List.of(takenSlot(DayOfWeek.MONDAY, RouteLeg.OUTBOUND, 50L)));
+    when(contracts.findStatusesByClientDriverId(3L)).thenReturn(List.of(ContractStatus.SIGNED));
+
+    ContractResponseDTO response = service.restore("contract", false);
+
+    assertThat(response.items()).hasSize(1);
+    verify(items)
+        .findSlotsByDependentIdAndContractStatusIn(
+            11L, ContractStatus.SIGNED_AND_NOT_ENDED, nextStart, nextEnd);
   }
 
   @Test
