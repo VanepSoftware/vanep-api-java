@@ -49,6 +49,21 @@ public class NotificationService {
     return saved;
   }
 
+  @Transactional(propagation = Propagation.MANDATORY)
+  public NotificationModel notifyUser(
+      Long userId,
+      NotificationType type,
+      String title,
+      String body,
+      Map<String, String> data,
+      Instant pushAt) {
+    NotificationModel saved = notifications.save(newNotification(userId, type, title, body, data));
+    Instant now = clock.instant();
+    Instant runAt = pushAt.isAfter(now) ? pushAt : now;
+    jobs.enqueue(JobType.SEND_PUSH, new SendPushJobHandler.Payload(saved.getToken(), null), runAt);
+    return saved;
+  }
+
   @Transactional(readOnly = true)
   public Optional<NotificationModel> findByToken(String token) {
     return notifications.findByToken(token);

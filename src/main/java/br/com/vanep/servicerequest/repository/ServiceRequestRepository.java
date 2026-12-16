@@ -19,6 +19,18 @@ import org.springframework.data.jpa.repository.Query;
 public interface ServiceRequestRepository extends JpaRepository<ServiceRequestModel, Long> {
   @Query(
       """
+      select request from ServiceRequestModel request
+      join fetch request.clientDriver link
+      join fetch link.client client
+      join fetch client.user
+      join fetch link.driver driver
+      join fetch driver.user
+      where request.token = :token
+      """)
+  Optional<ServiceRequestModel> findByToken(String token);
+
+  @Query(
+      """
       select distinct request from ServiceRequestModel request
       join fetch request.clientDriver link
       join fetch link.client client

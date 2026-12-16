@@ -81,6 +81,55 @@ class NotificationServiceTest {
     assertThat(notification.getReadAt()).isNull();
   }
 
+  @Test
+  void storesTheNotificationImmediatelyAndSchedulesPushAtFuturePushAt() {
+    when(notifications.save(any()))
+        .thenAnswer(
+            call -> {
+              NotificationModel notification = call.getArgument(0);
+              notification.setToken("n-2");
+              return notification;
+            });
+    Instant pushAt = NOW.plusSeconds(3600);
+
+    service.notifyUser(
+        7L,
+        NotificationType.CONTRACT_STARTED,
+        "Início do transporte",
+        "O transporte de Lucas com Carlos tem início hoje.",
+        Map.of("contractToken", "c-1"),
+        pushAt);
+
+    InOrder order = inOrder(notifications, jobs);
+    order.verify(notifications).save(saved.capture());
+    order
+        .verify(jobs)
+        .enqueue(JobType.SEND_PUSH, new SendPushJobHandler.Payload("n-2", null), pushAt);
+    assertThat(saved.getValue().getType()).isEqualTo(NotificationType.CONTRACT_STARTED);
+  }
+
+  @Test
+  void clampsPushAtInThePastToNow() {
+    when(notifications.save(any()))
+        .thenAnswer(
+            call -> {
+              NotificationModel notification = call.getArgument(0);
+              notification.setToken("n-3");
+              return notification;
+            });
+    Instant earlier = NOW.minusSeconds(60);
+
+    service.notifyUser(
+        7L,
+        NotificationType.CONTRACT_STARTED,
+        "Início do transporte",
+        "O transporte de Lucas com Carlos tem início hoje.",
+        Map.of("contractToken", "c-1"),
+        earlier);
+
+    verify(jobs).enqueue(JobType.SEND_PUSH, new SendPushJobHandler.Payload("n-3", null), NOW);
+  }
+
   // The longest names still fit, so a notification never undoes the change it tells about.
   @Test
   void aTextTooLongForTheNotificationIsShortened() {
