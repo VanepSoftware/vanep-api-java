@@ -74,7 +74,7 @@ public class DriverStudentService {
     Long vehicleId = ownVehicles.findOwnVehicleId(driver, vehicleToken);
     LocalDate today = LocalDate.now(TripService.SERVICE_ZONE);
     List<ContractStudentRowDTO> contracted =
-        contractItems.findActiveStudentsOfDriver(driver.getId(), vehicleId, today);
+        contractItems.findStudentsOfDriver(driver.getId(), vehicleId, today);
     List<UnlinkedStudentRowDTO> unlinked =
         passengers.findStudentsOfDriver(driver.getId(), vehicleId, today);
     Map<Long, List<ScheduleSlotResponseDTO>> slotsBySchedule = findSlots(contracted, unlinked);
@@ -147,7 +147,8 @@ public class DriverStudentService {
         row.dependentToken(),
         FamilyStatus.WITH_FAMILY,
         null,
-        null);
+        null,
+        row.startsOn());
   }
 
   DriverStudentResponseDTO toResponse(
@@ -166,6 +167,7 @@ public class DriverStudentService {
         family.dependentToken(),
         statusPolicy.deriveUnlinkedStatus(family),
         family.invitedAt(),
-        family.familyMatch());
+        family.familyMatch(),
+        null);
   }
 }
