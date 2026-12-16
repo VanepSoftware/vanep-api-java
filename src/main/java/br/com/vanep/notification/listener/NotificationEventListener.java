@@ -1,6 +1,8 @@
 package br.com.vanep.notification.listener;
 
 import br.com.vanep.contract.enums.ContractStatus;
+import br.com.vanep.contract.event.ContractTermEvent;
+import br.com.vanep.contract.repository.ContractItemRepository;
 import br.com.vanep.contract.repository.ContractRepository;
 import br.com.vanep.contractdocument.event.ContractDocumentEvent;
 import br.com.vanep.contractdocument.repository.ContractDocumentRepository;
@@ -15,14 +17,21 @@ import br.com.vanep.driver.event.DriverReviewEvent;
 import br.com.vanep.notification.enums.NotificationType;
 import br.com.vanep.notification.service.NotificationService;
 import br.com.vanep.proposal.event.ProposalEvent;
+import br.com.vanep.servicerequest.event.ServiceRequestEvent;
+import br.com.vanep.servicerequest.repository.ServiceRequestRepository;
 import br.com.vanep.shared.deeplink.Deeplinks;
+import br.com.vanep.shared.text.PersonNames;
+import br.com.vanep.trip.service.TripService;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
+import java.time.Instant;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
@@ -37,36 +46,49 @@ public class NotificationEventListener {
 
   // Notifications are rendered once and stored as sent; they are always pt-BR.
   private static final Locale PT_BR = Locale.forLanguageTag("pt-BR");
+  private static final String CONTRACT_STARTED_CLIENT_BODY =
+      "notification.contract_started.client.body";
+  private static final String CONTRACT_STARTED_DRIVER_BODY =
+      "notification.contract_started.driver.body";
 
   private final NotificationService notifications;
   private final UserRepository users;
   private final ConversationRepository conversations;
   private final DriverRepository drivers;
+  private final ServiceRequestRepository serviceRequests;
   private final ContractRepository contracts;
+  private final ContractItemRepository contractItems;
   private final ContractDocumentRepository contractDocuments;
   private final ContractNoticeService contractNotices;
   private final MessageSource messages;
   private final Deeplinks deeplinks;
+  private final LocalTime startNoticeTime;
 
   public NotificationEventListener(
       NotificationService notifications,
       UserRepository users,
       ConversationRepository conversations,
       DriverRepository drivers,
+      ServiceRequestRepository serviceRequests,
       ContractRepository contracts,
+      ContractItemRepository contractItems,
       ContractDocumentRepository contractDocuments,
       ContractNoticeService contractNotices,
       MessageSource messages,
-      Deeplinks deeplinks) {
+      Deeplinks deeplinks,
+      @Value("${vanep.contract-term.start-notice-time}") LocalTime startNoticeTime) {
     this.notifications = notifications;
     this.users = users;
     this.conversations = conversations;
     this.drivers = drivers;
+    this.serviceRequests = serviceRequests;
     this.contracts = contracts;
+    this.contractItems = contractItems;
     this.contractDocuments = contractDocuments;
     this.contractNotices = contractNotices;
     this.messages = messages;
     this.deeplinks = deeplinks;
+    this.startNoticeTime = startNoticeTime;
   }
 
   @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
@@ -126,6 +148,72 @@ public class NotificationEventListener {
   @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
   public void notifyProposalKept(ProposalEvent.KeptCurrent event) {
     send(event.clientUid(), NotificationType.PROPOSAL_KEPT, proposalData(event));
+  }
+
+  @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+  public void notifyServiceRequestWithdrawn(ServiceRequestEvent.RetiredForCompetingContract event) {
+    serviceRequests
+        .findByToken(event.requestToken())
+        .ifPresentOrElse(
+            request ->
+                sendWithBodyArgs(
+                    request.getClientDriver().getDriver().getUser(),
+                    NotificationType.SERVICE_REQUEST_WITHDRAWN,
+                    serviceRequestData(event.requestToken()),
+                    request.getClientDriver().getClient().getUser().getName()),
+            () -> logSkipped("service request", event.requestToken()));
+  }
+
+  @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+  public void notifyContractStarted(ContractTermEvent.Started event) {
+    contracts
+        .findByToken(event.contractToken())
+        .ifPresentOrElse(
+            contract -> {
+              List<String> students =
+                  contractItems.findDependentNamesByContractIdIn(List.of(contract.getId())).stream()
+                      .map(row -> row.name())
+                      .filter(name -> name != null && !name.isBlank())
+                      .map(PersonNames::findFirstName)
+                      .toList();
+              if (students.isEmpty()) {
+                logSkipped("contract items", event.contractToken());
+                return;
+              }
+              String studentNames = PersonNames.join(students);
+              UserModel client = contract.getClientDriver().getClient().getUser();
+              UserModel driver = contract.getClientDriver().getDriver().getUser();
+              String title =
+                  messages.getMessage(NotificationType.CONTRACT_STARTED.titleKey(), null, PT_BR);
+              Map<String, String> data = contractData(event.contractToken());
+              Instant pushAt =
+                  contract
+                      .getStartsOn()
+                      .atTime(startNoticeTime)
+                      .atZone(TripService.SERVICE_ZONE)
+                      .toInstant();
+              notifications.notifyUser(
+                  client.getId(),
+                  NotificationType.CONTRACT_STARTED,
+                  title,
+                  messages.getMessage(
+                      CONTRACT_STARTED_CLIENT_BODY,
+                      new Object[] {studentNames, driver.getName()},
+                      PT_BR),
+                  data,
+                  pushAt);
+              notifications.notifyUser(
+                  driver.getId(),
+                  NotificationType.CONTRACT_STARTED,
+                  title,
+                  messages.getMessage(
+                      CONTRACT_STARTED_DRIVER_BODY,
+                      new Object[] {studentNames, client.getName()},
+                      PT_BR),
+                  data,
+                  pushAt);
+            },
+            () -> logSkipped("contract", event.contractToken()));
   }
 
   // Only notify when printing took longer than usual or recovered from a failure: in the normal
@@ -191,6 +279,14 @@ public class NotificationEventListener {
         event.proposalToken(),
         Deeplinks.DATA_KEY,
         deeplinks.proposal(event.proposalToken()));
+  }
+
+  Map<String, String> serviceRequestData(String requestToken) {
+    return Map.of(
+        "serviceRequestToken",
+        requestToken,
+        Deeplinks.DATA_KEY,
+        deeplinks.serviceRequest(requestToken));
   }
 
   Map<String, String> contractData(String contractToken) {
