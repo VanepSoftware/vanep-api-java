@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -119,4 +120,24 @@ public interface ContractRepository extends JpaRepository<ContractModel, Long> {
       LocalDate startsOn,
       LocalDate endsOn,
       Collection<Long> dependentIds);
+
+  @Query(
+      """
+      select contract.token from ContractModel contract
+      where contract.status in (
+          br.com.vanep.contract.enums.ContractStatus.ACTIVE,
+          br.com.vanep.contract.enums.ContractStatus.SUSPENDED)
+        and contract.endsOn < :today
+      order by contract.endsOn, contract.id
+      """)
+  List<String> findDueToEndTokens(LocalDate today, Limit limit);
+
+  @Query(
+      """
+      select contract.token from ContractModel contract
+      where contract.status = br.com.vanep.contract.enums.ContractStatus.SIGNED
+        and contract.startsOn <= :today
+      order by contract.startsOn, contract.id
+      """)
+  List<String> findDueToActivateTokens(LocalDate today, Limit limit);
 }

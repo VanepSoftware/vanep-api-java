@@ -41,6 +41,7 @@ import br.com.vanep.trip.service.TripService;
 import br.com.vanep.unlinkedpassenger.service.UnlinkedPassengerService;
 import br.com.vanep.vehicle.repository.VehicleRepository;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
@@ -80,6 +81,7 @@ public class ContractService {
   private final ContractDocumentService documents;
   private final ContractAdminQueryRepository adminQueries;
   private final JobService jobs;
+  private final Clock clock;
 
   public ContractService(
       ContractRepository contracts,
@@ -99,7 +101,8 @@ public class ContractService {
       UnlinkedPassengerService unlinkedPassengers,
       ContractDocumentService documents,
       ContractAdminQueryRepository adminQueries,
-      JobService jobs) {
+      JobService jobs,
+      Clock clock) {
     this.contracts = contracts;
     this.items = items;
     this.links = links;
@@ -118,6 +121,7 @@ public class ContractService {
     this.documents = documents;
     this.adminQueries = adminQueries;
     this.jobs = jobs;
+    this.clock = clock;
   }
 
   @Transactional(readOnly = true)
@@ -238,6 +242,9 @@ public class ContractService {
     if (!transitionPolicy.allows(contract.getStatus(), target)) {
       throw ApiProblemException.conflict("contract.status.invalid_transition");
     }
+    if (target == ContractStatus.ACTIVE && contract.getStartsOn().isAfter(today())) {
+      throw ApiProblemException.unprocessable("contract.activation.before_start");
+    }
     // Every transition ends by updating the link, so it is locked before the contract is written.
     links.lockByToken(contract.getClientDriver().getToken());
     if (target == ContractStatus.ACTIVE) {
@@ -296,8 +303,12 @@ public class ContractService {
     if (contract.getStatus() != ContractStatus.ACTIVE) {
       return false;
     }
-    LocalDate today = LocalDate.now(TripService.SERVICE_ZONE);
+    LocalDate today = today();
     return !contract.getStartsOn().isAfter(today) && !contract.getEndsOn().isBefore(today);
+  }
+
+  LocalDate today() {
+    return LocalDate.now(clock.withZone(TripService.SERVICE_ZONE));
   }
 
   <T> T writeKeepingOneActiveContract(Supplier<T> write) {
@@ -483,10 +494,6 @@ public class ContractService {
 
   Map<Long, AddressResponseDTO> findSchoolAddresses(Collection<ContractItemModel> contractItems) {
     return schoolService.findAddressesBySchoolIds(idsOf(contractItems, item -> item.getSchoolId()));
-  }
-
-  LocalDate today() {
-    return LocalDate.now(TripService.SERVICE_ZONE);
   }
 
   Map<Long, ContractDocumentModel> findDocuments(List<ContractModel> contractList) {
