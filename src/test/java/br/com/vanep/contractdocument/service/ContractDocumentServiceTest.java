@@ -243,7 +243,7 @@ class ContractDocumentServiceTest {
     replayed.setToken("old-job-token");
     when(documents.lockByContractToken("contract-token")).thenReturn(Optional.of(failed));
     when(failedJobs.replayNow("old-job-token")).thenReturn(Optional.of(replayed));
-    when(documents.markPending(77L, "old-job-token")).thenReturn(1);
+    when(documents.markPending(eq(77L), eq("old-job-token"), any())).thenReturn(1);
 
     ContractDocumentResponseDTO response = service.retry("contract-token");
 
@@ -252,9 +252,11 @@ class ContractDocumentServiceTest {
     assertThat(response.templateVersion()).isEqualTo(1);
     assertThat(response.pdfSha256()).isNull();
     assertThat(response.generatedAt()).isEqualTo(snapshot.generatedAt());
+    assertThat(response.failedAt()).isNull();
+    assertThat(response.failureCode()).isNull();
     verify(failedJobs).replayNow("old-job-token");
     verify(jobs, never()).enqueue(any(), any());
-    verify(documents).markPending(77L, "old-job-token");
+    verify(documents).markPending(eq(77L), eq("old-job-token"), any());
   }
 
   @Test
@@ -264,7 +266,7 @@ class ContractDocumentServiceTest {
     failed.setRenderJobToken("gone-job-token");
     when(documents.lockByContractToken("contract-token")).thenReturn(Optional.of(failed));
     when(failedJobs.replayNow("gone-job-token")).thenReturn(Optional.empty());
-    when(documents.markPending(77L, "render-job-token")).thenReturn(1);
+    when(documents.markPending(eq(77L), eq("render-job-token"), any())).thenReturn(1);
 
     ContractDocumentResponseDTO response = service.retry("contract-token");
 
@@ -273,7 +275,7 @@ class ContractDocumentServiceTest {
         .enqueue(
             JobType.GENERATE_CONTRACT_PDF,
             new GenerateContractPdfJobHandler.Payload("contract-token"));
-    verify(documents).markPending(77L, "render-job-token");
+    verify(documents).markPending(eq(77L), eq("render-job-token"), any());
   }
 
   @Test

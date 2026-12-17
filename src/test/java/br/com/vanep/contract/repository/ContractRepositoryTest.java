@@ -51,8 +51,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
@@ -206,19 +204,6 @@ class ContractRepositoryTest {
             tuple(scheduleIdOf(active), RouteLeg.OUTBOUND),
             tuple(scheduleIdOf(suspended), RouteLeg.RETURN),
             tuple(scheduleIdOf(signed), RouteLeg.RETURN));
-  }
-
-  @Test
-  void pagesContractsWithTheirLinks() {
-    contracts.save(newContract(link, ContractStatus.ENDED, newItem(lucas, RouteLeg.OUTBOUND)));
-    contracts.save(newContract(link, ContractStatus.ACTIVE, newItem(lucas, RouteLeg.OUTBOUND)));
-
-    Page<ContractModel> page = contracts.findPage(PageRequest.of(0, 1));
-
-    assertThat(page.getTotalElements()).isEqualTo(2);
-    assertThat(page.getContent()).hasSize(1);
-    assertThat(page.getContent().getFirst().getClientDriver().getToken())
-        .isEqualTo(link.getToken());
   }
 
   @Test

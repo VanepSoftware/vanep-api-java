@@ -7,6 +7,7 @@ import br.com.vanep.servicerequest.dto.ServiceRequestClientResponseDTO;
 import br.com.vanep.servicerequest.dto.ServiceRequestDriverResponseDTO;
 import br.com.vanep.servicerequest.event.ServiceRequestEvent;
 import br.com.vanep.servicerequest.service.ServiceRequestService;
+import br.com.vanep.shared.deeplink.Deeplinks;
 import br.com.vanep.shared.text.PersonNames;
 import br.com.vanep.trip.service.TripService;
 import br.com.vanep.user.model.UserModel;
@@ -37,18 +38,21 @@ public class NegotiationEmailService {
   private final ServiceRequestService requests;
   private final ProposalService proposals;
   private final MessageSource messages;
+  private final Deeplinks deeplinks;
 
   public NegotiationEmailService(
       MailService mail,
       UserService users,
       ServiceRequestService requests,
       ProposalService proposals,
-      MessageSource messages) {
+      MessageSource messages,
+      Deeplinks deeplinks) {
     this.mail = mail;
     this.users = users;
     this.requests = requests;
     this.proposals = proposals;
     this.messages = messages;
+    this.deeplinks = deeplinks;
   }
 
   @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
@@ -63,6 +67,7 @@ public class NegotiationEmailService {
         PersonNames.join(request.items().stream().map(item -> item.dependentFirstName()).toList()));
     variables.put("desiredStartDate", DATE.format(request.desiredStartDate()));
     variables.put("expiresAt", DATE_TIME.format(request.expiresAt()));
+    variables.put(Deeplinks.DATA_KEY, deeplinks.serviceRequest(event.requestToken()));
     send(
         event.driverUid(),
         "service_request.sent.email.subject",
@@ -78,6 +83,7 @@ public class NegotiationEmailService {
     Map<String, Object> variables = new HashMap<>();
     variables.put("driverName", request.driverName());
     variables.put("reason", request.declineReason());
+    variables.put(Deeplinks.DATA_KEY, deeplinks.serviceRequest(event.requestToken()));
     send(
         event.clientUid(),
         "service_request.declined.email.subject",
@@ -102,6 +108,7 @@ public class NegotiationEmailService {
         "totalAmount", NumberFormat.getCurrencyInstance(PT_BR).format(proposal.totalAmount()));
     variables.put("installments", proposal.installments());
     variables.put("validUntil", DATE_TIME.format(proposal.validUntil()));
+    variables.put(Deeplinks.DATA_KEY, deeplinks.proposal(event.proposalToken()));
     send(event.clientUid(), "proposal.sent.email.subject", "email/proposal-sent", variables);
   }
 
@@ -115,6 +122,7 @@ public class NegotiationEmailService {
     variables.put("field", message("proposal.adjustment.field." + adjustment.field().name()));
     variables.put("suggestedValue", adjustment.suggestedValue());
     variables.put("note", adjustment.note());
+    variables.put(Deeplinks.DATA_KEY, deeplinks.proposal(event.proposalToken()));
     send(
         event.driverUid(),
         "proposal.adjustment_requested.email.subject",
@@ -132,6 +140,7 @@ public class NegotiationEmailService {
         "dependents",
         PersonNames.join(
             proposal.items().stream().map(item -> item.dependentFirstName()).toList()));
+    variables.put(Deeplinks.DATA_KEY, deeplinks.contract(event.contractToken()));
     send(
         event.driverUid(), "proposal.accepted.email.subject", "email/proposal-accepted", variables);
   }
@@ -143,6 +152,7 @@ public class NegotiationEmailService {
         proposals.findForDriver(event.driverUid(), event.proposalToken());
     Map<String, Object> variables = driverVariables(event.driverUid(), proposal);
     variables.put("reason", proposal.declineReason());
+    variables.put(Deeplinks.DATA_KEY, deeplinks.proposal(event.proposalToken()));
     send(
         event.driverUid(), "proposal.declined.email.subject", "email/proposal-declined", variables);
   }

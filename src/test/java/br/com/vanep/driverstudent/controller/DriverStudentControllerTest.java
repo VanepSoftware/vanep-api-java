@@ -291,7 +291,7 @@ class DriverStudentControllerTest {
               return contracts.save(contract).getToken();
             });
     contractService.update(
-        contractToken, new ContractUpdateRequestDTO(JsonNullable.of(ContractStatus.ACTIVE)));
+        contractToken, new ContractUpdateRequestDTO(JsonNullable.of(ContractStatus.ACTIVE)), false);
   }
 
   private String createPassenger(String name, String vehicleToken) throws Exception {

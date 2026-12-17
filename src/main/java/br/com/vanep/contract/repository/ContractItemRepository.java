@@ -1,5 +1,6 @@
 package br.com.vanep.contract.repository;
 
+import br.com.vanep.contract.dto.ContractDependentNameDTO;
 import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contract.model.ContractItemModel;
 import br.com.vanep.driveroccupancy.dto.ShiftOccupancyDTO;
@@ -27,6 +28,16 @@ public interface ContractItemRepository extends JpaRepository<ContractItemModel,
       order by item.id
       """)
   List<ContractItemModel> findByContractIdIn(Collection<Long> contractIds);
+
+  // Reads the snapshot column only, so the schedule of each item is neither joined nor loaded.
+  @Query(
+      """
+      select new br.com.vanep.contract.dto.ContractDependentNameDTO(item.contract.id, item.snapshot)
+      from ContractItemModel item
+      where item.contract.id in :contractIds
+      order by item.id
+      """)
+  List<ContractDependentNameDTO> findDependentNamesByContractIdIn(Collection<Long> contractIds);
 
   /**
    * Items of the client's ACTIVE contracts in force on {@code serviceDate}, with their schedule.

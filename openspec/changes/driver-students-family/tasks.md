@@ -20,7 +20,7 @@
 - [x] 2.1 Testes: primeiro convite; reenviar mantém o código e atualiza `sentAt`; `invitedAt` na resposta; outro motorista → 404; cliente → 403; sem token → 401; link do grupo criado uma vez e reaproveitado; apagar o aluno apaga o convite; código sem caracteres ambíguos
 - [x] 2.2 Migration `V70`: `family_invite` com os índices únicos parciais (D2)
 - [x] 2.3 Pacote `familyinvite` (model, repository, gerador de código, service, DTOs, controller): `POST .../{token}/invite` e `GET /api/drivers/me/invite-link`; `invitedAt` buscado em lote
-- [x] 2.4 `vanep.app.invite-base-url` com `${VANEP_APP_INVITE_BASE_URL:...}` e o placeholder no `.env.example`
+- [x] 2.4 `vanep.app.invite-base-url` com `${VANEP_APP_INVITE_BASE_URL:...}` e o placeholder no `.env.example` (substituído depois pelo `vanep.app.deeplink-base-url` da change `deeplinks`)
 - [x] 2.5 Chaves de mensagem em `messages.properties` e `messages_pt_BR.properties`
 
 ## 3. Aceite pelo responsável e sugestão de junção

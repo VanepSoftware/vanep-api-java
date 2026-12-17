@@ -92,7 +92,7 @@ expect A8 "occupancy filtered by own van" 200 '.students == 2'
 table "Invite"
 LAURA=$(create_passenger "Laura Mendes")
 request POST "$PASSENGERS/$LAURA/invite" "$FABIO"
-expect B1 "first invite" 200 '.code as $code | (.inviteUrl == "https://vanep.com.br/convite/" + $code) and ($code | test("^[A-HJKMNP-Z2-9]{12}$"))'
+expect B1 "first invite" 200 '.code as $code | (.inviteUrl == "https://www.vanep.com.br/deeplink/convite/" + $code) and ($code | test("^[A-HJKMNP-Z2-9]{12}$"))'
 FIRST_CODE=$(jq -r .code <<<"$RESP_BODY")
 FIRST_SENT=$(jq -r .sentAt <<<"$RESP_BODY")
 sleep 1

@@ -192,11 +192,17 @@ public class ContractDocumentService {
     Instant generatedAt = document.getTermsSnapshot().generatedAt();
 
     JobModel queued = replayOrEnqueue(document.getRenderJobToken(), contractToken);
-    if (documents.markPending(document.getId(), queued.getToken()) == 0) {
+    if (documents.markPending(document.getId(), queued.getToken(), clock.instant()) == 0) {
       throw ApiProblemException.conflict("contract.document.render_in_progress");
     }
     return new ContractDocumentResponseDTO(
-        ContractDocumentStatus.PENDING, templateType, templateVersion, null, generatedAt);
+        ContractDocumentStatus.PENDING,
+        templateType,
+        templateVersion,
+        null,
+        generatedAt,
+        null,
+        null);
   }
 
   @Transactional(readOnly = true)

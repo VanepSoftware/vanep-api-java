@@ -92,6 +92,7 @@ class ContractSignatureSendFailureListenerTest {
     assertThat(failed.getSignatureSendFailureCode())
         .isEqualTo(SignatureSendFailureCode.INVALID_CLIENT_EMAIL);
     assertThat(failed.getSignatureSendFailedAt()).isNotNull();
+    assertThat(failed.getUpdatedAt()).isEqualTo(failed.getSignatureSendFailedAt());
     assertThat(output)
         .contains("contract_signature_send_failed contract=" + contract.getToken())
         .contains("code=INVALID_CLIENT_EMAIL")

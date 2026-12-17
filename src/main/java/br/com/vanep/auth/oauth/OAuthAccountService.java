@@ -45,7 +45,11 @@ public class OAuthAccountService {
 
   @Transactional
   public OAuthResolution resolve(
-      AuthProvider provider, String providerUid, String email, boolean emailVerified, String name) {
+      AuthProvider provider,
+      String providerUid,
+      @Nullable String email,
+      boolean emailVerified,
+      @Nullable String name) {
     Optional<Long> linkedUserId = oauthAccounts.findLinkedUserId(provider.name(), providerUid);
     if (linkedUserId.isPresent()) {
       // @SoftDelete filtra contas removidas: findById não retorna usuário desativado.
