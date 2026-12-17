@@ -198,7 +198,10 @@ public class ProposalMapper {
         row.getStartsOn(),
         row.getHasAdjustments() && row.getStatus() == ProposalStatus.SENT,
         awaitingCredentials,
-        pendingCredentials);
+        pendingCredentials,
+        !row.getHasAdjustments() && row.getStatus() == ProposalStatus.SENT
+            ? row.getKeptAt()
+            : null);
   }
 
   ProposalResponseDTO.Item toItemResponse(
@@ -227,7 +230,8 @@ public class ProposalMapper {
         adjustment.getField(),
         adjustment.getSuggestedValue(),
         adjustment.getNote(),
-        adjustment.getCreatedAt());
+        adjustment.getCreatedAt(),
+        adjustment.getAnsweredAt());
   }
 
   Map<Long, String> requestedNamesOf(ServiceRequestModel request) {

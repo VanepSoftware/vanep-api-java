@@ -82,11 +82,13 @@ import br.com.vanep.user.service.UserService;
 import br.com.vanep.vehicle.model.VehicleModel;
 import br.com.vanep.vehicle.repository.VehicleRepository;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -153,8 +155,11 @@ class ProposalServiceTest {
   private VehicleModel van;
   private ProposalModel sent;
 
+  private Instant now;
+
   @BeforeEach
   void setUp() {
+    now = Instant.now();
     service =
         new ProposalService(
             proposals,
@@ -177,7 +182,8 @@ class ProposalServiceTest {
             new ProposalSlotsPolicy(),
             new ProposalMapper(new ScheduleMapper(), new InstallmentMapper()),
             transactions,
-            events);
+            events,
+            Clock.fixed(now, ZoneOffset.UTC));
     ContractModel generated = new ContractModel();
     generated.setId(900L);
     generated.setToken("generated-contract");
@@ -1174,6 +1180,73 @@ class ProposalServiceTest {
     expectRefusal(
         () -> service.withdraw(CARLOS_UID, "sent"), HttpStatus.CONFLICT, "proposal.not_current");
     verify(proposals, never()).updateStatus(anyLong(), any(), any());
+  }
+
+  @Test
+  void theDriverKeepsTheTermsGivingTheFamilyAtLeastADayToAnswer() {
+    when(adjustments.answerPending(eq(71L), any())).thenReturn(1);
+
+    ProposalResponseDTO response = service.keepCurrent(CARLOS_UID, "sent");
+
+    verify(proposals).touchSent(71L);
+    verify(adjustments).answerPending(eq(71L), any());
+    verify(events).publishEvent(new ProposalEvent.KeptCurrent("sent", ANA_UID));
+    verify(proposals).extendValidUntil(71L, now.plus(Duration.ofHours(24)));
+    assertThat(response.status()).isEqualTo(ProposalStatus.SENT);
+  }
+
+  @Test
+  void keepingAfterTheValidityIsRefused() {
+    sent.setValidUntil(now);
+
+    expectRefusal(
+        () -> service.keepCurrent(CARLOS_UID, "sent"), HttpStatus.CONFLICT, "proposal.expired");
+    verify(adjustments, never()).answerPending(anyLong(), any());
+    verify(proposals, never()).extendValidUntil(anyLong(), any());
+  }
+
+  @Test
+  void askingForAnAdjustmentAfterTheValidityIsRefused() {
+    sent.setValidUntil(now);
+
+    expectRefusal(
+        () ->
+            service.requestAdjustment(
+                ANA_UID,
+                "sent",
+                new ProposalAdjustmentRequestDTO(ProposalAdjustmentField.SCHEDULE, null, "Só ida")),
+        HttpStatus.CONFLICT,
+        "proposal.expired");
+    verify(adjustments, never()).save(any());
+  }
+
+  @Test
+  void keepingWithoutAPendingAdjustmentIsRefused() {
+    when(adjustments.answerPending(eq(71L), any())).thenReturn(0);
+
+    expectRefusal(
+        () -> service.keepCurrent(CARLOS_UID, "sent"),
+        HttpStatus.CONFLICT,
+        "proposal.adjustment.none_pending");
+    verifyNoInteractions(events);
+  }
+
+  @Test
+  void keepingAVersionThatIsNotCurrentIsRefused() {
+    sent.setStatus(ProposalStatus.SUPERSEDED);
+
+    expectRefusal(
+        () -> service.keepCurrent(CARLOS_UID, "sent"), HttpStatus.CONFLICT, "proposal.not_current");
+    verify(adjustments, never()).answerPending(anyLong(), any());
+  }
+
+  @Test
+  void keepingAVersionReplacedMeanwhileIsRefused() {
+    when(proposals.touchSent(71L)).thenReturn(0);
+
+    expectRefusal(
+        () -> service.keepCurrent(CARLOS_UID, "sent"), HttpStatus.CONFLICT, "proposal.not_current");
+    verify(adjustments, never()).answerPending(anyLong(), any());
   }
 
   @Test

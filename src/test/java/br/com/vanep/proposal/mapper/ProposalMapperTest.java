@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 class ProposalMapperTest {
 
   private static final Instant VALID_UNTIL = Instant.parse("2026-11-01T12:00:00Z");
+  private static final Instant KEPT_AT = Instant.parse("2026-01-02T10:00:00Z");
   private static final LocalDate STARTS_ON = LocalDate.of(2027, 2, 1);
 
   private final ProposalMapper mapper =
@@ -72,6 +73,19 @@ class ProposalMapperTest {
                     row(ProposalStatus.ACCEPTED, BigDecimal.TEN, 1, true), List.of())
                 .hasPendingAdjustment())
         .isFalse();
+  }
+
+  @Test
+  void theKeptDateShowsOnlyWhileTheKeptProposalIsTheLatestAnswer() {
+    assertThat(keptAtOf(ProposalStatus.SENT, false)).isEqualTo(KEPT_AT);
+    assertThat(keptAtOf(ProposalStatus.SENT, true)).isNull();
+    assertThat(keptAtOf(ProposalStatus.ACCEPTED, false)).isNull();
+  }
+
+  private Instant keptAtOf(ProposalStatus status, boolean hasAdjustments) {
+    return mapper
+        .toDriverSummaryResponse(row(status, BigDecimal.TEN, 1, hasAdjustments), List.of())
+        .keptAt();
   }
 
   private ProposalRepository.CurrentProposalRow row(
@@ -130,6 +144,11 @@ class ProposalMapperTest {
       @Override
       public boolean getHasAdjustments() {
         return hasAdjustments;
+      }
+
+      @Override
+      public Instant getKeptAt() {
+        return KEPT_AT;
       }
     };
   }

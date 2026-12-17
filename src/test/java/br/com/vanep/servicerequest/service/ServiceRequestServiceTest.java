@@ -1253,6 +1253,11 @@ class ServiceRequestServiceTest {
     public boolean getHasAdjustments() {
       return hasAdjustments;
     }
+
+    @Override
+    public Instant getKeptAt() {
+      return null;
+    }
   }
 
   private record TokenRow(Long id, String token) implements DependentRepository.IdAndToken {

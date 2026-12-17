@@ -20,4 +20,5 @@ public record ProposalSummaryResponseDTO(
     LocalDate startsOn,
     boolean hasPendingAdjustment,
     boolean awaitingCredentials,
-    @Nullable List<PendingCredentialResponseDTO> pendingCredentials) {}
+    @Nullable List<PendingCredentialResponseDTO> pendingCredentials,
+    @Nullable Instant keptAt) {}
