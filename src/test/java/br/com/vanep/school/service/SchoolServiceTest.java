@@ -338,4 +338,66 @@ class SchoolServiceTest {
               assertThat(ex.getCode()).isEqualTo("school.not_found");
             });
   }
+
+  @Test
+  void findAddressesBySchoolIdsReturnsAddressesForSchoolsThatHaveOne() {
+    AddressResponseDTO firstAddress = addressResponse();
+    AddressResponseDTO secondAddress =
+        new AddressResponseDTO(
+            "addr-tok-2",
+            "01504001",
+            "Rua Vergueiro",
+            "1000",
+            null,
+            "Liberdade",
+            "city-sp",
+            "São Paulo",
+            "SP",
+            null,
+            null,
+            true,
+            null);
+    when(repository.findAddressIdsByIdIn(List.of(1L, 2L, 3L)))
+        .thenReturn(
+            List.of(
+                schoolAddressRow(1L, 10L), schoolAddressRow(2L, null), schoolAddressRow(3L, 30L)));
+    when(addressService.toResponsesByIds(List.of(10L, 30L)))
+        .thenReturn(Map.of(10L, firstAddress, 30L, secondAddress));
+
+    Map<Long, AddressResponseDTO> result =
+        service.findAddressesBySchoolIds(List.of(1L, 2L, 3L, 1L));
+
+    assertThat(result).containsOnly(Map.entry(1L, firstAddress), Map.entry(3L, secondAddress));
+  }
+
+  @Test
+  void findAddressesBySchoolIdsSkipsQueriesWhenNoSchoolIdsAreGiven() {
+    assertThat(service.findAddressesBySchoolIds(List.of())).isEmpty();
+    assertThat(service.findAddressesBySchoolIds(null)).isEmpty();
+    verify(repository, never()).findAddressIdsByIdIn(any());
+    verify(addressService, never()).toResponsesByIds(any());
+  }
+
+  @Test
+  void findAddressesBySchoolIdsSkipsAddressLookupWhenNoSchoolHasAnAddress() {
+    when(repository.findAddressIdsByIdIn(List.of(2L)))
+        .thenReturn(List.of(schoolAddressRow(2L, null)));
+
+    assertThat(service.findAddressesBySchoolIds(List.of(2L))).isEmpty();
+    verify(addressService, never()).toResponsesByIds(any());
+  }
+
+  private SchoolRepository.IdAndAddressId schoolAddressRow(Long schoolId, Long addressId) {
+    return new SchoolRepository.IdAndAddressId() {
+      @Override
+      public Long getId() {
+        return schoolId;
+      }
+
+      @Override
+      public Long getAddressId() {
+        return addressId;
+      }
+    };
+  }
 }
