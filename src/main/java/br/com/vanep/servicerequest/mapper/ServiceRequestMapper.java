@@ -1,5 +1,6 @@
 package br.com.vanep.servicerequest.mapper;
 
+import br.com.vanep.address.dto.AddressResponseDTO;
 import br.com.vanep.address.model.AddressModel;
 import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.proposal.dto.ProposalSummaryResponseDTO;
@@ -15,8 +16,8 @@ import br.com.vanep.servicerequest.model.ServiceRequestItemModel;
 import br.com.vanep.servicerequest.model.ServiceRequestModel;
 import br.com.vanep.shared.enums.SchoolShift;
 import br.com.vanep.shared.text.PersonNames;
+import br.com.vanep.shared.time.PersonAges;
 import java.time.LocalDate;
-import java.time.Period;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -87,6 +88,7 @@ public class ServiceRequestMapper {
   public ServiceRequestDriverResponseDTO toDriverResponse(
       ServiceRequestModel request,
       Map<Long, String> dependentTokens,
+      Map<Long, AddressResponseDTO> schoolAddresses,
       LocalDate today,
       @Nullable ProposalSummaryResponseDTO currentProposal,
       @Nullable String conversationToken) {
@@ -102,7 +104,7 @@ public class ServiceRequestMapper {
         request.getExpiresAt(),
         currentProposal,
         itemsInOrder(request).stream()
-            .map(item -> toDriverItemResponse(item, dependentTokens, today))
+            .map(item -> toDriverItemResponse(item, dependentTokens, schoolAddresses, today))
             .toList(),
         request.getCreatedAt(),
         request.getUpdatedAt());
@@ -123,13 +125,19 @@ public class ServiceRequestMapper {
   }
 
   ServiceRequestDriverItemResponseDTO toDriverItemResponse(
-      ServiceRequestItemModel item, Map<Long, String> dependentTokens, LocalDate today) {
+      ServiceRequestItemModel item,
+      Map<Long, String> dependentTokens,
+      Map<Long, AddressResponseDTO> schoolAddresses,
+      LocalDate today) {
     ServiceRequestItemModel.Snapshot snapshot = item.getSnapshot();
+    AddressResponseDTO schoolAddress =
+        item.getSchoolId() == null ? null : schoolAddresses.get(item.getSchoolId());
     return new ServiceRequestDriverItemResponseDTO(
         dependentTokens.get(item.getDependentId()),
         PersonNames.findFirstName(snapshot.dependent().name()),
-        ageOn(snapshot.dependent().birthDate(), today),
+        PersonAges.ageOn(snapshot.dependent().birthDate(), today),
         snapshot.school().name(),
+        schoolAddress,
         snapshot.pickup().cityName(),
         snapshot.pickup().stateUf(),
         snapshot.pickup().neighborhood(),
@@ -151,9 +159,5 @@ public class ServiceRequestMapper {
                     day.isNeedsOutbound(),
                     day.isNeedsReturn()))
         .toList();
-  }
-
-  @Nullable Integer ageOn(LocalDate birthDate, LocalDate today) {
-    return birthDate == null ? null : Period.between(birthDate, today).getYears();
   }
 }

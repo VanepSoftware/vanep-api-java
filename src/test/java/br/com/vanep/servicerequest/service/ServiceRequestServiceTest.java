@@ -17,6 +17,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import br.com.vanep.address.dto.AddressResponseDTO;
 import br.com.vanep.address.model.AddressModel;
 import br.com.vanep.address.repository.AddressRepository;
 import br.com.vanep.city.model.CityModel;
@@ -45,6 +46,7 @@ import br.com.vanep.proposal.repository.ProposalRepository;
 import br.com.vanep.schedule.mapper.ScheduleMapper;
 import br.com.vanep.school.model.SchoolModel;
 import br.com.vanep.school.repository.SchoolRepository;
+import br.com.vanep.school.service.SchoolService;
 import br.com.vanep.schooltransportcredential.dto.DriverVehicleDTO;
 import br.com.vanep.schooltransportcredential.dto.SchoolTransportCredentialsDTO;
 import br.com.vanep.schooltransportcredential.enums.CredentialRequirement;
@@ -133,6 +135,7 @@ class ServiceRequestServiceTest {
   @Mock private DependentRepository dependents;
   @Mock private DependentSchoolDayRepository schoolDays;
   @Mock private SchoolRepository schools;
+  @Mock private SchoolService schoolService;
   @Mock private AddressRepository addresses;
   @Mock private TransactionTemplate transactions;
   @Mock private ApplicationEventPublisher events;
@@ -165,6 +168,7 @@ class ServiceRequestServiceTest {
             dependents,
             schoolDays,
             schools,
+            schoolService,
             addresses,
             new ServiceRequestItemsPolicy(),
             new ServiceRequestTransitionPolicy(),
@@ -237,6 +241,7 @@ class ServiceRequestServiceTest {
         .thenReturn(List.of(lucas, marina));
     when(dependents.lockByTokenInAndClientId(List.of("lucas"), 10L)).thenReturn(List.of(lucas));
     when(schools.findAllById(any())).thenReturn(List.of(school));
+    when(schoolService.findAddressesBySchoolIds(any())).thenReturn(Map.of());
     when(addresses.findAllById(any()))
         .thenReturn(List.of(address(31L, "Cambuí"), address(32L, null)));
     grids = new ArrayList<>();
@@ -1140,6 +1145,59 @@ class ServiceRequestServiceTest {
     request.setExpiresAt(Instant.now().plus(Duration.ofHours(1)));
     request.addItem(item);
     return request;
+  }
+
+  @Test
+  void driverViewsBatchFetchAndAttachSchoolAddresses() {
+    ServiceRequestModel first = storedRequest(ServiceRequestStatus.OPEN);
+    first.getItems().forEach(item -> item.setSchoolId(7L));
+    ServiceRequestModel second = storedRequest(ServiceRequestStatus.DECLINED);
+    second.setId(61L);
+    second.setToken("request-2");
+    second.getItems().forEach(item -> item.setSchoolId(8L));
+    AddressResponseDTO schoolSevenAddress =
+        new AddressResponseDTO(
+            "addr-7",
+            "13073000",
+            "Avenida Brasil",
+            "500",
+            null,
+            "Guanabara",
+            "campinas",
+            "Campinas",
+            "SP",
+            null,
+            null,
+            true,
+            null);
+    when(requests.findByTokenAndDriverId("request", 20L)).thenReturn(Optional.of(first));
+    when(requests.findPageByDriverIdAndStatusIn(eq(20L), any(), any()))
+        .thenReturn(new PageImpl<>(List.of(first, second)));
+    when(requests.findWithItemsByIdIn(List.of(60L, 61L))).thenReturn(List.of(first, second));
+    when(schoolService.findAddressesBySchoolIds(List.of(7L)))
+        .thenReturn(Map.of(7L, schoolSevenAddress));
+    when(schoolService.findAddressesBySchoolIds(List.of(7L, 8L)))
+        .thenReturn(Map.of(7L, schoolSevenAddress));
+    when(requests.updateStatusWithDeclineReason(
+            eq(60L),
+            eq(Set.of(ServiceRequestStatus.OPEN)),
+            eq(ServiceRequestStatus.DECLINED),
+            any()))
+        .thenReturn(1);
+
+    ServiceRequestDriverResponseDTO detail = service.findForDriver(CARLOS_UID, "request");
+    assertThat(detail.items().getFirst().schoolAddress()).isEqualTo(schoolSevenAddress);
+
+    Page<ServiceRequestDriverResponseDTO> page =
+        service.findPageForDriver(CARLOS_UID, null, null, PageRequest.of(0, 10));
+    assertThat(page.getContent())
+        .extracting(req -> req.items().getFirst().schoolAddress())
+        .containsExactly(schoolSevenAddress, null);
+    verify(schoolService).findAddressesBySchoolIds(List.of(7L, 8L));
+
+    ServiceRequestDriverResponseDTO declined =
+        service.decline(CARLOS_UID, "request", new ServiceRequestDeclineRequestDTO("Sem vaga"));
+    assertThat(declined.items().getFirst().schoolAddress()).isEqualTo(schoolSevenAddress);
   }
 
   private UserModel user(Long id, String name, UserType type) {
