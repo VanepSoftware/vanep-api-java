@@ -49,6 +49,7 @@ public class DataSeeder implements ApplicationRunner {
   private static final String CLIENT_BUNDLE_NAME = "CLIENT";
   private static final String ASSISTANT_BUNDLE_NAME = "ASSISTANT";
   private static final String DRIVER_BUNDLE_NAME = "DRIVER";
+  private static final int DEFAULT_SEED_WAIT_TOLERANCE_MINUTES = 5;
 
   private final UserRepository users;
   private final ClientRepository clients;
@@ -386,7 +387,11 @@ public class DataSeeder implements ApplicationRunner {
 
     RoleModel driverRole = roles.findByRoleName(RoleName.DRIVER).orElseThrow();
     for (DriverSeed seed : seeds) {
-      if (users.existsByEmail(seed.email())) continue;
+      var existingUser = users.findByEmail(seed.email());
+      if (existingUser.isPresent()) {
+        backfillWaitTolerance(existingUser.get());
+        continue;
+      }
       UserModel user = new UserModel();
       user.setType(UserType.DRIVER);
       user.setRoleId(driverRole.getId());
@@ -404,9 +409,23 @@ public class DataSeeder implements ApplicationRunner {
       if (seed.status() == DriverApprovalStatus.UNDER_REVIEW) {
         driver.setSubmittedAt(Instant.now());
       }
+      driver.setWaitToleranceMinutes(DEFAULT_SEED_WAIT_TOLERANCE_MINUTES);
       driver.setAvailable(true);
       drivers.save(driver);
       log.info("Seed: driver created ({}).", seed.email());
     }
+  }
+
+  // Databases seeded before drivers had a wait tolerance get it on the next start.
+  private void backfillWaitTolerance(UserModel user) {
+    drivers
+        .findByUserId(user.getId())
+        .filter(driver -> driver.getWaitToleranceMinutes() == null)
+        .ifPresent(
+            driver -> {
+              driver.setWaitToleranceMinutes(DEFAULT_SEED_WAIT_TOLERANCE_MINUTES);
+              drivers.save(driver);
+              log.info("Seed: driver wait tolerance backfilled ({}).", user.getEmail());
+            });
   }
 }
