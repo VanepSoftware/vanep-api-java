@@ -1,7 +1,9 @@
 package br.com.vanep.proposal.service;
 
+import br.com.vanep.address.dto.AddressResponseDTO;
 import br.com.vanep.address.model.AddressModel;
 import br.com.vanep.address.repository.AddressRepository;
+import br.com.vanep.address.service.AddressService;
 import br.com.vanep.client.model.ClientModel;
 import br.com.vanep.client.repository.ClientRepository;
 import br.com.vanep.clientdriver.repository.ClientDriverRepository;
@@ -33,6 +35,7 @@ import br.com.vanep.proposal.repository.ProposalRepository;
 import br.com.vanep.schedule.dto.ScheduleSlotRequestDTO;
 import br.com.vanep.schedule.model.ScheduleModel;
 import br.com.vanep.schedule.service.ScheduleService;
+import br.com.vanep.school.service.SchoolService;
 import br.com.vanep.schooltransportcredential.dto.SchoolTransportCredentialsDTO;
 import br.com.vanep.schooltransportcredential.enums.CredentialRequirement;
 import br.com.vanep.schooltransportcredential.service.SchoolTransportCredentialService;
@@ -41,6 +44,7 @@ import br.com.vanep.servicerequest.model.ServiceRequestModel;
 import br.com.vanep.servicerequest.repository.ServiceRequestRepository;
 import br.com.vanep.servicerequest.service.ServiceRequestService;
 import br.com.vanep.shared.error.ApiProblemException;
+import br.com.vanep.trip.service.TripService;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.service.UserService;
@@ -48,8 +52,10 @@ import br.com.vanep.vehicle.model.VehicleModel;
 import br.com.vanep.vehicle.repository.VehicleRepository;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -85,6 +91,8 @@ public class ProposalService {
   private final DependentRepository dependents;
   private final DependentSchoolDayRepository schoolDays;
   private final AddressRepository addresses;
+  private final AddressService addressService;
+  private final SchoolService schoolService;
   private final VehicleRepository vehicles;
   private final SchoolTransportCredentialService credentials;
   private final ContractGenerationService contractGeneration;
@@ -108,6 +116,8 @@ public class ProposalService {
       DependentRepository dependents,
       DependentSchoolDayRepository schoolDays,
       AddressRepository addresses,
+      AddressService addressService,
+      SchoolService schoolService,
       VehicleRepository vehicles,
       SchoolTransportCredentialService credentials,
       ContractGenerationService contractGeneration,
@@ -129,6 +139,8 @@ public class ProposalService {
     this.dependents = dependents;
     this.schoolDays = schoolDays;
     this.addresses = addresses;
+    this.addressService = addressService;
+    this.schoolService = schoolService;
     this.vehicles = vehicles;
     this.credentials = credentials;
     this.contractGeneration = contractGeneration;
@@ -196,7 +208,11 @@ public class ProposalService {
             .findByTokenAndClientId(requestToken, client.getId())
             .orElseThrow(() -> ApiProblemException.notFound("service_request.not_found"));
     List<ProposalModel> chain = proposals.findChainByServiceRequestId(request.getId());
+    if (chain.isEmpty()) {
+      return List.of();
+    }
     Related related = relatedTo(request, chain);
+    Map<Long, AddressResponseDTO> pickupAddresses = pickupAddressesOf(request);
     return chain.stream()
         .map(
             proposal ->
@@ -204,6 +220,8 @@ public class ProposalService {
                     proposal,
                     request,
                     related.dependentTokens(),
+                    related.schoolAddresses(),
+                    pickupAddresses,
                     related.adjustmentsOf(proposal),
                     related.contractTokenOf(proposal),
                     pendingCredentialsOf(proposal)))
@@ -215,8 +233,12 @@ public class ProposalService {
     ServiceRequestModel request =
         requireRequestOfDriver(requireCallerDriver(callerUid), requestToken);
     List<ProposalModel> chain = proposals.findChainByServiceRequestId(request.getId());
+    if (chain.isEmpty()) {
+      return List.of();
+    }
     Related related = relatedTo(request, chain);
     Map<Long, String> vehicleTokens = vehicleTokensOf(chain);
+    LocalDate today = today();
     return chain.stream()
         .map(
             proposal ->
@@ -224,6 +246,8 @@ public class ProposalService {
                     proposal,
                     request,
                     related.dependentTokens(),
+                    related.schoolAddresses(),
+                    today,
                     related.adjustmentsOf(proposal),
                     vehicleTokens.get(proposal.getVehicleId()),
                     related.contractTokenOf(proposal),
@@ -595,6 +619,8 @@ public class ProposalService {
         proposal,
         request,
         related.dependentTokens(),
+        related.schoolAddresses(),
+        pickupAddressesOf(request),
         related.adjustmentsOf(proposal),
         related.contractTokenOf(proposal),
         pendingCredentialsOf(proposal));
@@ -607,6 +633,8 @@ public class ProposalService {
         proposal,
         request,
         related.dependentTokens(),
+        related.schoolAddresses(),
+        today(),
         related.adjustmentsOf(proposal),
         vehicleTokensOf(List.of(proposal)).get(proposal.getVehicleId()),
         related.contractTokenOf(proposal),
@@ -635,10 +663,13 @@ public class ProposalService {
 
   Related relatedTo(ServiceRequestModel request, List<ProposalModel> loaded) {
     List<Long> dependentIds =
-        request.getItems().stream().map(item -> item.getDependentId()).toList();
+        request.getItems().stream().map(item -> item.getDependentId()).distinct().toList();
     Map<Long, String> tokens =
-        dependents.findTokensByIdIn(dependentIds).stream()
-            .collect(Collectors.toMap(row -> row.getId(), row -> row.getToken()));
+        dependentIds.isEmpty()
+            ? Map.of()
+            : dependents.findTokensByIdIn(dependentIds).stream()
+                .collect(Collectors.toMap(row -> row.getId(), row -> row.getToken()));
+    Map<Long, AddressResponseDTO> schoolAddresses = schoolAddressesOf(request);
     Map<Long, List<ProposalAdjustmentModel>> adjustmentsByProposal =
         loaded.isEmpty()
             ? Map.of()
@@ -647,7 +678,52 @@ public class ProposalService {
                     loaded.stream().map(proposal -> proposal.getId()).toList())
                 .stream()
                 .collect(Collectors.groupingBy(adjustment -> adjustment.getProposalId()));
-    return new Related(tokens, adjustmentsByProposal, contractTokensOf(loaded));
+    return new Related(tokens, schoolAddresses, adjustmentsByProposal, contractTokensOf(loaded));
+  }
+
+  Map<Long, AddressResponseDTO> schoolAddressesOf(ServiceRequestModel request) {
+    List<Long> schoolIds =
+        request.getItems().stream()
+            .map(item -> item.getSchoolId())
+            .filter(Objects::nonNull)
+            .distinct()
+            .toList();
+    return schoolService.findAddressesBySchoolIds(schoolIds);
+  }
+
+  Map<Long, AddressResponseDTO> pickupAddressesOf(ServiceRequestModel request) {
+    List<Long> dependentIds =
+        request.getItems().stream()
+            .map(item -> item.getDependentId())
+            .filter(Objects::nonNull)
+            .distinct()
+            .toList();
+    if (dependentIds.isEmpty()) {
+      return Map.of();
+    }
+    List<DependentRepository.IdAndAddressId> rows = dependents.findAddressIdsByIdIn(dependentIds);
+    List<Long> addressIds =
+        rows.stream().map(row -> row.getAddressId()).filter(Objects::nonNull).distinct().toList();
+    if (addressIds.isEmpty()) {
+      return Map.of();
+    }
+    Map<Long, AddressResponseDTO> addressesById = addressService.toResponsesByIds(addressIds);
+    Map<Long, AddressResponseDTO> addressesByDependent = new HashMap<>();
+    for (DependentRepository.IdAndAddressId row : rows) {
+      Long addressId = row.getAddressId();
+      if (addressId == null) {
+        continue;
+      }
+      AddressResponseDTO address = addressesById.get(addressId);
+      if (address != null) {
+        addressesByDependent.put(row.getId(), address);
+      }
+    }
+    return addressesByDependent;
+  }
+
+  LocalDate today() {
+    return LocalDate.now(TripService.SERVICE_ZONE);
   }
 
   Map<Long, String> contractTokensOf(List<ProposalModel> loaded) {
@@ -707,6 +783,7 @@ public class ProposalService {
 
   record Related(
       Map<Long, String> dependentTokens,
+      Map<Long, AddressResponseDTO> schoolAddresses,
       Map<Long, List<ProposalAdjustmentModel>> adjustments,
       Map<Long, String> contractTokens) {
     List<ProposalAdjustmentModel> adjustmentsOf(ProposalModel proposal) {

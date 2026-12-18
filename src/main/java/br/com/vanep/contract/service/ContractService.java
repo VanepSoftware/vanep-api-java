@@ -1,5 +1,6 @@
 package br.com.vanep.contract.service;
 
+import br.com.vanep.address.dto.AddressResponseDTO;
 import br.com.vanep.address.model.AddressModel;
 import br.com.vanep.address.repository.AddressRepository;
 import br.com.vanep.city.model.CityModel;
@@ -31,6 +32,7 @@ import br.com.vanep.schedule.model.ScheduleSlotModel;
 import br.com.vanep.schedule.service.ScheduleService;
 import br.com.vanep.school.model.SchoolModel;
 import br.com.vanep.school.repository.SchoolRepository;
+import br.com.vanep.school.service.SchoolService;
 import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.trip.service.TripService;
 import br.com.vanep.unlinkedpassenger.service.UnlinkedPassengerService;
@@ -62,6 +64,7 @@ public class ContractService {
   private final ClientDriverRepository links;
   private final DependentRepository dependents;
   private final SchoolRepository schools;
+  private final SchoolService schoolService;
   private final CityRepository cities;
   private final VehicleRepository vehicles;
   private final AddressRepository addresses;
@@ -80,6 +83,7 @@ public class ContractService {
       ClientDriverRepository links,
       DependentRepository dependents,
       SchoolRepository schools,
+      SchoolService schoolService,
       CityRepository cities,
       VehicleRepository vehicles,
       AddressRepository addresses,
@@ -96,6 +100,7 @@ public class ContractService {
     this.links = links;
     this.dependents = dependents;
     this.schools = schools;
+    this.schoolService = schoolService;
     this.cities = cities;
     this.vehicles = vehicles;
     this.addresses = addresses;
@@ -129,10 +134,19 @@ public class ContractService {
         adminQueries.findPage(filter, findActivityDirection(pageable.getSort()), pageable);
     Map<Long, List<ContractItemModel>> itemsByContract = findItemsByContract(page.getContent());
     ContractTokensDTO tokens = findTokens(page.getContent(), itemsByContract);
+    Map<Long, AddressResponseDTO> schoolAddresses = findSchoolAddresses(itemsByContract);
     Map<Long, ContractDocumentModel> documentsByContract = findDocuments(page.getContent());
+    LocalDate today = today();
     return page.map(
         contract ->
-            toResponse(contract, itemsByContract, tokens, documentsByContract, showAdminDetails));
+            toResponse(
+                contract,
+                itemsByContract,
+                tokens,
+                schoolAddresses,
+                today,
+                documentsByContract,
+                showAdminDetails));
   }
 
   Sort.Direction findActivityDirection(Sort sort) {
@@ -397,10 +411,13 @@ public class ContractService {
       ContractModel contract,
       Collection<ContractItemModel> contractItems,
       boolean showAdminDetails) {
+    List<ContractItemModel> itemList = List.copyOf(contractItems);
     return mapper.toResponse(
         contract,
-        contractItems,
-        findTokens(List.of(contract), List.copyOf(contractItems)),
+        itemList,
+        findTokens(List.of(contract), itemList),
+        findSchoolAddresses(itemList),
+        today(),
         findDocuments(List.of(contract)).get(contract.getId()),
         showAdminDetails);
   }
@@ -408,9 +425,20 @@ public class ContractService {
   List<ContractResponseDTO> toResponses(List<ContractModel> contractList) {
     Map<Long, List<ContractItemModel>> itemsByContract = findItemsByContract(contractList);
     ContractTokensDTO tokens = findTokens(contractList, itemsByContract);
+    Map<Long, AddressResponseDTO> schoolAddresses = findSchoolAddresses(itemsByContract);
     Map<Long, ContractDocumentModel> documentsByContract = findDocuments(contractList);
+    LocalDate today = today();
     return contractList.stream()
-        .map(contract -> toResponse(contract, itemsByContract, tokens, documentsByContract, false))
+        .map(
+            contract ->
+                toResponse(
+                    contract,
+                    itemsByContract,
+                    tokens,
+                    schoolAddresses,
+                    today,
+                    documentsByContract,
+                    false))
         .toList();
   }
 
@@ -418,14 +446,32 @@ public class ContractService {
       ContractModel contract,
       Map<Long, List<ContractItemModel>> itemsByContract,
       ContractTokensDTO tokens,
+      Map<Long, AddressResponseDTO> schoolAddresses,
+      LocalDate today,
       Map<Long, ContractDocumentModel> documentsByContract,
       boolean showAdminDetails) {
     return mapper.toResponse(
         contract,
         itemsByContract.getOrDefault(contract.getId(), List.of()),
         tokens,
+        schoolAddresses,
+        today,
         documentsByContract.get(contract.getId()),
         showAdminDetails);
+  }
+
+  Map<Long, AddressResponseDTO> findSchoolAddresses(
+      Map<Long, List<ContractItemModel>> itemsByContract) {
+    return findSchoolAddresses(
+        itemsByContract.values().stream().flatMap(list -> list.stream()).toList());
+  }
+
+  Map<Long, AddressResponseDTO> findSchoolAddresses(Collection<ContractItemModel> contractItems) {
+    return schoolService.findAddressesBySchoolIds(idsOf(contractItems, item -> item.getSchoolId()));
+  }
+
+  LocalDate today() {
+    return LocalDate.now(TripService.SERVICE_ZONE);
   }
 
   Map<Long, ContractDocumentModel> findDocuments(List<ContractModel> contractList) {

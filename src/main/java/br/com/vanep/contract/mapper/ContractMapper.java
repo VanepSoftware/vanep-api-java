@@ -1,5 +1,6 @@
 package br.com.vanep.contract.mapper;
 
+import br.com.vanep.address.dto.AddressResponseDTO;
 import br.com.vanep.clientdriver.model.ClientDriverModel;
 import br.com.vanep.contract.dto.ContractItemResponseDTO;
 import br.com.vanep.contract.dto.ContractResponseDTO;
@@ -11,8 +12,11 @@ import br.com.vanep.contractdocument.mapper.ContractDocumentMapper;
 import br.com.vanep.contractdocument.model.ContractDocumentModel;
 import br.com.vanep.schedule.mapper.ScheduleMapper;
 import br.com.vanep.shared.mapper.InstallmentMapper;
+import br.com.vanep.shared.time.PersonAges;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Collection;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
@@ -36,6 +40,8 @@ public class ContractMapper {
       ContractModel contract,
       Collection<ContractItemModel> contractItems,
       ContractTokensDTO tokens,
+      Map<Long, AddressResponseDTO> schoolAddresses,
+      LocalDate today,
       @Nullable ContractDocumentModel document,
       boolean showAdminDetails) {
     ClientDriverModel link = contract.getClientDriver();
@@ -46,6 +52,7 @@ public class ContractMapper {
         link.getClient().getUser().getName(),
         link.getDriver().getToken(),
         link.getDriver().getUser().getName(),
+        link.getDriver().getWaitToleranceMinutes(),
         tokens.vehicleOf(contract.getVehicleId()),
         contract.getStatus(),
         ContractSituation.deriveFrom(contract.getStatus(), document),
@@ -56,7 +63,9 @@ public class ContractMapper {
         installmentMapper.amountOf(contract.getTotalAmount(), contract.getInstallments()),
         installmentMapper.lastAmountOf(contract.getTotalAmount(), contract.getInstallments()),
         contract.getDueDay(),
-        contractItems.stream().map(item -> toItemResponse(item, tokens)).toList(),
+        contractItems.stream()
+            .map(item -> toItemResponse(item, tokens, schoolAddresses, today))
+            .toList(),
         document == null ? null : documentMapper.toResponse(document, showAdminDetails),
         document == null
             ? null
@@ -75,14 +84,22 @@ public class ContractMapper {
     return documentUpdatedAt.isAfter(contractUpdatedAt) ? documentUpdatedAt : contractUpdatedAt;
   }
 
-  public ContractItemResponseDTO toItemResponse(ContractItemModel item, ContractTokensDTO tokens) {
+  public ContractItemResponseDTO toItemResponse(
+      ContractItemModel item,
+      ContractTokensDTO tokens,
+      Map<Long, AddressResponseDTO> schoolAddresses,
+      LocalDate today) {
     ContractItemModel.Snapshot snapshot = item.getSnapshot();
+    AddressResponseDTO schoolAddress =
+        item.getSchoolId() == null ? null : schoolAddresses.get(item.getSchoolId());
     return new ContractItemResponseDTO(
         item.getToken(),
         tokens.dependents().get(item.getDependentId()),
         snapshot.dependent().name(),
+        PersonAges.ageOn(snapshot.dependent().birthDate(), today),
         tokens.schools().get(item.getSchoolId()),
         snapshot.school().name(),
+        schoolAddress,
         item.getPickupZipCode(),
         item.getPickupStreet(),
         item.getPickupNumber(),
@@ -90,6 +107,7 @@ public class ContractMapper {
         item.getPickupNeighborhood(),
         tokens.cities().get(item.getPickupCityId()),
         snapshot.pickup().cityName(),
+        snapshot.pickup().stateUf(),
         scheduleMapper.toSlotResponses(item.getSchedule()));
   }
 }

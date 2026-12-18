@@ -11,9 +11,15 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import br.com.vanep.address.model.AddressModel;
+import br.com.vanep.address.repository.AddressRepository;
 import br.com.vanep.client.model.ClientModel;
 import br.com.vanep.dependent.model.DependentModel;
+import br.com.vanep.dependent.repository.DependentRepository;
+import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.school.model.SchoolModel;
+import br.com.vanep.school.repository.SchoolRepository;
 import br.com.vanep.schooltransportcredential.SchoolTransportCredentialFixtures;
 import br.com.vanep.schooltransportcredential.service.SchoolTransportCredentialService;
 import br.com.vanep.servicerequest.controller.ServiceRequestControllerFixtures;
@@ -58,6 +64,10 @@ class ClientProposalControllerTest {
   @Autowired private WebApplicationContext context;
   @Autowired private MessageSource messages;
   @Autowired private JdbcTemplate jdbc;
+  @Autowired private AddressRepository addresses;
+  @Autowired private SchoolRepository schools;
+  @Autowired private DependentRepository dependents;
+  @Autowired private DriverRepository drivers;
 
   private MockMvc mockMvc;
   private ServiceRequestControllerFixtures fixtures;
@@ -522,6 +532,87 @@ class ClientProposalControllerTest {
         .perform(withJson(put(proposal()), Map.of("totalAmount", "1.00")).with(as(anaUser)))
         .andExpect(status().isMethodNotAllowed());
     assertThat(proposalStatuses()).containsExactly("SENT");
+  }
+
+  @Test
+  void returnsSchoolPickupAddressAndWaitToleranceWithoutDependentAgeAcrossClientRoutes()
+      throws Exception {
+    SchoolModel school = schools.findById(lucas.getSchoolId()).orElseThrow();
+    AddressModel schoolAddress = new AddressModel();
+    schoolAddress.setCity(school.getCity());
+    schoolAddress.setZipCode("13073000");
+    schoolAddress.setStreet("Avenida Brasil");
+    schoolAddress.setNumber("500");
+    schoolAddress.setNeighborhood("Guanabara");
+    schoolAddress = addresses.save(schoolAddress);
+    school.setAddressId(schoolAddress.getId());
+    schools.save(school);
+
+    carlos.setWaitToleranceMinutes(null);
+    drivers.save(carlos);
+
+    mockMvc
+        .perform(get(proposal()).with(as(anaUser)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.driverWaitToleranceMinutes").value(nullValue()))
+        .andExpect(jsonPath("$.items[0].dependentAge").value(nullValue()))
+        .andExpect(jsonPath("$.items[0].schoolName").value("Escola Municipal"))
+        .andExpect(jsonPath("$.items[0].schoolAddress.street").value("Avenida Brasil"))
+        .andExpect(jsonPath("$.items[0].pickupNeighborhood").value("Cambuí"))
+        .andExpect(jsonPath("$.items[0].pickupCityName").value("Campinas"))
+        .andExpect(jsonPath("$.items[0].pickupStateUf").value("SP"))
+        .andExpect(jsonPath("$.items[0].pickupAddress.street").value("Rua A"));
+
+    carlos.setWaitToleranceMinutes(10);
+    drivers.save(carlos);
+
+    mockMvc
+        .perform(get(chainOf(requestToken)).with(as(anaUser)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].driverWaitToleranceMinutes").value(10))
+        .andExpect(jsonPath("$[0].items[0].dependentAge").value(nullValue()))
+        .andExpect(jsonPath("$[0].items[0].schoolAddress.street").value("Avenida Brasil"))
+        .andExpect(jsonPath("$[0].items[0].pickupAddress.street").value("Rua A"));
+
+    mockMvc
+        .perform(postJson(proposal() + "/adjustments", priceAdjustment()).with(as(anaUser)))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.driverWaitToleranceMinutes").value(10))
+        .andExpect(jsonPath("$.items[0].dependentAge").value(nullValue()))
+        .andExpect(jsonPath("$.items[0].pickupAddress.street").value("Rua A"));
+
+    mockMvc
+        .perform(postJson(proposal() + "/accept", CONSENT).with(as(anaUser)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.driverWaitToleranceMinutes").value(10))
+        .andExpect(jsonPath("$.items[0].dependentAge").value(nullValue()))
+        .andExpect(jsonPath("$.items[0].schoolAddress.street").value("Avenida Brasil"))
+        .andExpect(jsonPath("$.items[0].pickupAddress.street").value("Rua A"));
+  }
+
+  @Test
+  void dependentWithoutAddressReturnsNullPickupAddressAndDeclineIncludesNewFields()
+      throws Exception {
+    lucas.setAddressId(null);
+    dependents.save(lucas);
+    carlos.setWaitToleranceMinutes(5);
+    drivers.save(carlos);
+
+    mockMvc
+        .perform(get(proposal()).with(as(anaUser)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.driverWaitToleranceMinutes").value(5))
+        .andExpect(jsonPath("$.items[0].pickupAddress").value(nullValue()))
+        .andExpect(jsonPath("$.items[0].pickupNeighborhood").value("Cambuí"))
+        .andExpect(jsonPath("$.items[0].pickupCityName").value("Campinas"))
+        .andExpect(jsonPath("$.items[0].pickupStateUf").value("SP"));
+
+    mockMvc
+        .perform(post(proposal() + "/decline").with(as(anaUser)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.driverWaitToleranceMinutes").value(5))
+        .andExpect(jsonPath("$.items[0].pickupAddress").value(nullValue()))
+        .andExpect(jsonPath("$.items[0].dependentAge").value(nullValue()));
   }
 
   private String chainOf(String token) {

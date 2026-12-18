@@ -1,5 +1,6 @@
 package br.com.vanep.servicerequest.service;
 
+import br.com.vanep.address.dto.AddressResponseDTO;
 import br.com.vanep.address.model.AddressModel;
 import br.com.vanep.address.repository.AddressRepository;
 import br.com.vanep.client.model.ClientModel;
@@ -25,6 +26,7 @@ import br.com.vanep.proposal.mapper.ProposalMapper;
 import br.com.vanep.proposal.repository.ProposalRepository;
 import br.com.vanep.school.model.SchoolModel;
 import br.com.vanep.school.repository.SchoolRepository;
+import br.com.vanep.school.service.SchoolService;
 import br.com.vanep.schooltransportcredential.dto.DriverVehicleDTO;
 import br.com.vanep.schooltransportcredential.dto.SchoolTransportCredentialsDTO;
 import br.com.vanep.schooltransportcredential.service.SchoolTransportCredentialService;
@@ -98,6 +100,7 @@ public class ServiceRequestService {
   private final DependentRepository dependents;
   private final DependentSchoolDayRepository schoolDays;
   private final SchoolRepository schools;
+  private final SchoolService schoolService;
   private final AddressRepository addresses;
   private final ServiceRequestItemsPolicy itemsPolicy;
   private final ServiceRequestTransitionPolicy transitionPolicy;
@@ -120,6 +123,7 @@ public class ServiceRequestService {
       DependentRepository dependents,
       DependentSchoolDayRepository schoolDays,
       SchoolRepository schools,
+      SchoolService schoolService,
       AddressRepository addresses,
       ServiceRequestItemsPolicy itemsPolicy,
       ServiceRequestTransitionPolicy transitionPolicy,
@@ -140,6 +144,7 @@ public class ServiceRequestService {
     this.dependents = dependents;
     this.schoolDays = schoolDays;
     this.schools = schools;
+    this.schoolService = schoolService;
     this.addresses = addresses;
     this.itemsPolicy = itemsPolicy;
     this.transitionPolicy = transitionPolicy;
@@ -234,6 +239,7 @@ public class ServiceRequestService {
                 pageable);
     Map<Long, ServiceRequestModel> withItems = withItems(page.getContent());
     Map<Long, String> tokens = dependentTokensOf(withItems.values());
+    Map<Long, AddressResponseDTO> schoolAddresses = schoolAddressesOf(withItems.values());
     Map<Long, ProposalSummaryResponseDTO> current = driverSummariesOf(withItems.values());
     Map<Long, String> conversationTokens = conversationTokensOf(withItems.values());
     LocalDate today = today();
@@ -242,6 +248,7 @@ public class ServiceRequestService {
             mapper.toDriverResponse(
                 Objects.requireNonNull(withItems.get(request.getId())),
                 tokens,
+                schoolAddresses,
                 today,
                 current.get(request.getId()),
                 conversationTokens.get(request.getId())));
@@ -554,9 +561,21 @@ public class ServiceRequestService {
     return mapper.toDriverResponse(
         request,
         dependentTokensOf(List.of(request)),
+        schoolAddressesOf(List.of(request)),
         today(),
         driverSummariesOf(List.of(request)).get(request.getId()),
         conversationTokensOf(List.of(request)).get(request.getId()));
+  }
+
+  Map<Long, AddressResponseDTO> schoolAddressesOf(Collection<ServiceRequestModel> loaded) {
+    List<Long> schoolIds =
+        loaded.stream()
+            .flatMap(request -> request.getItems().stream())
+            .map(item -> item.getSchoolId())
+            .filter(Objects::nonNull)
+            .distinct()
+            .toList();
+    return schoolService.findAddressesBySchoolIds(schoolIds);
   }
 
   Map<Long, String> conversationTokensOf(Collection<ServiceRequestModel> loaded) {

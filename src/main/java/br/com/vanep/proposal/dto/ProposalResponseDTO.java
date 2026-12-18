@@ -1,5 +1,6 @@
 package br.com.vanep.proposal.dto;
 
+import br.com.vanep.address.dto.AddressResponseDTO;
 import br.com.vanep.proposal.enums.ProposalAdjustmentField;
 import br.com.vanep.proposal.enums.ProposalStatus;
 import br.com.vanep.schedule.dto.ScheduleSlotResponseDTO;
@@ -17,6 +18,7 @@ public record ProposalResponseDTO(
     String token,
     String serviceRequestToken,
     String clientDriverToken,
+    @Nullable Integer driverWaitToleranceMinutes,
     Integer version,
     ProposalStatus status,
     Instant validUntil,
@@ -42,11 +44,19 @@ public record ProposalResponseDTO(
     Instant createdAt,
     Instant updatedAt) {
 
-  // dependentName is null for the driver, who sees only the first name (LGPD).
+  // dependentName and pickupAddress are null for the driver (LGPD); dependentAge is null for the
+  // client.
   public record Item(
       @Nullable String dependentToken,
       @Nullable String dependentName,
       @Nullable String dependentFirstName,
+      @Nullable Integer dependentAge,
+      @Nullable String schoolName,
+      @Nullable AddressResponseDTO schoolAddress,
+      @Nullable String pickupNeighborhood,
+      @Nullable String pickupCityName,
+      @Nullable String pickupStateUf,
+      @Nullable AddressResponseDTO pickupAddress,
       List<ScheduleSlotResponseDTO> slots) {}
 
   // token is null for the client, who has no use for the driver's vehicle.

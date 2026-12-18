@@ -5,6 +5,7 @@ import static br.com.vanep.proposal.controller.ProposalControllerFixtures.propos
 import static br.com.vanep.servicerequest.controller.ServiceRequestControllerFixtures.as;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -13,12 +14,18 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import br.com.vanep.address.model.AddressModel;
+import br.com.vanep.address.repository.AddressRepository;
 import br.com.vanep.client.model.ClientModel;
 import br.com.vanep.dependent.model.DependentModel;
+import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.school.model.SchoolModel;
+import br.com.vanep.school.repository.SchoolRepository;
 import br.com.vanep.schooltransportcredential.SchoolTransportCredentialFixtures;
 import br.com.vanep.schooltransportcredential.service.SchoolTransportCredentialService;
 import br.com.vanep.servicerequest.controller.ServiceRequestControllerFixtures;
+import br.com.vanep.shared.time.PersonAges;
 import br.com.vanep.trip.service.TripService;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.vehicle.model.VehicleModel;
@@ -57,6 +64,9 @@ class DriverProposalControllerTest {
   @Autowired private WebApplicationContext context;
   @Autowired private MessageSource messages;
   @Autowired private JdbcTemplate jdbc;
+  @Autowired private AddressRepository addresses;
+  @Autowired private SchoolRepository schools;
+  @Autowired private DriverRepository drivers;
 
   private MockMvc mockMvc;
   private ServiceRequestControllerFixtures fixtures;
@@ -131,13 +141,82 @@ class DriverProposalControllerTest {
             .andExpect(jsonPath("$.items[0].dependentToken").value(lucas.getToken()))
             .andExpect(jsonPath("$.items[0].dependentName").doesNotExist())
             .andExpect(jsonPath("$.items[0].dependentFirstName").value("Lucas"))
+            .andExpect(jsonPath("$.items[0].pickupAddress").doesNotExist())
             .andExpect(jsonPath("$.items[0].slots.length()").value(10))
             .andReturn()
             .getResponse()
             .getContentAsString();
 
-    assertThat(body).doesNotContain("Souza");
+    assertThat(body).doesNotContain("Souza").doesNotContain("Rua A").doesNotContain("13015904");
     assertThat(requestStatus()).isEqualTo("ANSWERED");
+  }
+
+  @Test
+  void returnsSchoolAgeAndWaitToleranceWithoutPickupAddressAcrossDriverRoutes() throws Exception {
+    SchoolModel school = schools.findById(lucas.getSchoolId()).orElseThrow();
+    AddressModel schoolAddress = new AddressModel();
+    schoolAddress.setCity(school.getCity());
+    schoolAddress.setZipCode("13073000");
+    schoolAddress.setStreet("Avenida Brasil");
+    schoolAddress.setNumber("500");
+    schoolAddress.setNeighborhood("Guanabara");
+    schoolAddress = addresses.save(schoolAddress);
+    school.setAddressId(schoolAddress.getId());
+    schools.save(school);
+
+    carlos.setWaitToleranceMinutes(10);
+    drivers.save(carlos);
+
+    int expectedAge =
+        PersonAges.ageOn(lucas.getBirthDate(), LocalDate.now(TripService.SERVICE_ZONE));
+
+    String sendBody =
+        mockMvc
+            .perform(postJson(chainOf(requestToken), validBody()).with(as(carlosUser)))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.driverWaitToleranceMinutes").value(10))
+            .andExpect(jsonPath("$.items[0].dependentAge").value(expectedAge))
+            .andExpect(jsonPath("$.items[0].schoolName").value("Escola Municipal"))
+            .andExpect(jsonPath("$.items[0].schoolAddress.street").value("Avenida Brasil"))
+            .andExpect(jsonPath("$.items[0].pickupNeighborhood").value("Cambuí"))
+            .andExpect(jsonPath("$.items[0].pickupCityName").value("Campinas"))
+            .andExpect(jsonPath("$.items[0].pickupStateUf").value("SP"))
+            .andExpect(jsonPath("$.items[0].pickupAddress").value(nullValue()))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    assertThat(sendBody).doesNotContain("Souza").doesNotContain("Rua A").doesNotContain("13015904");
+
+    String proposalToken = objectMapper.readTree(sendBody).get("token").asText();
+
+    String getBody =
+        mockMvc
+            .perform(get(PROPOSALS + "/" + proposalToken).with(as(carlosUser)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.driverWaitToleranceMinutes").value(10))
+            .andExpect(jsonPath("$.items[0].dependentAge").value(expectedAge))
+            .andExpect(jsonPath("$.items[0].schoolAddress.street").value("Avenida Brasil"))
+            .andExpect(jsonPath("$.items[0].pickupAddress").value(nullValue()))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    assertThat(getBody).doesNotContain("Rua A").doesNotContain("13015904");
+
+    mockMvc
+        .perform(get(chainOf(requestToken)).with(as(carlosUser)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].driverWaitToleranceMinutes").value(10))
+        .andExpect(jsonPath("$[0].items[0].dependentAge").value(expectedAge))
+        .andExpect(jsonPath("$[0].items[0].schoolAddress.street").value("Avenida Brasil"))
+        .andExpect(jsonPath("$[0].items[0].pickupAddress").value(nullValue()));
+
+    mockMvc
+        .perform(post(PROPOSALS + "/" + proposalToken + "/withdraw").with(as(carlosUser)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.driverWaitToleranceMinutes").value(10))
+        .andExpect(jsonPath("$.items[0].dependentAge").value(expectedAge))
+        .andExpect(jsonPath("$.items[0].schoolAddress.street").value("Avenida Brasil"))
+        .andExpect(jsonPath("$.items[0].pickupAddress").value(nullValue()));
   }
 
   @Test

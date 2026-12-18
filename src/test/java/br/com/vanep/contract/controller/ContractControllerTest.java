@@ -3,6 +3,7 @@ package br.com.vanep.contract.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -49,6 +50,7 @@ import br.com.vanep.shared.enums.OperationShift;
 import br.com.vanep.shared.enums.RouteLeg;
 import br.com.vanep.state.model.StateModel;
 import br.com.vanep.state.repository.StateRepository;
+import br.com.vanep.trip.service.TripService;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
@@ -165,6 +167,88 @@ class ContractControllerTest {
         .perform(get("/api/contracts/" + token).with(partyJwt(carlosUid, "DRIVER")))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.token").value(token));
+  }
+
+  @Test
+  void returnsSchoolAddressDependentAgePickupStateUfAndLiveWaitToleranceAcrossContractRoutes()
+      throws Exception {
+    AddressModel schoolAddress = new AddressModel();
+    schoolAddress.setCity(city);
+    schoolAddress.setZipCode("13073000");
+    schoolAddress.setStreet("Avenida Brasil");
+    schoolAddress.setNumber("500");
+    schoolAddress.setNeighborhood("Guanabara");
+    schoolAddress = addresses.save(schoolAddress);
+    school.setAddressId(schoolAddress.getId());
+    schools.save(school);
+
+    lucas.setBirthDate(LocalDate.now(TripService.SERVICE_ZONE).minusYears(9));
+    dependents.save(lucas);
+
+    DriverModel driver = link.getDriver();
+    driver.setWaitToleranceMinutes(null);
+    drivers.save(driver);
+
+    String token = createContract();
+
+    mockMvc
+        .perform(get("/api/contracts/" + token).with(partyJwt(mariaUid, "CLIENT")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.driverWaitToleranceMinutes").value(nullValue()))
+        .andExpect(jsonPath("$.items[0].dependentAge").value(9))
+        .andExpect(jsonPath("$.items[0].pickupStateUf").value("SP"))
+        .andExpect(jsonPath("$.items[0].schoolAddress.street").value("Avenida Brasil"))
+        .andExpect(jsonPath("$.items[0].schoolAddress.number").value("500"));
+
+    driver.setWaitToleranceMinutes(10);
+    drivers.save(driver);
+
+    for (JwtRequestPostProcessor caller :
+        List.of(partyJwt(mariaUid, "CLIENT"), partyJwt(carlosUid, "DRIVER"), adminJwt())) {
+      mockMvc
+          .perform(get("/api/contracts/" + token).with(caller))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.driverWaitToleranceMinutes").value(10))
+          .andExpect(jsonPath("$.items[0].dependentAge").value(9))
+          .andExpect(jsonPath("$.items[0].pickupStateUf").value("SP"))
+          .andExpect(jsonPath("$.items[0].schoolAddress.street").value("Avenida Brasil"));
+    }
+
+    mockMvc
+        .perform(get("/api/contracts").with(adminJwt()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.content[0].driverWaitToleranceMinutes").value(10))
+        .andExpect(jsonPath("$.content[0].items[0].dependentAge").value(9))
+        .andExpect(jsonPath("$.content[0].items[0].pickupStateUf").value("SP"))
+        .andExpect(jsonPath("$.content[0].items[0].schoolAddress.street").value("Avenida Brasil"));
+
+    mockMvc
+        .perform(linkContracts().with(partyJwt(carlosUid, "DRIVER")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].driverWaitToleranceMinutes").value(10))
+        .andExpect(jsonPath("$[0].items[0].dependentAge").value(9))
+        .andExpect(jsonPath("$[0].items[0].pickupStateUf").value("SP"))
+        .andExpect(jsonPath("$[0].items[0].schoolAddress.street").value("Avenida Brasil"));
+
+    mockMvc
+        .perform(patchContract(token, "{\"status\":\"SUSPENDED\"}", adminJwt()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.driverWaitToleranceMinutes").value(10))
+        .andExpect(jsonPath("$.items[0].dependentAge").value(9))
+        .andExpect(jsonPath("$.items[0].pickupStateUf").value("SP"))
+        .andExpect(jsonPath("$.items[0].schoolAddress.street").value("Avenida Brasil"));
+
+    mockMvc
+        .perform(delete("/api/contracts/" + token).with(adminJwt()))
+        .andExpect(status().isNoContent());
+
+    mockMvc
+        .perform(post("/api/contracts/" + token + "/restore").with(adminJwt()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.driverWaitToleranceMinutes").value(10))
+        .andExpect(jsonPath("$.items[0].dependentAge").value(9))
+        .andExpect(jsonPath("$.items[0].pickupStateUf").value("SP"))
+        .andExpect(jsonPath("$.items[0].schoolAddress.street").value("Avenida Brasil"));
   }
 
   @Test
