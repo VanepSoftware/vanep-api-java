@@ -2,12 +2,15 @@ package br.com.vanep.contract.mapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import br.com.vanep.address.dto.AddressResponseDTO;
 import br.com.vanep.client.model.ClientModel;
 import br.com.vanep.clientdriver.model.ClientDriverModel;
+import br.com.vanep.contract.dto.ContractItemResponseDTO;
 import br.com.vanep.contract.dto.ContractResponseDTO;
 import br.com.vanep.contract.dto.ContractTokensDTO;
 import br.com.vanep.contract.enums.ContractSituation;
 import br.com.vanep.contract.enums.ContractStatus;
+import br.com.vanep.contract.model.ContractItemModel;
 import br.com.vanep.contract.model.ContractModel;
 import br.com.vanep.contractdocument.enums.ContractDocumentFailureCode;
 import br.com.vanep.contractdocument.enums.ContractDocumentStatus;
@@ -19,6 +22,7 @@ import br.com.vanep.contracttemplate.enums.ContractTemplateType;
 import br.com.vanep.contracttemplate.model.ContractTemplateModel;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.schedule.mapper.ScheduleMapper;
+import br.com.vanep.schedule.model.ScheduleModel;
 import br.com.vanep.shared.mapper.InstallmentMapper;
 import br.com.vanep.user.model.UserModel;
 import java.math.BigDecimal;
@@ -31,6 +35,7 @@ import org.junit.jupiter.api.Test;
 
 class ContractMapperTest {
 
+  private static final LocalDate TODAY = LocalDate.of(2027, 1, 10);
   private static final Instant CREATED_AT = Instant.parse("2027-01-10T10:00:00Z");
   private static final Instant CONTRACT_UPDATED_AT = Instant.parse("2027-01-10T12:00:00Z");
   private static final Instant DOC_NEWER = Instant.parse("2027-01-11T15:00:00Z");
@@ -50,14 +55,14 @@ class ContractMapperTest {
     document.setFailureCode(ContractDocumentFailureCode.RENDER_FAILED);
 
     ContractResponseDTO withoutAdminDetails =
-        mapper.toResponse(contract, List.of(), emptyTokens(), document, false);
+        mapper.toResponse(contract, List.of(), emptyTokens(), Map.of(), TODAY, document, false);
     assertThat(withoutAdminDetails.situation()).isEqualTo(ContractSituation.DOCUMENT_FAILED);
     assertThat(withoutAdminDetails.updatedAt()).isEqualTo(DOC_NEWER);
     assertThat(withoutAdminDetails.document().failedAt()).isNull();
     assertThat(withoutAdminDetails.document().failureCode()).isNull();
 
     ContractResponseDTO withAdminDetails =
-        mapper.toResponse(contract, List.of(), emptyTokens(), document, true);
+        mapper.toResponse(contract, List.of(), emptyTokens(), Map.of(), TODAY, document, true);
     assertThat(withAdminDetails.situation()).isEqualTo(ContractSituation.DOCUMENT_FAILED);
     assertThat(withAdminDetails.updatedAt()).isEqualTo(DOC_NEWER);
     assertThat(withAdminDetails.document().failedAt()).isEqualTo(DOC_NEWER);
@@ -71,16 +76,91 @@ class ContractMapperTest {
     ContractDocumentModel olderDoc = document(ContractDocumentStatus.READY, DOC_OLDER);
 
     ContractResponseDTO withOlderDoc =
-        mapper.toResponse(contract, List.of(), emptyTokens(), olderDoc, false);
+        mapper.toResponse(contract, List.of(), emptyTokens(), Map.of(), TODAY, olderDoc, false);
     assertThat(withOlderDoc.updatedAt()).isEqualTo(CONTRACT_UPDATED_AT);
     assertThat(withOlderDoc.situation()).isEqualTo(ContractSituation.AWAITING_SEND);
 
     ContractResponseDTO withoutDoc =
-        mapper.toResponse(contract, List.of(), emptyTokens(), null, true);
+        mapper.toResponse(contract, List.of(), emptyTokens(), Map.of(), TODAY, null, true);
     assertThat(withoutDoc.updatedAt()).isEqualTo(CONTRACT_UPDATED_AT);
     assertThat(withoutDoc.situation()).isEqualTo(ContractSituation.AWAITING_SIGNATURES);
     assertThat(withoutDoc.document()).isNull();
     assertThat(withoutDoc.signature()).isNull();
+  }
+
+  @Test
+  void mapsSchoolAddressDependentAgePickupStateUfAndDriverWaitTolerance() {
+    ContractModel contract = contract(ContractStatus.ACTIVE, CONTRACT_UPDATED_AT);
+    contract.getClientDriver().getDriver().setWaitToleranceMinutes(10);
+    AddressResponseDTO schoolAddress = schoolAddress();
+    ContractItemModel withBirthDate = item(7L, LocalDate.of(2018, 1, 10));
+    ContractItemModel withoutBirthDate = item(8L, null);
+
+    ContractResponseDTO response =
+        mapper.toResponse(
+            contract,
+            List.of(withBirthDate, withoutBirthDate),
+            emptyTokens(),
+            Map.of(7L, schoolAddress),
+            TODAY,
+            null,
+            false);
+
+    assertThat(response.driverWaitToleranceMinutes()).isEqualTo(10);
+    assertThat(response.items()).hasSize(2);
+    ContractItemResponseDTO first = response.items().get(0);
+    assertThat(first.dependentAge()).isEqualTo(9);
+    assertThat(first.schoolAddress()).isEqualTo(schoolAddress);
+    assertThat(first.pickupStateUf()).isEqualTo("SP");
+
+    ContractItemResponseDTO second = response.items().get(1);
+    assertThat(second.dependentAge()).isNull();
+    assertThat(second.schoolAddress()).isNull();
+    assertThat(second.pickupStateUf()).isEqualTo("SP");
+  }
+
+  @Test
+  void keepsDriverWaitToleranceNullWhenDriverHasNotConfiguredOne() {
+    ContractModel contract = contract(ContractStatus.ACTIVE, CONTRACT_UPDATED_AT);
+
+    ContractResponseDTO response =
+        mapper.toResponse(contract, List.of(), emptyTokens(), Map.of(), TODAY, null, false);
+
+    assertThat(response.driverWaitToleranceMinutes()).isNull();
+  }
+
+  private static ContractItemModel item(Long schoolId, LocalDate birthDate) {
+    ContractItemModel item = new ContractItemModel();
+    item.setToken("item-" + schoolId);
+    item.setDependentId(11L);
+    item.setSchoolId(schoolId);
+    item.setPickupCityId(9L);
+    item.setPickupStreet("Rua A");
+    item.setSnapshot(
+        new ContractItemModel.Snapshot(
+            ContractItemModel.Snapshot.CURRENT_VERSION,
+            new ContractItemModel.Snapshot.Dependent("Lucas", birthDate),
+            new ContractItemModel.Snapshot.School("Escola Municipal"),
+            new ContractItemModel.Snapshot.Pickup("Campinas", "SP")));
+    item.setSchedule(new ScheduleModel());
+    return item;
+  }
+
+  private static AddressResponseDTO schoolAddress() {
+    return new AddressResponseDTO(
+        "school-addr",
+        "13073000",
+        "Avenida Brasil",
+        "500",
+        null,
+        "Guanabara",
+        "city-campinas",
+        "Campinas",
+        "SP",
+        null,
+        null,
+        true,
+        CREATED_AT);
   }
 
   private static ContractTokensDTO emptyTokens() {

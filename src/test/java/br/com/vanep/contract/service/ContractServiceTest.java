@@ -11,10 +11,12 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import br.com.vanep.address.dto.AddressResponseDTO;
 import br.com.vanep.address.model.AddressModel;
 import br.com.vanep.address.repository.AddressRepository;
 import br.com.vanep.city.model.CityModel;
@@ -51,6 +53,7 @@ import br.com.vanep.schedule.service.ScheduleService;
 import br.com.vanep.schedule.service.ScheduleSlotPolicy;
 import br.com.vanep.school.model.SchoolModel;
 import br.com.vanep.school.repository.SchoolRepository;
+import br.com.vanep.school.service.SchoolService;
 import br.com.vanep.shared.enums.OperationShift;
 import br.com.vanep.shared.enums.RouteLeg;
 import br.com.vanep.shared.error.ApiProblemException;
@@ -66,6 +69,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -96,6 +100,7 @@ class ContractServiceTest {
   @Mock private ClientDriverRepository links;
   @Mock private DependentRepository dependents;
   @Mock private SchoolRepository schools;
+  @Mock private SchoolService schoolService;
   @Mock private CityRepository cities;
   @Mock private VehicleRepository vehicles;
   @Mock private AddressRepository addresses;
@@ -118,6 +123,7 @@ class ContractServiceTest {
     when(contracts.findActiveByClientDriverId(anyLong())).thenReturn(Optional.empty());
     when(items.findSlotsByDependentIdAndContractStatusIn(anyLong(), any())).thenReturn(List.of());
     when(items.findByContractIdIn(any())).thenReturn(List.of());
+    when(schoolService.findAddressesBySchoolIds(any())).thenReturn(Map.of());
 
     ScheduleService scheduleService =
         new ScheduleService(scheduleRepository, new ScheduleSlotPolicy());
@@ -128,6 +134,7 @@ class ContractServiceTest {
             links,
             dependents,
             schools,
+            schoolService,
             cities,
             vehicles,
             addresses,
@@ -196,36 +203,59 @@ class ContractServiceTest {
 
   @Test
   void theContractIsReadFromTheSnapshotAndTheTokensById() {
+    carlos.setWaitToleranceMinutes(10);
     ContractModel contract = contract(ContractStatus.ENDED);
     contract.setVehicleId(60L);
     ContractItemModel item = restoredItem(contract);
     item.setSnapshot(snapshot("Lucas Original", "Escola de Antes", "Campinas de Antes"));
+    AddressResponseDTO schoolAddress =
+        new AddressResponseDTO(
+            "school-addr",
+            "13073000",
+            "Avenida Brasil",
+            "500",
+            null,
+            "Guanabara",
+            "campinas",
+            "Campinas",
+            "SP",
+            null,
+            null,
+            true,
+            null);
     when(items.findByContractIdIn(List.of(30L))).thenReturn(List.of(item));
     when(dependents.findTokensByIdIn(List.of(11L)))
         .thenReturn(List.of(new DependentToken(11L, "lucas")));
     when(schools.findTokensByIdIn(List.of(7L))).thenReturn(List.of(new SchoolToken(7L, "school")));
+    when(schoolService.findAddressesBySchoolIds(List.of(7L))).thenReturn(Map.of(7L, schoolAddress));
     when(cities.findTokensByIdIn(List.of(9L))).thenReturn(List.of(new CityToken(9L, "campinas")));
     when(vehicles.findTokensByIdIn(List.of(60L))).thenReturn(List.of(new VehicleToken(60L, "van")));
 
     ContractResponseDTO response = service.findByToken("contract", false);
 
     assertThat(response.vehicleToken()).isEqualTo("van");
+    assertThat(response.driverWaitToleranceMinutes()).isEqualTo(10);
     assertThat(response.items())
         .extracting(
             found -> found.dependentToken(),
             found -> found.dependentName(),
             found -> found.schoolToken(),
             found -> found.schoolName(),
+            found -> found.schoolAddress(),
             found -> found.pickupCityToken(),
-            found -> found.pickupCityName())
+            found -> found.pickupCityName(),
+            found -> found.pickupStateUf())
         .containsExactly(
             tuple(
                 "lucas",
                 "Lucas Original",
                 "school",
                 "Escola de Antes",
+                schoolAddress,
                 "campinas",
-                "Campinas de Antes"));
+                "Campinas de Antes",
+                "SP"));
+    assertThat(response.items().getFirst().dependentAge()).isNotNull();
   }
 
   @Test
@@ -666,6 +696,57 @@ class ContractServiceTest {
     service.update("failed-c", statusPatch(ContractStatus.CANCELLED), false);
     assertThat(failedContract.getStatus()).isEqualTo(ContractStatus.CANCELLED);
     verify(documents, never()).ensureReadyForSigning(32L);
+  }
+
+  @Test
+  void findAllAndLinkListingBatchFetchSchoolAddressesAndIncludeNewFields() {
+    carlos.setWaitToleranceMinutes(10);
+    ContractModel first = contract(ContractStatus.ACTIVE, "c1", 34L);
+    ContractModel second = contract(ContractStatus.ENDED, "c2", 35L);
+    ContractItemModel item1 = restoredItem(first);
+    item1.setSchoolId(7L);
+    ContractItemModel item2 = restoredItem(second);
+    item2.setSchoolId(8L);
+    AddressResponseDTO schoolSevenAddress =
+        new AddressResponseDTO(
+            "addr-7",
+            "13073000",
+            "Avenida Brasil",
+            "500",
+            null,
+            "Guanabara",
+            "campinas",
+            "Campinas",
+            "SP",
+            null,
+            null,
+            true,
+            null);
+    ContractAdminFilter filter = ContractAdminFilter.none();
+    PageRequest pageable = PageRequest.of(0, 10);
+    when(adminQueries.findPage(filter, Sort.Direction.DESC, pageable))
+        .thenReturn(new PageImpl<>(List.of(first, second)));
+    when(contracts.findByClientDriverId(3L)).thenReturn(List.of(first, second));
+    when(items.findByContractIdIn(List.of(34L, 35L))).thenReturn(List.of(item1, item2));
+    when(schoolService.findAddressesBySchoolIds(List.of(7L, 8L)))
+        .thenReturn(Map.of(7L, schoolSevenAddress));
+
+    Page<ContractResponseDTO> adminPage = service.findAll(filter, pageable, false);
+    assertThat(adminPage.getContent())
+        .extracting(
+            row -> row.driverWaitToleranceMinutes(),
+            row -> row.items().getFirst().schoolAddress(),
+            row -> row.items().getFirst().pickupStateUf())
+        .containsExactly(tuple(10, schoolSevenAddress, "SP"), tuple(10, null, "SP"));
+
+    List<ContractResponseDTO> linkContracts = service.findByClientDriverToken("link");
+    assertThat(linkContracts)
+        .extracting(
+            row -> row.driverWaitToleranceMinutes(),
+            row -> row.items().getFirst().schoolAddress(),
+            row -> row.items().getFirst().pickupStateUf())
+        .containsExactly(tuple(10, schoolSevenAddress, "SP"), tuple(10, null, "SP"));
+    verify(schoolService, times(2)).findAddressesBySchoolIds(List.of(7L, 8L));
   }
 
   @Test

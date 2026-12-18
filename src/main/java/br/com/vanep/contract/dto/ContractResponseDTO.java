@@ -17,6 +17,7 @@ public record ContractResponseDTO(
     String clientName,
     String driverToken,
     String driverName,
+    @Nullable Integer driverWaitToleranceMinutes,
     @Nullable String vehicleToken,
     ContractStatus status,
     ContractSituation situation,
