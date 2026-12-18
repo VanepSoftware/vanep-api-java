@@ -1,5 +1,6 @@
 package br.com.vanep.proposal.mapper;
 
+import br.com.vanep.address.dto.AddressResponseDTO;
 import br.com.vanep.proposal.dto.PendingCredentialResponseDTO;
 import br.com.vanep.proposal.dto.ProposalAdjustmentRequestDTO;
 import br.com.vanep.proposal.dto.ProposalResponseDTO;
@@ -12,14 +13,16 @@ import br.com.vanep.proposal.repository.ProposalRepository;
 import br.com.vanep.schedule.mapper.ScheduleMapper;
 import br.com.vanep.schedule.model.ScheduleModel;
 import br.com.vanep.schooltransportcredential.dto.SchoolTransportCredentialsDTO;
+import br.com.vanep.servicerequest.model.ServiceRequestItemModel;
 import br.com.vanep.servicerequest.model.ServiceRequestModel;
 import br.com.vanep.shared.mapper.InstallmentMapper;
 import br.com.vanep.shared.text.PersonNames;
+import br.com.vanep.shared.time.PersonAges;
 import br.com.vanep.vehicle.model.VehicleModel;
+import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -70,10 +73,12 @@ public class ProposalMapper {
       ProposalModel proposal,
       ServiceRequestModel request,
       Map<Long, String> dependentTokens,
+      Map<Long, AddressResponseDTO> schoolAddresses,
+      Map<Long, AddressResponseDTO> pickupAddresses,
       List<ProposalAdjustmentModel> adjustments,
       @Nullable String contractToken,
       List<PendingCredentialResponseDTO> pendingCredentials) {
-    Map<Long, String> names = requestedNamesOf(request);
+    Map<Long, ServiceRequestItemModel> requestedItems = requestedItemsOf(request);
     return toResponse(
         proposal,
         request,
@@ -83,23 +88,21 @@ public class ProposalMapper {
         !pendingCredentials.isEmpty(),
         null,
         item ->
-            toItemResponse(
-                item,
-                dependentTokens.get(item.getDependentId()),
-                names.get(item.getDependentId()),
-                PersonNames.findFirstName(
-                    Objects.requireNonNull(names.get(item.getDependentId())))));
+            toClientItemResponse(
+                item, requestedItems, dependentTokens, schoolAddresses, pickupAddresses));
   }
 
   public ProposalResponseDTO toDriverResponse(
       ProposalModel proposal,
       ServiceRequestModel request,
       Map<Long, String> dependentTokens,
+      Map<Long, AddressResponseDTO> schoolAddresses,
+      LocalDate today,
       List<ProposalAdjustmentModel> adjustments,
       @Nullable String vehicleToken,
       @Nullable String contractToken,
       List<PendingCredentialResponseDTO> pendingCredentials) {
-    Map<Long, String> names = requestedNamesOf(request);
+    Map<Long, ServiceRequestItemModel> requestedItems = requestedItemsOf(request);
     return toResponse(
         proposal,
         request,
@@ -109,12 +112,7 @@ public class ProposalMapper {
         !pendingCredentials.isEmpty(),
         pendingCredentials,
         item ->
-            toItemResponse(
-                item,
-                dependentTokens.get(item.getDependentId()),
-                null,
-                PersonNames.findFirstName(
-                    Objects.requireNonNull(names.get(item.getDependentId())))));
+            toDriverItemResponse(item, requestedItems, dependentTokens, schoolAddresses, today));
   }
 
   ProposalResponseDTO toResponse(
@@ -130,6 +128,7 @@ public class ProposalMapper {
         proposal.getToken(),
         request.getToken(),
         proposal.getClientDriver().getToken(),
+        proposal.getClientDriver().getDriver().getWaitToleranceMinutes(),
         proposal.getVersion(),
         proposal.getStatus(),
         proposal.getValidUntil(),
@@ -201,13 +200,82 @@ public class ProposalMapper {
         pendingCredentials);
   }
 
+  ProposalResponseDTO.Item toClientItemResponse(
+      ProposalItemModel item,
+      Map<Long, ServiceRequestItemModel> requestedItems,
+      Map<Long, String> dependentTokens,
+      Map<Long, AddressResponseDTO> schoolAddresses,
+      Map<Long, AddressResponseDTO> pickupAddresses) {
+    Long dependentId = item.getDependentId();
+    ServiceRequestItemModel requested =
+        dependentId == null ? null : requestedItems.get(dependentId);
+    String fullName = requested == null ? null : requested.getSnapshot().dependent().name();
+    return toItemResponse(
+        item,
+        requested,
+        dependentId == null ? null : dependentTokens.get(dependentId),
+        fullName,
+        fullName == null ? null : PersonNames.findFirstName(fullName),
+        null,
+        schoolAddresses,
+        dependentId == null ? null : pickupAddresses.get(dependentId));
+  }
+
+  ProposalResponseDTO.Item toDriverItemResponse(
+      ProposalItemModel item,
+      Map<Long, ServiceRequestItemModel> requestedItems,
+      Map<Long, String> dependentTokens,
+      Map<Long, AddressResponseDTO> schoolAddresses,
+      LocalDate today) {
+    Long dependentId = item.getDependentId();
+    ServiceRequestItemModel requested =
+        dependentId == null ? null : requestedItems.get(dependentId);
+    String fullName = requested == null ? null : requested.getSnapshot().dependent().name();
+    Integer age =
+        requested == null
+            ? null
+            : PersonAges.ageOn(requested.getSnapshot().dependent().birthDate(), today);
+    return toItemResponse(
+        item,
+        requested,
+        dependentId == null ? null : dependentTokens.get(dependentId),
+        null,
+        fullName == null ? null : PersonNames.findFirstName(fullName),
+        age,
+        schoolAddresses,
+        null);
+  }
+
   ProposalResponseDTO.Item toItemResponse(
       ProposalItemModel item,
+      @Nullable ServiceRequestItemModel requested,
       @Nullable String dependentToken,
       @Nullable String fullName,
-      @Nullable String firstName) {
+      @Nullable String firstName,
+      @Nullable Integer dependentAge,
+      Map<Long, AddressResponseDTO> schoolAddresses,
+      @Nullable AddressResponseDTO pickupAddress) {
+    String schoolName = requested == null ? null : requested.getSnapshot().school().name();
+    AddressResponseDTO schoolAddress =
+        requested == null || requested.getSchoolId() == null
+            ? null
+            : schoolAddresses.get(requested.getSchoolId());
+    String pickupNeighborhood =
+        requested == null ? null : requested.getSnapshot().pickup().neighborhood();
+    String pickupCityName = requested == null ? null : requested.getSnapshot().pickup().cityName();
+    String pickupStateUf = requested == null ? null : requested.getSnapshot().pickup().stateUf();
     return new ProposalResponseDTO.Item(
-        dependentToken, fullName, firstName, scheduleMapper.toSlotResponses(item.getSchedule()));
+        dependentToken,
+        fullName,
+        firstName,
+        dependentAge,
+        schoolName,
+        schoolAddress,
+        pickupNeighborhood,
+        pickupCityName,
+        pickupStateUf,
+        pickupAddress,
+        scheduleMapper.toSlotResponses(item.getSchedule()));
   }
 
   ProposalResponseDTO.Vehicle toVehicleResponse(
@@ -230,11 +298,9 @@ public class ProposalMapper {
         adjustment.getCreatedAt());
   }
 
-  Map<Long, String> requestedNamesOf(ServiceRequestModel request) {
+  Map<Long, ServiceRequestItemModel> requestedItemsOf(ServiceRequestModel request) {
     return request.getItems().stream()
-        .collect(
-            Collectors.toMap(
-                item -> item.getDependentId(), item -> item.getSnapshot().dependent().name()));
+        .collect(Collectors.toMap(item -> item.getDependentId(), item -> item));
   }
 
   @Nullable String stripToNull(String value) {
