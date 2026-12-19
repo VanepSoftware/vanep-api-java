@@ -18,6 +18,7 @@ import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
@@ -146,7 +147,7 @@ class ViaCepClientTest {
 
   private static CacheManager unreachableCacheManager() {
     Cache broken = mock(Cache.class);
-    when(broken.get(any(), any(Class.class)))
+    when(broken.get(any(), ArgumentMatchers.<Class<?>>any()))
         .thenThrow(new RedisConnectionFailureException("Redis down"));
     doThrow(new RedisConnectionFailureException("Redis down")).when(broken).put(any(), any());
     CacheManager manager = mock(CacheManager.class);

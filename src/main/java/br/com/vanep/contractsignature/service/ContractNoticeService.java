@@ -66,8 +66,8 @@ public class ContractNoticeService {
     }
     TermsSnapshot terms = document.getTermsSnapshot();
     return switch (event) {
-      case ContractSignatureEvent.ClientSigned turn -> writeDriverTurn(contract, document);
-      case ContractSignatureEvent.Signed signed ->
+      case ContractSignatureEvent.ClientSigned _ -> writeDriverTurn(contract, document);
+      case ContractSignatureEvent.Signed _ ->
           writeToBoth(
               contract,
               terms,

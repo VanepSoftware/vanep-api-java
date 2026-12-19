@@ -16,7 +16,6 @@ import br.com.vanep.unlinkedpassenger.dto.UnlinkedPassengerFamilyDTO;
 import br.com.vanep.unlinkedpassenger.dto.UnlinkedPassengerFamilyKeyDTO;
 import br.com.vanep.unlinkedpassenger.repository.UnlinkedPassengerRepository;
 import br.com.vanep.unlinkedpassenger.service.UnlinkedPassengerFamilyService;
-import br.com.vanep.unlinkedpassenger.service.UnlinkedPassengerService;
 import br.com.vanep.vehicle.repository.VehicleRepository;
 import br.com.vanep.vehicle.service.OwnVehicleService;
 import java.text.Collator;
@@ -39,7 +38,6 @@ public class DriverStudentService {
           Collator.getInstance(Locale.of("pt", "BR")));
 
   private final DriverService drivers;
-  private final UnlinkedPassengerService passengerService;
   private final OwnVehicleService ownVehicles;
   private final ContractItemRepository contractItems;
   private final UnlinkedPassengerRepository passengers;
@@ -51,7 +49,6 @@ public class DriverStudentService {
 
   public DriverStudentService(
       DriverService drivers,
-      UnlinkedPassengerService passengerService,
       OwnVehicleService ownVehicles,
       ContractItemRepository contractItems,
       UnlinkedPassengerRepository passengers,
@@ -61,7 +58,6 @@ public class DriverStudentService {
       FamilyStatusPolicy statusPolicy,
       VehicleRepository vehicles) {
     this.drivers = drivers;
-    this.passengerService = passengerService;
     this.ownVehicles = ownVehicles;
     this.contractItems = contractItems;
     this.passengers = passengers;

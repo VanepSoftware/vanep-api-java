@@ -169,8 +169,8 @@ public class NotificationEventListener {
   public void notifyDriverReviewed(DriverReviewEvent event) {
     NotificationType type =
         switch (event) {
-          case DriverReviewEvent.Approved approved -> NotificationType.DRIVER_APPROVED;
-          case DriverReviewEvent.Rejected rejected -> NotificationType.DRIVER_REJECTED;
+          case DriverReviewEvent.Approved _ -> NotificationType.DRIVER_APPROVED;
+          case DriverReviewEvent.Rejected _ -> NotificationType.DRIVER_REJECTED;
         };
     drivers
         .findByToken(event.driverToken())

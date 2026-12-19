@@ -17,6 +17,7 @@ import br.com.vanep.job.handler.JobRetryException;
 import br.com.vanep.job.handler.PermanentJobFailureException;
 import br.com.vanep.job.model.JobModel;
 import br.com.vanep.job.service.JobService;
+import java.io.Serial;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
@@ -204,6 +205,8 @@ class JobWorkerTest {
   }
 
   static class InlineTransaction extends TransactionTemplate {
+
+    @Serial private static final long serialVersionUID = 1L;
 
     int executions;
 

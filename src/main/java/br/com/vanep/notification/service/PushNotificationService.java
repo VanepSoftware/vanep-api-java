@@ -8,6 +8,7 @@ import com.google.firebase.messaging.Message;
 import com.google.firebase.messaging.MessagingErrorCode;
 import com.google.firebase.messaging.Notification;
 import com.google.firebase.messaging.SendResponse;
+import java.io.Serial;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -104,6 +105,8 @@ public class PushNotificationService {
     }
   }
 
+  // TODO(VAN-145): Migrate to setFid once mobile clients register Firebase Installation IDs.
+  @SuppressWarnings("deprecation")
   List<Message> buildMessages(
       List<String> fcmTokens, String title, String body, Map<String, String> data) {
     Notification notification = Notification.builder().setTitle(title).setBody(body).build();
@@ -155,6 +158,8 @@ public class PushNotificationService {
   }
 
   public static class PushDeliveryException extends RuntimeException {
+
+    @Serial private static final long serialVersionUID = 1L;
 
     PushDeliveryException(Long userId, FirebaseMessagingException cause) {
       super("FCM rejected the whole push batch for user " + userId, cause);
