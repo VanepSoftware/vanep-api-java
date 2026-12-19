@@ -1,5 +1,6 @@
 package br.com.vanep.shared.nplusone;
 
+import java.io.Serial;
 import org.hibernate.SessionEventListener;
 
 /**
@@ -7,7 +8,9 @@ import org.hibernate.SessionEventListener;
  */
 public final class NPlusOneSessionListener implements SessionEventListener {
 
-  private final NPlusOneDetector.SessionLog log = new NPlusOneDetector.SessionLog();
+  @Serial private static final long serialVersionUID = 1L;
+
+  private final transient NPlusOneDetector.SessionLog log = new NPlusOneDetector.SessionLog();
 
   public NPlusOneSessionListener() {
     NPlusOneDetector.SESSIONS.get().push(log);

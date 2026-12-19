@@ -38,7 +38,7 @@ public class ContractMeQueryRepository {
     Root<ContractModel> contract = query.from(ContractModel.class);
     ContractMeCriteria criteria = ContractMeCriteria.forCount(cb, contract, party);
     query
-        .multiselect(criteria.status().alias("status"), cb.count(contract).alias("total"))
+        .select(cb.tuple(criteria.status().alias("status"), cb.count(contract).alias("total")))
         .where(criteria.belongingToParty(), criteria.inAnyGroup())
         .groupBy(criteria.status());
     Map<ContractStatus, Long> totals = new EnumMap<>(ContractStatus.class);

@@ -17,7 +17,6 @@ import br.com.vanep.schedule.mapper.ScheduleMapper;
 import br.com.vanep.schedule.repository.ScheduleRepository;
 import br.com.vanep.unlinkedpassenger.repository.UnlinkedPassengerRepository;
 import br.com.vanep.unlinkedpassenger.service.UnlinkedPassengerFamilyService;
-import br.com.vanep.unlinkedpassenger.service.UnlinkedPassengerService;
 import br.com.vanep.vehicle.repository.VehicleRepository;
 import br.com.vanep.vehicle.service.OwnVehicleService;
 import java.util.List;
@@ -35,7 +34,6 @@ import org.mockito.quality.Strictness;
 class DriverStudentServiceTest {
 
   @Mock private DriverService drivers;
-  @Mock private UnlinkedPassengerService passengerService;
   @Mock private OwnVehicleService ownVehicles;
   @Mock private ContractItemRepository contractItems;
   @Mock private UnlinkedPassengerRepository passengers;
@@ -58,7 +56,6 @@ class DriverStudentServiceTest {
     service =
         new DriverStudentService(
             drivers,
-            passengerService,
             ownVehicles,
             contractItems,
             passengers,

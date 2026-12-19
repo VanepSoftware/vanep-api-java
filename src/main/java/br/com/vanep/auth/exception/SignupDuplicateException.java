@@ -12,11 +12,11 @@ import org.springframework.http.HttpStatus;
  * {@code code} stays the first field's key, which is what a client that reads only {@code code}
  * already matches.
  */
-public class SignupDuplicateException extends ApiProblemException {
+public final class SignupDuplicateException extends ApiProblemException {
 
   @Serial private static final long serialVersionUID = 1L;
 
-  private final List<DuplicateField> duplicates;
+  private final transient List<DuplicateField> duplicates;
 
   public SignupDuplicateException(List<DuplicateField> duplicates) {
     super(HttpStatus.CONFLICT, duplicates.getFirst().messageKey());

@@ -1,6 +1,7 @@
 package br.com.vanep.shared.nplusone;
 
 import java.io.IOException;
+import java.io.Serial;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -25,6 +26,8 @@ import org.hibernate.resource.jdbc.spi.StatementInspector;
  * with the production call site that issued it.
  */
 public final class NPlusOneDetector implements StatementInspector {
+
+  @Serial private static final long serialVersionUID = 1L;
 
   static final Path REPORT = Path.of("target", "n-plus-one-report.txt");
 

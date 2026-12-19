@@ -22,6 +22,7 @@ import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentMatchers;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.cache.Cache;
@@ -281,7 +282,7 @@ class PlacesClientTest {
 
   private static CacheManager unreachableCacheManager() {
     Cache broken = mock(Cache.class);
-    when(broken.get(any(), any(Class.class)))
+    when(broken.get(any(), ArgumentMatchers.<Class<?>>any()))
         .thenThrow(new RedisConnectionFailureException("Redis down"));
     doThrow(new RedisConnectionFailureException("Redis down")).when(broken).put(any(), any());
     CacheManager manager = mock(CacheManager.class);
