@@ -12,7 +12,7 @@ import br.com.vanep.client.repository.ClientRepository;
 import br.com.vanep.clientdriver.enums.LinkOrigin;
 import br.com.vanep.clientdriver.model.ClientDriverModel;
 import br.com.vanep.clientdriver.repository.ClientDriverRepository;
-import br.com.vanep.contract.dto.DependentSlotDTO;
+import br.com.vanep.contract.dto.ContractedSlotDTO;
 import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contract.model.ContractItemModel;
 import br.com.vanep.contract.model.ContractModel;
@@ -295,7 +295,7 @@ class ContractRepositoryTest {
   }
 
   @Test
-  void findsTakenSlotsOfMultipleDependentsInOneQueryRespectingStatusAndEndDate() {
+  void findsContractedSlotsOfMultipleDependentsInOneQueryWithEndDate() {
     SqlStatementCounter counter = new SqlStatementCounter(entityManagerFactory);
     ContractModel signed =
         newContract(link, ContractStatus.SIGNED, newItem(lucas, RouteLeg.OUTBOUND));
@@ -348,25 +348,27 @@ class ContractRepositoryTest {
     softDeleted = contracts.save(softDeleted);
     contracts.delete(softDeleted);
 
-    List<DependentSlotDTO> found =
-        items.findTakenSlotsOfDependents(
+    List<ContractedSlotDTO> found =
+        items.findContractedSlotsOfDependents(
             List.of(lucas.getId(), ana.getId()),
             ContractStatus.SIGNED_AND_NOT_ENDED,
             LocalDate.of(2027, 3, 1));
     assertThat(found)
         .containsExactlyInAnyOrder(
-            new DependentSlotDTO(lucas.getId(), DayOfWeek.MONDAY, RouteLeg.OUTBOUND),
-            new DependentSlotDTO(ana.getId(), DayOfWeek.MONDAY, RouteLeg.RETURN));
+            new ContractedSlotDTO(
+                lucas.getId(), DayOfWeek.MONDAY, RouteLeg.OUTBOUND, LocalDate.of(2027, 12, 15)),
+            new ContractedSlotDTO(
+                ana.getId(), DayOfWeek.MONDAY, RouteLeg.RETURN, LocalDate.of(2027, 12, 15)));
 
     // Ends on exact desiredStartDate still counts; day after endsOn does not.
     assertThat(
-            items.findTakenSlotsOfDependents(
+            items.findContractedSlotsOfDependents(
                 List.of(lucas.getId(), ana.getId()),
                 ContractStatus.SIGNED_AND_NOT_ENDED,
                 LocalDate.of(2027, 12, 15)))
         .hasSize(2);
     assertThat(
-            items.findTakenSlotsOfDependents(
+            items.findContractedSlotsOfDependents(
                 List.of(lucas.getId(), ana.getId()),
                 ContractStatus.SIGNED_AND_NOT_ENDED,
                 LocalDate.of(2027, 12, 16)))
@@ -378,7 +380,7 @@ class ContractRepositoryTest {
                 transactions.execute(
                     status -> {
                       status.setRollbackOnly();
-                      return items.findTakenSlotsOfDependents(
+                      return items.findContractedSlotsOfDependents(
                           List.of(lucas.getId()),
                           ContractStatus.SIGNED_AND_NOT_ENDED,
                           LocalDate.of(2027, 3, 1));
@@ -389,7 +391,7 @@ class ContractRepositoryTest {
                 transactions.execute(
                     status -> {
                       status.setRollbackOnly();
-                      return items.findTakenSlotsOfDependents(
+                      return items.findContractedSlotsOfDependents(
                           List.of(lucas.getId(), ana.getId()),
                           ContractStatus.SIGNED_AND_NOT_ENDED,
                           LocalDate.of(2027, 3, 1));

@@ -385,8 +385,12 @@ public class ServiceRequestService {
       return;
     }
     List<DependentSlotDTO> contracted =
-        contractItems.findTakenSlotsOfDependents(
-            idsOf(chosen), ContractStatus.SIGNED_AND_NOT_ENDED, draft.getDesiredStartDate());
+        contractItems
+            .findContractedSlotsOfDependents(
+                idsOf(chosen), ContractStatus.SIGNED_AND_NOT_ENDED, draft.getDesiredStartDate())
+            .stream()
+            .map(slot -> slot.slot())
+            .toList();
     List<TakenSlotResponseDTO> taken =
         slotPolicy.findTakenSlots(draft, contracted, tokensById(chosen));
     if (!taken.isEmpty()) {

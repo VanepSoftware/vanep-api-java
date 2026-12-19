@@ -13,15 +13,28 @@ import br.com.vanep.city.model.CityModel;
 import br.com.vanep.city.repository.CityRepository;
 import br.com.vanep.client.model.ClientModel;
 import br.com.vanep.client.repository.ClientRepository;
+import br.com.vanep.clientdriver.enums.LinkOrigin;
+import br.com.vanep.clientdriver.model.ClientDriverModel;
+import br.com.vanep.clientdriver.repository.ClientDriverRepository;
+import br.com.vanep.contract.enums.ContractStatus;
+import br.com.vanep.contract.model.ContractItemModel;
+import br.com.vanep.contract.model.ContractModel;
+import br.com.vanep.contract.repository.ContractRepository;
 import br.com.vanep.country.model.CountryModel;
 import br.com.vanep.country.repository.CountryRepository;
 import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.dependent.model.DependentSchoolDayModel;
 import br.com.vanep.dependent.repository.DependentRepository;
 import br.com.vanep.dependent.repository.DependentSchoolDayRepository;
+import br.com.vanep.driver.DriverRepository;
+import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.schedule.model.ScheduleModel;
+import br.com.vanep.schedule.model.ScheduleSlotModel;
 import br.com.vanep.school.model.SchoolModel;
 import br.com.vanep.school.repository.SchoolRepository;
 import br.com.vanep.shared.SqlStatementCounter;
+import br.com.vanep.shared.enums.OperationShift;
+import br.com.vanep.shared.enums.RouteLeg;
 import br.com.vanep.shared.enums.SchoolShift;
 import br.com.vanep.state.model.StateModel;
 import br.com.vanep.state.repository.StateRepository;
@@ -29,9 +42,11 @@ import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
 import jakarta.persistence.EntityManagerFactory;
+import java.math.BigDecimal;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -59,6 +74,9 @@ class ContractReadinessControllerTest {
   @Autowired private CityRepository cities;
   @Autowired private StateRepository states;
   @Autowired private CountryRepository countries;
+  @Autowired private DriverRepository drivers;
+  @Autowired private ClientDriverRepository links;
+  @Autowired private ContractRepository contracts;
   @Autowired private EntityManagerFactory entityManagerFactory;
 
   private MockMvc mockMvc;
@@ -89,7 +107,35 @@ class ContractReadinessControllerTest {
         .perform(get(PATH).param("dependentTokens", lucas.getToken()).with(as(ana)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.ready").value(true))
-        .andExpect(jsonPath("$.missing").isEmpty());
+        .andExpect(jsonPath("$.missing").isEmpty())
+        .andExpect(jsonPath("$.contractedSlots").isEmpty());
+  }
+
+  @Test
+  void listsTheContractedSlotsOfTheRequestedDependentsWithEnd() throws Exception {
+    DependentModel lucas = createReadyDependent(anaClient, "Lucas");
+    DependentModel marina = createReadyDependent(anaClient, "Marina");
+    UserModel joao = createUser(UserType.DRIVER, "joao@vanep.com", "52998224725");
+    ClientDriverModel link = createLink(joao);
+    LocalDate endsOn = LocalDate.now().plusYears(1);
+    saveContract(link, ContractStatus.SIGNED, lucas, RouteLeg.OUTBOUND, endsOn);
+    saveContract(link, ContractStatus.AWAITING_SIGNATURES, marina, RouteLeg.OUTBOUND, endsOn);
+    saveContract(link, ContractStatus.ENDED, marina, RouteLeg.RETURN, endsOn);
+
+    mockMvc
+        .perform(
+            get(PATH)
+                .param("dependentTokens", lucas.getToken() + "," + marina.getToken())
+                .with(as(ana)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.ready").value(true))
+        .andExpect(jsonPath("$.missing").isEmpty())
+        .andExpect(jsonPath("$.contractedSlots.length()").value(1))
+        .andExpect(jsonPath("$.contractedSlots[0].dependentToken").value(lucas.getToken()))
+        .andExpect(jsonPath("$.contractedSlots[0].weekday").value("MONDAY"))
+        .andExpect(jsonPath("$.contractedSlots[0].leg").value("OUTBOUND"))
+        .andExpect(jsonPath("$.contractedSlots[0].driverName").doesNotExist())
+        .andExpect(jsonPath("$.contractedSlots[0].endsOn").value(endsOn.toString()));
   }
 
   @Test
@@ -136,7 +182,8 @@ class ContractReadinessControllerTest {
     mockMvc
         .perform(get(PATH).with(as(ana)))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.ready").value(true));
+        .andExpect(jsonPath("$.ready").value(true))
+        .andExpect(jsonPath("$.contractedSlots").isEmpty());
   }
 
   @Test
@@ -194,6 +241,55 @@ class ContractReadinessControllerTest {
     } catch (Exception failure) {
       throw new IllegalStateException(failure);
     }
+  }
+
+  private ClientDriverModel createLink(UserModel driverUser) {
+    DriverModel driver = new DriverModel();
+    driver.setUser(driverUser);
+    ClientDriverModel link = new ClientDriverModel();
+    link.setClient(anaClient);
+    link.setDriver(drivers.save(driver));
+    link.setOrigin(LinkOrigin.CLIENT_SEARCH);
+    return links.save(link);
+  }
+
+  private void saveContract(
+      ClientDriverModel link,
+      ContractStatus status,
+      DependentModel dependent,
+      RouteLeg leg,
+      LocalDate endsOn) {
+    ScheduleSlotModel slot = new ScheduleSlotModel();
+    slot.setWeekday(DayOfWeek.MONDAY);
+    slot.setLeg(leg);
+    slot.setShift(leg == RouteLeg.OUTBOUND ? OperationShift.MORNING : OperationShift.AFTERNOON);
+    slot.setPickupTime(leg == RouteLeg.OUTBOUND ? LocalTime.of(6, 40) : LocalTime.of(17, 0));
+    ScheduleModel schedule = new ScheduleModel();
+    schedule.addSlot(slot);
+    ContractItemModel item = new ContractItemModel();
+    item.setDependentId(dependent.getId());
+    item.setSchoolId(school.getId());
+    item.setPickupCityId(city.getId());
+    item.setSnapshot(
+        new ContractItemModel.Snapshot(
+            ContractItemModel.Snapshot.CURRENT_VERSION,
+            new ContractItemModel.Snapshot.Dependent(dependent.getName(), null),
+            new ContractItemModel.Snapshot.School(school.getName()),
+            new ContractItemModel.Snapshot.Pickup(city.getName(), "SP")));
+    item.setPickupZipCode("13015904");
+    item.setPickupStreet("Rua A");
+    item.setPickupNumber("10");
+    item.setSchedule(schedule);
+    ContractModel contract = new ContractModel();
+    contract.setClientDriver(link);
+    contract.setStatus(status);
+    contract.setStartsOn(LocalDate.now().minusMonths(1));
+    contract.setEndsOn(endsOn);
+    contract.setTotalAmount(new BigDecimal("4200.00"));
+    contract.setInstallments(12);
+    contract.setDueDay(5);
+    contract.addItem(item);
+    contracts.save(contract);
   }
 
   private JwtRequestPostProcessor as(UserModel user) {
