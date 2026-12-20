@@ -224,8 +224,8 @@ class ReconcileContractSignatureJobHandlerTest extends SignatureFlowTestBase {
     gateway.sign(secondId, "bruno@vanep.com", clientSignedAt);
     gateway.sign(secondId, CARLOS, driverSignedAt);
 
-    reconcile(providerId());
-    reconcile(secondId);
+    // Both reconciliations finish before the competing-retirement job runs (the race window).
+    reconcileTogether(providerId(), secondId);
 
     assertThat(findStatus(first)).isEqualTo(ContractStatus.SIGNED);
     assertThat(findStatus(second)).isEqualTo(ContractStatus.CANCELLED);
@@ -288,8 +288,8 @@ class ReconcileContractSignatureJobHandlerTest extends SignatureFlowTestBase {
     gateway.sign(secondId, "bruno@vanep.com", clientSignedAt);
     gateway.sign(secondId, CARLOS, driverSignedAt);
 
-    reconcile(providerId());
-    reconcile(secondId);
+    // Both reconciliations finish before the competing-retirement job runs (the race window).
+    reconcileTogether(providerId(), secondId);
 
     assertThat(findStatus(first)).isEqualTo(ContractStatus.SIGNED);
     assertThat(findStatus(second)).isEqualTo(ContractStatus.CANCELLED);
@@ -409,11 +409,18 @@ class ReconcileContractSignatureJobHandlerTest extends SignatureFlowTestBase {
   }
 
   private void reconcile(String providerDocumentId) {
+    reconcileTogether(providerDocumentId);
+  }
+
+  private void reconcileTogether(String... providerDocumentIds) {
     transaction.executeWithoutResult(
-        status ->
+        status -> {
+          for (String id : providerDocumentIds) {
             jobService.enqueue(
                 JobType.RECONCILE_CONTRACT_SIGNATURE,
-                new ReconcileContractSignatureJobHandler.Payload(providerDocumentId)));
+                new ReconcileContractSignatureJobHandler.Payload(id));
+          }
+        });
     worker.runCycle();
     // The final files come in a job of their own.
     worker.runCycle();

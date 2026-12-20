@@ -76,6 +76,7 @@ public class ServiceRequestMapper {
         request.getDesiredStartDate(),
         request.getNotes(),
         request.getDeclineReason(),
+        request.getWithdrawalReason(),
         request.getExpiresAt(),
         currentProposal,
         itemsInOrder(request).stream()
@@ -101,6 +102,7 @@ public class ServiceRequestMapper {
         request.getDesiredStartDate(),
         request.getNotes(),
         request.getDeclineReason(),
+        request.getWithdrawalReason(),
         request.getExpiresAt(),
         currentProposal,
         itemsInOrder(request).stream()

@@ -8,7 +8,9 @@ import br.com.vanep.client.repository.ClientRepository;
 import br.com.vanep.clientdriver.enums.RelationshipStatus;
 import br.com.vanep.clientdriver.model.ClientDriverModel;
 import br.com.vanep.clientdriver.service.ClientDriverService;
+import br.com.vanep.contract.dto.DependentSlotDTO;
 import br.com.vanep.contract.enums.ContractStatus;
+import br.com.vanep.contract.repository.ContractItemRepository;
 import br.com.vanep.contract.repository.ContractRepository;
 import br.com.vanep.contractreadiness.service.ContractReadinessService;
 import br.com.vanep.conversation.model.ConversationModel;
@@ -36,8 +38,10 @@ import br.com.vanep.servicerequest.dto.ServiceRequestDayRequestDTO;
 import br.com.vanep.servicerequest.dto.ServiceRequestDeclineRequestDTO;
 import br.com.vanep.servicerequest.dto.ServiceRequestDriverResponseDTO;
 import br.com.vanep.servicerequest.dto.ServiceRequestItemRequestDTO;
+import br.com.vanep.servicerequest.dto.TakenSlotResponseDTO;
 import br.com.vanep.servicerequest.enums.ServiceRequestItemsViolation;
 import br.com.vanep.servicerequest.enums.ServiceRequestStatus;
+import br.com.vanep.servicerequest.enums.ServiceRequestWithdrawalReason;
 import br.com.vanep.servicerequest.event.ServiceRequestEvent;
 import br.com.vanep.servicerequest.mapper.ServiceRequestMapper;
 import br.com.vanep.servicerequest.model.ServiceRequestItemModel;
@@ -58,6 +62,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -73,6 +78,7 @@ import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
@@ -93,6 +99,7 @@ public class ServiceRequestService {
   private final ClientDriverService linkService;
   private final ConversationService conversationService;
   private final ContractRepository contracts;
+  private final ContractItemRepository contractItems;
   private final ContractReadinessService readiness;
   private final UserService users;
   private final ClientRepository clients;
@@ -103,6 +110,7 @@ public class ServiceRequestService {
   private final SchoolService schoolService;
   private final AddressRepository addresses;
   private final ServiceRequestItemsPolicy itemsPolicy;
+  private final ServiceRequestSlotPolicy slotPolicy;
   private final ServiceRequestTransitionPolicy transitionPolicy;
   private final ServiceRequestMapper mapper;
   private final ProposalMapper proposalMapper;
@@ -116,6 +124,7 @@ public class ServiceRequestService {
       ClientDriverService linkService,
       ConversationService conversationService,
       ContractRepository contracts,
+      ContractItemRepository contractItems,
       ContractReadinessService readiness,
       UserService users,
       ClientRepository clients,
@@ -126,6 +135,7 @@ public class ServiceRequestService {
       SchoolService schoolService,
       AddressRepository addresses,
       ServiceRequestItemsPolicy itemsPolicy,
+      ServiceRequestSlotPolicy slotPolicy,
       ServiceRequestTransitionPolicy transitionPolicy,
       ServiceRequestMapper mapper,
       ProposalMapper proposalMapper,
@@ -137,6 +147,7 @@ public class ServiceRequestService {
     this.linkService = linkService;
     this.conversationService = conversationService;
     this.contracts = contracts;
+    this.contractItems = contractItems;
     this.readiness = readiness;
     this.users = users;
     this.clients = clients;
@@ -147,6 +158,7 @@ public class ServiceRequestService {
     this.schoolService = schoolService;
     this.addresses = addresses;
     this.itemsPolicy = itemsPolicy;
+    this.slotPolicy = slotPolicy;
     this.transitionPolicy = transitionPolicy;
     this.mapper = mapper;
     this.proposalMapper = proposalMapper;
@@ -162,14 +174,25 @@ public class ServiceRequestService {
     ensureValidItems(request.items());
     ClientModel client = requireClientOf(caller);
     DriverModel driver = requireDriverTakingRequests(request.driverToken());
+    // Lock an existing link before locking dependents so we match the global client_driver ->
+    // dependent lock order and avoid stale L1 reads against a concurrent block.
+    Optional<ClientDriverModel> existingLink = linkService.lockByPair(client, driver);
+    existingLink.ifPresent(existing -> ensureLinkTakesRequests(existing));
     List<DependentModel> chosen = lockOwnDependents(client, request.items());
     List<DependentSchoolDayModel> grids = schoolDays.findByDependentIdIn(idsOf(chosen));
     ensureReady(caller, chosen, grids);
     ServiceRequestModel draft = newRequest(request, chosen, grids);
+    ensureSlotsFree(draft, chosen);
 
     ClientDriverModel link =
-        keepingOneOpenRequestPerPair(() -> linkService.findOrCreateForRequest(client, driver));
-    ensureLinkTakesRequests(link);
+        existingLink.orElseGet(
+            () -> {
+              ClientDriverModel created =
+                  keepingOneOpenRequestPerPair(
+                      () -> linkService.findOrCreateForRequest(client, driver));
+              ensureLinkTakesRequests(created);
+              return created;
+            });
     ensureNoOpenRequest(link);
     ensureBelowOpenLimit(client);
     draft.setClientDriver(link);
@@ -190,13 +213,14 @@ public class ServiceRequestService {
   public Page<ServiceRequestClientResponseDTO> findPageForClient(
       String callerUid,
       Set<ServiceRequestStatus> statuses,
+      @Nullable Boolean awaitingSignature,
       String conversationToken,
       Pageable pageable) {
     ClientModel client = requireCallerClient(callerUid);
     Set<ServiceRequestStatus> matching = statusesMatching(statuses);
     Page<ServiceRequestModel> page =
         conversationToken == null
-            ? requests.findPageByClientIdAndStatusIn(client.getId(), matching, pageable)
+            ? findPageOfClient(client.getId(), matching, awaitingSignature, pageable)
             : findPageOfConversation(
                 conversationToken,
                 pair -> pair.clientId().equals(client.getId()),
@@ -289,9 +313,27 @@ public class ServiceRequestService {
             open -> {
               if (requests.updateStatus(open.getId(), ServiceRequestStatus.OPEN_STATUSES, closedAs)
                   > 0) {
-                closeSentProposalOf(link, proposalClosedAs);
+                closeSentProposalOf(link.getId(), proposalClosedAs);
               }
             });
+  }
+
+  @Transactional(propagation = Propagation.MANDATORY)
+  public boolean withdrawForCompetingContract(
+      Long requestId, String requestToken, Long clientDriverId, String driverUid) {
+    int updated =
+        requests.updateStatusWithWithdrawalReason(
+            requestId,
+            ServiceRequestStatus.OPEN_STATUSES,
+            ServiceRequestStatus.WITHDRAWN,
+            ServiceRequestWithdrawalReason.CONTRACTED_ELSEWHERE);
+    if (updated == 0) {
+      return false;
+    }
+    closeSentProposalOf(clientDriverId, ProposalStatus.DECLINED);
+    events.publishEvent(
+        new ServiceRequestEvent.RetiredForCompetingContract(requestToken, driverUid));
+    return true;
   }
 
   public int expireOverdue(Instant now, int limit) {
@@ -356,6 +398,25 @@ public class ServiceRequestService {
       UserModel caller, List<DependentModel> chosen, List<DependentSchoolDayModel> grids) {
     if (!readiness.isReady(caller, chosen, grids)) {
       throw ApiProblemException.unprocessable("service_request.not_ready");
+    }
+  }
+
+  void ensureSlotsFree(ServiceRequestModel draft, List<DependentModel> chosen) {
+    if (chosen.isEmpty()) {
+      return;
+    }
+    List<DependentSlotDTO> contracted =
+        contractItems
+            .findContractedSlotsOfDependents(
+                idsOf(chosen), ContractStatus.SIGNED_AND_NOT_ENDED, draft.getDesiredStartDate())
+            .stream()
+            .map(slot -> slot.slot())
+            .toList();
+    List<TakenSlotResponseDTO> taken =
+        slotPolicy.findTakenSlots(draft, contracted, tokensById(chosen));
+    if (!taken.isEmpty()) {
+      throw ApiProblemException.unprocessable("service_request.item.slot_taken")
+          .withProperty("takenSlots", taken);
     }
   }
 
@@ -476,13 +537,13 @@ public class ServiceRequestService {
   void closeSentProposalIfAnswered(
       ServiceRequestStatus from, ServiceRequestModel request, ProposalStatus closedAs) {
     if (from == ServiceRequestStatus.ANSWERED) {
-      closeSentProposalOf(request.getClientDriver(), closedAs);
+      closeSentProposalOf(request.getClientDriver().getId(), closedAs);
     }
   }
 
-  void closeSentProposalOf(ClientDriverModel link, ProposalStatus closedAs) {
+  void closeSentProposalOf(Long clientDriverId, ProposalStatus closedAs) {
     proposals
-        .findByClientDriverIdAndStatus(link.getId(), ProposalStatus.SENT)
+        .findByClientDriverIdAndStatus(clientDriverId, ProposalStatus.SENT)
         .ifPresent(
             proposal -> proposals.updateStatus(proposal.getId(), ProposalStatus.SENT, closedAs));
   }
@@ -495,6 +556,17 @@ public class ServiceRequestService {
     return statuses == null || statuses.isEmpty()
         ? EnumSet.allOf(ServiceRequestStatus.class)
         : Set.copyOf(statuses);
+  }
+
+  Page<ServiceRequestModel> findPageOfClient(
+      Long clientId,
+      Set<ServiceRequestStatus> statuses,
+      @Nullable Boolean awaitingSignature,
+      Pageable pageable) {
+    return awaitingSignature == null
+        ? requests.findPageByClientIdAndStatusIn(clientId, statuses, pageable)
+        : requests.findPageByClientIdAndStatusInAndAwaitingSignature(
+            clientId, statuses, awaitingSignature, pageable);
   }
 
   Page<ServiceRequestModel> findPageOfConversation(

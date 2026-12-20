@@ -52,11 +52,23 @@ public interface UnlinkedPassengerRepository extends JpaRepository<UnlinkedPasse
           passenger.dependentId is null
           or not exists (
             select item.id from ContractItemModel item
+            join item.contract contract
             where item.dependentId = passenger.dependentId
-              and item.contract.clientDriver.driver.id = passenger.driver.id
-              and item.contract.status = br.com.vanep.contract.enums.ContractStatus.ACTIVE
-              and item.contract.startsOn <= :today
-              and item.contract.endsOn >= :today))
+              and contract.clientDriver.driver.id = passenger.driver.id
+              and (
+                (contract.status = br.com.vanep.contract.enums.ContractStatus.ACTIVE
+                  and contract.startsOn <= :today
+                  and contract.endsOn >= :today)
+                or (contract.status = br.com.vanep.contract.enums.ContractStatus.SIGNED
+                  and contract.endsOn >= :today))
+              and (
+                :vehicleId is null
+                or contract.vehicleId is null
+                or contract.vehicleId = :vehicleId
+                or not exists (
+                  select contractVehicle.id from VehicleModel contractVehicle
+                  where contractVehicle.id = contract.vehicleId
+                    and contractVehicle.active = true))))
       """)
   List<UnlinkedStudentRowDTO> findStudentsOfDriver(
       Long driverId, @Nullable Long vehicleId, LocalDate today);

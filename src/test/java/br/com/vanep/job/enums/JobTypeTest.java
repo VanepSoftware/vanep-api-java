@@ -78,4 +78,20 @@ class JobTypeTest {
     assertThat(JobType.SEND_CONTRACT_FOR_SIGNATURE.replayDelayAfter(0))
         .contains(Duration.ofMinutes(15));
   }
+
+  @Test
+  void theCompetingRetirementRetriesFiveTimesAndReplaysUpToSixHours() {
+    assertThat(JobType.RETIRE_COMPETING_NEGOTIATIONS.maxAttempts()).isEqualTo(5);
+    assertThat(JobType.RETIRE_COMPETING_NEGOTIATIONS.backoffAfter(1))
+        .isEqualTo(Duration.ofSeconds(10));
+    assertThat(JobType.RETIRE_COMPETING_NEGOTIATIONS.backoffAfter(5))
+        .isEqualTo(Duration.ofMinutes(2));
+    assertThat(JobType.RETIRE_COMPETING_NEGOTIATIONS.replayDelayAfter(0))
+        .contains(Duration.ofMinutes(15));
+    assertThat(JobType.RETIRE_COMPETING_NEGOTIATIONS.replayDelayAfter(1))
+        .contains(Duration.ofHours(1));
+    assertThat(JobType.RETIRE_COMPETING_NEGOTIATIONS.replayDelayAfter(2))
+        .contains(Duration.ofHours(6));
+    assertThat(JobType.RETIRE_COMPETING_NEGOTIATIONS.replayDelayAfter(3)).isEmpty();
+  }
 }

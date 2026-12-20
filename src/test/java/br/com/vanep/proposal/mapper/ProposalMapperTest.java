@@ -5,8 +5,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import br.com.vanep.address.dto.AddressResponseDTO;
 import br.com.vanep.client.model.ClientModel;
 import br.com.vanep.clientdriver.model.ClientDriverModel;
+import br.com.vanep.contract.enums.ContractStatus;
+import br.com.vanep.contractdocument.enums.ContractCancelReason;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.proposal.dto.PendingCredentialResponseDTO;
+import br.com.vanep.proposal.dto.ProposalContractResponseDTO;
 import br.com.vanep.proposal.dto.ProposalResponseDTO;
 import br.com.vanep.proposal.dto.ProposalSummaryResponseDTO;
 import br.com.vanep.proposal.enums.ProposalStatus;
@@ -26,6 +29,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 class ProposalMapperTest {
@@ -54,6 +58,27 @@ class ProposalMapperTest {
     assertThat(summary.hasPendingAdjustment()).isFalse();
     assertThat(summary.awaitingCredentials()).isFalse();
     assertThat(summary.pendingCredentials()).isEmpty();
+    assertThat(summary.contract()).isNull();
+  }
+
+  @Test
+  void onlyTheClientLearnsTheContractTheAcceptanceGenerated() {
+    ProposalRepository.CurrentProposalRow accepted =
+        row(
+            ProposalStatus.ACCEPTED,
+            BigDecimal.TEN,
+            1,
+            false,
+            "contract",
+            ContractStatus.CANCELLED,
+            ContractCancelReason.CONTRACTED_ELSEWHERE);
+    ProposalSummaryResponseDTO summary = mapper.toClientSummaryResponse(accepted, List.of());
+
+    assertThat(mapper.toDriverSummaryResponse(accepted, List.of()).contract()).isNull();
+    assertThat(summary.contract())
+        .isEqualTo(
+            new ProposalContractResponseDTO(
+                "contract", ContractStatus.CANCELLED, ContractCancelReason.CONTRACTED_ELSEWHERE));
   }
 
   @Test
@@ -263,6 +288,17 @@ class ProposalMapperTest {
 
   private ProposalRepository.CurrentProposalRow row(
       ProposalStatus status, BigDecimal totalAmount, int installments, boolean hasAdjustments) {
+    return row(status, totalAmount, installments, hasAdjustments, null, null, null);
+  }
+
+  private ProposalRepository.CurrentProposalRow row(
+      ProposalStatus status,
+      BigDecimal totalAmount,
+      int installments,
+      boolean hasAdjustments,
+      @Nullable String contractToken,
+      @Nullable ContractStatus contractStatus,
+      @Nullable ContractCancelReason contractCancelReason) {
     return new ProposalRepository.CurrentProposalRow() {
       @Override
       public Long getServiceRequestId() {
@@ -317,6 +353,21 @@ class ProposalMapperTest {
       @Override
       public boolean getHasAdjustments() {
         return hasAdjustments;
+      }
+
+      @Override
+      public @Nullable String getContractToken() {
+        return contractToken;
+      }
+
+      @Override
+      public @Nullable ContractStatus getContractStatus() {
+        return contractStatus;
+      }
+
+      @Override
+      public @Nullable ContractCancelReason getContractCancelReason() {
+        return contractCancelReason;
       }
     };
   }

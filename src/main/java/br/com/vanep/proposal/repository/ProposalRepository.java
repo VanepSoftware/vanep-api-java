@@ -1,5 +1,7 @@
 package br.com.vanep.proposal.repository;
 
+import br.com.vanep.contract.enums.ContractStatus;
+import br.com.vanep.contractdocument.enums.ContractCancelReason;
 import br.com.vanep.proposal.enums.ProposalStatus;
 import br.com.vanep.proposal.model.ProposalModel;
 import java.math.BigDecimal;
@@ -69,8 +71,12 @@ public interface ProposalRepository extends JpaRepository<ProposalModel, Long> {
         proposal.validUntil as validUntil, proposal.startsOn as startsOn,
         case when exists (
           select 1 from ProposalAdjustmentModel adjustment where adjustment.proposalId = proposal.id
-        ) then true else false end as hasAdjustments
+        ) then true else false end as hasAdjustments,
+        contract.token as contractToken, contract.status as contractStatus,
+        document.cancelReason as contractCancelReason
       from ProposalModel proposal
+      left join ContractModel contract on contract.id = proposal.resultingContractId
+      left join ContractDocumentModel document on document.contractId = contract.id
       where proposal.serviceRequest.id in :serviceRequestIds
         and proposal.status in (br.com.vanep.proposal.enums.ProposalStatus.SENT,
           br.com.vanep.proposal.enums.ProposalStatus.ACCEPTED)
@@ -99,6 +105,12 @@ public interface ProposalRepository extends JpaRepository<ProposalModel, Long> {
     LocalDate getStartsOn();
 
     boolean getHasAdjustments();
+
+    @Nullable String getContractToken();
+
+    @Nullable ContractStatus getContractStatus();
+
+    @Nullable ContractCancelReason getContractCancelReason();
   }
 
   @Query(
