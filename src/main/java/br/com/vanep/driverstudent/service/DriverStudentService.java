@@ -156,7 +156,8 @@ public class DriverStudentService {
         FamilyStatus.WITH_FAMILY,
         null,
         null,
-        row.startsOn());
+        row.startsOn(),
+        row.contractToken());
   }
 
   DriverStudentResponseDTO toResponse(
@@ -176,6 +177,7 @@ public class DriverStudentService {
         statusPolicy.deriveUnlinkedStatus(family),
         family.invitedAt(),
         family.familyMatch(),
+        null,
         null);
   }
 }

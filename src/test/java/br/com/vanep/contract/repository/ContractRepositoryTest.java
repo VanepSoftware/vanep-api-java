@@ -647,15 +647,19 @@ class ContractRepositoryTest {
     Long vanA = createVehicle("VANA001").getId();
     Long vanB = createVehicle("VANB001").getId();
     DependentModel bia = createDependent(client, "Bia");
-    saveWithVehicle(
-        newContract(link, ContractStatus.ACTIVE, newItem(lucas, RouteLeg.OUTBOUND)), vanA);
+    ContractModel lucasContract =
+        newContract(link, ContractStatus.ACTIVE, newItem(lucas, RouteLeg.OUTBOUND));
+    saveWithVehicle(lucasContract, vanA);
     saveWithVehicle(
         newContract(link, ContractStatus.ACTIVE, newItem(ana, RouteLeg.OUTBOUND)), vanB);
-    contracts.save(newContract(link, ContractStatus.ACTIVE, newItem(bia, RouteLeg.OUTBOUND)));
+    ContractModel biaContract =
+        contracts.save(newContract(link, ContractStatus.ACTIVE, newItem(bia, RouteLeg.OUTBOUND)));
 
     assertThat(items.findStudentsOfDriver(driverId(), vanA, MONDAY_IN_TERM))
-        .extracting(row -> row.dependentName(), row -> row.vehicleId())
-        .containsExactlyInAnyOrder(tuple("Lucas", vanA), tuple("Bia", null));
+        .extracting(row -> row.dependentName(), row -> row.vehicleId(), row -> row.contractToken())
+        .containsExactlyInAnyOrder(
+            tuple("Lucas", vanA, lucasContract.getToken()),
+            tuple("Bia", null, biaContract.getToken()));
     assertThat(items.findStudentsOfDriver(driverId(), null, MONDAY_IN_TERM))
         .extracting(row -> row.dependentName())
         .containsExactlyInAnyOrder("Lucas", "Ana", "Bia");
