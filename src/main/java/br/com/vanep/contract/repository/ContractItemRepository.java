@@ -165,16 +165,19 @@ public interface ContractItemRepository extends JpaRepository<ContractItemModel,
   @Query(
       """
       select new br.com.vanep.driverstudent.dto.ContractStudentRowDTO(
-        item.token, dependent.name, dependent.token, school.token, school.name, schedule.id,
-        contract.vehicleId)
+        item.token, contract.token, dependent.name, dependent.token, school.token, school.name,
+        schedule.id, contract.vehicleId, contract.startsOn)
       from ContractItemModel item
       join item.contract contract
       join DependentModel dependent on dependent.id = item.dependentId
       join SchoolModel school on school.id = item.schoolId
       join item.schedule schedule
       where contract.clientDriver.driver.id = :driverId
-        and contract.status = br.com.vanep.contract.enums.ContractStatus.ACTIVE
-        and contract.startsOn <= :today and contract.endsOn >= :today
+        and (
+          (contract.status = br.com.vanep.contract.enums.ContractStatus.ACTIVE
+            and contract.startsOn <= :today and contract.endsOn >= :today)
+          or (contract.status = br.com.vanep.contract.enums.ContractStatus.SIGNED
+            and contract.endsOn >= :today))
         and (
           :vehicleId is null
           or contract.vehicleId is null
@@ -183,7 +186,7 @@ public interface ContractItemRepository extends JpaRepository<ContractItemModel,
             select vehicle.id from VehicleModel vehicle
             where vehicle.id = contract.vehicleId and vehicle.active = true))
       """)
-  List<ContractStudentRowDTO> findActiveStudentsOfDriver(
+  List<ContractStudentRowDTO> findStudentsOfDriver(
       Long driverId, @Nullable Long vehicleId, LocalDate today);
 
   @Modifying

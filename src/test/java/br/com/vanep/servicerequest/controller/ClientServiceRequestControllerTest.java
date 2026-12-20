@@ -5,6 +5,7 @@ import static br.com.vanep.servicerequest.controller.ServiceRequestControllerFix
 import static br.com.vanep.servicerequest.controller.ServiceRequestControllerFixtures.dayBody;
 import static br.com.vanep.servicerequest.controller.ServiceRequestControllerFixtures.itemBody;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -657,6 +658,31 @@ class ClientServiceRequestControllerTest {
         .andExpect(status().isUnprocessableContent())
         .andExpect(jsonPath("$.code").value("service_request.link.has_contract"));
     assertThat(countRequests()).isZero();
+  }
+
+  @Test
+  void clientViewExposesNullWithdrawalReasonWhenWithdrawnByHandAndReasonWhenRetired()
+      throws Exception {
+    String manualToken = fixtures.sendRequest(ana, carlos, lucas);
+    mockMvc
+        .perform(post(BASE + "/" + manualToken + "/withdraw").with(as(anaUser)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("WITHDRAWN"))
+        .andExpect(jsonPath("$.withdrawalReason").value(nullValue()));
+
+    DriverModel diego =
+        fixtures.createAvailableDriver("Diego Souza", "diego@vanep.com", "39053344705");
+    String retiredToken = fixtures.sendRequest(ana, diego, lucas);
+    jdbc.update(
+        "update service_request set status = 'WITHDRAWN', withdrawal_reason = 'CONTRACTED_ELSEWHERE'"
+            + " where token = ?",
+        retiredToken);
+
+    mockMvc
+        .perform(get(BASE + "/" + retiredToken).with(as(anaUser)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("WITHDRAWN"))
+        .andExpect(jsonPath("$.withdrawalReason").value("CONTRACTED_ELSEWHERE"));
   }
 
   private Map<String, Object> itemWithDays(String dependentToken, List<Map<String, Object>> days) {

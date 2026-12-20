@@ -7,6 +7,7 @@ import br.com.vanep.servicerequest.enums.ServiceRequestStatus;
 import br.com.vanep.servicerequest.service.ServiceRequestService;
 import jakarta.validation.Valid;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
@@ -45,10 +46,15 @@ public class ClientServiceRequestController {
   public Page<ServiceRequestClientResponseDTO> findMine(
       Authentication authentication,
       @RequestParam(required = false) Set<ServiceRequestStatus> status,
+      @RequestParam(required = false) @Nullable Boolean awaitingSignature,
       @RequestParam(required = false) String conversationToken,
       @PageableDefault(size = 20) Pageable pageable) {
     return service.findPageForClient(
-        SecurityHelper.requireCallerUid(authentication), status, conversationToken, pageable);
+        SecurityHelper.requireCallerUid(authentication),
+        status,
+        awaitingSignature,
+        conversationToken,
+        pageable);
   }
 
   @GetMapping("/{token}")

@@ -1,5 +1,6 @@
 package br.com.vanep.shared.nplusone;
 
+import br.com.vanep.shared.SqlStatementCounter;
 import java.io.IOException;
 import java.io.Serial;
 import java.io.UncheckedIOException;
@@ -35,6 +36,7 @@ public final class NPlusOneDetector implements StatementInspector {
 
   @Override
   public String inspect(String sql) {
+    SqlStatementCounter.recordStatement();
     SessionLog session = SESSIONS.get().peek();
     if (session != null && sql.stripLeading().toLowerCase(Locale.ROOT).startsWith("select")) {
       session.record(sql);

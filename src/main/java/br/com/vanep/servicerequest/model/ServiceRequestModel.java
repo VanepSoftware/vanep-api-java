@@ -2,6 +2,7 @@ package br.com.vanep.servicerequest.model;
 
 import br.com.vanep.clientdriver.model.ClientDriverModel;
 import br.com.vanep.servicerequest.enums.ServiceRequestStatus;
+import br.com.vanep.servicerequest.enums.ServiceRequestWithdrawalReason;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -55,6 +56,10 @@ public class ServiceRequestModel {
 
   @Column(name = "decline_reason", length = 500)
   private String declineReason;
+
+  @Enumerated(EnumType.STRING)
+  @Column(name = "withdrawal_reason", length = 32)
+  private @Nullable ServiceRequestWithdrawalReason withdrawalReason;
 
   @Column(name = "expires_at", nullable = false)
   private Instant expiresAt;

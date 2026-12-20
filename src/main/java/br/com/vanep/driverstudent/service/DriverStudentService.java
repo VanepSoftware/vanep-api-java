@@ -19,6 +19,7 @@ import br.com.vanep.unlinkedpassenger.service.UnlinkedPassengerFamilyService;
 import br.com.vanep.vehicle.repository.VehicleRepository;
 import br.com.vanep.vehicle.service.OwnVehicleService;
 import java.text.Collator;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
@@ -34,8 +35,11 @@ public class DriverStudentService {
 
   static final Comparator<DriverStudentResponseDTO> BY_NAME =
       Comparator.comparing(
-          (DriverStudentResponseDTO student) -> student.name(),
-          Collator.getInstance(Locale.of("pt", "BR")));
+              (DriverStudentResponseDTO student) -> student.name(),
+              Collator.getInstance(Locale.of("pt", "BR")))
+          .thenComparing(
+              student -> student.startsOn(), Comparator.nullsLast(Comparator.naturalOrder()))
+          .thenComparing(student -> student.token());
 
   private final DriverService drivers;
   private final OwnVehicleService ownVehicles;
@@ -46,6 +50,7 @@ public class DriverStudentService {
   private final ScheduleMapper scheduleMapper;
   private final FamilyStatusPolicy statusPolicy;
   private final VehicleRepository vehicles;
+  private final Clock clock;
 
   public DriverStudentService(
       DriverService drivers,
@@ -56,7 +61,8 @@ public class DriverStudentService {
       ScheduleRepository schedules,
       ScheduleMapper scheduleMapper,
       FamilyStatusPolicy statusPolicy,
-      VehicleRepository vehicles) {
+      VehicleRepository vehicles,
+      Clock clock) {
     this.drivers = drivers;
     this.ownVehicles = ownVehicles;
     this.contractItems = contractItems;
@@ -66,15 +72,16 @@ public class DriverStudentService {
     this.scheduleMapper = scheduleMapper;
     this.statusPolicy = statusPolicy;
     this.vehicles = vehicles;
+    this.clock = clock;
   }
 
   @Transactional(readOnly = true)
   public List<DriverStudentResponseDTO> findMyStudents(String callerUid, String vehicleToken) {
     DriverModel driver = drivers.requireCallerDriver(callerUid);
     Long vehicleId = ownVehicles.findOwnVehicleId(driver, vehicleToken);
-    LocalDate today = LocalDate.now(TripService.SERVICE_ZONE);
+    LocalDate today = LocalDate.now(clock.withZone(TripService.SERVICE_ZONE));
     List<ContractStudentRowDTO> contracted =
-        contractItems.findActiveStudentsOfDriver(driver.getId(), vehicleId, today);
+        contractItems.findStudentsOfDriver(driver.getId(), vehicleId, today);
     List<UnlinkedStudentRowDTO> unlinked =
         passengers.findStudentsOfDriver(driver.getId(), vehicleId, today);
     Map<Long, List<ScheduleSlotResponseDTO>> slotsBySchedule = findSlots(contracted, unlinked);
@@ -100,6 +107,7 @@ public class DriverStudentService {
         Stream.concat(
                 contracted.stream().map(row -> row.scheduleId()),
                 unlinked.stream().map(row -> row.scheduleId()))
+            .distinct()
             .toList();
     if (scheduleIds.isEmpty()) {
       return Map.of();
@@ -147,7 +155,9 @@ public class DriverStudentService {
         row.dependentToken(),
         FamilyStatus.WITH_FAMILY,
         null,
-        null);
+        null,
+        row.startsOn(),
+        row.contractToken());
   }
 
   DriverStudentResponseDTO toResponse(
@@ -166,6 +176,8 @@ public class DriverStudentService {
         family.dependentToken(),
         statusPolicy.deriveUnlinkedStatus(family),
         family.invitedAt(),
-        family.familyMatch());
+        family.familyMatch(),
+        null,
+        null);
   }
 }
