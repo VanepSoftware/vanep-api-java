@@ -84,9 +84,17 @@ class DriverStudentServiceTest {
         .thenReturn(
             List.of(
                 new ContractStudentRowDTO(
-                    "item-1", "Lucas", "lucas", "school", "Escola", 1L, 501L, startsOn),
+                    "item-1",
+                    "contract-1",
+                    "Lucas",
+                    "lucas",
+                    "school",
+                    "Escola",
+                    1L,
+                    501L,
+                    startsOn),
                 new ContractStudentRowDTO(
-                    "item-2", "Bia", "bia", "school", "Escola", 2L, null, startsOn)));
+                    "item-2", "contract-2", "Bia", "bia", "school", "Escola", 2L, null, startsOn)));
     when(passengers.findStudentsOfDriver(any(), any(), any()))
         .thenReturn(
             List.of(
@@ -109,11 +117,12 @@ class DriverStudentServiceTest {
         .extracting(
             student -> student.name(),
             student -> student.vehicleToken(),
-            student -> student.startsOn())
+            student -> student.startsOn(),
+            student -> student.contractToken())
         .containsExactly(
-            tuple("Ana", null, null),
-            tuple("Bia", null, startsOn),
-            tuple("Lucas", "van-a", startsOn));
+            tuple("Ana", null, null, null),
+            tuple("Bia", null, startsOn, "contract-2"),
+            tuple("Lucas", "van-a", startsOn, "contract-1"));
     verify(contractItems).findStudentsOfDriver(eq(7L), eq(501L), eq(TODAY));
     verify(passengers).findStudentsOfDriver(eq(7L), eq(501L), eq(TODAY));
   }
@@ -126,11 +135,35 @@ class DriverStudentServiceTest {
         .thenReturn(
             List.of(
                 new ContractStudentRowDTO(
-                    "item-b", "Lucas", "lucas", "school", "Escola", 1L, null, renewalTerm),
+                    "item-b",
+                    "contract-b",
+                    "Lucas",
+                    "lucas",
+                    "school",
+                    "Escola",
+                    1L,
+                    null,
+                    renewalTerm),
                 new ContractStudentRowDTO(
-                    "item-a", "Lucas", "lucas", "school", "Escola", 2L, null, renewalTerm),
+                    "item-a",
+                    "contract-a",
+                    "Lucas",
+                    "lucas",
+                    "school",
+                    "Escola",
+                    2L,
+                    null,
+                    renewalTerm),
                 new ContractStudentRowDTO(
-                    "item-current", "Lucas", "lucas", "school", "Escola", 3L, null, currentTerm)));
+                    "item-current",
+                    "contract-current",
+                    "Lucas",
+                    "lucas",
+                    "school",
+                    "Escola",
+                    3L,
+                    null,
+                    currentTerm)));
 
     List<DriverStudentResponseDTO> students = service.findMyStudents("driver-uid", null);
 
@@ -149,7 +182,7 @@ class DriverStudentServiceTest {
         .thenReturn(
             List.of(
                 new ContractStudentRowDTO(
-                    "item-2", "Bia", "bia", "school", "Escola", 2L, null, startsOn)));
+                    "item-2", "contract-2", "Bia", "bia", "school", "Escola", 2L, null, startsOn)));
 
     List<DriverStudentResponseDTO> students = service.findMyStudents("driver-uid", null);
 
