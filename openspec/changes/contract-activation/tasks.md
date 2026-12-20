@@ -98,12 +98,12 @@
 > Depends on: PR 4 | Parallel with: —
 > Order: test → repository → service → DTO
 
-- [ ] 5.1 Criar branch `VAN-33/5-students-upcoming` de dentro da branch do PR 4
-- [ ] 5.2 Testes do repositório: `findStudentsOfDriver` traz `ACTIVE` em vigor e `SIGNED` com `ends_on >= hoje`, com `startsOn`, respeitando o filtro de veículo; a lista de não vinculados esconde o juntado cujo dependente tem contrato `SIGNED` com o motorista
-- [ ] 5.3 Testes do controller dos cenários de `driver-students-upcoming`: `startsOn` na linha de contrato e `null` na de não vinculado; o juntado aparece uma vez; o contrato cancelado não aparece; a rota do dia não traz o `SIGNED`
-- [ ] 5.4 `findActiveStudentsOfDriver` vira `findStudentsOfDriver`; `ContractStudentRowDTO` e `DriverStudentResponseDTO` com `startsOn`; consulta dos não vinculados ajustada (D8). Testes 5.2 e 5.3 verdes
-- [ ] 5.5 `make lint` + testes afetados + `make audit-n-plus-one-suite`
-- [ ] 5.6 QA da regra 55, registrado no `qa.md`: contrato `SIGNED` que começa em 30 dias na lista com `startsOn` e fora da rota; ativado, continua na lista e entra na rota; regressão do QA da `driver-students-family`
+- [x] 5.1 Criar branch `VAN-33/5-students-upcoming` de dentro da branch do PR 4
+- [x] 5.2 Testes do repositório: `findStudentsOfDriver` traz `ACTIVE` em vigor e `SIGNED` com `ends_on >= hoje`, com `startsOn`, respeitando o filtro de veículo; a lista de não vinculados esconde o juntado cujo dependente tem contrato `SIGNED` com o motorista
+- [x] 5.3 Testes do controller dos cenários de `driver-students-upcoming`: `startsOn` na linha de contrato e `null` na de não vinculado; o juntado aparece uma vez; o contrato cancelado não aparece; a rota do dia não traz o `SIGNED`
+- [x] 5.4 `findActiveStudentsOfDriver` vira `findStudentsOfDriver`; `ContractStudentRowDTO` e `DriverStudentResponseDTO` com `startsOn`; consulta dos não vinculados ajustada (D8). Testes 5.2 e 5.3 verdes
+- [x] 5.5 `make lint` + testes afetados + `make audit-n-plus-one-suite`
+- [x] 5.6 QA da regra 55, registrado no `qa.md`: contrato `SIGNED` que começa em 30 dias na lista com `startsOn` e fora da rota; ativado, continua na lista e entra na rota; regressão do QA da `driver-students-family`
 
 ## 6. PR 6 — Avisos
 
@@ -111,18 +111,18 @@
 > Depends on: PR 5 | Parallel with: —
 > Order: test → push agendado → ouvintes → textos
 
-- [ ] 6.1 Criar branch `VAN-33/6-activation-notices` de dentro da branch do PR 5
-- [ ] 6.2 Testes do `NotificationService`: a sobrecarga com `pushAt` grava a notificação na hora e enfileira `SEND_PUSH` com `runAt` igual a `max(agora, pushAt)`
-- [ ] 6.3 Testes do ouvinte dos cenários de `contract-activation-notifications`:
+- [x] 6.1 Criar branch `VAN-33/6-activation-notices` de dentro da branch do PR 5
+- [x] 6.2 Testes do `NotificationService`: a sobrecarga com `pushAt` grava a notificação na hora e enfileira `SEND_PUSH` com `runAt` igual a `max(agora, pushAt)`
+- [x] 6.3 Testes do ouvinte dos cenários de `contract-activation-notifications`:
     - **`SERVICE_REQUEST_WITHDRAWN`:** só ao motorista e só na retirada automática, sem o nome do outro motorista, com o deeplink da solicitação; a retirada pela família e a recusa da proposta não mandam;
     - **`CONTRACT_STARTED`:** às duas partes com o deeplink do contrato e o push às 6 h; ativação atrasada ou pelo admin não manda.
-- [ ] 6.4 `NotificationType.SERVICE_REQUEST_WITHDRAWN` e `CONTRACT_STARTED`; títulos e textos do D9 em `messages*.properties`; métodos no `NotificationEventListener` (`BEFORE_COMMIT`)
-- [ ] 6.5 `vanep.contract-term.start-notice-time=06:00` no `application.properties`; sobrecarga de `notifyUser` com `pushAt`. Testes 6.2 e 6.3 verdes
-- [ ] 6.6 Testes inteiros verdes (`./mvnw verify -B`), `make lint` e `make audit-n-plus-one-suite`
-- [ ] 6.7 QA da regra 55, registrado no `qa.md`: retirada automática com o push no app de teste e retirada pela família sem push; contrato ativado no dia com o push agendado; regressão do QA da `fcm-push`
+- [x] 6.4 `NotificationType.SERVICE_REQUEST_WITHDRAWN` e `CONTRACT_STARTED`; títulos e textos do D9 em `messages*.properties`; métodos no `NotificationEventListener` (`BEFORE_COMMIT`)
+- [x] 6.5 `vanep.contract-term.start-notice-time=06:00` no `application.properties`; sobrecarga de `notifyUser` com `pushAt`. Testes 6.2 e 6.3 verdes
+- [x] 6.6 Testes inteiros verdes (`./mvnw verify -B`), `make lint` e `make audit-n-plus-one-suite`
+- [x] 6.7 QA da regra 55, registrado no `qa.md`: retirada automática com o push no app de teste e retirada pela família sem push; contrato ativado no dia com o push agendado; regressão do QA da `fcm-push`
 
 ## Depois do merge
 
 - [ ] Arquivar esta change no `openspec/specs`, junto da `contract-generation`, da `service-request-proposal` e da `driver-students-family` se ainda não estiverem arquivadas
 - [ ] Atualizar o spike de Propostas e Contratos (Andamento: fase 5 entregue; "Momento da retirada" decidido)
-- [ ] App (vanep-mobile), change própria a partir do estudo "Estudo · Ativação do contrato (VAN-33)" do canvas: "Início em" e "Em vigor" no contrato e na lista de alunos, solicitação retirada, folha de horário já contratado no envio, motivo novo no contrato cancelado e os dois pushes com deeplink
+- [x] App (vanep-mobile), change própria a partir do estudo "Estudo · Ativação do contrato (VAN-33)" do canvas: "Início em" e "Em vigor" no contrato e na lista de alunos, solicitação retirada, folha de horário já contratado no envio, motivo novo no contrato cancelado e os dois pushes com deeplink
