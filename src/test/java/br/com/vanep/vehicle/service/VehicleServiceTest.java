@@ -4,10 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import br.com.vanep.contract.enums.ContractStatus;
+import br.com.vanep.contract.repository.ContractRepository;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.shared.error.ApiProblemException;
@@ -23,6 +26,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -33,6 +37,7 @@ class VehicleServiceTest {
 
   @Mock private VehicleRepository vehicleRepository;
   @Mock private UnlinkedPassengerRepository unlinkedPassengers;
+  @Mock private ContractRepository contracts;
   @Mock private DriverRepository driverRepository;
   @Mock private UserRepository userRepository;
   @Mock private VehicleMapper mapper;
@@ -162,17 +167,72 @@ class VehicleServiceTest {
   }
 
   @Test
-  void deleteReleasesStudentsStillPointingAtTheVan() {
+  void aVanNobodyRidesIsDeleted() {
+    VehicleModel vehicle = vanToDelete();
+
+    service.delete("veh-123");
+
+    verify(vehicleRepository).delete(vehicle);
+  }
+
+  @Test
+  void theVanIsLockedBeforeCheckingWhoRidesIt() {
+    vanToDelete();
+
+    service.delete("veh-123");
+
+    InOrder order = inOrder(vehicleRepository, unlinkedPassengers, contracts);
+    order.verify(vehicleRepository).lockById(30L);
+    order.verify(unlinkedPassengers).existsByVehicleId(30L);
+    order.verify(contracts).existsByVehicleIdAndStatusIn(30L, ContractStatus.IN_PROGRESS);
+  }
+
+  @Test
+  void aVanDeletedWhileWaitingForTheLockIsNotFound() {
+    vanToDelete();
+    when(vehicleRepository.lockById(30L)).thenReturn(Optional.empty());
+
+    assertThatThrownBy(() -> service.delete("veh-123"))
+        .isInstanceOfSatisfying(
+            ApiProblemException.class,
+            problem -> assertThat(problem.getMessageKey()).isEqualTo("vehicle.not_found"));
+    verify(vehicleRepository, never()).delete(any(VehicleModel.class));
+  }
+
+  @Test
+  void aVanWithStudentsIsNotDeleted() {
+    vanToDelete();
+    when(unlinkedPassengers.existsByVehicleId(30L)).thenReturn(true);
+
+    assertThatThrownBy(() -> service.delete("veh-123"))
+        .isInstanceOfSatisfying(
+            ApiProblemException.class,
+            problem -> {
+              assertThat(problem.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+              assertThat(problem.getMessageKey()).isEqualTo("vehicle.in_use");
+            });
+    verify(vehicleRepository, never()).delete(any(VehicleModel.class));
+  }
+
+  @Test
+  void aVanWithAContractInProgressIsNotDeleted() {
+    vanToDelete();
+    when(contracts.existsByVehicleIdAndStatusIn(30L, ContractStatus.IN_PROGRESS)).thenReturn(true);
+
+    assertThatThrownBy(() -> service.delete("veh-123"))
+        .isInstanceOfSatisfying(
+            ApiProblemException.class,
+            problem -> assertThat(problem.getMessageKey()).isEqualTo("vehicle.in_use"));
+    verify(vehicleRepository, never()).delete(any(VehicleModel.class));
+  }
+
+  VehicleModel vanToDelete() {
     VehicleModel vehicle = new VehicleModel();
     vehicle.setId(30L);
     vehicle.setToken("veh-123");
     vehicle.setDriver(driver);
     when(vehicleRepository.findByToken("veh-123")).thenReturn(Optional.of(vehicle));
-
-    service.delete("veh-123");
-
-    verify(driverRepository).lockById(driver.getId());
-    verify(unlinkedPassengers).clearVehicleId(30L);
-    verify(vehicleRepository).delete(vehicle);
+    when(vehicleRepository.lockById(30L)).thenReturn(Optional.of(vehicle));
+    return vehicle;
   }
 }

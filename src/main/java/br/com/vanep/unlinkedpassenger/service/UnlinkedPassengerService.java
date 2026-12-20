@@ -91,9 +91,7 @@ public class UnlinkedPassengerService {
     passenger.setSchool(requireSchool(request.schoolToken()));
     passenger.setSchoolShift(request.schoolShift());
     passenger.setNotes(request.notes());
-    if (request.vehicleToken() != null) {
-      passenger.setVehicleId(requireOwnActiveVehicle(driver, request.vehicleToken()).getId());
-    }
+    passenger.setVehicleId(lockOwnActiveVehicle(driver, request.vehicleToken()).getId());
     passenger.setSchedule(schedules.create(request.slots()));
     addresses.upsertForUnlinkedPassenger(passenger, request.address());
     return toResponse(passengers.save(passenger));
@@ -191,17 +189,15 @@ public class UnlinkedPassengerService {
   }
 
   void applyVehicle(JsonNullable<String> vehicleToken, UnlinkedPassengerModel passenger) {
-    if (!vehicleToken.isPresent()) {
-      return;
+    if (vehicleToken.isPresent()) {
+      passenger.setVehicleId(
+          lockOwnActiveVehicle(passenger.getDriver(), requireNonNullField(vehicleToken.get()))
+              .getId());
     }
-    passenger.setVehicleId(
-        vehicleToken.get() == null
-            ? null
-            : requireOwnActiveVehicle(passenger.getDriver(), vehicleToken.get()).getId());
   }
 
-  VehicleModel requireOwnActiveVehicle(DriverModel driver, String vehicleToken) {
-    return ownVehicles.requireOwnActiveVehicle(driver, vehicleToken);
+  VehicleModel lockOwnActiveVehicle(DriverModel driver, String vehicleToken) {
+    return ownVehicles.lockOwnActiveVehicle(driver, vehicleToken);
   }
 
   <T> T requireNonNullField(T value) {
