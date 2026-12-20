@@ -45,6 +45,8 @@ import br.com.vanep.drivercnh.repository.DriverCnhRepository;
 import br.com.vanep.driverdocument.enums.DriverDocumentType;
 import br.com.vanep.driverdocument.model.DriverDocumentModel;
 import br.com.vanep.driverdocument.repository.DriverDocumentRepository;
+import br.com.vanep.driverrating.model.DriverRatingModel;
+import br.com.vanep.driverrating.repository.DriverRatingRepository;
 import br.com.vanep.media.enums.MediaVisibility;
 import br.com.vanep.media.enums.StorageProvider;
 import br.com.vanep.media.model.MediaFileModel;
@@ -134,6 +136,7 @@ class NPlusOneRepositoryAuditTest {
   @Autowired private ServiceRequestService serviceRequestService;
   @Autowired private ProposalRepository proposals;
   @Autowired private ProposalService proposalService;
+  @Autowired private DriverRatingRepository ratings;
   @Autowired private PlatformTransactionManager transactionManager;
 
   private DriverModel driver;
@@ -530,6 +533,21 @@ class NPlusOneRepositoryAuditTest {
         },
         reporter);
 
+    recordHotspot(
+        counter,
+        hotspots,
+        "DriverRatingRepository.findNewestByDriverId (touch client.user, each rating by its own client)",
+        () -> createRatingByNewClient(0),
+        () ->
+            touchRatings(
+                ratings.findNewestByDriverId(driver.getId(), PageRequest.of(0, 10)).getContent()),
+        () -> {
+          createRatingByNewClient(1);
+          createRatingByNewClient(2);
+          createRatingByNewClient(3);
+        },
+        reporter);
+
     hotspots.forEach(hotspot -> reporter.publishEntry("n-plus-one-hotspot", hotspot));
 
     assertThat(hotspots)
@@ -615,6 +633,23 @@ class NPlusOneRepositoryAuditTest {
     ClientModel other = new ClientModel();
     other.setUser(saveUser("other" + index + "@vanep.com", UserType.CLIENT, "other-" + index));
     return clients.save(other).getId();
+  }
+
+  private void createRatingByNewClient(int index) {
+    ClientModel rater = new ClientModel();
+    rater.setUser(saveUser("rater" + index + "@vanep.com", UserType.CLIENT, "Rater " + index));
+    ClientDriverModel ratedLink = new ClientDriverModel();
+    ratedLink.setClient(clients.save(rater));
+    ratedLink.setDriver(driver);
+    ratedLink.setOrigin(LinkOrigin.CLIENT_SEARCH);
+    DriverRatingModel rating = new DriverRatingModel();
+    rating.setLink(links.save(ratedLink));
+    rating.setRating(new BigDecimal("4.00"));
+    ratings.save(rating);
+  }
+
+  private static void touchRatings(List<DriverRatingModel> rows) {
+    rows.forEach(row -> row.getLink().getClient().getUser().getName());
   }
 
   private void createDocumentForNewDriver(int index) {
