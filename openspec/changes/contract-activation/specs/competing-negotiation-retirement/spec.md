@@ -72,3 +72,26 @@ Both views of a service request (client and driver) MUST expose `withdrawalReaso
 
 - **WHEN** the client withdraws a request
 - **THEN** its `withdrawalReason` is `null`
+
+### Requirement: The client's request list tells what happened to the contract
+
+In the client's view, the current proposal of a request (`currentProposal`) MUST carry `contract`, the contract its acceptance generated: `token`, `status` and `cancelReason`. It is `null` until the proposal is accepted, and always `null` in the driver's view. It is read in the same query as the proposal, with no extra query per request.
+
+The client's own list (`GET /api/clients/me/service-requests`) MUST take an optional `awaitingSignature`. A request awaits signatures when it is `CONVERTED` and its contract is `AWAITING_SIGNATURES`:
+
+- `true` lists only those requests;
+- `false` leaves them out;
+- absent, the list ignores it.
+
+The conversation filter ignores it.
+
+#### Scenario: Two accepted proposals before any signature
+
+- **WHEN** the client accepted proposals from João and Carlos for Pedro's Monday outbound
+- **THEN** `status=CONVERTED&awaitingSignature=true` lists both requests, each with `contract.status` `AWAITING_SIGNATURES`
+- **AND** `awaitingSignature=false` lists neither
+
+#### Scenario: One contract is signed
+
+- **WHEN** the contract with João reaches `SIGNED` and the retirement cancels the one with Carlos
+- **THEN** `awaitingSignature=false` lists both: João's with `contract.status` `SIGNED` and Carlos's with `contract.status` `CANCELLED` and `contract.cancelReason` `CONTRACTED_ELSEWHERE`

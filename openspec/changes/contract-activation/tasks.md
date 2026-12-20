@@ -12,12 +12,12 @@
 
 ## Preparação
 
-- [ ] Ler `constitution.md` inteiro antes de qualquer trabalho (`openspec/rules.md` regra 1)
-- [ ] Revisar `proposal.md`, `design.md` e os specs (`contract-slot-period`, `service-request-slot-check`, `competing-negotiation-retirement`, `contract-term-transitions`, `driver-students-upcoming`, `contract-activation-notifications`, `notification-delivery`)
-- [ ] Atualizar a `main` local (`git pull`): ela precisa da `contract-signature` e da `deeplinks` (VAN-100)
-- [ ] **Confirmar o número de Flyway** na `main` e nas branches remotas (`git ls-tree`) e com `make check-migrations`. Esta change usa `V95`, com a `main` em `V92` e `V93`/`V94` em PRs abertos. **Reconfirmar antes do merge do PR 3** (R7)
+- [x] Ler `constitution.md` inteiro antes de qualquer trabalho (`openspec/rules.md` regra 1)
+- [x] Revisar `proposal.md`, `design.md` e os specs (`contract-slot-period`, `service-request-slot-check`, `competing-negotiation-retirement`, `contract-term-transitions`, `driver-students-upcoming`, `contract-activation-notifications`, `notification-delivery`)
+- [x] Atualizar a `main` local (`git pull`): ela precisa da `contract-signature` e da `deeplinks` (VAN-100)
+- [x] **Confirmar o número de Flyway** na `main` e nas branches remotas (`git ls-tree`) e com `make check-migrations`. Esta change usa `V95`, com a `main` em `V92` e `V93`/`V94` em PRs abertos. **Reconfirmar antes do merge do PR 3** (R7)
 - [ ] Atualizar a descrição da VAN-33 no Genwork com o escopo desta change e as decisões do D1
-- [ ] Branch `VAN-33/spec-contract-activation` a partir da `main`, só com `openspec/changes/contract-activation/`. É a base da pilha
+- [x] Branch `VAN-33/spec-contract-activation` a partir da `main`, só com `openspec/changes/contract-activation/`. É a base da pilha
 
 ## 1. PR 1 — Horário reservado pelo período
 
@@ -72,6 +72,7 @@
 - [ ] 3.8 Pacote `competingnegotiation`: `CompetingNegotiationPolicy`, `CompetingNegotiationService`, `RetireCompetingNegotiationsJobHandler` e `JobType.RETIRE_COMPETING_NEGOTIATIONS` com a política de tentativas da fila; consultas das candidatas com itens e dias numa busca cada (regra 17). Testes 3.2 a 3.4 verdes
 - [ ] 3.9 `withdrawalReason` nas duas visões da solicitação (DTO e mapper); teste do controller
 - [ ] 3.10 `ServiceRequestSeeder` com uma solicitação `WITHDRAWN` e `CONTRACTED_ELSEWHERE` (D11); seed rodando num banco limpo
+- [ ] 3.10a `contract` (token, status e motivo do cancelamento) no resumo da proposta atual e filtro `awaitingSignature` na lista do responsável; testes do mapper, do serviço e do controller
 - [ ] 3.11 `make lint` + testes afetados + `make audit-n-plus-one-suite`
 - [ ] 3.12 QA da regra 55, registrado no `qa.md`: duas solicitações e duas propostas aceitas para o mesmo horário, assinatura de uma no sandbox; a outra solicitação `WITHDRAWN` com o motivo, o outro contrato `CANCELLED` com o documento bloqueado na Autentique; outro trecho continua aberto; regressão do QA da `contract-signature`
 
