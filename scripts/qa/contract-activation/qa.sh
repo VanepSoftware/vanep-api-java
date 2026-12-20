@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Manual QA for VAN-33 contract-activation (constitution rule 55), covering PR 1 through PR 6:
-#   - V95 Flyway migration, CHECK constraints, and seeders
+#   - V94 Flyway migration, CHECK constraints, and seeders
 #   - PR 1: slot collision by period (allows non-overlapping renewals)
 #   - PR 2: 422 service_request.item.slot_taken + takenSlots at send time (without creating link),
 #     and contractedSlots on GET /api/clients/me/contract-readiness
@@ -138,8 +138,8 @@ accept_and_sign() {
   echo "$contract"
 }
 
-table "Migration V95 and Seeder"
-check M1 "V95 applied by Flyway" "95" "$(sql "select version from flyway_schema_history where version = '95'")"
+table "Migration V94 and Seeder"
+check M1 "V94 applied by Flyway" "94" "$(sql "select version from flyway_schema_history where version = '94'")"
 check_sql_rejected M2 "withdrawal_reason rejects unknown value" "service_request_withdrawal_reason_check" \
   "update service_request set status = 'WITHDRAWN', withdrawal_reason = 'OTHER' where id = (select id from service_request limit 1)"
 check_sql_rejected M3 "withdrawal_reason rejected when status is OPEN" "service_request_withdrawal_reason_status_check" \

@@ -53,7 +53,7 @@ A `contract-generation`, a `service-request-proposal` e a `driver-students-famil
 
 ## Impact
 
-- **Schema:** uma migration (`V95`, a confirmar: `V93` e `V94` estão em PRs abertos, e a #397 precisa renumerar a sua):
+- **Schema:** uma migration (`V94`, próxima disponível após a `V93` da `main`):
   - `service_request.withdrawal_reason`, com `CHECK` (`CONTRACTED_ELSEWHERE`);
   - `contract_document_cancel_reason_check` aceita `CONTRACTED_ELSEWHERE`.
 - **Pacote novo:** `br.com.vanep.competingnegotiation` (serviço, política e job da retirada).

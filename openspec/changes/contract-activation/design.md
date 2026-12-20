@@ -168,7 +168,7 @@ Textos (pt-BR, em `messages_pt_BR.properties`):
 
 **Sem aviso de início no contrato ativado atrasado ou pelo admin:** o "Contrato assinado" da fase 4 já disse a data de início, e "início hoje" seria falso.
 
-### D10 — Modelo de dados (`V95`)
+### D10 — Modelo de dados (`V94`)
 
 ```sql
 alter table service_request
@@ -219,7 +219,7 @@ O contrato `SIGNED` que começa depois exigiria um segundo vínculo pronto no se
 
 ## Migration Plan
 
-1. Os PRs entram em sequência. A `V95` só acrescenta (coluna nula, `CHECK` ampliado), então voltar o código não exige voltar o banco.
+1. Os PRs entram em sequência. A `V94` só acrescenta (coluna nula, `CHECK` ampliado), então voltar o código não exige voltar o banco.
 2. Antes do deploy do PR 4 no staging, rodar a contagem de R2 e avisar o time.
 3. O app pode subir antes ou depois: os campos são novos, e o 422 novo segue o formato da VAN-89, que o app já trata de forma genérica.
 
@@ -235,7 +235,7 @@ A pilha é em sequência, como nas fases 3 e 4: cada branch nasce da anterior, e
 | --- | --- | --- | --- |
 | PR 1 | Horário reservado pelo período (D2): consulta com período, `collidesWithSignedContract` com período nos quatro chamadores, testes de período no aceite, na assinatura e na restauração | spec | — |
 | PR 2 | Recusa no envio da solicitação (D3): consulta dos horários contratados, `ServiceRequestSlotPolicy`, 422 `service_request.item.slot_taken` com `takenSlots`, mensagens, `contractedSlots` na prontidão | PR 1 | — |
-| PR 3 | Retirada dos concorrentes (D4, D5): `V95`, `ServiceRequestWithdrawalReason`, `ContractCancelReason.CONTRACTED_ELSEWHERE` com o aviso só ao motorista, `RETIRE_COMPETING_NEGOTIATIONS`, `CompetingNegotiationService` e `CompetingNegotiationPolicy`, pedido no `SIGNED` e na restauração, `withdrawalReason` nas visões, `ServiceRequestEvent.RetiredForCompetingContract` na retirada automática, seeder | PR 2 | — |
+| PR 3 | Retirada dos concorrentes (D4, D5): `V94`, `ServiceRequestWithdrawalReason`, `ContractCancelReason.CONTRACTED_ELSEWHERE` com o aviso só ao motorista, `RETIRE_COMPETING_NEGOTIATIONS`, `CompetingNegotiationService` e `CompetingNegotiationPolicy`, pedido no `SIGNED` e na restauração, `withdrawalReason` nas visões, `ServiceRequestEvent.RetiredForCompetingContract` na retirada automática, seeder | PR 2 | — |
 | PR 4 | Ativação, encerramento e limite do admin (D6, D7): `ContractTermService`, passos na varredura de prazos, `contract.activation.before_start`, `Clock` no `ContractService`, `ContractTermEvent.Started`, seeder | PR 3 | — |
 | PR 5 | Lista de alunos com contrato assinado (D8): consultas, `startsOn` na linha e no DTO, juntado sem linha duplicada | PR 4 | — |
 | PR 6 | Avisos (D9): push agendado no `NotificationService`, `SERVICE_REQUEST_WITHDRAWN`, `CONTRACT_STARTED`, ouvintes, textos, `vanep.contract-term.start-notice-time` | PR 5 | — |

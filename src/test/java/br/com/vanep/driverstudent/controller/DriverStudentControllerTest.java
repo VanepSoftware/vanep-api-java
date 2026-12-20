@@ -262,7 +262,7 @@ class DriverStudentControllerTest {
   @Test
   void aSignedUpcomingContractAppearsWithStartsOnHidesMergedUnlinkedAndStaysOffTodaysRoute()
       throws Exception {
-    String passenger = createPassenger("Bruno", null);
+    String passenger = createPassenger("Bruno", carlosVan);
     String code = inviteCode(passenger);
     mockMvc
         .perform(

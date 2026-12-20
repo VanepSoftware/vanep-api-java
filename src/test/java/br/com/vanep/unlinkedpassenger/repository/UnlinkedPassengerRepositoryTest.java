@@ -78,7 +78,6 @@ class UnlinkedPassengerRepositoryTest {
   @Autowired private CityRepository cities;
   @Autowired private StateRepository states;
   @Autowired private CountryRepository countries;
-  @Autowired private VehicleRepository vehicles;
   @Autowired private JdbcTemplate jdbc;
   @Autowired private EntityManagerFactory entityManagerFactory;
 

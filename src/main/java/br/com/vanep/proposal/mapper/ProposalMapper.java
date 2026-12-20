@@ -201,9 +201,7 @@ public class ProposalMapper {
         row.getHasAdjustments() && row.getStatus() == ProposalStatus.SENT,
         awaitingCredentials,
         pendingCredentials,
-        !row.getHasAdjustments() && row.getStatus() == ProposalStatus.SENT
-            ? row.getKeptAt()
-            : null,
+        !row.getHasAdjustments() && row.getStatus() == ProposalStatus.SENT ? row.getKeptAt() : null,
         contract);
   }
 

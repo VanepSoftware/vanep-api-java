@@ -16,11 +16,11 @@ Registro da validação ponta a ponta da Regra 55 da `constitution.md` contra Po
 
 ## Cenários executados contra PostgreSQL 17 descartável
 
-### Migration `V95` e Seeders
+### Migration `V94` e Seeders
 
 | id | scenario | expected | result |
 |---|---|---|---|
-| M1 | V95 applied by Flyway | 95 | PASS |
+| M1 | V94 applied by Flyway | 94 | PASS |
 | M2 | withdrawal_reason rejects unknown value | rejected by `service_request_withdrawal_reason_check` | PASS |
 | M3 | withdrawal_reason rejected when status is OPEN | rejected by `service_request_withdrawal_reason_status_check` | PASS |
 | M4 | contract_document cancel_reason rejects invalid value | rejected by `contract_document_cancel_reason_check` | PASS |

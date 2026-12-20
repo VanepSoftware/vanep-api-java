@@ -15,7 +15,7 @@
 - [x] Ler `constitution.md` inteiro antes de qualquer trabalho (`openspec/rules.md` regra 1)
 - [x] Revisar `proposal.md`, `design.md` e os specs (`contract-slot-period`, `service-request-slot-check`, `competing-negotiation-retirement`, `contract-term-transitions`, `driver-students-upcoming`, `contract-activation-notifications`, `notification-delivery`)
 - [x] Atualizar a `main` local (`git pull`): ela precisa da `contract-signature` e da `deeplinks` (VAN-100)
-- [x] **Confirmar o número de Flyway** na `main` e nas branches remotas (`git ls-tree`) e com `make check-migrations`. Esta change usa `V95`, com a `main` em `V92` e `V93`/`V94` em PRs abertos. **Reconfirmar antes do merge do PR 3** (R7)
+- [x] **Confirmar o número de Flyway** na `main` e nas branches remotas (`git ls-tree`) e com `make check-migrations`. Esta change usa `V94`, com a `main` em `V93`. **Reconfirmar antes do merge** (R7)
 - [ ] Atualizar a descrição da VAN-33 no Genwork com o escopo desta change e as decisões do D1
 - [x] Branch `VAN-33/spec-contract-activation` a partir da `main`, só com `openspec/changes/contract-activation/`. É a base da pilha
 
@@ -66,7 +66,7 @@
     - **idempotência:** rodar duas vezes não muda nada nem publica evento de novo;
     - **contrato que deixou de estar `SIGNED`/`ACTIVE`:** nada acontece.
 - [x] 3.4 Testes do pedido do job: `changeStatus` para `SIGNED` (admin e assinatura) e `restore` de contrato `SIGNED`/`ACTIVE` enfileiram `RETIRE_COMPETING_NEGOTIATIONS` no mesmo commit; rollback não deixa job
-- [x] 3.5 Migration `V95__contract_activation.sql` (D10): `service_request.withdrawal_reason` com os dois `CHECK`s e comment; `contract_document_cancel_reason_check` com `CONTRACTED_ELSEWHERE`. Conferir que sobe sobre um banco com solicitações e contratos da fase 4
+- [x] 3.5 Migration `V94__contract_activation.sql` (D10): `service_request.withdrawal_reason` com os dois `CHECK`s e comment; `contract_document_cancel_reason_check` com `CONTRACTED_ELSEWHERE`. Conferir que sobe sobre um banco com solicitações e contratos da fase 4
 - [x] 3.6 `ServiceRequestWithdrawalReason`, coluna no `ServiceRequestModel`; `ContractCancelReason.CONTRACTED_ELSEWHERE` com o aviso só ao motorista no `ContractNoticeService` e `contract.cancel.reason.CONTRACTED_ELSEWHERE` em `messages*.properties`; teste no `ContractNoticeServiceTest`
 - [x] 3.7 `ServiceRequestEvent.RetiredForCompetingContract(requestToken, driverUid)`, publicado só pelo `withdrawForCompetingContract`; o `withdraw` da família, a recusa da proposta e o bloqueio continuam sem ele (teste do `withdraw` sem evento)
 - [x] 3.8 Pacote `competingnegotiation`: `CompetingNegotiationPolicy`, `CompetingNegotiationService`, `RetireCompetingNegotiationsJobHandler` e `JobType.RETIRE_COMPETING_NEGOTIATIONS` com a política de tentativas da fila; consultas das candidatas com itens e dias numa busca cada (regra 17). Testes 3.2 a 3.4 verdes
