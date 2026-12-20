@@ -25,16 +25,16 @@
 > Depends on: `VAN-33/spec-contract-activation` | Parallel with: —
 > Order: test → repository → service
 
-- [ ] 1.1 Criar branch `VAN-33/1-slot-by-period` a partir da `VAN-33/spec-contract-activation`
-- [ ] 1.2 Testes no `ContractItemRepositoryTest`: a busca dos horários com período devolve só contratos `SIGNED`, `ACTIVE` ou `SUSPENDED` cujo período cruza o pedido, inclusive quando um termina no mesmo dia em que o outro começa
-- [ ] 1.3 Testes de serviço dos cenários de `contract-slot-period`:
+- [x] 1.1 Criar branch `VAN-33/1-slot-by-period` a partir da `VAN-33/spec-contract-activation`
+- [x] 1.2 Testes no `ContractItemRepositoryTest`: a busca dos horários com período devolve só contratos `SIGNED`, `ACTIVE` ou `SUSPENDED` cujo período cruza o pedido, inclusive quando um termina no mesmo dia em que o outro começa
+- [x] 1.3 Testes de serviço dos cenários de `contract-slot-period`:
     - **aceite:** proposta de 2028 com um contrato `ACTIVE` de 2027 gera o contrato; períodos que se cruzam continuam com 409 `proposal.accept.slot_taken`;
     - **assinatura:** `PATCH` para `SIGNED` e `markSignedBySignature` (`SLOT_TAKEN`) só com período cruzado;
     - **restauração:** 409 `contract.item.slot_conflict` só com período cruzado;
     - **outro trecho:** nunca colide.
-- [ ] 1.4 `ContractItemRepository.findSlotsByDependentIdAndContractStatusIn` com `from` e `to`; `ContractService.collidesWithSignedContract` recebe o período; os quatro chamadores passam o período do próprio contrato (D2). Testes 1.2 e 1.3 verdes, e os testes de aceite, assinatura e restauração que já existem continuam verdes
-- [ ] 1.5 `make lint` + testes afetados (`ContractItemRepositoryTest`, `ContractServiceTest`, `ContractGenerationServiceTest`, `ContractSignatureReconcilerTest`)
-- [ ] 1.6 QA da regra 55, registrado no `qa.md`: rematrícula com outro motorista (contrato `ACTIVE` no ano atual, aceite e assinatura no ano seguinte) e períodos cruzados recusados; regressão do aceite e da assinatura da `contract-signature`
+- [x] 1.4 `ContractItemRepository.findSlotsByDependentIdAndContractStatusIn` com `from` e `to`; `ContractService.collidesWithSignedContract` recebe o período; os quatro chamadores passam o período do próprio contrato (D2). Testes 1.2 e 1.3 verdes, e os testes de aceite, assinatura e restauração que já existem continuam verdes
+- [x] 1.5 `make lint` + testes afetados (`ContractItemRepositoryTest`, `ContractServiceTest`, `ContractGenerationServiceTest`, `ContractSignatureReconcilerTest`)
+- [x] 1.6 QA da regra 55, registrado no `qa.md`: rematrícula com outro motorista (contrato `ACTIVE` no ano atual, aceite e assinatura no ano seguinte) e períodos cruzados recusados; regressão do aceite e da assinatura da `contract-signature`
 
 ## 2. PR 2 — Recusa no envio da solicitação
 
