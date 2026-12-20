@@ -1,8 +1,10 @@
 package br.com.vanep.proposal.mapper;
 
 import br.com.vanep.address.dto.AddressResponseDTO;
+import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.proposal.dto.PendingCredentialResponseDTO;
 import br.com.vanep.proposal.dto.ProposalAdjustmentRequestDTO;
+import br.com.vanep.proposal.dto.ProposalContractResponseDTO;
 import br.com.vanep.proposal.dto.ProposalResponseDTO;
 import br.com.vanep.proposal.dto.ProposalSummaryResponseDTO;
 import br.com.vanep.proposal.enums.ProposalStatus;
@@ -172,19 +174,20 @@ public class ProposalMapper {
   public ProposalSummaryResponseDTO toClientSummaryResponse(
       ProposalRepository.CurrentProposalRow row,
       List<PendingCredentialResponseDTO> pendingCredentials) {
-    return toSummaryResponse(row, !pendingCredentials.isEmpty(), null);
+    return toSummaryResponse(row, !pendingCredentials.isEmpty(), null, contractOf(row));
   }
 
   public ProposalSummaryResponseDTO toDriverSummaryResponse(
       ProposalRepository.CurrentProposalRow row,
       List<PendingCredentialResponseDTO> pendingCredentials) {
-    return toSummaryResponse(row, !pendingCredentials.isEmpty(), pendingCredentials);
+    return toSummaryResponse(row, !pendingCredentials.isEmpty(), pendingCredentials, null);
   }
 
   ProposalSummaryResponseDTO toSummaryResponse(
       ProposalRepository.CurrentProposalRow row,
       boolean awaitingCredentials,
-      @Nullable List<PendingCredentialResponseDTO> pendingCredentials) {
+      @Nullable List<PendingCredentialResponseDTO> pendingCredentials,
+      @Nullable ProposalContractResponseDTO contract) {
     return new ProposalSummaryResponseDTO(
         row.getToken(),
         row.getVersion(),
@@ -200,7 +203,17 @@ public class ProposalMapper {
         pendingCredentials,
         !row.getHasAdjustments() && row.getStatus() == ProposalStatus.SENT
             ? row.getKeptAt()
-            : null);
+            : null,
+        contract);
+  }
+
+  @Nullable ProposalContractResponseDTO contractOf(ProposalRepository.CurrentProposalRow row) {
+    String token = row.getContractToken();
+    ContractStatus status = row.getContractStatus();
+    if (token == null || status == null) {
+      return null;
+    }
+    return new ProposalContractResponseDTO(token, status, row.getContractCancelReason());
   }
 
   ProposalResponseDTO.Item toClientItemResponse(

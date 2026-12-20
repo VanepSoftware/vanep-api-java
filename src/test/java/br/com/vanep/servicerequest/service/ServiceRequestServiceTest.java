@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 import static org.assertj.core.groups.Tuple.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -30,6 +31,7 @@ import br.com.vanep.contract.dto.ContractedSlotDTO;
 import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contract.repository.ContractItemRepository;
 import br.com.vanep.contract.repository.ContractRepository;
+import br.com.vanep.contractdocument.enums.ContractCancelReason;
 import br.com.vanep.contractreadiness.service.ContractReadinessService;
 import br.com.vanep.conversation.model.ConversationModel;
 import br.com.vanep.conversation.service.ConversationService;
@@ -91,6 +93,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -726,7 +729,7 @@ class ServiceRequestServiceTest {
     when(dependents.findTokensByIdIn(List.of(21L))).thenReturn(List.of(new TokenRow(21L, "lucas")));
 
     Page<ServiceRequestClientResponseDTO> page =
-        service.findPageForClient(ANA_UID, null, null, pageable);
+        service.findPageForClient(ANA_UID, null, null, null, pageable);
 
     assertThat(page.getContent())
         .extracting(response -> response.status())
@@ -829,7 +832,7 @@ class ServiceRequestServiceTest {
 
     ProposalSummaryResponseDTO current =
         service
-            .findPageForClient(ANA_UID, null, null, pageable)
+            .findPageForClient(ANA_UID, null, null, null, pageable)
             .getContent()
             .getFirst()
             .currentProposal();
@@ -869,7 +872,7 @@ class ServiceRequestServiceTest {
     when(requests.findPageByDriverIdAndStatusIn(anyLong(), any(), eq(pageable)))
         .thenReturn(Page.empty(pageable));
 
-    service.findPageForClient(ANA_UID, Set.of(ServiceRequestStatus.ANSWERED), null, pageable);
+    service.findPageForClient(ANA_UID, Set.of(ServiceRequestStatus.ANSWERED), null, null, pageable);
     service.findPageForDriver(
         CARLOS_UID,
         Set.of(ServiceRequestStatus.OPEN, ServiceRequestStatus.ANSWERED),
@@ -885,12 +888,33 @@ class ServiceRequestServiceTest {
   }
 
   @Test
+  void theAwaitingSignatureFilterNarrowsTheClientsOwnList() {
+    Pageable pageable = PageRequest.of(0, 20);
+    when(requests.findPageByClientIdAndStatusInAndAwaitingSignature(
+            anyLong(), any(), anyBoolean(), eq(pageable)))
+        .thenReturn(Page.empty(pageable));
+
+    service.findPageForClient(
+        ANA_UID, Set.of(ServiceRequestStatus.CONVERTED), true, null, pageable);
+    service.findPageForClient(
+        ANA_UID, Set.of(ServiceRequestStatus.CONVERTED), false, null, pageable);
+
+    verify(requests)
+        .findPageByClientIdAndStatusInAndAwaitingSignature(
+            10L, Set.of(ServiceRequestStatus.CONVERTED), true, pageable);
+    verify(requests)
+        .findPageByClientIdAndStatusInAndAwaitingSignature(
+            10L, Set.of(ServiceRequestStatus.CONVERTED), false, pageable);
+    verify(requests, never()).findPageByClientIdAndStatusIn(any(), any(), any());
+  }
+
+  @Test
   void anEmptyStatusFilterListsEveryStatus() {
     Pageable pageable = PageRequest.of(0, 20);
     when(requests.findPageByClientIdAndStatusIn(anyLong(), any(), eq(pageable)))
         .thenReturn(Page.empty(pageable));
 
-    service.findPageForClient(ANA_UID, Set.of(), null, pageable);
+    service.findPageForClient(ANA_UID, Set.of(), null, null, pageable);
 
     verify(requests)
         .findPageByClientIdAndStatusIn(10L, EnumSet.allOf(ServiceRequestStatus.class), pageable);
@@ -912,7 +936,7 @@ class ServiceRequestServiceTest {
             10L, EnumSet.allOf(ServiceRequestStatus.class), pageable))
         .thenReturn(Page.empty(pageable));
 
-    assertThat(service.findPageForClient(ANA_UID, null, null, pageable)).isEmpty();
+    assertThat(service.findPageForClient(ANA_UID, null, null, null, pageable)).isEmpty();
     verifyNoInteractions(conversationService);
   }
 
@@ -924,7 +948,7 @@ class ServiceRequestServiceTest {
     when(requests.findPageByPairAndStatusIn(anyLong(), anyLong(), any(), eq(pageable)))
         .thenReturn(Page.empty(pageable));
 
-    service.findPageForClient(ANA_UID, null, "conversation", pageable);
+    service.findPageForClient(ANA_UID, null, null, "conversation", pageable);
     service.findPageForDriver(
         CARLOS_UID, Set.of(ServiceRequestStatus.OPEN), "conversation", pageable);
 
@@ -944,7 +968,8 @@ class ServiceRequestServiceTest {
     when(conversationService.findPairByToken("ana-and-helena"))
         .thenReturn(Optional.of(new ConversationService.Pair(10L, 21L)));
 
-    assertThat(service.findPageForClient(ANA_UID, null, "bruno-and-carlos", pageable)).isEmpty();
+    assertThat(service.findPageForClient(ANA_UID, null, null, "bruno-and-carlos", pageable))
+        .isEmpty();
     assertThat(service.findPageForDriver(CARLOS_UID, null, "ana-and-helena", pageable)).isEmpty();
     verify(requests, never()).findPageByPairAndStatusIn(any(), any(), any(), any());
   }
@@ -955,7 +980,7 @@ class ServiceRequestServiceTest {
     when(conversationService.findPairByToken("unknown")).thenReturn(Optional.empty());
 
     Page<ServiceRequestClientResponseDTO> page =
-        service.findPageForClient(ANA_UID, null, "unknown", pageable);
+        service.findPageForClient(ANA_UID, null, null, "unknown", pageable);
 
     assertThat(page).isEmpty();
     assertThat(page.getTotalElements()).isZero();
@@ -1464,6 +1489,21 @@ class ServiceRequestServiceTest {
 
     @Override
     public Instant getKeptAt() {
+      return null;
+    }
+
+    @Override
+    public @Nullable String getContractToken() {
+      return null;
+    }
+
+    @Override
+    public @Nullable ContractStatus getContractStatus() {
+      return null;
+    }
+
+    @Override
+    public @Nullable ContractCancelReason getContractCancelReason() {
       return null;
     }
   }

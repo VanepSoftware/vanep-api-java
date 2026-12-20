@@ -428,6 +428,61 @@ class ClientProposalControllerTest {
   }
 
   @Test
+  void theRequestListTellsAContractAwaitingSignaturesFromOneCancelledElsewhere() throws Exception {
+    mockMvc
+        .perform(postJson(proposal() + "/accept", CONSENT).with(as(anaUser)))
+        .andExpect(status().isOk());
+    String contractToken = jdbc.queryForObject("select token from contract", String.class);
+
+    mockMvc
+        .perform(
+            get("/api/clients/me/service-requests")
+                .param("status", "CONVERTED")
+                .param("awaitingSignature", "true")
+                .with(as(anaUser)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.content.length()").value(1))
+        .andExpect(jsonPath("$.content[0].currentProposal.contract.token").value(contractToken))
+        .andExpect(
+            jsonPath("$.content[0].currentProposal.contract.status").value("AWAITING_SIGNATURES"))
+        .andExpect(
+            jsonPath("$.content[0].currentProposal.contract.cancelReason").value(nullValue()));
+    mockMvc
+        .perform(
+            get("/api/clients/me/service-requests")
+                .param("status", "CONVERTED")
+                .param("awaitingSignature", "false")
+                .with(as(anaUser)))
+        .andExpect(jsonPath("$.totalElements").value(0));
+
+    jdbc.update("update contract set status = 'CANCELLED'");
+    jdbc.update("update contract_document set cancel_reason = 'CONTRACTED_ELSEWHERE'");
+
+    mockMvc
+        .perform(
+            get("/api/clients/me/service-requests")
+                .param("status", "CONVERTED")
+                .param("awaitingSignature", "true")
+                .with(as(anaUser)))
+        .andExpect(jsonPath("$.totalElements").value(0));
+    mockMvc
+        .perform(
+            get("/api/clients/me/service-requests")
+                .param("status", "CONVERTED")
+                .param("awaitingSignature", "false")
+                .with(as(anaUser)))
+        .andExpect(jsonPath("$.totalElements").value(1))
+        .andExpect(jsonPath("$.content[0].currentProposal.contract.status").value("CANCELLED"))
+        .andExpect(
+            jsonPath("$.content[0].currentProposal.contract.cancelReason")
+                .value("CONTRACTED_ELSEWHERE"));
+    mockMvc
+        .perform(
+            get("/api/clients/me/service-requests").param("status", "CONVERTED").with(as(anaUser)))
+        .andExpect(jsonPath("$.totalElements").value(1));
+  }
+
+  @Test
   void declinesWithAReason() throws Exception {
     mockMvc
         .perform(

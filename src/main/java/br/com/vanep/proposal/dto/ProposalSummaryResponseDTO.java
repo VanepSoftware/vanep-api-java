@@ -21,4 +21,5 @@ public record ProposalSummaryResponseDTO(
     boolean hasPendingAdjustment,
     boolean awaitingCredentials,
     @Nullable List<PendingCredentialResponseDTO> pendingCredentials,
-    @Nullable Instant keptAt) {}
+    @Nullable Instant keptAt,
+    @Nullable ProposalContractResponseDTO contract) {}

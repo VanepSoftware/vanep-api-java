@@ -58,23 +58,23 @@
 > Depends on: PR 2 | Parallel with: —
 > Order: test → migration → model → policy → service → job → visões
 
-- [ ] 3.1 Criar branch `VAN-33/3-competing-retirement` de dentro da branch do PR 2
-- [ ] 3.2 Testes do `CompetingNegotiationPolicyTest` (unitário): solicitação ou contrato concorre só com (dependente, dia, trecho) em comum; um irmão que bate leva a solicitação inteira; solicitação com início depois do `ends_on` não concorre; contrato com período que não cruza não concorre
-- [ ] 3.3 Testes do `CompetingNegotiationServiceTest` dos cenários de `competing-negotiation-retirement`:
+- [x] 3.1 Criar branch `VAN-33/3-competing-retirement` de dentro da branch do PR 2
+- [x] 3.2 Testes do `CompetingNegotiationPolicyTest` (unitário): solicitação ou contrato concorre só com (dependente, dia, trecho) em comum; um irmão que bate leva a solicitação inteira; solicitação com início depois do `ends_on` não concorre; contrato com período que não cruza não concorre
+- [x] 3.3 Testes do `CompetingNegotiationServiceTest` dos cenários de `competing-negotiation-retirement`:
     - **solicitação:** `WITHDRAWN` com `CONTRACTED_ELSEWHERE`, proposta `SENT` fechada como `DECLINED`, evento `RetiredForCompetingContract`;
     - **contrato:** `CANCELLED` com `CONTRACTED_ELSEWHERE` e `CANCEL_SIGNATURE_DOCUMENT` só quando o envio foi pedido; contrato sem documento cancelado pelo `changeStatus`; contrato que já saiu de `AWAITING_SIGNATURES` fica como está;
     - **idempotência:** rodar duas vezes não muda nada nem publica evento de novo;
     - **contrato que deixou de estar `SIGNED`/`ACTIVE`:** nada acontece.
-- [ ] 3.4 Testes do pedido do job: `changeStatus` para `SIGNED` (admin e assinatura) e `restore` de contrato `SIGNED`/`ACTIVE` enfileiram `RETIRE_COMPETING_NEGOTIATIONS` no mesmo commit; rollback não deixa job
-- [ ] 3.5 Migration `V95__contract_activation.sql` (D10): `service_request.withdrawal_reason` com os dois `CHECK`s e comment; `contract_document_cancel_reason_check` com `CONTRACTED_ELSEWHERE`. Conferir que sobe sobre um banco com solicitações e contratos da fase 4
-- [ ] 3.6 `ServiceRequestWithdrawalReason`, coluna no `ServiceRequestModel`; `ContractCancelReason.CONTRACTED_ELSEWHERE` com o aviso só ao motorista no `ContractNoticeService` e `contract.cancel.reason.CONTRACTED_ELSEWHERE` em `messages*.properties`; teste no `ContractNoticeServiceTest`
-- [ ] 3.7 `ServiceRequestEvent.RetiredForCompetingContract(requestToken, driverUid)`, publicado só pelo `withdrawForCompetingContract`; o `withdraw` da família, a recusa da proposta e o bloqueio continuam sem ele (teste do `withdraw` sem evento)
-- [ ] 3.8 Pacote `competingnegotiation`: `CompetingNegotiationPolicy`, `CompetingNegotiationService`, `RetireCompetingNegotiationsJobHandler` e `JobType.RETIRE_COMPETING_NEGOTIATIONS` com a política de tentativas da fila; consultas das candidatas com itens e dias numa busca cada (regra 17). Testes 3.2 a 3.4 verdes
-- [ ] 3.9 `withdrawalReason` nas duas visões da solicitação (DTO e mapper); teste do controller
-- [ ] 3.10 `ServiceRequestSeeder` com uma solicitação `WITHDRAWN` e `CONTRACTED_ELSEWHERE` (D11); seed rodando num banco limpo
-- [ ] 3.10a `contract` (token, status e motivo do cancelamento) no resumo da proposta atual e filtro `awaitingSignature` na lista do responsável; testes do mapper, do serviço e do controller
-- [ ] 3.11 `make lint` + testes afetados + `make audit-n-plus-one-suite`
-- [ ] 3.12 QA da regra 55, registrado no `qa.md`: duas solicitações e duas propostas aceitas para o mesmo horário, assinatura de uma no sandbox; a outra solicitação `WITHDRAWN` com o motivo, o outro contrato `CANCELLED` com o documento bloqueado na Autentique; outro trecho continua aberto; regressão do QA da `contract-signature`
+- [x] 3.4 Testes do pedido do job: `changeStatus` para `SIGNED` (admin e assinatura) e `restore` de contrato `SIGNED`/`ACTIVE` enfileiram `RETIRE_COMPETING_NEGOTIATIONS` no mesmo commit; rollback não deixa job
+- [x] 3.5 Migration `V95__contract_activation.sql` (D10): `service_request.withdrawal_reason` com os dois `CHECK`s e comment; `contract_document_cancel_reason_check` com `CONTRACTED_ELSEWHERE`. Conferir que sobe sobre um banco com solicitações e contratos da fase 4
+- [x] 3.6 `ServiceRequestWithdrawalReason`, coluna no `ServiceRequestModel`; `ContractCancelReason.CONTRACTED_ELSEWHERE` com o aviso só ao motorista no `ContractNoticeService` e `contract.cancel.reason.CONTRACTED_ELSEWHERE` em `messages*.properties`; teste no `ContractNoticeServiceTest`
+- [x] 3.7 `ServiceRequestEvent.RetiredForCompetingContract(requestToken, driverUid)`, publicado só pelo `withdrawForCompetingContract`; o `withdraw` da família, a recusa da proposta e o bloqueio continuam sem ele (teste do `withdraw` sem evento)
+- [x] 3.8 Pacote `competingnegotiation`: `CompetingNegotiationPolicy`, `CompetingNegotiationService`, `RetireCompetingNegotiationsJobHandler` e `JobType.RETIRE_COMPETING_NEGOTIATIONS` com a política de tentativas da fila; consultas das candidatas com itens e dias numa busca cada (regra 17). Testes 3.2 a 3.4 verdes
+- [x] 3.9 `withdrawalReason` nas duas visões da solicitação (DTO e mapper); teste do controller
+- [x] 3.10 `ServiceRequestSeeder` com uma solicitação `WITHDRAWN` e `CONTRACTED_ELSEWHERE` (D11); seed rodando num banco limpo
+- [x] 3.10a `contract` (token, status e motivo do cancelamento) no resumo da proposta atual e filtro `awaitingSignature` na lista do responsável; testes do mapper, do serviço e do controller
+- [x] 3.11 `make lint` + testes afetados + `make audit-n-plus-one-suite`
+- [x] 3.12 QA da regra 55, registrado no `qa.md`: duas solicitações e duas propostas aceitas para o mesmo horário, assinatura de uma no sandbox; a outra solicitação `WITHDRAWN` com o motivo, o outro contrato `CANCELLED` com o documento bloqueado na Autentique; outro trecho continua aberto; regressão do QA da `contract-signature`
 
 ## 4. PR 4 — Ativação, encerramento e limite do admin
 

@@ -213,13 +213,14 @@ public class ServiceRequestService {
   public Page<ServiceRequestClientResponseDTO> findPageForClient(
       String callerUid,
       Set<ServiceRequestStatus> statuses,
+      @Nullable Boolean awaitingSignature,
       String conversationToken,
       Pageable pageable) {
     ClientModel client = requireCallerClient(callerUid);
     Set<ServiceRequestStatus> matching = statusesMatching(statuses);
     Page<ServiceRequestModel> page =
         conversationToken == null
-            ? requests.findPageByClientIdAndStatusIn(client.getId(), matching, pageable)
+            ? findPageOfClient(client.getId(), matching, awaitingSignature, pageable)
             : findPageOfConversation(
                 conversationToken,
                 pair -> pair.clientId().equals(client.getId()),
@@ -555,6 +556,17 @@ public class ServiceRequestService {
     return statuses == null || statuses.isEmpty()
         ? EnumSet.allOf(ServiceRequestStatus.class)
         : Set.copyOf(statuses);
+  }
+
+  Page<ServiceRequestModel> findPageOfClient(
+      Long clientId,
+      Set<ServiceRequestStatus> statuses,
+      @Nullable Boolean awaitingSignature,
+      Pageable pageable) {
+    return awaitingSignature == null
+        ? requests.findPageByClientIdAndStatusIn(clientId, statuses, pageable)
+        : requests.findPageByClientIdAndStatusInAndAwaitingSignature(
+            clientId, statuses, awaitingSignature, pageable);
   }
 
   Page<ServiceRequestModel> findPageOfConversation(
