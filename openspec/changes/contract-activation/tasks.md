@@ -82,15 +82,15 @@
 > Depends on: PR 3 | Parallel with: —
 > Order: test → service → varredura
 
-- [ ] 4.1 Criar branch `VAN-33/4-contract-term` de dentro da branch do PR 3
-- [ ] 4.2 Testes do `ContractTermServiceTest` dos cenários de `contract-term-transitions`: ativa `SIGNED` com `starts_on <= hoje`; não ativa antes; encerra `ACTIVE` e `SUSPENDED` com `ends_on < hoje`; encerra antes de ativar na mesma rodada; um contrato que falha não para os outros e continua como estava; o aluno juntado sai na ativação; o vínculo é recalculado no encerramento; `ContractTermEvent.Started` só quando `starts_on == hoje`
-- [ ] 4.3 Testes do `PATCH` do admin: `ACTIVE` antes de `starts_on` responde 422 `contract.activation.before_start` e não muda nada; na data de início, ativa
-- [ ] 4.4 `Clock` no `ContractService` (`inForce` e a data de hoje); `changeStatus` recusa `ACTIVE` antes de `starts_on` (D7); `contract.activation.before_start` em `messages*.properties`
-- [ ] 4.5 `ContractTermService` com `endDue` e `activateDue`, um contrato por transação, em lotes de `vanep.expiry-sweep.batch-size`, com `WARN` na falha (D6); `ContractTermEvent.Started`
-- [ ] 4.6 `ExpirySweepService` chama `endDue` e depois `activateDue`, depois de propostas e solicitações, e loga as contagens. Testes 4.2 e 4.3 verdes e o `ExpirySweepServiceTest` atualizado
-- [ ] 4.7 Conferir o `ContractSeeder` num banco limpo: a ativação continua passando porque o contrato semeado começa hoje (D11)
-- [ ] 4.8 `make lint` + testes afetados
-- [ ] 4.9 QA da regra 55, registrado no `qa.md`: contrato `SIGNED` com `starts_on` hoje ativado pela varredura acelerada (dependente na rota do dia, aluno juntado retirado); contrato com `ends_on` ontem encerrado; `PATCH` antes do início recusado. Antes do deploy no staging, contar com SQL os contratos que a primeira rodada vai mudar (R2)
+- [x] 4.1 Criar branch `VAN-33/4-contract-term` de dentro da branch do PR 3
+- [x] 4.2 Testes do `ContractTermServiceTest` dos cenários de `contract-term-transitions`: ativa `SIGNED` com `starts_on <= hoje`; não ativa antes; encerra `ACTIVE` e `SUSPENDED` com `ends_on < hoje`; encerra antes de ativar na mesma rodada; um contrato que falha não para os outros e continua como estava; o aluno juntado sai na ativação; o vínculo é recalculado no encerramento; `ContractTermEvent.Started` só quando `starts_on == hoje`
+- [x] 4.3 Testes do `PATCH` do admin: `ACTIVE` antes de `starts_on` responde 422 `contract.activation.before_start` e não muda nada; na data de início, ativa
+- [x] 4.4 `Clock` no `ContractService` (`inForce` e a data de hoje); `changeStatus` recusa `ACTIVE` antes de `starts_on` (D7); `contract.activation.before_start` em `messages*.properties`
+- [x] 4.5 `ContractTermService` com `endDue` e `activateDue`, um contrato por transação, em lotes de `vanep.expiry-sweep.batch-size`, com `WARN` na falha (D6); `ContractTermEvent.Started`
+- [x] 4.6 `ExpirySweepService` chama `endDue` e depois `activateDue`, depois de propostas e solicitações, e loga as contagens. Testes 4.2 e 4.3 verdes e o `ExpirySweepServiceTest` atualizado
+- [x] 4.7 Conferir o `ContractSeeder` num banco limpo: a ativação continua passando porque o contrato semeado começa hoje (D11)
+- [x] 4.8 `make lint` + testes afetados
+- [x] 4.9 QA da regra 55, registrado no `qa.md`: contrato `SIGNED` com `starts_on` hoje ativado pela varredura acelerada (dependente na rota do dia, aluno juntado retirado); contrato com `ends_on` ontem encerrado; `PATCH` antes do início recusado. Antes do deploy no staging, contar com SQL os contratos que a primeira rodada vai mudar (R2)
 
 ## 5. PR 5 — Lista de alunos com contrato assinado
 
