@@ -23,4 +23,5 @@ public record DriverStudentResponseDTO(
     FamilyStatus familyStatus,
     @Nullable Instant invitedAt,
     @Nullable FamilyMatchResponseDTO familyMatch,
-    @Nullable LocalDate startsOn) {}
+    @Nullable LocalDate startsOn,
+    @Nullable String contractToken) {}

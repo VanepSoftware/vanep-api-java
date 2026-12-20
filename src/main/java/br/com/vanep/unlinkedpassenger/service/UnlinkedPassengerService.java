@@ -8,6 +8,7 @@ import br.com.vanep.familyinvite.repository.FamilyInviteRepository;
 import br.com.vanep.schedule.service.ScheduleService;
 import br.com.vanep.school.model.SchoolModel;
 import br.com.vanep.school.repository.SchoolRepository;
+import br.com.vanep.school.service.SchoolService;
 import br.com.vanep.shared.enums.SchoolShift;
 import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.unlinkedpassenger.dto.UnlinkedPassengerCreateRequestDTO;
@@ -34,6 +35,7 @@ public class UnlinkedPassengerService {
   private final UnlinkedPassengerRepository passengers;
   private final DriverService drivers;
   private final SchoolRepository schools;
+  private final SchoolService schoolService;
   private final AddressService addresses;
   private final ScheduleService schedules;
   private final OwnVehicleService ownVehicles;
@@ -45,6 +47,7 @@ public class UnlinkedPassengerService {
       UnlinkedPassengerRepository passengers,
       DriverService drivers,
       SchoolRepository schools,
+      SchoolService schoolService,
       AddressService addresses,
       ScheduleService schedules,
       OwnVehicleService ownVehicles,
@@ -54,6 +57,7 @@ public class UnlinkedPassengerService {
     this.passengers = passengers;
     this.drivers = drivers;
     this.schools = schools;
+    this.schoolService = schoolService;
     this.addresses = addresses;
     this.schedules = schedules;
     this.ownVehicles = ownVehicles;
@@ -72,13 +76,21 @@ public class UnlinkedPassengerService {
                 mapper.toResponse(
                     passenger,
                     familyByPassenger.getOrDefault(
-                        passenger.getId(), UnlinkedPassengerFamilyDTO.NONE)))
+                        passenger.getId(), UnlinkedPassengerFamilyDTO.NONE),
+                    null))
         .toList();
   }
 
   @Transactional(readOnly = true)
+  // Only the student's own page shows where the school is.
   public UnlinkedPassengerResponseDTO findMineByToken(String callerUid, String token) {
-    return toResponse(requireOwnPassenger(callerUid, token));
+    UnlinkedPassengerModel passenger = requireOwnPassenger(callerUid, token);
+    return mapper.toResponse(
+        passenger,
+        families.findFamily(passenger),
+        schoolService
+            .findAddressesBySchoolIds(List.of(passenger.getSchool().getId()))
+            .get(passenger.getSchool().getId()));
   }
 
   @Transactional
@@ -152,7 +164,7 @@ public class UnlinkedPassengerService {
   }
 
   public UnlinkedPassengerResponseDTO toResponse(UnlinkedPassengerModel passenger) {
-    return mapper.toResponse(passenger, families.findFamily(passenger));
+    return mapper.toResponse(passenger, families.findFamily(passenger), null);
   }
 
   void applyName(JsonNullable<String> name, UnlinkedPassengerModel passenger) {

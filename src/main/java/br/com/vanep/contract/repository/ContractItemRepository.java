@@ -165,8 +165,8 @@ public interface ContractItemRepository extends JpaRepository<ContractItemModel,
   @Query(
       """
       select new br.com.vanep.driverstudent.dto.ContractStudentRowDTO(
-        item.token, dependent.name, dependent.token, school.token, school.name, schedule.id,
-        contract.vehicleId, contract.startsOn)
+        item.token, contract.token, dependent.name, dependent.token, school.token, school.name,
+        schedule.id, contract.vehicleId, contract.startsOn)
       from ContractItemModel item
       join item.contract contract
       join DependentModel dependent on dependent.id = item.dependentId
