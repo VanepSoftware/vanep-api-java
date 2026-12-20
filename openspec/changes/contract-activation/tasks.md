@@ -98,12 +98,12 @@
 > Depends on: PR 4 | Parallel with: —
 > Order: test → repository → service → DTO
 
-- [ ] 5.1 Criar branch `VAN-33/5-students-upcoming` de dentro da branch do PR 4
-- [ ] 5.2 Testes do repositório: `findStudentsOfDriver` traz `ACTIVE` em vigor e `SIGNED` com `ends_on >= hoje`, com `startsOn`, respeitando o filtro de veículo; a lista de não vinculados esconde o juntado cujo dependente tem contrato `SIGNED` com o motorista
-- [ ] 5.3 Testes do controller dos cenários de `driver-students-upcoming`: `startsOn` na linha de contrato e `null` na de não vinculado; o juntado aparece uma vez; o contrato cancelado não aparece; a rota do dia não traz o `SIGNED`
-- [ ] 5.4 `findActiveStudentsOfDriver` vira `findStudentsOfDriver`; `ContractStudentRowDTO` e `DriverStudentResponseDTO` com `startsOn`; consulta dos não vinculados ajustada (D8). Testes 5.2 e 5.3 verdes
-- [ ] 5.5 `make lint` + testes afetados + `make audit-n-plus-one-suite`
-- [ ] 5.6 QA da regra 55, registrado no `qa.md`: contrato `SIGNED` que começa em 30 dias na lista com `startsOn` e fora da rota; ativado, continua na lista e entra na rota; regressão do QA da `driver-students-family`
+- [x] 5.1 Criar branch `VAN-33/5-students-upcoming` de dentro da branch do PR 4
+- [x] 5.2 Testes do repositório: `findStudentsOfDriver` traz `ACTIVE` em vigor e `SIGNED` com `ends_on >= hoje`, com `startsOn`, respeitando o filtro de veículo; a lista de não vinculados esconde o juntado cujo dependente tem contrato `SIGNED` com o motorista
+- [x] 5.3 Testes do controller dos cenários de `driver-students-upcoming`: `startsOn` na linha de contrato e `null` na de não vinculado; o juntado aparece uma vez; o contrato cancelado não aparece; a rota do dia não traz o `SIGNED`
+- [x] 5.4 `findActiveStudentsOfDriver` vira `findStudentsOfDriver`; `ContractStudentRowDTO` e `DriverStudentResponseDTO` com `startsOn`; consulta dos não vinculados ajustada (D8). Testes 5.2 e 5.3 verdes
+- [x] 5.5 `make lint` + testes afetados + `make audit-n-plus-one-suite`
+- [x] 5.6 QA da regra 55, registrado no `qa.md`: contrato `SIGNED` que começa em 30 dias na lista com `startsOn` e fora da rota; ativado, continua na lista e entra na rota; regressão do QA da `driver-students-family`
 
 ## 6. PR 6 — Avisos
 
