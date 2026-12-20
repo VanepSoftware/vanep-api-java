@@ -125,4 +125,4 @@
 
 - [ ] Arquivar esta change no `openspec/specs`, junto da `contract-generation`, da `service-request-proposal` e da `driver-students-family` se ainda não estiverem arquivadas
 - [ ] Atualizar o spike de Propostas e Contratos (Andamento: fase 5 entregue; "Momento da retirada" decidido)
-- [ ] App (vanep-mobile), change própria a partir do estudo "Estudo · Ativação do contrato (VAN-33)" do canvas: "Início em" e "Em vigor" no contrato e na lista de alunos, solicitação retirada, folha de horário já contratado no envio, motivo novo no contrato cancelado e os dois pushes com deeplink
+- [x] App (vanep-mobile), change própria a partir do estudo "Estudo · Ativação do contrato (VAN-33)" do canvas: "Início em" e "Em vigor" no contrato e na lista de alunos, solicitação retirada, folha de horário já contratado no envio, motivo novo no contrato cancelado e os dois pushes com deeplink
