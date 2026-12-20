@@ -42,15 +42,15 @@
 > Depends on: PR 1 | Parallel with: —
 > Order: test → repository → policy → service → mensagens
 
-- [ ] 2.1 Criar branch `VAN-33/2-request-slot-check` de dentro da branch do PR 1
-- [ ] 2.2 Testes do `ServiceRequestSlotPolicyTest` (unitário): `needsOutbound` bate com `OUTBOUND`, `needsReturn` com `RETURN`; dia sem o trecho não bate; irmãos devolvem só os horários de quem bate
-- [ ] 2.3 Testes do `ContractItemRepositoryTest`: `findContractedSlotsOfDependents` devolve os horários e o `ends_on` de contratos `SIGNED`, `ACTIVE` ou `SUSPENDED` com `ends_on` a partir da data pedida, numa consulta para vários dependentes; `AWAITING_SIGNATURES` fica de fora
-- [ ] 2.4 Testes do controller dos cenários de `service-request-slot-check`: 422 `service_request.item.slot_taken` com `takenSlots` (`dependentToken`, `weekday`, `leg`); nada gravado (solicitação, vínculo, conversa); só o trecho livre, contrato que termina antes e `AWAITING_SIGNATURES` deixam enviar
-- [ ] 2.4a Testes do `ContractReadinessServiceTest` e do `ContractReadinessControllerTest` dos cenários de `contractedSlots`: horário contratado com motorista e fim; `AWAITING_SIGNATURES` e `ENDED` fora; sem `dependentTokens`, lista vazia; `ready` e `missing` sem mudança
-- [ ] 2.5 `findContractedSlotsOfDependents`, `ServiceRequestSlotPolicy` e a conferência em `ServiceRequestService.send` depois de montar o rascunho e antes do vínculo (D3); `service_request.item.slot_taken` em `messages*.properties`. Testes 2.2 a 2.4 verdes
-- [ ] 2.5a `ContractedSlotResponseDTO` e `contractedSlots` em `ContractReadinessResponseDTO`, lidos pela mesma consulta com `ends_on >= hoje` (D3). Testes 2.4a verdes
-- [ ] 2.6 `make lint` + testes afetados + `make audit-n-plus-one-suite`
-- [ ] 2.7 QA da regra 55, registrado no `qa.md`: envio para um horário contratado (422 com `takenSlots`), envio só do trecho livre, envio para depois do fim do contrato, prontidão com `contractedSlots`; regressão do envio da `service-request-proposal`
+- [x] 2.1 Criar branch `VAN-33/2-request-slot-check` de dentro da branch do PR 1
+- [x] 2.2 Testes do `ServiceRequestSlotPolicyTest` (unitário): `needsOutbound` bate com `OUTBOUND`, `needsReturn` com `RETURN`; dia sem o trecho não bate; irmãos devolvem só os horários de quem bate
+- [x] 2.3 Testes do `ContractItemRepositoryTest`: `findContractedSlotsOfDependents` devolve os horários e o `ends_on` de contratos `SIGNED`, `ACTIVE` ou `SUSPENDED` com `ends_on` a partir da data pedida, numa consulta para vários dependentes; `AWAITING_SIGNATURES` fica de fora
+- [x] 2.4 Testes do controller dos cenários de `service-request-slot-check`: 422 `service_request.item.slot_taken` com `takenSlots` (`dependentToken`, `weekday`, `leg`); nada gravado (solicitação, vínculo, conversa); só o trecho livre, contrato que termina antes e `AWAITING_SIGNATURES` deixam enviar
+- [x] 2.4a Testes do `ContractReadinessServiceTest` e do `ContractReadinessControllerTest` dos cenários de `contractedSlots`: horário contratado com motorista e fim; `AWAITING_SIGNATURES` e `ENDED` fora; sem `dependentTokens`, lista vazia; `ready` e `missing` sem mudança
+- [x] 2.5 `findContractedSlotsOfDependents`, `ServiceRequestSlotPolicy` e a conferência em `ServiceRequestService.send` depois de montar o rascunho e antes do vínculo (D3); `service_request.item.slot_taken` em `messages*.properties`. Testes 2.2 a 2.4 verdes
+- [x] 2.5a `ContractedSlotResponseDTO` e `contractedSlots` em `ContractReadinessResponseDTO`, lidos pela mesma consulta com `ends_on >= hoje` (D3). Testes 2.4a verdes
+- [x] 2.6 `make lint` + testes afetados + `make audit-n-plus-one-suite`
+- [x] 2.7 QA da regra 55, registrado no `qa.md`: envio para um horário contratado (422 com `takenSlots`), envio só do trecho livre, envio para depois do fim do contrato, prontidão com `contractedSlots`; regressão do envio da `service-request-proposal`
 
 ## 3. PR 3 — Retirada dos concorrentes
 
