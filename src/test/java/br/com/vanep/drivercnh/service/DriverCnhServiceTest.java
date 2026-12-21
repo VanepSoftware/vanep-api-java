@@ -29,7 +29,7 @@ import br.com.vanep.shared.document.service.DocumentSubmissionRules;
 import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
-import br.com.vanep.user.repository.UserRepository;
+import br.com.vanep.user.service.UserService;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.List;
@@ -50,7 +50,7 @@ class DriverCnhServiceTest {
 
   @Mock private DriverCnhRepository cnhRepository;
   @Mock private DriverRepository driverRepository;
-  @Mock private UserRepository userRepository;
+  @Mock private UserService userService;
   @Mock private DocumentReviewService reviewService;
   @Mock private DocumentSubmissionRules submissionRules;
   @Mock private DriverCnhMapper mapper;
@@ -133,7 +133,7 @@ class DriverCnhServiceTest {
 
   @Test
   void aRenewalIsANewSubmissionNextToTheCurrentCnh() {
-    when(userRepository.findByEmail("driver@vanep.com")).thenReturn(Optional.of(user));
+    when(userService.requireByToken("user-token-123")).thenReturn(user);
     when(driverRepository.findByUserId(1L)).thenReturn(Optional.of(driver));
     DriverCnhModel current = new DriverCnhModel();
     current.setDriver(driver);
@@ -145,7 +145,7 @@ class DriverCnhServiceTest {
     MediaFileModel stored = new MediaFileModel();
     when(media.store(eq(MediaSlot.DRIVER_CNH_FILE), any(), eq(request.file()))).thenReturn(stored);
 
-    service.create(request, "driver@vanep.com");
+    service.create(request, "user-token-123");
 
     verify(submissionRules).requireNoOtherPending(any(), eq(List.of(current)));
     verify(submissionRules).supersedeRejected(List.of(current));
@@ -154,14 +154,14 @@ class DriverCnhServiceTest {
 
   @Test
   void aDeadlockBetweenTwoDriversWritingTheSameNumberIsTheNumberConflict() {
-    when(userRepository.findByEmail("driver@vanep.com")).thenReturn(Optional.of(user));
+    when(userService.requireByToken("user-token-123")).thenReturn(user);
     when(driverRepository.findByUserId(1L)).thenReturn(Optional.of(driver));
     when(cnhRepository.saveAndFlush(any(DriverCnhModel.class)))
         .thenThrow(
             new CannotAcquireLockException(
                 "deadlock", new SQLException("deadlock detected", "40P01")));
 
-    assertThatThrownBy(() -> service.create(request, "driver@vanep.com"))
+    assertThatThrownBy(() -> service.create(request, "user-token-123"))
         .isInstanceOfSatisfying(
             ApiProblemException.class,
             problem ->
@@ -170,7 +170,7 @@ class DriverCnhServiceTest {
 
   @Test
   void anExclusionViolationIsTheNumberOfAnotherDriver() {
-    when(userRepository.findByEmail("driver@vanep.com")).thenReturn(Optional.of(user));
+    when(userService.requireByToken("user-token-123")).thenReturn(user);
     when(driverRepository.findByUserId(1L)).thenReturn(Optional.of(driver));
     when(cnhRepository.saveAndFlush(any(DriverCnhModel.class)))
         .thenThrow(
@@ -179,7 +179,7 @@ class DriverCnhServiceTest {
                 new SQLException(
                     "conflitando valor de chave viola restrição de exclusão", "23P01")));
 
-    assertThatThrownBy(() -> service.create(request, "driver@vanep.com"))
+    assertThatThrownBy(() -> service.create(request, "user-token-123"))
         .isInstanceOfSatisfying(
             ApiProblemException.class,
             problem ->
@@ -188,13 +188,13 @@ class DriverCnhServiceTest {
 
   @Test
   void anyOtherLockFailureIsKept() {
-    when(userRepository.findByEmail("driver@vanep.com")).thenReturn(Optional.of(user));
+    when(userService.requireByToken("user-token-123")).thenReturn(user);
     when(driverRepository.findByUserId(1L)).thenReturn(Optional.of(driver));
     CannotAcquireLockException timeout =
         new CannotAcquireLockException("timeout", new SQLException("lock timeout", "55P03"));
     when(cnhRepository.saveAndFlush(any(DriverCnhModel.class))).thenThrow(timeout);
 
-    assertThatThrownBy(() -> service.create(request, "driver@vanep.com")).isSameAs(timeout);
+    assertThatThrownBy(() -> service.create(request, "user-token-123")).isSameAs(timeout);
   }
 
   @Test

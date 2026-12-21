@@ -15,8 +15,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -49,8 +47,8 @@ public class VehicleController {
   @ResponseStatus(HttpStatus.CREATED)
   @PreAuthorize("hasAuthority('create_vehicle')")
   public VehicleResponseDTO create(
-      @Valid @RequestBody VehicleRequestDTO request, @AuthenticationPrincipal Jwt jwt) {
-    return service.create(request, SecurityHelper.requireSubject(jwt));
+      @Valid @RequestBody VehicleRequestDTO request, Authentication authentication) {
+    return service.create(request, SecurityHelper.requireCallerUid(authentication));
   }
 
   // A driver manages their own vans here; the caller is the owner, so no permission is needed.
@@ -70,8 +68,8 @@ public class VehicleController {
 
   @GetMapping
   @PreAuthorize("hasAuthority('list_vehicles')")
-  public List<VehicleResponseDTO> list(@AuthenticationPrincipal Jwt jwt) {
-    return service.findAll(SecurityHelper.requireSubject(jwt));
+  public List<VehicleResponseDTO> list(Authentication authentication) {
+    return service.findAll(SecurityHelper.requireCallerUid(authentication));
   }
 
   @GetMapping("/{token}")

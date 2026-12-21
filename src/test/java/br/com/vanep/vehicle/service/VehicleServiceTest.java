@@ -17,7 +17,7 @@ import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.unlinkedpassenger.repository.UnlinkedPassengerRepository;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
-import br.com.vanep.user.repository.UserRepository;
+import br.com.vanep.user.service.UserService;
 import br.com.vanep.vehicle.dto.VehicleRequestDTO;
 import br.com.vanep.vehicle.mapper.VehicleMapper;
 import br.com.vanep.vehicle.model.VehicleModel;
@@ -39,7 +39,7 @@ class VehicleServiceTest {
   @Mock private UnlinkedPassengerRepository unlinkedPassengers;
   @Mock private ContractRepository contracts;
   @Mock private DriverRepository driverRepository;
-  @Mock private UserRepository userRepository;
+  @Mock private UserService userService;
   @Mock private VehicleMapper mapper;
 
   @InjectMocks private VehicleService service;
@@ -67,11 +67,11 @@ class VehicleServiceTest {
 
   @Test
   void createThrowsConflictWhenPlateExists() {
-    when(userRepository.findByEmail("driver@vanep.com")).thenReturn(Optional.of(user));
+    when(userService.requireByToken("user-token-123")).thenReturn(user);
     when(driverRepository.findByUserId(1L)).thenReturn(Optional.of(driver));
     when(vehicleRepository.existsByPlate("ABC1D23")).thenReturn(true);
 
-    assertThatThrownBy(() -> service.create(request, "driver@vanep.com"))
+    assertThatThrownBy(() -> service.create(request, "user-token-123"))
         .isInstanceOfSatisfying(
             ApiProblemException.class,
             problem -> {
@@ -84,13 +84,13 @@ class VehicleServiceTest {
 
   @Test
   void aPlateWithAHyphenIsStoredWithoutIt() {
-    when(userRepository.findByEmail("driver@vanep.com")).thenReturn(Optional.of(user));
+    when(userService.requireByToken("user-token-123")).thenReturn(user);
     when(driverRepository.findByUserId(1L)).thenReturn(Optional.of(driver));
     when(vehicleRepository.save(any(VehicleModel.class))).thenAnswer(inv -> inv.getArgument(0));
     VehicleRequestDTO hyphenated =
         new VehicleRequestDTO("driver-token-123", "ABC-1D23", "Ford", "Transit", 2022, "White", 15);
 
-    service.create(hyphenated, "driver@vanep.com");
+    service.create(hyphenated, "user-token-123");
 
     verify(vehicleRepository).existsByPlate("ABC1D23");
     verify(vehicleRepository).save(argThat(vehicle -> "ABC1D23".equals(vehicle.getPlate())));
@@ -98,13 +98,13 @@ class VehicleServiceTest {
 
   @Test
   void theSamePlateWithoutTheHyphenIsADuplicate() {
-    when(userRepository.findByEmail("driver@vanep.com")).thenReturn(Optional.of(user));
+    when(userService.requireByToken("user-token-123")).thenReturn(user);
     when(driverRepository.findByUserId(1L)).thenReturn(Optional.of(driver));
     when(vehicleRepository.existsByPlate("ABC1D23")).thenReturn(true);
     VehicleRequestDTO hyphenated =
         new VehicleRequestDTO("driver-token-123", "ABC-1D23", "Ford", "Transit", 2022, "White", 15);
 
-    assertThatThrownBy(() -> service.create(hyphenated, "driver@vanep.com"))
+    assertThatThrownBy(() -> service.create(hyphenated, "user-token-123"))
         .isInstanceOf(ApiProblemException.class);
   }
 
@@ -116,7 +116,7 @@ class VehicleServiceTest {
 
   @Test
   void createSavesVehicleSuccessfully() {
-    when(userRepository.findByEmail("driver@vanep.com")).thenReturn(Optional.of(user));
+    when(userService.requireByToken("user-token-123")).thenReturn(user);
     when(driverRepository.findByUserId(1L)).thenReturn(Optional.of(driver));
     when(vehicleRepository.existsByPlate("ABC1D23")).thenReturn(false);
 
@@ -126,7 +126,7 @@ class VehicleServiceTest {
 
     when(vehicleRepository.save(any(VehicleModel.class))).thenReturn(savedVehicle);
 
-    service.create(request, "driver@vanep.com");
+    service.create(request, "user-token-123");
 
     verify(vehicleRepository).save(any(VehicleModel.class));
   }

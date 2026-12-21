@@ -522,6 +522,85 @@ class AssistantControllerTest {
         .andExpect(status().isNotFound());
   }
 
+  @Test
+  void aDriverWhoseEmailChangedStillManagesAssistantsEvenWhenSubMatchesAnotherDriver()
+      throws Exception {
+    AssistantModel unlinked = createAssistant("stale-invite@vanep.com", "25262728293");
+    AssistantModel linked =
+        createLinkedAssistant("stale-linked@vanep.com", "26272829304", AssistantStatus.ACTIVE);
+    JwtRequestPostProcessor staleDriver =
+        jwt()
+            .jwt(
+                t ->
+                    t.claim("uid", driverUid)
+                        .claim("roles", List.of("ROLE_DRIVER"))
+                        .subject(otherDriverEmail))
+            .authorities(
+                new SimpleGrantedAuthority("ROLE_DRIVER"),
+                new SimpleGrantedAuthority("create_assistant_invite"),
+                new SimpleGrantedAuthority("cancel_assistant_invite"),
+                new SimpleGrantedAuthority("list_assistants"),
+                new SimpleGrantedAuthority("pause_assistant"),
+                new SimpleGrantedAuthority("resume_assistant"),
+                new SimpleGrantedAuthority("revoke_assistant"));
+
+    mockMvc
+        .perform(get("/api/assistants").with(staleDriver))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(1));
+
+    mockMvc
+        .perform(
+            post("/api/assistants/invites")
+                .with(staleDriver)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"stale-invite@vanep.com\"}"))
+        .andExpect(status().isCreated());
+    AssistantInviteModel created =
+        invites
+            .findByAssistantIdAndStatus(unlinked.getId(), AssistantInviteStatus.PENDING)
+            .orElseThrow();
+    assertThat(created.getDriver().getId()).isEqualTo(driver.getId());
+
+    mockMvc
+        .perform(delete("/api/assistants/invites/" + created.getToken()).with(staleDriver))
+        .andExpect(status().isNoContent());
+
+    mockMvc
+        .perform(post("/api/assistants/" + linked.getToken() + "/pause").with(staleDriver))
+        .andExpect(status().isNoContent());
+    mockMvc
+        .perform(post("/api/assistants/" + linked.getToken() + "/resume").with(staleDriver))
+        .andExpect(status().isNoContent());
+    mockMvc
+        .perform(post("/api/assistants/" + linked.getToken() + "/revoke").with(staleDriver))
+        .andExpect(status().isNoContent());
+  }
+
+  @Test
+  void driverAssistantRoutesWithoutUidReturn401() throws Exception {
+    JwtRequestPostProcessor noUid =
+        jwt()
+            .jwt(t -> t.subject(driverEmail))
+            .authorities(
+                new SimpleGrantedAuthority("ROLE_DRIVER"),
+                new SimpleGrantedAuthority("create_assistant_invite"),
+                new SimpleGrantedAuthority("list_assistants"));
+
+    mockMvc
+        .perform(get("/api/assistants").with(noUid))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("auth.unauthenticated"));
+    mockMvc
+        .perform(
+            post("/api/assistants/invites")
+                .with(noUid)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"missing@vanep.com\"}"))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("auth.unauthenticated"));
+  }
+
   private JwtRequestPostProcessor assistantJwt(UserModel assistantUser) {
     return jwt()
         .jwt(

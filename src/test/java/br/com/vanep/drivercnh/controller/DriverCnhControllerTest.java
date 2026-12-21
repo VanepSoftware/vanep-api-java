@@ -686,4 +686,53 @@ class DriverCnhControllerTest {
         .perform(post("/api/driver-cnhs/" + cnhToken + "/restore").with(driverJwt()))
         .andExpect(status().isConflict());
   }
+
+  @Test
+  void aDriverWhoseEmailChangedStillListsAndCreatesCnhs() throws Exception {
+    JwtRequestPostProcessor staleOwner =
+        jwt()
+            .jwt(t -> t.claim("uid", ownerUid).subject("old.address@vanep.com"))
+            .authorities(
+                new SimpleGrantedAuthority("ROLE_DRIVER"),
+                new SimpleGrantedAuthority("list_driver_cnhs"),
+                new SimpleGrantedAuthority("create_driver_cnh"));
+    JwtRequestPostProcessor staleOther =
+        jwt()
+            .jwt(t -> t.claim("uid", otherOwnerUid).subject(driverEmail))
+            .authorities(
+                new SimpleGrantedAuthority("ROLE_DRIVER"),
+                new SimpleGrantedAuthority("list_driver_cnhs"),
+                new SimpleGrantedAuthority("create_driver_cnh"));
+
+    mockMvc
+        .perform(get("/api/driver-cnhs").with(staleOwner))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(1))
+        .andExpect(jsonPath("$[0].token").value(cnhToken));
+
+    mockMvc
+        .perform(send(staleOther))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.driverToken").value(otherDriverToken));
+  }
+
+  @Test
+  void listAndCreateWithoutUidReturn401() throws Exception {
+    JwtRequestPostProcessor noUid =
+        jwt()
+            .jwt(t -> t.subject(driverEmail))
+            .authorities(
+                new SimpleGrantedAuthority("ROLE_DRIVER"),
+                new SimpleGrantedAuthority("list_driver_cnhs"),
+                new SimpleGrantedAuthority("create_driver_cnh"));
+
+    mockMvc
+        .perform(get("/api/driver-cnhs").with(noUid))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("auth.unauthenticated"));
+    mockMvc
+        .perform(send(noUid))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("auth.unauthenticated"));
+  }
 }

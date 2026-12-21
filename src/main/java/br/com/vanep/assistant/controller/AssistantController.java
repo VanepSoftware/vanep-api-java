@@ -23,8 +23,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -116,47 +114,46 @@ public class AssistantController {
   @ResponseStatus(HttpStatus.CREATED)
   @PreAuthorize("hasAuthority('create_assistant_invite')")
   public AssistantInviteResponseDTO createInvite(
-      @Valid @RequestBody AssistantInviteCreateRequestDTO request,
-      @AuthenticationPrincipal Jwt jwt) {
-    return inviteService.createInvite(SecurityHelper.requireSubject(jwt), request);
+      @Valid @RequestBody AssistantInviteCreateRequestDTO request, Authentication authentication) {
+    return inviteService.createInvite(SecurityHelper.requireCallerUid(authentication), request);
   }
 
   @DeleteMapping("/invites/{token}")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   @PreAuthorize(
       "hasAuthority('cancel_assistant_invite') and @assistantSecurity.ownsInvite(#token, authentication)")
-  public void cancelInvite(@PathVariable String token, @AuthenticationPrincipal Jwt jwt) {
-    inviteService.cancelInvite(SecurityHelper.requireSubject(jwt), token);
+  public void cancelInvite(@PathVariable String token, Authentication authentication) {
+    inviteService.cancelInvite(SecurityHelper.requireCallerUid(authentication), token);
   }
 
   @GetMapping
   @PreAuthorize("hasAuthority('list_assistants')")
-  public List<AssistantListItemResponseDTO> list(@AuthenticationPrincipal Jwt jwt) {
-    return linkService.listForDriver(SecurityHelper.requireSubject(jwt));
+  public List<AssistantListItemResponseDTO> list(Authentication authentication) {
+    return linkService.listForDriver(SecurityHelper.requireCallerUid(authentication));
   }
 
   @PostMapping("/{token}/pause")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   @PreAuthorize(
       "hasAuthority('pause_assistant') and @assistantSecurity.isDriverOfAssistant(#token, authentication)")
-  public void pause(@PathVariable String token, @AuthenticationPrincipal Jwt jwt) {
-    linkService.pause(SecurityHelper.requireSubject(jwt), token);
+  public void pause(@PathVariable String token, Authentication authentication) {
+    linkService.pause(SecurityHelper.requireCallerUid(authentication), token);
   }
 
   @PostMapping("/{token}/resume")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   @PreAuthorize(
       "hasAuthority('resume_assistant') and @assistantSecurity.isDriverOfAssistant(#token, authentication)")
-  public void resume(@PathVariable String token, @AuthenticationPrincipal Jwt jwt) {
-    linkService.resume(SecurityHelper.requireSubject(jwt), token);
+  public void resume(@PathVariable String token, Authentication authentication) {
+    linkService.resume(SecurityHelper.requireCallerUid(authentication), token);
   }
 
   @PostMapping("/{token}/revoke")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   @PreAuthorize(
       "hasAuthority('revoke_assistant') and @assistantSecurity.isDriverOfAssistant(#token, authentication)")
-  public void revokeByDriver(@PathVariable String token, @AuthenticationPrincipal Jwt jwt) {
-    linkService.revokeByDriver(SecurityHelper.requireSubject(jwt), token);
+  public void revokeByDriver(@PathVariable String token, Authentication authentication) {
+    linkService.revokeByDriver(SecurityHelper.requireCallerUid(authentication), token);
   }
 
   @PostMapping(value = "/{token}/photo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

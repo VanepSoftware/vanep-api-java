@@ -16,8 +16,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
@@ -51,14 +49,14 @@ public class DriverCnhController {
   @ResponseStatus(HttpStatus.CREATED)
   @PreAuthorize("hasAuthority('create_driver_cnh')")
   public DriverCnhResponseDTO create(
-      @Valid @ModelAttribute DriverCnhRequestDTO request, @AuthenticationPrincipal Jwt jwt) {
-    return service.create(request, SecurityHelper.requireSubject(jwt));
+      @Valid @ModelAttribute DriverCnhRequestDTO request, Authentication authentication) {
+    return service.create(request, SecurityHelper.requireCallerUid(authentication));
   }
 
   @GetMapping
   @PreAuthorize("hasAuthority('list_driver_cnhs')")
-  public List<DriverCnhResponseDTO> list(@AuthenticationPrincipal Jwt jwt) {
-    return service.findAll(SecurityHelper.requireSubject(jwt));
+  public List<DriverCnhResponseDTO> list(Authentication authentication) {
+    return service.findAll(SecurityHelper.requireCallerUid(authentication));
   }
 
   @GetMapping("/{token}")
