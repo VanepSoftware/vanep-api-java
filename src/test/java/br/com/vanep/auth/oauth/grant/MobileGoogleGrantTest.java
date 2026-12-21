@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import br.com.vanep.auth.oauth.GoogleIdTokenValidator;
 import br.com.vanep.auth.oauth.GoogleIdentity;
+import br.com.vanep.auth.security.VanepUserDetails;
 import br.com.vanep.auth.signup.SignupTicketRepository;
 import br.com.vanep.user.enums.AuthProvider;
 import br.com.vanep.user.enums.UserType;
@@ -18,13 +19,19 @@ import br.com.vanep.user.repository.OAuthAccountRepository;
 import br.com.vanep.user.repository.UserRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.security.Principal;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.server.authorization.OAuth2Authorization;
+import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
+import org.springframework.security.oauth2.server.authorization.OAuth2TokenType;
 import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -56,6 +63,8 @@ class MobileGoogleGrantTest {
   @Autowired private UserRepository users;
   @Autowired private OAuthAccountRepository oauthAccounts;
   @Autowired private SignupTicketRepository signupTickets;
+  @Autowired private OAuth2AuthorizationService authorizations;
+  @Autowired private JwtDecoder jwtDecoder;
   @MockitoBean private GoogleIdTokenValidator idTokenValidator;
 
   private final ObjectMapper objectMapper = new ObjectMapper();
@@ -83,6 +92,43 @@ class MobileGoogleGrantTest {
 
     assertThat(tokens.hasNonNull("access_token")).isTrue();
     assertThat(tokens.hasNonNull("refresh_token")).isTrue();
+
+    OAuth2Authorization authorization =
+        authorizations.findByToken(
+            tokens.get("refresh_token").asText(), OAuth2TokenType.REFRESH_TOKEN);
+    assertThat(authorization).isNotNull();
+    Authentication principal = authorization.getAttribute(Principal.class.getName());
+    assertThat(principal.getPrincipal()).isInstanceOf(VanepUserDetails.class);
+    assertThat(((VanepUserDetails) principal.getPrincipal()).getUserToken())
+        .isEqualTo(user.getToken());
+  }
+
+  @Test
+  void refreshAfterEmailChangeAndEmailReuseKeepsTheOriginalGoogleUsersUid() throws Exception {
+    UserModel first = persistUser(EMAIL, "39053344705");
+    linkGoogle(first);
+    googleReturns(new GoogleIdentity(SUBJECT, EMAIL, "Person"));
+
+    String refreshToken = grant(MOBILE_CLIENT_ID, status().isOk()).get("refresh_token").asText();
+
+    first.setEmail("changed@gmail.com");
+    users.saveAndFlush(first);
+    persistUser(EMAIL, "52998224725");
+
+    MultiValueMap<String, String> refreshForm = new LinkedMultiValueMap<>();
+    refreshForm.add("grant_type", "refresh_token");
+    refreshForm.add("refresh_token", refreshToken);
+    refreshForm.add("client_id", MOBILE_CLIENT_ID);
+
+    MvcResult result =
+        mockMvc
+            .perform(post("/oauth2/token").params(refreshForm))
+            .andExpect(status().isOk())
+            .andReturn();
+    JsonNode refreshed = objectMapper.readTree(result.getResponse().getContentAsString());
+
+    assertThat(jwtDecoder.decode(refreshed.get("access_token").asText()).getClaimAsString("uid"))
+        .isEqualTo(first.getToken());
   }
 
   @Test
@@ -161,11 +207,15 @@ class MobileGoogleGrantTest {
   }
 
   private UserModel persistUser(String email) {
+    return persistUser(email, "39053344705");
+  }
+
+  private UserModel persistUser(String email, String document) {
     UserModel user = new UserModel();
     user.setType(UserType.CLIENT);
     user.setName("Person");
     user.setEmail(email);
-    user.setDocument("39053344705");
+    user.setDocument(document);
     user.setVerified(true);
     return users.save(user);
   }

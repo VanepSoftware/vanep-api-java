@@ -30,8 +30,11 @@ public class VanepOidcUserService extends OidcUserService {
   @Override
   public OidcUser loadUser(OidcUserRequest userRequest) throws OAuth2AuthenticationException {
     OidcUser oidcUser = super.loadUser(userRequest);
-
     AuthProvider provider = providerOf(userRequest.getClientRegistration().getRegistrationId());
+    return resolveUser(provider, oidcUser);
+  }
+
+  OidcUser resolveUser(AuthProvider provider, OidcUser oidcUser) {
     // Spring's OidcIdTokenValidator already rejects ID tokens without "sub".
     String providerUid = Objects.requireNonNull(oidcUser.getSubject());
     String email = oidcUser.getEmail();
@@ -45,6 +48,7 @@ public class VanepOidcUserService extends OidcUserService {
     if (resolution.registered()) {
       UserModel user = Objects.requireNonNull(resolution.user());
       claims.put("email", user.getEmail());
+      claims.put("uid", user.getToken());
       List<GrantedAuthority> authorities =
           List.of(new SimpleGrantedAuthority("ROLE_" + user.getType().name()));
       return new DefaultOidcUser(
@@ -52,6 +56,7 @@ public class VanepOidcUserService extends OidcUserService {
     }
 
     claims.put("email", email);
+    claims.remove("uid");
     List<GrantedAuthority> authorities = List.of(new SimpleGrantedAuthority(ROLE_PRE_REGISTER));
     return new DefaultOidcUser(
         authorities, oidcUser.getIdToken(), new OidcUserInfo(claims), "email");

@@ -586,4 +586,60 @@ class DriverRatingControllerTest {
                 .content(requestBody))
         .andExpect(status().isNotFound());
   }
+
+  @Test
+  void aClientWhoseEmailChangedStillChecksStatusAndRatesEvenWhenSubBelongsToAnotherAccount()
+      throws Exception {
+    String newDriverToken =
+        linkTheClientToANewDriver(RelationshipStatus.ACTIVE, ContractStatus.ACTIVE);
+    JwtRequestPostProcessor staleClient =
+        jwt()
+            .jwt(
+                t ->
+                    t.claim("uid", clientUserUid)
+                        .subject("driver@vanep.com")
+                        .claim("roles", List.of("ROLE_CLIENT")))
+            .authorities(
+                new SimpleGrantedAuthority("ROLE_CLIENT"),
+                new SimpleGrantedAuthority("create_driver_rating"));
+
+    mockMvc
+        .perform(get("/api/driver-ratings/status?driverToken=" + newDriverToken).with(staleClient))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.rated").value(false))
+        .andExpect(jsonPath("$.canRate").value(true));
+
+    mockMvc
+        .perform(
+            post("/api/driver-ratings")
+                .with(staleClient)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(ratingBody(newDriverToken)))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.clientToken").value(clientToken));
+  }
+
+  @Test
+  void statusAndCreateWithoutUidReturn401() throws Exception {
+    JwtRequestPostProcessor noUid =
+        jwt()
+            .jwt(t -> t.subject(clientUserEmail).claim("roles", List.of("ROLE_CLIENT")))
+            .authorities(
+                new SimpleGrantedAuthority("ROLE_CLIENT"),
+                new SimpleGrantedAuthority("create_driver_rating"));
+
+    mockMvc
+        .perform(get("/api/driver-ratings/status?driverToken=" + driverToken).with(noUid))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("auth.unauthenticated"));
+
+    mockMvc
+        .perform(
+            post("/api/driver-ratings")
+                .with(noUid)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(ratingBody(driverToken)))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("auth.unauthenticated"));
+  }
 }

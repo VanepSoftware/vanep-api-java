@@ -8,7 +8,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -37,7 +36,7 @@ import br.com.vanep.shared.enums.SchoolShift;
 import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.user.enums.Gender;
 import br.com.vanep.user.model.UserModel;
-import br.com.vanep.user.repository.UserRepository;
+import br.com.vanep.user.service.UserService;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.List;
@@ -53,10 +52,11 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.openapitools.jackson.nullable.JsonNullable;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.oauth2.jwt.Jwt;
 
 @ExtendWith(MockitoExtension.class)
 class DependentServiceTest {
+  private static final String CLIENT_UID = "client-uid-1";
+  private static final String ADMIN_UID = "admin-uid-1";
   private static final String CLIENT_EMAIL = "ana.souza@vanep.com";
   private static final Long CLIENT_ID = 100L;
   private static final Long DEPENDENT_ID = 55L;
@@ -69,7 +69,7 @@ class DependentServiceTest {
   @Mock private DependentSchoolDayRepository schoolDays;
   @Mock private ClientRepository clients;
   @Mock private SchoolRepository schools;
-  @Mock private UserRepository users;
+  @Mock private UserService userService;
   @Mock private DependentMapper mapper;
   @Mock private AddressService addressService;
 
@@ -81,23 +81,17 @@ class DependentServiceTest {
   void setUp() {
     service =
         new DependentService(
-            dependents, schoolDays, clients, schools, users, mapper, addressService);
-  }
-
-  private Jwt clientJwt() {
-    Jwt jwt = mock(Jwt.class);
-    lenient().when(jwt.getSubject()).thenReturn(CLIENT_EMAIL);
-    lenient().when(jwt.getClaim("roles")).thenReturn(List.of("ROLE_CLIENT"));
-    return jwt;
+            dependents, schoolDays, clients, schools, userService, mapper, addressService);
   }
 
   private void stubOwnershipResolution() {
     UserModel user = new UserModel();
     user.setId(10L);
+    user.setToken(CLIENT_UID);
     user.setEmail(CLIENT_EMAIL);
     ClientModel client = new ClientModel();
     client.setId(CLIENT_ID);
-    lenient().when(users.findByEmail(CLIENT_EMAIL)).thenReturn(Optional.of(user));
+    lenient().when(userService.requireByToken(CLIENT_UID)).thenReturn(user);
     lenient().when(clients.findByUserId(10L)).thenReturn(Optional.of(client));
   }
 
@@ -235,7 +229,7 @@ class DependentServiceTest {
     when(addressService.upsertForDependent(DEPENDENT_ID, dto.getAddress())).thenReturn(address);
     when(dependents.findById(DEPENDENT_ID)).thenReturn(Optional.of(model));
 
-    service.create(clientJwt(), dto);
+    service.create(CLIENT_UID, false, dto);
 
     InOrder order = inOrder(dependents, addressService);
     order.verify(dependents).save(model);
@@ -257,7 +251,7 @@ class DependentServiceTest {
     when(schools.findById(SCHOOL_ID)).thenReturn(Optional.of(linked));
     when(dependents.save(model)).thenReturn(model);
 
-    service.create(clientJwt(), dto);
+    service.create(CLIENT_UID, false, dto);
 
     assertThat(model.getSchoolId()).isEqualTo(SCHOOL_ID);
     verify(mapper)
@@ -275,7 +269,7 @@ class DependentServiceTest {
     when(mapper.toModel(dto, CLIENT_ID)).thenReturn(model);
     when(schools.findByToken("missing-tok")).thenReturn(Optional.empty());
 
-    assertThatThrownBy(() -> service.create(clientJwt(), dto))
+    assertThatThrownBy(() -> service.create(CLIENT_UID, false, dto))
         .isInstanceOfSatisfying(
             ApiProblemException.class,
             ex -> {
@@ -295,7 +289,7 @@ class DependentServiceTest {
     stubOwnershipResolution();
     when(mapper.toModel(dto, CLIENT_ID)).thenReturn(model);
 
-    assertThatThrownBy(() -> service.create(clientJwt(), dto))
+    assertThatThrownBy(() -> service.create(CLIENT_UID, false, dto))
         .isInstanceOfSatisfying(
             ApiProblemException.class,
             ex -> {
@@ -321,7 +315,7 @@ class DependentServiceTest {
     when(addressService.toResponseOrNull(null)).thenReturn(null);
     when(mapper.toResponse(restored, "ctok", null, null)).thenReturn(mapped);
 
-    DependentResponseDTO result = service.restore(clientJwt(), TOKEN);
+    DependentResponseDTO result = service.restore(CLIENT_UID, false, TOKEN);
 
     assertThat(result.address()).isNull();
     verify(addressService, never()).upsertForDependent(any(), any());
@@ -338,7 +332,7 @@ class DependentServiceTest {
     when(dependents.save(model)).thenReturn(model);
     when(addressService.toResponseOrNull(10L)).thenReturn(addressResponse());
 
-    service.update(clientJwt(), TOKEN, nameOnly("Novo"));
+    service.update(CLIENT_UID, false, TOKEN, nameOnly("Novo"));
 
     assertThat(model.getName()).isEqualTo("Novo");
     assertThat(model.getPhone()).isEqualTo("11988887777");
@@ -359,7 +353,8 @@ class DependentServiceTest {
     when(dependents.save(model)).thenReturn(model);
 
     service.update(
-        clientJwt(),
+        CLIENT_UID,
+        false,
         TOKEN,
         patch(
             JsonNullable.undefined(),
@@ -388,7 +383,8 @@ class DependentServiceTest {
     when(dependents.findById(DEPENDENT_ID)).thenReturn(Optional.of(model));
 
     service.update(
-        clientJwt(),
+        CLIENT_UID,
+        false,
         TOKEN,
         patch(
             JsonNullable.undefined(),
@@ -418,7 +414,8 @@ class DependentServiceTest {
     when(dependents.findById(DEPENDENT_ID)).thenReturn(Optional.of(model));
 
     service.update(
-        clientJwt(),
+        CLIENT_UID,
+        false,
         TOKEN,
         patch(
             JsonNullable.undefined(),
@@ -446,7 +443,7 @@ class DependentServiceTest {
     when(schools.findById(SCHOOL_ID)).thenReturn(Optional.of(linked));
     when(dependents.save(model)).thenReturn(model);
 
-    service.update(clientJwt(), TOKEN, schoolOnly(JsonNullable.of(SCHOOL_TOKEN)));
+    service.update(CLIENT_UID, false, TOKEN, schoolOnly(JsonNullable.of(SCHOOL_TOKEN)));
 
     assertThat(model.getSchoolId()).isEqualTo(SCHOOL_ID);
   }
@@ -461,7 +458,7 @@ class DependentServiceTest {
     when(dependents.lockByToken(TOKEN)).thenReturn(Optional.of(model));
     when(dependents.save(model)).thenReturn(model);
 
-    service.update(clientJwt(), TOKEN, schoolOnly(JsonNullable.of(null)));
+    service.update(CLIENT_UID, false, TOKEN, schoolOnly(JsonNullable.of(null)));
 
     assertThat(model.getSchoolId()).isNull();
     verify(schools, never()).findByToken(any());
@@ -479,7 +476,7 @@ class DependentServiceTest {
     when(schools.findById(SCHOOL_ID)).thenReturn(Optional.of(linked));
     when(dependents.save(model)).thenReturn(model);
 
-    service.update(clientJwt(), TOKEN, nameOnly("Novo"));
+    service.update(CLIENT_UID, false, TOKEN, nameOnly("Novo"));
 
     assertThat(model.getSchoolId()).isEqualTo(SCHOOL_ID);
     verify(schools, never()).findByToken(any());
@@ -494,7 +491,9 @@ class DependentServiceTest {
     when(schools.findByToken("missing-tok")).thenReturn(Optional.empty());
 
     assertThatThrownBy(
-            () -> service.update(clientJwt(), TOKEN, schoolOnly(JsonNullable.of("missing-tok"))))
+            () ->
+                service.update(
+                    CLIENT_UID, false, TOKEN, schoolOnly(JsonNullable.of("missing-tok"))))
         .isInstanceOfSatisfying(
             ApiProblemException.class,
             ex -> {
@@ -512,7 +511,8 @@ class DependentServiceTest {
     stubOwnershipResolution();
     when(dependents.lockByToken(TOKEN)).thenReturn(Optional.of(model));
 
-    assertThatThrownBy(() -> service.update(clientJwt(), TOKEN, schoolOnly(JsonNullable.of(""))))
+    assertThatThrownBy(
+            () -> service.update(CLIENT_UID, false, TOKEN, schoolOnly(JsonNullable.of(""))))
         .isInstanceOfSatisfying(
             ApiProblemException.class,
             ex -> {
@@ -543,7 +543,7 @@ class DependentServiceTest {
     when(mapper.toResponse(any(), eq("ctok"), any(), nullable(AddressResponseDTO.class)))
         .thenReturn(response(null));
 
-    service.list(clientJwt());
+    service.list(CLIENT_UID, false);
 
     verify(schools).findAllById(List.of(SCHOOL_ID, 8L));
     verify(schools, never()).findById(any());
@@ -572,7 +572,7 @@ class DependentServiceTest {
     when(mapper.toResponse(any(), eq("ctok"), any(), nullable(AddressResponseDTO.class)))
         .thenReturn(response(home));
 
-    service.list(clientJwt());
+    service.list(CLIENT_UID, false);
 
     verify(addressService).toResponsesByIds(List.of(10L, 20L));
     verify(addressService, never()).toResponseOrNull(any());
@@ -594,7 +594,7 @@ class DependentServiceTest {
     when(schools.findById(SCHOOL_ID)).thenReturn(Optional.of(linked));
     when(addressService.toResponseOrNull(20L)).thenReturn(schoolAddressResponse());
 
-    service.getByToken(clientJwt(), TOKEN);
+    service.getByToken(CLIENT_UID, false, TOKEN);
 
     verify(mapper)
         .toResponse(
@@ -628,7 +628,7 @@ class DependentServiceTest {
     stubOwnershipResolution();
     when(dependents.lockByToken(TOKEN)).thenReturn(Optional.of(model));
 
-    assertThatThrownBy(() -> service.update(clientJwt(), TOKEN, nameOnly("")))
+    assertThatThrownBy(() -> service.update(CLIENT_UID, false, TOKEN, nameOnly("")))
         .isInstanceOfSatisfying(
             ApiProblemException.class,
             ex -> {
@@ -646,7 +646,7 @@ class DependentServiceTest {
     stubOwnershipResolution();
     when(dependents.lockByToken(TOKEN)).thenReturn(Optional.of(model));
 
-    assertThatThrownBy(() -> service.update(clientJwt(), TOKEN, nameOnly(null)))
+    assertThatThrownBy(() -> service.update(CLIENT_UID, false, TOKEN, nameOnly(null)))
         .isInstanceOfSatisfying(
             ApiProblemException.class,
             ex -> {
@@ -667,7 +667,8 @@ class DependentServiceTest {
     assertThatThrownBy(
             () ->
                 service.update(
-                    clientJwt(),
+                    CLIENT_UID,
+                    false,
                     TOKEN,
                     patch(
                         JsonNullable.undefined(),
@@ -699,7 +700,8 @@ class DependentServiceTest {
     when(dependents.save(model)).thenReturn(model);
 
     service.update(
-        clientJwt(),
+        CLIENT_UID,
+        false,
         TOKEN,
         patch(
             JsonNullable.undefined(),
@@ -727,7 +729,7 @@ class DependentServiceTest {
     when(schoolDays.findByDependentId(DEPENDENT_ID)).thenReturn(stored);
     when(mapper.toSchoolDayResponses(stored)).thenReturn(days);
 
-    assertThat(service.findSchoolDays(clientJwt(), TOKEN)).isEqualTo(days);
+    assertThat(service.findSchoolDays(CLIENT_UID, false, TOKEN)).isEqualTo(days);
   }
 
   @Test
@@ -737,7 +739,7 @@ class DependentServiceTest {
     othersDependent.setClientId(999L);
     when(dependents.findByToken(TOKEN)).thenReturn(Optional.of(othersDependent));
 
-    assertThatThrownBy(() -> service.findSchoolDays(clientJwt(), TOKEN))
+    assertThatThrownBy(() -> service.findSchoolDays(CLIENT_UID, false, TOKEN))
         .isInstanceOfSatisfying(
             ApiProblemException.class,
             ex -> {
@@ -756,7 +758,8 @@ class DependentServiceTest {
     when(schoolDays.findByDependentId(DEPENDENT_ID)).thenReturn(old);
 
     service.replaceSchoolDays(
-        clientJwt(),
+        CLIENT_UID,
+        false,
         TOKEN,
         schoolDaysRequest(
             new DependentSchoolDayRequestDTO(DayOfWeek.TUESDAY, SchoolShift.FULLTIME),
@@ -781,7 +784,7 @@ class DependentServiceTest {
     when(dependents.lockByToken(TOKEN)).thenReturn(Optional.of(dependent()));
     when(schoolDays.findByDependentId(DEPENDENT_ID)).thenReturn(old);
 
-    service.replaceSchoolDays(clientJwt(), TOKEN, schoolDaysRequest());
+    service.replaceSchoolDays(CLIENT_UID, false, TOKEN, schoolDaysRequest());
 
     verify(schoolDays).deleteAll(old);
     verify(schoolDays).saveAll(savedDays.capture());
@@ -796,7 +799,8 @@ class DependentServiceTest {
     assertThatThrownBy(
             () ->
                 service.replaceSchoolDays(
-                    clientJwt(),
+                    CLIENT_UID,
+                    false,
                     TOKEN,
                     schoolDaysRequest(
                         new DependentSchoolDayRequestDTO(DayOfWeek.MONDAY, SchoolShift.MORNING),
@@ -820,7 +824,8 @@ class DependentServiceTest {
     assertThatThrownBy(
             () ->
                 service.replaceSchoolDays(
-                    clientJwt(),
+                    CLIENT_UID,
+                    false,
                     TOKEN,
                     schoolDaysRequest(
                         new DependentSchoolDayRequestDTO(DayOfWeek.MONDAY, SchoolShift.MORNING))))
@@ -840,7 +845,8 @@ class DependentServiceTest {
     assertThatThrownBy(
             () ->
                 service.replaceSchoolDays(
-                    clientJwt(),
+                    CLIENT_UID,
+                    false,
                     "ghost",
                     schoolDaysRequest(
                         new DependentSchoolDayRequestDTO(DayOfWeek.MONDAY, SchoolShift.MORNING))))
@@ -859,7 +865,7 @@ class DependentServiceTest {
     stubOwnershipResolution();
     when(dependents.lockByToken(TOKEN)).thenReturn(Optional.of(model));
 
-    service.delete(clientJwt(), TOKEN);
+    service.delete(CLIENT_UID, false, TOKEN);
 
     InOrder order = inOrder(dependents);
     order.verify(dependents).lockByToken(TOKEN);
@@ -874,7 +880,7 @@ class DependentServiceTest {
     when(dependents.lockByToken(TOKEN)).thenReturn(Optional.of(dependent()));
     when(dependents.existsInOpenServiceRequest(DEPENDENT_ID)).thenReturn(true);
 
-    assertLocked(() -> service.delete(clientJwt(), TOKEN), "dependent.open_negotiation");
+    assertLocked(() -> service.delete(CLIENT_UID, false, TOKEN), "dependent.open_negotiation");
     verify(dependents, never()).delete(any());
     verifyNoInteractions(addressService);
   }
@@ -885,7 +891,7 @@ class DependentServiceTest {
     when(dependents.lockByToken(TOKEN)).thenReturn(Optional.of(dependent()));
     when(dependents.existsInOpenContract(DEPENDENT_ID)).thenReturn(true);
 
-    assertLocked(() -> service.delete(clientJwt(), TOKEN), "dependent.open_contract");
+    assertLocked(() -> service.delete(CLIENT_UID, false, TOKEN), "dependent.open_contract");
     verify(dependents, never()).delete(any());
     verifyNoInteractions(addressService);
   }
@@ -895,7 +901,7 @@ class DependentServiceTest {
     when(dependents.lockByToken(TOKEN)).thenReturn(Optional.of(dependent()));
     when(dependents.existsInOpenContract(DEPENDENT_ID)).thenReturn(true);
 
-    assertLocked(() -> service.delete(adminJwt(), TOKEN), "dependent.open_contract");
+    assertLocked(() -> service.delete(ADMIN_UID, true, TOKEN), "dependent.open_contract");
     verify(dependents, never()).delete(any());
   }
 
@@ -908,7 +914,7 @@ class DependentServiceTest {
     when(dependents.existsInOpenContract(DEPENDENT_ID)).thenReturn(true);
 
     assertLocked(
-        () -> service.update(clientJwt(), TOKEN, schoolOnly(JsonNullable.of("other-school"))),
+        () -> service.update(CLIENT_UID, false, TOKEN, schoolOnly(JsonNullable.of("other-school"))),
         "dependent.open_contract");
     assertThat(model.getSchoolId()).isEqualTo(SCHOOL_ID);
     verify(dependents, never()).save(any());
@@ -922,10 +928,12 @@ class DependentServiceTest {
     when(dependents.existsInOpenContract(DEPENDENT_ID)).thenReturn(true);
 
     assertLocked(
-        () -> service.update(clientJwt(), TOKEN, addressOnly(JsonNullable.of(addressRequest()))),
+        () ->
+            service.update(
+                CLIENT_UID, false, TOKEN, addressOnly(JsonNullable.of(addressRequest()))),
         "dependent.open_contract");
     assertLocked(
-        () -> service.update(clientJwt(), TOKEN, addressOnly(JsonNullable.of(null))),
+        () -> service.update(CLIENT_UID, false, TOKEN, addressOnly(JsonNullable.of(null))),
         "dependent.open_contract");
     verify(dependents, never()).save(any());
     verifyNoInteractions(addressService);
@@ -939,7 +947,7 @@ class DependentServiceTest {
     when(dependents.lockByToken(TOKEN)).thenReturn(Optional.of(model));
     when(dependents.save(model)).thenReturn(model);
 
-    service.update(clientJwt(), TOKEN, nameOnly("Lucas Souza"));
+    service.update(CLIENT_UID, false, TOKEN, nameOnly("Lucas Souza"));
 
     assertThat(model.getName()).isEqualTo("Lucas Souza");
     verify(dependents, never()).existsInOpenContract(any());
@@ -954,7 +962,8 @@ class DependentServiceTest {
     assertLocked(
         () ->
             service.replaceSchoolDays(
-                clientJwt(),
+                CLIENT_UID,
+                false,
                 TOKEN,
                 schoolDaysRequest(
                     new DependentSchoolDayRequestDTO(DayOfWeek.MONDAY, SchoolShift.MORNING))),
@@ -972,7 +981,7 @@ class DependentServiceTest {
         .thenReturn(Optional.of(restored));
     when(dependents.findClientIdOfDeletedByToken(TOKEN)).thenReturn(Optional.of(CLIENT_ID));
 
-    service.restore(clientJwt(), TOKEN);
+    service.restore(CLIENT_UID, false, TOKEN);
 
     verify(dependents).restoreByToken(TOKEN);
     verify(dependents, never()).existsInOpenContract(any());
@@ -988,12 +997,6 @@ class DependentServiceTest {
               assertThat(e.getCode()).isEqualTo(key);
               assertThat(e.getBody().getProperties()).containsEntry("code", key);
             });
-  }
-
-  private Jwt adminJwt() {
-    Jwt jwt = mock(Jwt.class);
-    lenient().when(jwt.getClaim("roles")).thenReturn(List.of("ROLE_ADMIN"));
-    return jwt;
   }
 
   private DependentUpdateDTO addressOnly(JsonNullable<DependentAddressRequestDTO> address) {

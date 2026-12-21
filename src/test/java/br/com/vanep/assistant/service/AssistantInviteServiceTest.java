@@ -79,6 +79,7 @@ class AssistantInviteServiceTest {
 
     driverUser = new UserModel();
     driverUser.setId(1L);
+    driverUser.setToken("driver-uid-1");
     driverUser.setEmail("driver@vanep.com");
     driverUser.setName("Driver");
     driverUser.setType(UserType.DRIVER);
@@ -101,7 +102,7 @@ class AssistantInviteServiceTest {
 
   @Test
   void createInviteSendsEmailAndSetsPending() {
-    when(userRepository.findByEmail("driver@vanep.com")).thenReturn(Optional.of(driverUser));
+    when(userService.requireByToken("driver-uid-1")).thenReturn(driverUser);
     when(driverRepository.findByUserId(1L)).thenReturn(Optional.of(driver));
     when(userRepository.findByEmail("assistant@vanep.com")).thenReturn(Optional.of(assistantUser));
     when(assistantRepository.findByUserId(2L)).thenReturn(Optional.of(assistant));
@@ -126,7 +127,7 @@ class AssistantInviteServiceTest {
                 Instant.now()));
 
     service.createInvite(
-        "driver@vanep.com", new AssistantInviteCreateRequestDTO("assistant@vanep.com"));
+        "driver-uid-1", new AssistantInviteCreateRequestDTO("assistant@vanep.com"));
 
     assertThat(assistant.getStatus()).isEqualTo(AssistantStatus.PENDING);
     verify(mail)
@@ -159,7 +160,7 @@ class AssistantInviteServiceTest {
 
   @Test
   void createInviteThrowsConflictForWrongUserType() {
-    when(userRepository.findByEmail("driver@vanep.com")).thenReturn(Optional.of(driverUser));
+    when(userService.requireByToken("driver-uid-1")).thenReturn(driverUser);
     when(driverRepository.findByUserId(1L)).thenReturn(Optional.of(driver));
     assistantUser.setType(UserType.CLIENT);
     when(userRepository.findByEmail("client@vanep.com")).thenReturn(Optional.of(assistantUser));
@@ -167,7 +168,7 @@ class AssistantInviteServiceTest {
     assertThatThrownBy(
             () ->
                 service.createInvite(
-                    "driver@vanep.com", new AssistantInviteCreateRequestDTO("client@vanep.com")))
+                    "driver-uid-1", new AssistantInviteCreateRequestDTO("client@vanep.com")))
         .isInstanceOfSatisfying(
             ApiProblemException.class,
             ex -> {
@@ -178,7 +179,7 @@ class AssistantInviteServiceTest {
 
   @Test
   void resendCancelsPreviousPendingInviteFromSameDriver() {
-    when(userRepository.findByEmail("driver@vanep.com")).thenReturn(Optional.of(driverUser));
+    when(userService.requireByToken("driver-uid-1")).thenReturn(driverUser);
     when(driverRepository.findByUserId(1L)).thenReturn(Optional.of(driver));
     when(userRepository.findByEmail("assistant@vanep.com")).thenReturn(Optional.of(assistantUser));
     when(assistantRepository.findByUserId(2L)).thenReturn(Optional.of(assistant));
@@ -196,7 +197,7 @@ class AssistantInviteServiceTest {
         .thenAnswer(invocation -> invocation.getArgument(0));
 
     service.createInvite(
-        "driver@vanep.com", new AssistantInviteCreateRequestDTO("assistant@vanep.com"));
+        "driver-uid-1", new AssistantInviteCreateRequestDTO("assistant@vanep.com"));
 
     ArgumentCaptor<AssistantInviteModel> captor =
         ArgumentCaptor.forClass(AssistantInviteModel.class);

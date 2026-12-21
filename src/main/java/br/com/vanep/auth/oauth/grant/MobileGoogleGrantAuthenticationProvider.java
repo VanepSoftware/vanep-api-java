@@ -4,18 +4,16 @@ import br.com.vanep.auth.oauth.GoogleIdTokenValidator;
 import br.com.vanep.auth.oauth.GoogleIdentity;
 import br.com.vanep.auth.oauth.OAuthAccountService;
 import br.com.vanep.auth.oauth.OAuthResolution;
+import br.com.vanep.auth.security.VanepUserDetails;
 import br.com.vanep.auth.signup.SignupTicketService;
 import br.com.vanep.user.enums.AuthProvider;
 import br.com.vanep.user.model.UserModel;
-import java.util.List;
 import java.util.Objects;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.security.authentication.AuthenticationProvider;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
@@ -91,10 +89,7 @@ public final class MobileGoogleGrantAuthenticationProvider implements Authentica
   }
 
   private static Authentication userPrincipalOf(UserModel user) {
-    return UsernamePasswordAuthenticationToken.authenticated(
-        user.getEmail(),
-        null,
-        List.of(new SimpleGrantedAuthority("ROLE_" + user.getType().name())));
+    return VanepUserDetails.authenticatedFor(user);
   }
 
   private static OAuth2ClientAuthenticationToken authenticatedClient(

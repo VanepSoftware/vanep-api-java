@@ -2,19 +2,17 @@ package br.com.vanep.auth.web;
 
 import br.com.vanep.auth.exception.SignupDuplicateException;
 import br.com.vanep.auth.oauth.OAuthAccountService;
+import br.com.vanep.auth.security.VanepUserDetails;
 import br.com.vanep.shared.validation.CpfValidator;
 import br.com.vanep.user.enums.AuthProvider;
 import br.com.vanep.user.model.UserModel;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
-import java.util.List;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
@@ -116,11 +114,7 @@ public class SignupController {
     if (request.getSession(false) != null) {
       request.changeSessionId();
     }
-    Authentication authentication =
-        new UsernamePasswordAuthenticationToken(
-            user.getEmail(),
-            null,
-            List.of(new SimpleGrantedAuthority("ROLE_" + user.getType().name())));
+    Authentication authentication = VanepUserDetails.authenticatedFor(user);
     SecurityContext context = SecurityContextHolder.createEmptyContext();
     context.setAuthentication(authentication);
     SecurityContextHolder.setContext(context);

@@ -3,7 +3,6 @@ package br.com.vanep.dependent.service;
 import br.com.vanep.address.dto.AddressResponseDTO;
 import br.com.vanep.address.dto.DependentAddressRequestDTO;
 import br.com.vanep.address.service.AddressService;
-import br.com.vanep.auth.security.SecurityHelper;
 import br.com.vanep.client.repository.ClientRepository;
 import br.com.vanep.dependent.dto.DependentCreateDTO;
 import br.com.vanep.dependent.dto.DependentResponseDTO;
@@ -22,7 +21,7 @@ import br.com.vanep.school.repository.SchoolRepository;
 import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.shared.validation.CpfValidator;
 import br.com.vanep.user.model.UserModel;
-import br.com.vanep.user.repository.UserRepository;
+import br.com.vanep.user.service.UserService;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -32,7 +31,6 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.openapitools.jackson.nullable.JsonNullable;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -44,7 +42,7 @@ public class DependentService {
   private final DependentSchoolDayRepository schoolDays;
   private final ClientRepository clients;
   private final SchoolRepository schools;
-  private final UserRepository users;
+  private final UserService userService;
   private final DependentMapper mapper;
   private final AddressService addressService;
 
@@ -53,21 +51,21 @@ public class DependentService {
       DependentSchoolDayRepository schoolDays,
       ClientRepository clients,
       SchoolRepository schools,
-      UserRepository users,
+      UserService userService,
       DependentMapper mapper,
       AddressService addressService) {
     this.dependents = dependents;
     this.schoolDays = schoolDays;
     this.clients = clients;
     this.schools = schools;
-    this.users = users;
+    this.userService = userService;
     this.mapper = mapper;
     this.addressService = addressService;
   }
 
   @Transactional
-  public DependentResponseDTO create(Jwt jwt, DependentCreateDTO dto) {
-    Long clientId = resolveClientIdForCreate(jwt, dto);
+  public DependentResponseDTO create(String callerUid, boolean admin, DependentCreateDTO dto) {
+    Long clientId = resolveClientIdForCreate(callerUid, admin, dto);
     String document = normalizeDocument(dto.getDocument());
     assertDocumentAvailable(document, null);
 
@@ -84,23 +82,24 @@ public class DependentService {
   }
 
   @Transactional(readOnly = true)
-  public List<DependentResponseDTO> list(Jwt jwt) {
-    if (isAdmin(jwt)) {
+  public List<DependentResponseDTO> list(String callerUid, boolean admin) {
+    if (admin) {
       return toResponses(dependents.findAll());
     }
-    Long clientId = resolveClientIdForClient(jwt);
+    Long clientId = resolveClientIdForClient(callerUid);
     return toResponses(dependents.findByClientId(clientId));
   }
 
   @Transactional(readOnly = true)
-  public DependentResponseDTO getByToken(Jwt jwt, String token) {
-    DependentModel model = findActiveForAccess(jwt, token);
+  public DependentResponseDTO getByToken(String callerUid, boolean admin, String token) {
+    DependentModel model = findActiveForAccess(callerUid, admin, token);
     return toResponse(model);
   }
 
   @Transactional
-  public DependentResponseDTO update(Jwt jwt, String token, DependentUpdateDTO dto) {
-    DependentModel model = lockActiveForAccess(jwt, token);
+  public DependentResponseDTO update(
+      String callerUid, boolean admin, String token, DependentUpdateDTO dto) {
+    DependentModel model = lockActiveForAccess(callerUid, admin, token);
     if (dto.schoolToken().isPresent() || dto.address().isPresent()) {
       ensureNoOpenContract(model);
     }
@@ -115,8 +114,8 @@ public class DependentService {
   }
 
   @Transactional
-  public void delete(Jwt jwt, String token) {
-    DependentModel model = lockActiveForAccess(jwt, token);
+  public void delete(String callerUid, boolean admin, String token) {
+    DependentModel model = lockActiveForAccess(callerUid, admin, token);
     ensureNoOpenContract(model);
     ensureNoOpenNegotiation(model);
     addressService.clearForDependent(model.getId());
@@ -128,7 +127,7 @@ public class DependentService {
   }
 
   @Transactional
-  public DependentResponseDTO restore(Jwt jwt, String token) {
+  public DependentResponseDTO restore(String callerUid, boolean admin, String token) {
     if (dependents.findByToken(token).isPresent()) {
       throw ApiProblemException.conflict("dependent.already_active");
     }
@@ -137,7 +136,7 @@ public class DependentService {
         dependents
             .findClientIdOfDeletedByToken(token)
             .orElseThrow(() -> ApiProblemException.notFound("dependent.not_found"));
-    assertOwnership(jwt, clientId);
+    assertOwnership(callerUid, admin, clientId);
 
     dependents.restoreByToken(token);
     DependentModel restored =
@@ -148,15 +147,16 @@ public class DependentService {
   }
 
   @Transactional(readOnly = true)
-  public List<DependentSchoolDayResponseDTO> findSchoolDays(Jwt jwt, String token) {
-    DependentModel dependent = findActiveForAccess(jwt, token);
+  public List<DependentSchoolDayResponseDTO> findSchoolDays(
+      String callerUid, boolean admin, String token) {
+    DependentModel dependent = findActiveForAccess(callerUid, admin, token);
     return mapper.toSchoolDayResponses(schoolDays.findByDependentId(dependent.getId()));
   }
 
   @Transactional
   public List<DependentSchoolDayResponseDTO> replaceSchoolDays(
-      Jwt jwt, String token, DependentSchoolDaysRequestDTO request) {
-    DependentModel dependent = lockActiveForAccess(jwt, token);
+      String callerUid, boolean admin, String token, DependentSchoolDaysRequestDTO request) {
+    DependentModel dependent = lockActiveForAccess(callerUid, admin, token);
     ensureNoOpenContract(dependent);
     ensureDistinctWeekdays(request.days());
 
@@ -282,23 +282,23 @@ public class DependentService {
         .orElseThrow(() -> ApiProblemException.notFound("school.not_found"));
   }
 
-  private DependentModel findActiveForAccess(Jwt jwt, String token) {
+  private DependentModel findActiveForAccess(String callerUid, boolean admin, String token) {
     DependentModel model =
         dependents
             .findByToken(token)
             .orElseThrow(() -> ApiProblemException.notFound("dependent.not_found"));
-    assertOwnership(jwt, model.getClientId());
+    assertOwnership(callerUid, admin, model.getClientId());
     return model;
   }
 
   // The row lock orders these writes against new requests and contracts for the dependent, and
   // two grid replacements against each other's inserts on the partial unique index.
-  private DependentModel lockActiveForAccess(Jwt jwt, String token) {
+  private DependentModel lockActiveForAccess(String callerUid, boolean admin, String token) {
     DependentModel model =
         dependents
             .lockByToken(token)
             .orElseThrow(() -> ApiProblemException.notFound("dependent.not_found"));
-    assertOwnership(jwt, model.getClientId());
+    assertOwnership(callerUid, admin, model.getClientId());
     return model;
   }
 
@@ -416,8 +416,8 @@ public class DependentService {
     }
   }
 
-  private Long resolveClientIdForCreate(Jwt jwt, DependentCreateDTO dto) {
-    if (isAdmin(jwt)) {
+  private Long resolveClientIdForCreate(String callerUid, boolean admin, DependentCreateDTO dto) {
+    if (admin) {
       if (!StringUtils.hasText(dto.getClientToken())) {
         throw ApiProblemException.badRequest("dependent.client_token.required");
       }
@@ -426,38 +426,24 @@ public class DependentService {
           .map(client -> client.getId())
           .orElseThrow(() -> ApiProblemException.notFound("client.not_found"));
     }
-    return resolveClientIdForClient(jwt);
+    return resolveClientIdForClient(callerUid);
   }
 
-  private Long resolveClientIdForClient(Jwt jwt) {
-    UserModel user = requireUser(jwt);
+  private Long resolveClientIdForClient(String callerUid) {
+    UserModel user = userService.requireByToken(callerUid);
     return clients
         .findByUserId(user.getId())
         .map(client -> client.getId())
         .orElseThrow(() -> ApiProblemException.forbidden("client.profile.not_found"));
   }
 
-  private UserModel requireUser(Jwt jwt) {
-    return users
-        .findByEmail(SecurityHelper.requireSubject(jwt))
-        .orElseThrow(() -> ApiProblemException.notFound("user.account.not_found"));
-  }
-
-  private void assertOwnership(Jwt jwt, Long clientId) {
-    if (isAdmin(jwt)) {
+  private void assertOwnership(String callerUid, boolean admin, Long clientId) {
+    if (admin) {
       return;
     }
-    Long actorClientId = resolveClientIdForClient(jwt);
+    Long actorClientId = resolveClientIdForClient(callerUid);
     if (!actorClientId.equals(clientId)) {
       throw ApiProblemException.forbidden("dependent.forbidden");
     }
-  }
-
-  private boolean isAdmin(Jwt jwt) {
-    Object roles = jwt.getClaim("roles");
-    if (roles instanceof Collection<?> values) {
-      return values.stream().anyMatch(role -> "ROLE_ADMIN".equals(role.toString()));
-    }
-    return false;
   }
 }

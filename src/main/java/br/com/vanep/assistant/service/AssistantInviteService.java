@@ -75,8 +75,8 @@ public class AssistantInviteService {
 
   @Transactional
   public AssistantInviteResponseDTO createInvite(
-      String callerEmail, AssistantInviteCreateRequestDTO request) {
-    DriverModel driver = resolveDriver(callerEmail);
+      String callerUid, AssistantInviteCreateRequestDTO request) {
+    DriverModel driver = resolveDriver(callerUid);
     UserModel user =
         userRepository
             .findByEmail(request.email())
@@ -133,8 +133,8 @@ public class AssistantInviteService {
   }
 
   @Transactional
-  public void cancelInvite(String callerEmail, String inviteToken) {
-    DriverModel driver = resolveDriver(callerEmail);
+  public void cancelInvite(String callerUid, String inviteToken) {
+    DriverModel driver = resolveDriver(callerUid);
     AssistantInviteModel invite =
         inviteRepository
             .findByToken(inviteToken)
@@ -276,11 +276,8 @@ public class AssistantInviteService {
         .orElseThrow(() -> ApiProblemException.notFound("assistant.profile.not_found"));
   }
 
-  private DriverModel resolveDriver(String callerEmail) {
-    UserModel user =
-        userRepository
-            .findByEmail(callerEmail)
-            .orElseThrow(() -> ApiProblemException.notFound("user.account.not_found"));
+  private DriverModel resolveDriver(String callerUid) {
+    UserModel user = userService.requireByToken(callerUid);
     return driverRepository
         .findByUserId(user.getId())
         .orElseThrow(() -> ApiProblemException.notFound("user.driver_profile.not_found"));
