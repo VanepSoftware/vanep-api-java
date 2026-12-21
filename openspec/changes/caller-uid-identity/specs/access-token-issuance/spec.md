@@ -1,71 +1,71 @@
 ## Purpose
 
-The authorization server builds the user claims of every access token (`uid`, `user_type`, `roles`, `permissions`, `driver_status`, `assistant_status`) from a stable user identifier stored in the authorization, never from the e-mail, so a refresh after an e-mail change keeps the same user and can never issue a token for another account.
+O servidor de autorização monta os claims de usuário de todo access token (`uid`, `user_type`, `roles`, `permissions`, `driver_status`, `assistant_status`) a partir de um identificador estável salvo na autorização, nunca a partir do e-mail, de modo que um refresh após troca de e-mail mantenha o mesmo usuário e nunca emita um token para outra conta.
 
 ## ADDED Requirements
 
-### Requirement: Every login stores the user's token in the authorization principal
+### Requirement: Todo login guarda o token do usuário no principal da autorização
 
-Every flow that authenticates a Vanep user and leads to an access token MUST store, in the principal kept in the OAuth2 authorization, the user's `users.token`:
+Todo fluxo que autentica um usuário da Vanep e leva à emissão de um access token DEVE guardar, no principal mantido na autorização OAuth2, o `users.token` desse usuário:
 
-- the mobile password grant and the web form login (`VanepUserDetails`, as today);
-- the mobile Google grant;
-- the web Google/Apple login (`OidcUser`, as a `uid` claim);
-- the web login performed right after completing a sign-up.
+- o password grant do app e o form login web (`VanepUserDetails`, como hoje);
+- o grant Google do app;
+- o login Google/Apple web (`OidcUser`, como claim `uid` no `OidcUserInfo`);
+- o login web executado logo após concluir o cadastro.
 
-The principal's name MAY stay the e-mail (it is the token's `sub`), but MUST NOT be used to find the user.
+O nome do principal PODE continuar sendo o e-mail (que vai para o `sub` do token), mas NÃO DEVE ser usado para localizar o usuário.
 
-#### Scenario: The mobile Google grant keeps the user's token
+#### Scenario: Grant Google do app mantém o token do usuário
 
-- **WHEN** a registered user signs in with the mobile Google grant
-- **THEN** the stored authorization's principal carries that user's `users.token`
+- **QUANDO** um usuário cadastrado faz login pelo grant Google do app
+- **ENTÃO** o principal salvo na autorização carrega o `users.token` desse usuário
 
-#### Scenario: The web Google login keeps the user's token
+#### Scenario: Login Google web mantém o token do usuário
 
-- **WHEN** a registered user signs in on the web with Google and the web client exchanges the code
-- **THEN** the stored authorization's principal carries that user's `users.token`
+- **QUANDO** um usuário cadastrado faz login na web com Google e o cliente web troca o código de autorização
+- **ENTÃO** o principal salvo na autorização carrega o `users.token` desse usuário
 
-#### Scenario: The web sign-up login keeps the user's token
+#### Scenario: Login pós-cadastro web mantém o token do usuário
 
-- **WHEN** a user completes the web sign-up and the web client exchanges the code
-- **THEN** the stored authorization's principal carries that user's `users.token`
+- **QUANDO** um usuário conclui o cadastro na web e o cliente web troca o código de autorização
+- **ENTÃO** o principal salvo na autorização carrega o `users.token` desse usuário
 
-### Requirement: Access token claims are resolved by the user's token
+### Requirement: Claims do access token são resolvidos pelo token do usuário
 
-The access token customizer MUST find the user by the `users.token` carried by the principal and MUST NOT look the user up by e-mail. The `uid` claim MUST be that `users.token`, and `user_type`, `roles`, `permissions`, `driver_status` and `assistant_status` MUST come from that user as stored at issuance time.
+O customizer de access token DEVE localizar o usuário pelo `users.token` carregado pelo principal e NÃO DEVE buscar o usuário por e-mail. O claim `uid` DEVE ser esse `users.token`, e `user_type`, `roles`, `permissions`, `driver_status` e `assistant_status` DEVEM vir desse usuário conforme o estado atual no banco no momento da emissão.
 
-This MUST hold for the first token of a login and for every token issued by the refresh grant.
+Isso DEVE valer tanto para o primeiro token de um login quanto para todo token emitido pelo grant de refresh.
 
-#### Scenario: Refresh after an e-mail change keeps the same user
+#### Scenario: Refresh após troca de e-mail mantém o mesmo usuário
 
-- **GIVEN** a user who signed in as `old@vanep.com` and then changed their e-mail to `new@vanep.com`
-- **WHEN** the client refreshes the token
-- **THEN** the new access token's `uid` is that user's `users.token`, and its `roles` and `permissions` are that user's
+- **DADO** um usuário que fez login como `old@vanep.com` e depois trocou o e-mail para `new@vanep.com`
+- **QUANDO** o cliente renova o token
+- **ENTÃO** o `uid` do novo access token é o `users.token` desse usuário, e seus `roles` e `permissions` são os dele
 
-#### Scenario: Refresh after the old e-mail was taken never issues the other account
+#### Scenario: Refresh após reaproveitamento do e-mail antigo nunca emite a outra conta
 
-- **GIVEN** a user A who signed in as `old@vanep.com` and then changed their e-mail, and a user B who then signed up with `old@vanep.com`
-- **WHEN** A's client refreshes the token
-- **THEN** the new access token's `uid` is A's `users.token`, never B's
+- **DADO** um usuário A que fez login como `old@vanep.com` e depois trocou o e-mail, e um usuário B que se cadastrou depois com `old@vanep.com`
+- **QUANDO** o cliente de A renova o token
+- **ENTÃO** o `uid` do novo access token é o `users.token` de A, nunca o de B
 
-#### Scenario: Refresh reflects a role change
+#### Scenario: Refresh reflete alteração de papel/permissões
 
-- **GIVEN** a user whose role's permissions changed after login
-- **WHEN** the client refreshes the token
-- **THEN** the new access token's `permissions` are the current ones
+- **DADO** um usuário cujas permissões do papel mudaram após o login
+- **QUANDO** o cliente renova o token
+- **ENTÃO** as `permissions` do novo access token refletem as permissões atuais
 
-### Requirement: No access token is issued without a resolved user
+### Requirement: Nenhum access token é emitido sem usuário resolvido
 
-When the principal carries no `users.token`, or the token matches no active user, the authorization server MUST refuse to issue the access token with the OAuth2 error `invalid_grant` (HTTP 400), on any grant including the refresh grant. It MUST NOT issue a token without the user claims.
+Quando o principal não carrega nenhum `users.token`, ou o token não corresponde a nenhum usuário ativo, o servidor de autorização DEVE recusar a emissão do access token com o erro OAuth2 `invalid_grant` (HTTP 400), em qualquer grant, inclusive no refresh. Ele NÃO DEVE emitir um token sem os claims do usuário.
 
-#### Scenario: Refresh of a removed account is refused
+#### Scenario: Refresh de conta removida é recusado
 
-- **GIVEN** a user who signed in and whose account was then removed
-- **WHEN** the client refreshes the token
-- **THEN** the response is HTTP 400 with `error = invalid_grant` and no access token
+- **DADO** um usuário que fez login e cuja conta foi removida depois
+- **QUANDO** o cliente renova o token
+- **ENTÃO** a resposta é HTTP 400 com `error = invalid_grant` e nenhum access token é emitido
 
-#### Scenario: Refresh of an authorization without the user's token is refused
+#### Scenario: Refresh de autorização sem token do usuário é recusado
 
-- **GIVEN** a stored authorization whose principal carries only an e-mail
-- **WHEN** the client refreshes with it
-- **THEN** the response is HTTP 400 with `error = invalid_grant`, and the client must sign in again
+- **DADO** uma autorização salva cujo principal carrega apenas um e-mail
+- **QUANDO** o cliente tenta renovar com ela
+- **ENTÃO** a resposta é HTTP 400 com `error = invalid_grant`, exigindo novo login

@@ -1,67 +1,67 @@
 ## Purpose
 
-Every authenticated route identifies the Vanep user from the access token's `uid` claim (the immutable `users.token`), never from `sub` (the e-mail used at login), so a route keeps serving the same person after an e-mail change and never serves another account that later took the old e-mail.
+Toda rota autenticada identifica o usuário da Vanep pelo claim `uid` do access token (o `users.token` imutável), nunca pelo `sub` (o e-mail usado no login), de modo que a rota continue atendendo a mesma pessoa após uma troca de e-mail e nunca atenda outra conta que tenha assumido o e-mail antigo.
 
 ## ADDED Requirements
 
-### Requirement: Routes resolve the caller by the token's uid
+### Requirement: Rotas resolvem o chamador pelo uid do token
 
-Every route outside the authorization server that needs the calling Vanep user MUST resolve it from the access token's `uid` claim (`SecurityHelper.requireCallerUid`) and look the user up by `users.token` (`UserService.requireByToken` or `requireByTokenAndType`). No such route MUST read `sub` (`jwt.getSubject()`) or look the caller up by e-mail.
+Toda rota fora do servidor de autorização que precisa do usuário Vanep chamador DEVE resolvê-lo a partir do claim `uid` do access token (`SecurityHelper.requireCallerUid`) e buscar o usuário por `users.token` (`UserService.requireByToken` ou `requireByTokenAndType`). Nenhuma dessas rotas DEVE ler o `sub` (`jwt.getSubject()`) nem buscar o chamador por e-mail.
 
-This covers at least:
+Isso cobre, no mínimo:
 
-- `POST /api/driver-cnhs` and `GET /api/driver-cnhs` (`DriverCnhController`);
-- `POST /api/vehicles` and `GET /api/vehicles` (`VehicleController`);
-- the driver's assistant routes in `AssistantController`: create and cancel an invite, list the driver's assistants, pause, resume and revoke an assistant;
+- `POST /api/driver-cnhs` e `GET /api/driver-cnhs` (`DriverCnhController`);
+- `POST /api/vehicles` e `GET /api/vehicles` (`VehicleController`);
+- as rotas do motorista em `AssistantController`: criar e cancelar convite, listar assistentes do motorista, pausar, retomar e revogar assistente;
 - `POST /api/client-ratings` (`ClientRatingController`);
-- `POST /api/driver-ratings` and the driver's rating status for the caller (`DriverRatingController`);
-- every dependent route (`DependentController` and `DependentService`), including the admin check.
+- `POST /api/driver-ratings` e o status de avaliação do motorista para o chamador (`DriverRatingController`);
+- todas as rotas de dependente (`DependentController` e `DependentService`), incluindo a checagem de admin.
 
-A token without `uid` MUST be rejected without changing state: with HTTP 401 `auth.unauthenticated` when the controller reads the caller directly, or with HTTP 403 when an ownership `@PreAuthorize` check denies access before the controller runs (cancel invite, pause, resume and revoke assistant). A `uid` that matches no active user MUST be answered with HTTP 404 `user.account.not_found`, as the e-mail lookup did.
+Um token sem `uid` DEVE ser rejeitado sem alterar estado: com HTTP 401 `auth.unauthenticated` quando o controller lê o chamador diretamente, ou com HTTP 403 quando uma checagem de dono em `@PreAuthorize` bloqueia o acesso antes de o controller executar (cancelar convite, pausar, retomar e revogar assistente). Um `uid` que não corresponda a nenhum usuário ativo DEVE responder HTTP 404 `user.account.not_found`, como a busca por e-mail fazia.
 
-`SecurityHelper` MUST NOT offer a way to read the caller from `sub`.
+`SecurityHelper` NÃO DEVE oferecer método para ler o chamador a partir do `sub`.
 
-#### Scenario: A driver whose e-mail changed still creates a van
+#### Scenario: Motorista que trocou de e-mail continua criando van
 
-- **GIVEN** a driver whose current e-mail is `new@vanep.com`
-- **WHEN** they call `POST /api/vehicles` with a valid body and a token whose `uid` is their `users.token` and whose `sub` is `old@vanep.com`
-- **THEN** the response is HTTP 201 and the van belongs to that driver
+- **DADO** um motorista cujo e-mail atual é `new@vanep.com`
+- **QUANDO** ele chama `POST /api/vehicles` com um corpo válido e um token cujo `uid` é o seu `users.token` e cujo `sub` é `old@vanep.com`
+- **ENTÃO** a resposta é HTTP 201 e a van pertence a esse motorista
 
-#### Scenario: A driver whose e-mail changed still lists their CNHs, vans and assistants
+#### Scenario: Motorista que trocou de e-mail continua listando CNHs, vans e assistentes
 
-- **GIVEN** a driver whose token has their `uid` and a `sub` different from their current e-mail
-- **WHEN** they call `GET /api/driver-cnhs`, `GET /api/vehicles` and the assistant list
-- **THEN** each response is HTTP 200 with that driver's own records
+- **DADO** um motorista cujo token tem o seu `uid` e um `sub` diferente do seu e-mail atual
+- **QUANDO** ele chama `GET /api/driver-cnhs`, `GET /api/vehicles` e a listagem de assistentes
+- **ENTÃO** cada resposta é HTTP 200 com os registros desse motorista
 
-#### Scenario: The old e-mail now belongs to another account
+#### Scenario: E-mail antigo passa a pertencer a outra conta
 
-- **GIVEN** a driver A with a token whose `sub` is `old@vanep.com`, and a driver B whose current e-mail is `old@vanep.com`
-- **WHEN** A calls `POST /api/vehicles` with that token
-- **THEN** the van is created for A, and B's vans are unchanged
+- **DADO** um motorista A com um token cujo `sub` é `old@vanep.com`, e um motorista B cujo e-mail atual é `old@vanep.com`
+- **QUANDO** A chama `POST /api/vehicles` com esse token
+- **ENTÃO** a van é criada para A, e as vans de B permanecem inalteradas
 
-#### Scenario: A client whose e-mail changed still manages dependents and ratings
+#### Scenario: Cliente que trocou de e-mail continua gerenciando dependentes e avaliações
 
-- **GIVEN** a client whose token has their `uid` and a `sub` different from their current e-mail
-- **WHEN** they list, create, update, delete and restore their dependents, and rate a linked driver
-- **THEN** each request succeeds on that client's own records
+- **DADO** um cliente cujo token tem o seu `uid` e um `sub` diferente do seu e-mail atual
+- **QUANDO** ele lista, cria, atualiza, remove e restaura seus dependentes e avalia um motorista vinculado
+- **ENTÃO** cada requisição tem sucesso sobre os registros desse cliente
 
-#### Scenario: A driver whose e-mail changed still rates a client
+#### Scenario: Motorista que trocou de e-mail continua avaliando cliente
 
-- **GIVEN** a driver whose token has their `uid` and a `sub` different from their current e-mail
-- **WHEN** they call `POST /api/client-ratings` for a linked client
-- **THEN** the response is HTTP 201 and the rating's author is that driver
+- **DADO** um motorista cujo token tem o seu `uid` e um `sub` diferente do seu e-mail atual
+- **QUANDO** ele chama `POST /api/client-ratings` para um cliente vinculado
+- **ENTÃO** a resposta é HTTP 201 e o autor da avaliação é esse motorista
 
-#### Scenario: A token without uid is rejected
+#### Scenario: Token sem uid é rejeitado nas rotas diretas
 
-- **WHEN** a route that reads the caller directly is called with a token that has a `sub` but no `uid`
-- **THEN** the response is HTTP 401 with `code = auth.unauthenticated` and nothing changes
+- **QUANDO** uma rota que lê o chamador diretamente é chamada com um token que tem `sub` mas não tem `uid`
+- **ENTÃO** a resposta é HTTP 401 com `code = auth.unauthenticated` e nada muda
 
-#### Scenario: A token without uid is denied by ownership-guarded assistant routes
+#### Scenario: Token sem uid é negado nas rotas de assistente com checagem de dono
 
-- **WHEN** cancel invite, pause, resume or revoke assistant is called with a token that has a `sub` and the permission but no `uid`
-- **THEN** the response is HTTP 403 and nothing changes
+- **QUANDO** cancelar convite, pausar, retomar ou revogar assistente é chamado com um token que tem `sub` e a permissão, mas não tem `uid`
+- **ENTÃO** a resposta é HTTP 403 e nada muda
 
-#### Scenario: A uid of a removed account is not found
+#### Scenario: uid de conta removida retorna 404
 
-- **WHEN** any of the routes above is called with a token whose `uid` matches no active user
-- **THEN** the response is HTTP 404 with `code = user.account.not_found` and nothing changes
+- **QUANDO** qualquer uma das rotas acima é chamada com um token cujo `uid` não corresponde a nenhum usuário ativo
+- **ENTÃO** a resposta é HTTP 404 com `code = user.account.not_found` e nada muda
