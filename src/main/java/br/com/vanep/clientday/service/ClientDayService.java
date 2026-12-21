@@ -13,6 +13,7 @@ import br.com.vanep.contract.model.ContractModel;
 import br.com.vanep.contract.repository.ContractItemRepository;
 import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.dependent.repository.DependentRepository;
+import br.com.vanep.dependentguardian.service.DependentGuardianService;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.routepassenger.dto.RoutePassengerDTO;
 import br.com.vanep.routepassenger.service.RoutePassengerQueryService;
@@ -66,6 +67,7 @@ public class ClientDayService {
   private final VehicleDocumentRepository vehicleDocuments;
   private final RoutePassengerQueryService passengerService;
   private final Clock clock;
+  private final DependentGuardianService guardianService;
 
   public ClientDayService(
       UserService userService,
@@ -75,7 +77,8 @@ public class ClientDayService {
       VehicleRepository vehicleRepository,
       VehicleDocumentRepository vehicleDocuments,
       RoutePassengerQueryService passengerService,
-      Clock clock) {
+      Clock clock,
+      DependentGuardianService guardianService) {
     this.userService = userService;
     this.clientRepository = clientRepository;
     this.contractItems = contractItems;
@@ -84,6 +87,7 @@ public class ClientDayService {
     this.vehicleDocuments = vehicleDocuments;
     this.passengerService = passengerService;
     this.clock = clock;
+    this.guardianService = guardianService;
   }
 
   @Transactional(readOnly = true)
@@ -92,8 +96,18 @@ public class ClientDayService {
     LocalDate today = LocalDate.now(clock.withZone(TripService.SERVICE_ZONE));
 
     List<ContractItemModel> items =
-        contractItems.findActiveOfClientBetween(
-            client.getId(), today, today.plusDays(DAYS_TO_LOOK_AHEAD));
+        new ArrayList<>(
+            contractItems.findActiveOfClientBetween(
+                client.getId(), today, today.plusDays(DAYS_TO_LOOK_AHEAD)));
+    List<Long> sharedDependentIds =
+        guardianService.findSharedWith(client.getId()).stream()
+            .map(row -> row.getGuardian().getDependentId())
+            .toList();
+    if (!sharedDependentIds.isEmpty()) {
+      items.addAll(
+          contractItems.findActiveOfDependentsBetween(
+              sharedDependentIds, today, today.plusDays(DAYS_TO_LOOK_AHEAD)));
+    }
 
     Map<Long, String> dependentTokens = dependentTokensOf(items);
     Map<VanKey, List<RiderSlot>> slotsByVan = new LinkedHashMap<>();

@@ -31,6 +31,7 @@ import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.dependent.model.DependentSchoolDayModel;
 import br.com.vanep.dependent.repository.DependentRepository;
 import br.com.vanep.dependent.repository.DependentSchoolDayRepository;
+import br.com.vanep.dependentguardian.service.DependentGuardianService;
 import br.com.vanep.school.model.SchoolModel;
 import br.com.vanep.school.repository.SchoolRepository;
 import br.com.vanep.shared.enums.SchoolShift;
@@ -72,6 +73,7 @@ class DependentServiceTest {
   @Mock private UserRepository users;
   @Mock private DependentMapper mapper;
   @Mock private AddressService addressService;
+  @Mock private DependentGuardianService guardians;
 
   @Captor private ArgumentCaptor<List<DependentSchoolDayModel>> savedDays;
 
@@ -81,7 +83,7 @@ class DependentServiceTest {
   void setUp() {
     service =
         new DependentService(
-            dependents, schoolDays, clients, schools, users, mapper, addressService);
+            dependents, schoolDays, clients, schools, users, mapper, addressService, guardians);
   }
 
   private Jwt clientJwt() {
@@ -154,6 +156,7 @@ class DependentServiceTest {
         false,
         null,
         address,
+        null,
         null,
         null);
   }
