@@ -6,15 +6,18 @@ import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.driver.service.DriverService;
 import br.com.vanep.driveroccupancy.dto.DriverOccupancyResponseDTO;
 import br.com.vanep.driveroccupancy.dto.ShiftOccupancyDTO;
+import br.com.vanep.driveroccupancy.dto.ShiftVacancyDTO;
 import br.com.vanep.shared.enums.OperationShift;
 import br.com.vanep.trip.service.TripService;
 import br.com.vanep.unlinkedpassenger.repository.UnlinkedPassengerRepository;
+import br.com.vanep.vehicle.model.VehicleModel;
 import br.com.vanep.vehicle.service.OwnVehicleService;
 import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -79,6 +82,37 @@ public class DriverOccupancyService {
             unlinkedPassengers.countPassengersByShift(driverId, vehicleId, day, statuses)),
         students,
         studentsWithFamily);
+  }
+
+  // Families pick a van by these numbers, so a seat counts as taken from the accepted proposal
+  // on, as in the van central. The seats of every van are added: the van a passenger rides is
+  // not always set, and adding the totals counts each passenger once.
+  @Transactional(readOnly = true)
+  public List<ShiftVacancyDTO> findOpenSeats(
+      DriverModel driver, List<VehicleModel> activeVans, LocalDate today) {
+    long capacity =
+        activeVans.stream()
+            .map(VehicleModel::getCapacity)
+            .filter(Objects::nonNull)
+            .mapToLong(Integer::longValue)
+            .sum();
+    if (!driver.isAvailable() || capacity == 0) {
+      return List.of();
+    }
+    Long driverId = driver.getId();
+    return sumPassengersPerShift(
+            contractItems.countPassengersByShift(driverId, null, today, SEAT_HOLDING),
+            unlinkedPassengers.countPassengersByShift(driverId, null, today, SEAT_HOLDING))
+        .stream()
+        .filter(DriverOccupancyService::isOffered)
+        .map(held -> new ShiftVacancyDTO(held.shift(), Math.max(capacity - held.passengers(), 0L)))
+        .toList();
+  }
+
+  // School runs are offered in the morning and the afternoon; the night only by a driver who
+  // already carries someone then.
+  static boolean isOffered(ShiftOccupancyDTO held) {
+    return held.shift() != OperationShift.NIGHT || held.passengers() > 0;
   }
 
   List<ShiftOccupancyDTO> sumPassengersPerShift(

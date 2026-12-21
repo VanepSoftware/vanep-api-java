@@ -12,8 +12,10 @@ import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.driver.service.DriverService;
 import br.com.vanep.driveroccupancy.dto.DriverOccupancyResponseDTO;
 import br.com.vanep.driveroccupancy.dto.ShiftOccupancyDTO;
+import br.com.vanep.driveroccupancy.dto.ShiftVacancyDTO;
 import br.com.vanep.shared.enums.OperationShift;
 import br.com.vanep.unlinkedpassenger.repository.UnlinkedPassengerRepository;
+import br.com.vanep.vehicle.model.VehicleModel;
 import br.com.vanep.vehicle.service.OwnVehicleService;
 import java.time.LocalDate;
 import java.util.List;
@@ -145,5 +147,71 @@ class DriverOccupancyServiceTest {
     DriverOccupancyResponseDTO occupancy = service.findMyOccupancy("driver-uid", "van-a", null);
 
     assertThat(occupancy.students()).isEqualTo(2L);
+  }
+
+  @Test
+  void openSeatsAddTheCapacityOfEveryVanMinusTheSeatsAlreadyHeld() {
+    driver.setAvailable(true);
+    when(contractItems.countPassengersByShift(7L, null, TODAY, SEAT_HOLDING))
+        .thenReturn(
+            List.of(
+                new ShiftOccupancyDTO(OperationShift.MORNING, 12L),
+                new ShiftOccupancyDTO(OperationShift.AFTERNOON, 19L)));
+    when(unlinkedPassengers.countPassengersByShift(7L, null, TODAY, SEAT_HOLDING))
+        .thenReturn(List.of(new ShiftOccupancyDTO(OperationShift.MORNING, 2L)));
+
+    List<ShiftVacancyDTO> vacancies =
+        service.findOpenSeats(driver, List.of(van(15), van(5)), TODAY);
+
+    assertThat(vacancies)
+        .containsExactly(
+            new ShiftVacancyDTO(OperationShift.MORNING, 6L),
+            new ShiftVacancyDTO(OperationShift.AFTERNOON, 1L));
+  }
+
+  @Test
+  void aShiftWithMoreSeatsHeldThanTheVansCarryHasNoOpenSeat() {
+    driver.setAvailable(true);
+    when(contractItems.countPassengersByShift(7L, null, TODAY, SEAT_HOLDING))
+        .thenReturn(List.of(new ShiftOccupancyDTO(OperationShift.MORNING, 17L)));
+    when(unlinkedPassengers.countPassengersByShift(7L, null, TODAY, SEAT_HOLDING))
+        .thenReturn(List.of());
+
+    assertThat(service.findOpenSeats(driver, List.of(van(15)), TODAY))
+        .containsExactly(
+            new ShiftVacancyDTO(OperationShift.MORNING, 0L),
+            new ShiftVacancyDTO(OperationShift.AFTERNOON, 15L));
+  }
+
+  @Test
+  void theNightShowsOnlyForADriverWhoAlreadyCarriesSomeoneAtNight() {
+    driver.setAvailable(true);
+    when(contractItems.countPassengersByShift(7L, null, TODAY, SEAT_HOLDING))
+        .thenReturn(List.of(new ShiftOccupancyDTO(OperationShift.NIGHT, 3L)));
+    when(unlinkedPassengers.countPassengersByShift(7L, null, TODAY, SEAT_HOLDING))
+        .thenReturn(List.of());
+
+    assertThat(service.findOpenSeats(driver, List.of(van(15)), TODAY))
+        .extracting(ShiftVacancyDTO::shift, ShiftVacancyDTO::spots)
+        .containsExactly(
+            tuple(OperationShift.MORNING, 15L),
+            tuple(OperationShift.AFTERNOON, 15L),
+            tuple(OperationShift.NIGHT, 12L));
+  }
+
+  @Test
+  void noOpenSeatIsShownForADriverNotTakingStudentsOrWithoutACapacityToCount() {
+    driver.setAvailable(false);
+    assertThat(service.findOpenSeats(driver, List.of(van(15)), TODAY)).isEmpty();
+
+    driver.setAvailable(true);
+    assertThat(service.findOpenSeats(driver, List.of(), TODAY)).isEmpty();
+    assertThat(service.findOpenSeats(driver, List.of(van(null)), TODAY)).isEmpty();
+  }
+
+  private static VehicleModel van(Integer capacity) {
+    VehicleModel van = new VehicleModel();
+    van.setCapacity(capacity);
+    return van;
   }
 }

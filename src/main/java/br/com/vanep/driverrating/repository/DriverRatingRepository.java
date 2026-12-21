@@ -1,7 +1,9 @@
 package br.com.vanep.driverrating.repository;
 
+import br.com.vanep.driverrating.dto.DriverRatingStarCountDTO;
 import br.com.vanep.driverrating.model.DriverRatingModel;
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -38,6 +40,24 @@ public interface DriverRatingRepository extends JpaRepository<DriverRatingModel,
 
   @Query("SELECT COUNT(dr) FROM DriverRatingModel dr WHERE dr.link.driver.id = :driverId")
   long countByDriverId(@Param("driverId") Long driverId);
+
+  // The order is fixed here, so a sort the caller sends never reaches the query.
+  @Query(
+      value =
+          "select rating from DriverRatingModel rating "
+              + FETCH_PARTIES
+              + "where driver.id = :driverId order by rating.createdAt desc, rating.id desc",
+      countQuery =
+          "select count(rating) from DriverRatingModel rating "
+              + "where rating.link.driver.id = :driverId")
+  Page<DriverRatingModel> findNewestByDriverId(@Param("driverId") Long driverId, Pageable pageable);
+
+  @Query(
+      "select new br.com.vanep.driverrating.dto.DriverRatingStarCountDTO("
+          + "cast(round(dr.rating, 0) as Integer), count(dr)) "
+          + "from DriverRatingModel dr where dr.link.driver.id = :driverId "
+          + "group by cast(round(dr.rating, 0) as Integer)")
+  List<DriverRatingStarCountDTO> countByStarsForDriver(@Param("driverId") Long driverId);
 
   @Query("SELECT AVG(dr.rating) FROM DriverRatingModel dr WHERE dr.link.driver.id = :driverId")
   Optional<BigDecimal> calculateAverageRatingForDriver(@Param("driverId") Long driverId);

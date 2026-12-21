@@ -1,12 +1,18 @@
 package br.com.vanep.schooltransportcredential.service;
 
+import br.com.vanep.contract.model.ContractModel;
+import br.com.vanep.contract.repository.ContractRepository;
 import br.com.vanep.drivercnh.model.DriverCnhModel;
 import br.com.vanep.drivercnh.repository.DriverCnhRepository;
 import br.com.vanep.driverdocument.model.DriverDocumentModel;
 import br.com.vanep.driverdocument.repository.DriverDocumentRepository;
+import br.com.vanep.schooltransportcredential.dto.ContractCredentialsResponseDTO;
+import br.com.vanep.schooltransportcredential.dto.CredentialStatusDTO;
 import br.com.vanep.schooltransportcredential.dto.DriverVehicleDTO;
 import br.com.vanep.schooltransportcredential.dto.SchoolTransportCredentialsDTO;
 import br.com.vanep.schooltransportcredential.dto.SchoolTransportCredentialsResponseDTO;
+import br.com.vanep.schooltransportcredential.enums.CredentialRequirement;
+import br.com.vanep.schooltransportcredential.enums.CredentialState;
 import br.com.vanep.schooltransportcredential.mapper.SchoolTransportCredentialMapper;
 import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.trip.service.TripService;
@@ -15,6 +21,7 @@ import br.com.vanep.vehicle.repository.VehicleRepository;
 import br.com.vanep.vehicledocument.model.VehicleDocumentModel;
 import br.com.vanep.vehicledocument.repository.VehicleDocumentRepository;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -32,6 +39,7 @@ public class SchoolTransportCredentialService {
   private final DriverDocumentRepository driverDocuments;
   private final VehicleDocumentRepository vehicleDocuments;
   private final VehicleRepository vehicles;
+  private final ContractRepository contracts;
   private final SchoolTransportCredentialPolicy policy;
   private final SchoolTransportCredentialMapper mapper;
 
@@ -40,12 +48,14 @@ public class SchoolTransportCredentialService {
       DriverDocumentRepository driverDocuments,
       VehicleDocumentRepository vehicleDocuments,
       VehicleRepository vehicles,
+      ContractRepository contracts,
       SchoolTransportCredentialPolicy policy,
       SchoolTransportCredentialMapper mapper) {
     this.cnhs = cnhs;
     this.driverDocuments = driverDocuments;
     this.vehicleDocuments = vehicleDocuments;
     this.vehicles = vehicles;
+    this.contracts = contracts;
     this.policy = policy;
     this.mapper = mapper;
   }
@@ -111,6 +121,44 @@ public class SchoolTransportCredentialService {
     SchoolTransportCredentialsDTO credentials =
         findCredentials(vehicle.getDriver().getId(), vehicle.getId(), today);
     return mapper.toResponse(vehicle.getToken(), today, credentials);
+  }
+
+  @Transactional(readOnly = true)
+  public ContractCredentialsResponseDTO findTodayForContract(String contractToken) {
+    ContractModel contract =
+        contracts
+            .findByToken(contractToken)
+            .orElseThrow(() -> ApiProblemException.notFound("contract.not_found"));
+    DriverVehicleDTO pair =
+        new DriverVehicleDTO(
+            contract.getClientDriver().getDriver().getId(), contract.getVehicleId());
+    Set<Long> driverIds = Set.of(pair.driverId());
+    List<DriverCnhModel> driverCnhs = cnhs.findByDriverIdInAndSupersededAtIsNull(driverIds);
+    List<DriverDocumentModel> documentsOfDriver =
+        driverDocuments.findByDriverIdInAndSupersededAtIsNull(driverIds);
+    List<VehicleDocumentModel> documentsOfVan =
+        pair.vehicleId() == null
+            ? List.of()
+            : documentsOfActiveVanOf(
+                pair, vehicleDocuments.findUnsupersededByVehicleIdIn(Set.of(pair.vehicleId())));
+    LocalDate today = today();
+    List<CredentialStatusDTO> statuses =
+        Arrays.stream(CredentialRequirement.values())
+            .map(
+                requirement ->
+                    policy.describe(
+                        requirement,
+                        policy.submissionsOf(
+                            requirement, driverCnhs, documentsOfDriver, documentsOfVan),
+                        today))
+            .filter(status -> shownToGuardian(status))
+            .toList();
+    return mapper.toContractResponse(today, statuses);
+  }
+
+  // An optional credential the driver never proved is not missing, so it is left out.
+  static boolean shownToGuardian(CredentialStatusDTO status) {
+    return !status.requirement().isOptional() || status.state() == CredentialState.VALID;
   }
 
   public static LocalDate today() {

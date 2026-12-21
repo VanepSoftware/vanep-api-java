@@ -4,8 +4,10 @@ import br.com.vanep.drivercnh.model.DriverCnhModel;
 import br.com.vanep.driverdocument.enums.DriverDocumentType;
 import br.com.vanep.driverdocument.model.DriverDocumentModel;
 import br.com.vanep.schooltransportcredential.dto.CredentialDTO;
+import br.com.vanep.schooltransportcredential.dto.CredentialStatusDTO;
 import br.com.vanep.schooltransportcredential.dto.SchoolTransportCredentialsDTO;
 import br.com.vanep.schooltransportcredential.enums.CredentialRequirement;
+import br.com.vanep.schooltransportcredential.enums.CredentialState;
 import br.com.vanep.shared.document.enums.DocumentStatus;
 import br.com.vanep.shared.document.model.DocumentSubmission;
 import br.com.vanep.vehicledocument.enums.VehicleDocumentType;
@@ -102,6 +104,25 @@ public class SchoolTransportCredentialPolicy {
         && submission.getReviewedFile() != null
         && (submission.expiresOn() == null || isValidOn(submission.expiresOn(), date))
         && !lacksSchoolTransportCategory(submission);
+  }
+
+  public CredentialStatusDTO describe(
+      CredentialRequirement requirement, List<DocumentSubmission> submissions, LocalDate date) {
+    if (findSatisfying(requirement, submissions, date).isPresent()) {
+      return new CredentialStatusDTO(requirement, CredentialState.VALID);
+    }
+    CredentialState state =
+        hasExpired(submissions, date) ? CredentialState.EXPIRED : CredentialState.MISSING;
+    return new CredentialStatusDTO(requirement, state);
+  }
+
+  // Only an approved document that ran out says "expired"; anything else was never proven.
+  static boolean hasExpired(List<DocumentSubmission> submissions, LocalDate date) {
+    return submissions.stream()
+        .filter(submission -> submission.getReview().getStatus() == DocumentStatus.APPROVED)
+        .filter(submission -> !lacksSchoolTransportCategory(submission))
+        .map(submission -> submission.expiresOn())
+        .anyMatch(expiresOn -> expiresOn != null && !isValidOn(expiresOn, date));
   }
 
   public Optional<DocumentSubmission> findSatisfying(
