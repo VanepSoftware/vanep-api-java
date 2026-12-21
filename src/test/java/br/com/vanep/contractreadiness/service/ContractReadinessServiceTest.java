@@ -9,21 +9,29 @@ import static org.mockito.Mockito.when;
 
 import br.com.vanep.client.model.ClientModel;
 import br.com.vanep.client.repository.ClientRepository;
+import br.com.vanep.contract.dto.ContractedSlotDTO;
+import br.com.vanep.contract.enums.ContractStatus;
+import br.com.vanep.contract.repository.ContractItemRepository;
 import br.com.vanep.contractreadiness.dto.ContractReadinessMissingDTO;
 import br.com.vanep.contractreadiness.dto.ContractReadinessResponseDTO;
+import br.com.vanep.contractreadiness.dto.ContractedSlotResponseDTO;
 import br.com.vanep.contractreadiness.enums.ContractReadinessField;
 import br.com.vanep.contractreadiness.enums.ContractReadinessSubject;
 import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.dependent.model.DependentSchoolDayModel;
 import br.com.vanep.dependent.repository.DependentRepository;
 import br.com.vanep.dependent.repository.DependentSchoolDayRepository;
+import br.com.vanep.shared.enums.RouteLeg;
 import br.com.vanep.shared.enums.SchoolShift;
 import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.service.UserService;
+import java.time.Clock;
 import java.time.DayOfWeek;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,15 +50,14 @@ class ContractReadinessServiceTest {
   @Mock private ClientRepository clients;
   @Mock private DependentRepository dependents;
   @Mock private DependentSchoolDayRepository schoolDays;
+  @Mock private ContractItemRepository contractItems;
 
   private ContractReadinessService service;
   private UserModel ana;
 
   @BeforeEach
   void setUp() {
-    service =
-        new ContractReadinessService(
-            users, clients, dependents, schoolDays, new ContractReadinessPolicy());
+    service = serviceAt(Instant.parse("2026-12-19T15:00:00Z"));
     ana = new UserModel();
     ana.setId(1L);
     ana.setDocument("11144477735");
@@ -96,6 +103,55 @@ class ContractReadinessServiceTest {
 
     assertThat(readiness.ready()).isTrue();
     assertThat(readiness.missing()).isEmpty();
+    assertThat(readiness.contractedSlots()).isEmpty();
+  }
+
+  @Test
+  void listsTheContractedSlotsWithEndInOneQueryWithoutChangingReadiness() {
+    DependentModel lucas = dependent(21L, "lucas", LocalDate.of(2016, 4, 2), 7L, 9L);
+    DependentModel marina = dependent(22L, "marina", LocalDate.of(2019, 8, 1), 7L, 9L);
+    when(dependents.findByTokenInAndClientId(List.of("lucas", "marina"), CLIENT_ID))
+        .thenReturn(List.of(lucas, marina));
+    when(schoolDays.findByDependentIdIn(List.of(21L, 22L)))
+        .thenReturn(List.of(schoolDay(21L, DayOfWeek.MONDAY), schoolDay(22L, DayOfWeek.MONDAY)));
+    when(contractItems.findContractedSlotsOfDependents(
+            List.of(21L, 22L), ContractStatus.SIGNED_AND_NOT_ENDED, LocalDate.of(2026, 12, 19)))
+        .thenReturn(
+            List.of(
+                new ContractedSlotDTO(
+                    22L, DayOfWeek.TUESDAY, RouteLeg.RETURN, LocalDate.of(2027, 6, 30)),
+                new ContractedSlotDTO(
+                    21L, DayOfWeek.MONDAY, RouteLeg.RETURN, LocalDate.of(2027, 12, 17)),
+                new ContractedSlotDTO(
+                    21L, DayOfWeek.MONDAY, RouteLeg.OUTBOUND, LocalDate.of(2027, 12, 17))));
+
+    ContractReadinessResponseDTO readiness =
+        service.findReadiness(CALLER, List.of("lucas", "marina"));
+
+    assertThat(readiness.ready()).isTrue();
+    assertThat(readiness.missing()).isEmpty();
+    assertThat(readiness.contractedSlots())
+        .containsExactly(
+            new ContractedSlotResponseDTO(
+                "lucas", DayOfWeek.MONDAY, RouteLeg.OUTBOUND, LocalDate.of(2027, 12, 17)),
+            new ContractedSlotResponseDTO(
+                "lucas", DayOfWeek.MONDAY, RouteLeg.RETURN, LocalDate.of(2027, 12, 17)),
+            new ContractedSlotResponseDTO(
+                "marina", DayOfWeek.TUESDAY, RouteLeg.RETURN, LocalDate.of(2027, 6, 30)));
+  }
+
+  @Test
+  void readsTodayInTheServiceZone() {
+    service = serviceAt(Instant.parse("2026-12-20T02:00:00Z"));
+    DependentModel lucas = dependent(21L, "lucas", LocalDate.of(2016, 4, 2), 7L, 9L);
+    when(dependents.findByTokenInAndClientId(List.of("lucas"), CLIENT_ID))
+        .thenReturn(List.of(lucas));
+
+    service.findReadiness(CALLER, List.of("lucas"));
+
+    verify(contractItems)
+        .findContractedSlotsOfDependents(
+            List.of(21L), ContractStatus.SIGNED_AND_NOT_ENDED, LocalDate.of(2026, 12, 19));
   }
 
   @Test
@@ -120,7 +176,8 @@ class ContractReadinessServiceTest {
     ContractReadinessResponseDTO readiness = service.findReadiness(CALLER, List.of());
 
     assertThat(readiness.missing()).containsExactly(ofClient(ContractReadinessField.ADDRESS));
-    verifyNoInteractions(dependents, schoolDays);
+    assertThat(readiness.contractedSlots()).isEmpty();
+    verifyNoInteractions(dependents, schoolDays, contractItems);
   }
 
   @Test
@@ -135,7 +192,7 @@ class ContractReadinessServiceTest {
               assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
               assertThat(ex.getCode()).isEqualTo("dependent.not_found");
             });
-    verifyNoInteractions(schoolDays);
+    verifyNoInteractions(schoolDays, contractItems);
   }
 
   @Test
@@ -164,7 +221,18 @@ class ContractReadinessServiceTest {
     ana.setPhone(null);
     assertThat(service.isReady(ana, List.of(lucas), List.of(schoolDay(21L, DayOfWeek.MONDAY))))
         .isFalse();
-    verifyNoInteractions(dependents, schoolDays);
+    verifyNoInteractions(dependents, schoolDays, contractItems);
+  }
+
+  private ContractReadinessService serviceAt(Instant now) {
+    return new ContractReadinessService(
+        users,
+        clients,
+        dependents,
+        schoolDays,
+        contractItems,
+        new ContractReadinessPolicy(),
+        Clock.fixed(now, ZoneOffset.UTC));
   }
 
   private DependentModel dependent(

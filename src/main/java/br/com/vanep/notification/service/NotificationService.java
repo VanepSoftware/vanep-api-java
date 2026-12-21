@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -44,8 +45,21 @@ public class NotificationService {
   @Transactional(propagation = Propagation.MANDATORY)
   public NotificationModel notifyUser(
       Long userId, NotificationType type, String title, String body, Map<String, String> data) {
+    return notifyUser(userId, type, title, body, data, null);
+  }
+
+  @Transactional(propagation = Propagation.MANDATORY)
+  public NotificationModel notifyUser(
+      Long userId,
+      NotificationType type,
+      String title,
+      String body,
+      Map<String, String> data,
+      @Nullable Instant pushAt) {
     NotificationModel saved = notifications.save(newNotification(userId, type, title, body, data));
-    jobs.enqueue(JobType.SEND_PUSH, new SendPushJobHandler.Payload(saved.getToken(), null));
+    Instant now = clock.instant();
+    Instant runAt = pushAt != null && pushAt.isAfter(now) ? pushAt : now;
+    jobs.enqueue(JobType.SEND_PUSH, new SendPushJobHandler.Payload(saved.getToken(), null), runAt);
     return saved;
   }
 
@@ -67,7 +81,14 @@ public class NotificationService {
 
   // Long names must not fail the insert: it would undo the change the notification tells about.
   static String shorten(String text, int maxLength) {
-    return text.length() <= maxLength ? text : text.substring(0, maxLength - 1) + "…";
+    if (text.length() <= maxLength) {
+      return text;
+    }
+    int end = maxLength - 1;
+    if (end > 0 && Character.isHighSurrogate(text.charAt(end - 1))) {
+      end--;
+    }
+    return text.substring(0, end) + "…";
   }
 
   public Map<String, String> pushData(NotificationModel notification) {

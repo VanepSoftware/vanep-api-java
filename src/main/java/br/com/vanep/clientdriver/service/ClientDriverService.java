@@ -17,6 +17,7 @@ import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.service.UserService;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -68,6 +69,11 @@ public class ClientDriverService {
             });
 
     return mapper.toResponse(insertLink(newLink(client, driver, request.origin())));
+  }
+
+  @Transactional
+  public Optional<ClientDriverModel> lockByPair(ClientModel client, DriverModel driver) {
+    return links.lockByPair(client.getId(), driver.getId());
   }
 
   // The lock makes a block of the same pair wait for the request, or the request see the block. A

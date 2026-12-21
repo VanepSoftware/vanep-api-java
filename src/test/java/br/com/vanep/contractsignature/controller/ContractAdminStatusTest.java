@@ -8,12 +8,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import br.com.vanep.contract.enums.ContractStatus;
+import br.com.vanep.contract.event.ContractTermEvent;
 import br.com.vanep.contractdocument.enums.ContractCancelReason;
 import br.com.vanep.contractsignature.SignatureFlowTestBase;
 import br.com.vanep.contractsignature.event.ContractSignatureEvent;
 import br.com.vanep.signature.exception.SignatureProviderException;
+import br.com.vanep.trip.service.TripService;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -221,6 +224,23 @@ class ContractAdminStatusTest extends SignatureFlowTestBase {
     cancel();
     runDueJobs();
     assertThat(jdbc.queryForObject("select count(*) from failed_jobs", Long.class)).isZero();
+  }
+
+  @Test
+  void theAdminActivatesOnlyFromTheStartDateAndNeverPublishesAutomaticStartEvent()
+      throws Exception {
+    moveContractTo(ContractStatus.SIGNED);
+    LocalDate today = LocalDate.now(TripService.SERVICE_ZONE);
+    jdbc.update(
+        "update contract set starts_on = ? where token = ?", today.plusDays(1), contractToken);
+
+    expectProblem(changeTo("ACTIVE"), 422, "contract.activation.before_start");
+    assertThat(findStatus(contractToken)).isEqualTo(ContractStatus.SIGNED);
+
+    jdbc.update("update contract set starts_on = ? where token = ?", today, contractToken);
+    changeTo("ACTIVE").andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ACTIVE"));
+    assertThat(findStatus(contractToken)).isEqualTo(ContractStatus.ACTIVE);
+    assertThat(applicationEvents.stream(ContractTermEvent.Started.class).toList()).isEmpty();
   }
 
   private int findDeletionStatus() {

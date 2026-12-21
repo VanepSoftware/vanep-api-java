@@ -185,6 +185,21 @@ class ContractNoticeServiceTest {
   }
 
   @Test
+  void aContractCancelledBecauseTheFamilyContractedElsewhereTellsOnlyItsDriver() {
+    stubContract();
+
+    assertThat(
+            notices.write(
+                new ContractSignatureEvent.Cancelled(
+                    TOKEN, ContractCancelReason.CONTRACTED_ELSEWHERE, null)))
+        .containsExactly(
+            cancelled(
+                carlos,
+                "O contrato com Maria Conceição foi cancelado. Motivo: a família contratou outro"
+                    + " motorista."));
+  }
+
+  @Test
   void aVanishedContractHasNothingToTell() {
     when(contracts.findByToken(TOKEN)).thenReturn(Optional.empty());
 

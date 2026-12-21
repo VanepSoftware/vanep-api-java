@@ -73,16 +73,15 @@ public class ServiceRequestSeeder {
       return;
     }
     ClientModel client = clients.findByUserId(user.getId()).orElse(null);
-    if (client == null || hasAnyRequest(client)) {
+    if (client == null) {
       return;
     }
-    DriverModel driver = findDriverNotLinkedTo(client);
     DependentModel dependent =
         dependents.findByClientId(client.getId()).stream()
             .min(Comparator.comparing(candidate -> candidate.getId()))
             .orElse(null);
-    if (driver == null || dependent == null) {
-      log.info("Seed: service request skipped; no unlinked driver or no dependent.");
+    if (dependent == null) {
+      log.info("Seed: service request skipped; no dependent.");
       return;
     }
     List<DependentSchoolDayModel> grid = schoolDays.findByDependentId(dependent.getId());
@@ -91,8 +90,53 @@ public class ServiceRequestSeeder {
       return;
     }
 
-    serviceRequestService.send(user.getToken(), createRequest(driver, dependent, grid));
-    log.info("Seed: open service request created for {}.", SEED_CLIENT_EMAIL);
+    if (!hasAnyRequest(client)) {
+      DriverModel driver = findDriverNotLinkedTo(client);
+      if (driver == null) {
+        log.info("Seed: service request skipped; no unlinked driver.");
+        return;
+      }
+      serviceRequestService.send(user.getToken(), createRequest(driver, dependent, grid));
+      log.info("Seed: open service request created for {}.", SEED_CLIENT_EMAIL);
+    }
+
+    if (!requests.existsByWithdrawalReasonIsNotNull()) {
+      // Use the client's second dependent (Marina) so this seed never collides with the ACTIVE
+      // contract seeded for the first dependent (Lucas) on an already-populated dev database.
+      DependentModel retiredDependent =
+          dependents.findByClientId(client.getId()).stream()
+              .sorted(Comparator.comparing(candidate -> candidate.getId()))
+              .skip(1)
+              .findFirst()
+              .orElse(null);
+      DriverModel competingDriver = findDriverNotLinkedTo(client);
+      if (retiredDependent != null && competingDriver != null) {
+        List<DependentSchoolDayModel> retiredGrid =
+            schoolDays.findByDependentId(retiredDependent.getId());
+        if (readiness.isReady(user, List.of(retiredDependent), retiredGrid)) {
+          String retiredToken =
+              serviceRequestService
+                  .send(
+                      user.getToken(),
+                      createRequest(competingDriver, retiredDependent, retiredGrid))
+                  .token();
+          requests
+              .findByTokenAndClientId(retiredToken, client.getId())
+              .ifPresent(
+                  retired -> {
+                    serviceRequestService.withdrawForCompetingContract(
+                        retired.getId(),
+                        retired.getToken(),
+                        retired.getClientDriver().getId(),
+                        competingDriver.getUser().getToken());
+                    log.info(
+                        "Seed: withdrawn competing service request created for {} <-> {}.",
+                        SEED_CLIENT_EMAIL,
+                        competingDriver.getUser().getEmail());
+                  });
+        }
+      }
+    }
   }
 
   boolean hasAnyRequest(ClientModel client) {

@@ -27,6 +27,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -223,8 +224,8 @@ class ReconcileContractSignatureJobHandlerTest extends SignatureFlowTestBase {
     gateway.sign(secondId, "bruno@vanep.com", clientSignedAt);
     gateway.sign(secondId, CARLOS, driverSignedAt);
 
-    reconcile(providerId());
-    reconcile(secondId);
+    // Both reconciliations finish before the competing-retirement job runs (the race window).
+    reconcileTogether(providerId(), secondId);
 
     assertThat(findStatus(first)).isEqualTo(ContractStatus.SIGNED);
     assertThat(findStatus(second)).isEqualTo(ContractStatus.CANCELLED);
@@ -240,6 +241,59 @@ class ReconcileContractSignatureJobHandlerTest extends SignatureFlowTestBase {
         .perform(get("/api/contracts/" + second + "/document/signed").with(admin("show_contract")))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("contract.signature.not_signed"));
+  }
+
+  @Test
+  void theSecondContractOfTheSameSlotInANonOverlappingTermAlsoReachesSigned() {
+    String first = contractToken;
+    String second = sendContractForTheSameChild();
+    String secondId = findDocument(second).getSignatureProviderDocumentId();
+    jdbc.update(
+        "update contract set starts_on = ?, ends_on = ? where token = ?",
+        LocalDate.of(2027, 2, 1),
+        LocalDate.of(2027, 12, 15),
+        first);
+    jdbc.update(
+        "update contract set starts_on = ?, ends_on = ? where token = ?",
+        LocalDate.of(2028, 2, 1),
+        LocalDate.of(2028, 12, 15),
+        second);
+    signBoth(providerId());
+    gateway.sign(secondId, "bruno@vanep.com", clientSignedAt);
+    gateway.sign(secondId, CARLOS, driverSignedAt);
+
+    reconcile(providerId());
+    reconcile(secondId);
+
+    assertThat(findStatus(first)).isEqualTo(ContractStatus.SIGNED);
+    assertThat(findStatus(second)).isEqualTo(ContractStatus.SIGNED);
+  }
+
+  @Test
+  void termsTouchingOnOneDayStillConflictOnSignature() {
+    String first = contractToken;
+    String second = sendContractForTheSameChild();
+    String secondId = findDocument(second).getSignatureProviderDocumentId();
+    jdbc.update(
+        "update contract set starts_on = ?, ends_on = ? where token = ?",
+        LocalDate.of(2027, 2, 1),
+        LocalDate.of(2027, 12, 15),
+        first);
+    jdbc.update(
+        "update contract set starts_on = ?, ends_on = ? where token = ?",
+        LocalDate.of(2027, 12, 15),
+        LocalDate.of(2028, 6, 30),
+        second);
+    signBoth(providerId());
+    gateway.sign(secondId, "bruno@vanep.com", clientSignedAt);
+    gateway.sign(secondId, CARLOS, driverSignedAt);
+
+    // Both reconciliations finish before the competing-retirement job runs (the race window).
+    reconcileTogether(providerId(), secondId);
+
+    assertThat(findStatus(first)).isEqualTo(ContractStatus.SIGNED);
+    assertThat(findStatus(second)).isEqualTo(ContractStatus.CANCELLED);
+    assertThat(findDocument(second).getCancelReason()).isEqualTo(ContractCancelReason.SLOT_TAKEN);
   }
 
   @Test
@@ -355,11 +409,18 @@ class ReconcileContractSignatureJobHandlerTest extends SignatureFlowTestBase {
   }
 
   private void reconcile(String providerDocumentId) {
+    reconcileTogether(providerDocumentId);
+  }
+
+  private void reconcileTogether(String... providerDocumentIds) {
     transaction.executeWithoutResult(
-        status ->
+        status -> {
+          for (String id : providerDocumentIds) {
             jobService.enqueue(
                 JobType.RECONCILE_CONTRACT_SIGNATURE,
-                new ReconcileContractSignatureJobHandler.Payload(providerDocumentId)));
+                new ReconcileContractSignatureJobHandler.Payload(id));
+          }
+        });
     worker.runCycle();
     // The final files come in a job of their own.
     worker.runCycle();

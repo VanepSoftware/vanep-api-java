@@ -22,12 +22,14 @@ import br.com.vanep.servicerequest.enums.ServiceRequestStatus;
 import br.com.vanep.servicerequest.model.ServiceRequestDayModel;
 import br.com.vanep.servicerequest.model.ServiceRequestItemModel;
 import br.com.vanep.servicerequest.model.ServiceRequestModel;
+import br.com.vanep.shared.SqlStatementCounter;
 import br.com.vanep.shared.enums.SchoolShift;
 import br.com.vanep.state.model.StateModel;
 import br.com.vanep.state.repository.StateRepository;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
+import jakarta.persistence.EntityManagerFactory;
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
@@ -71,6 +73,7 @@ class ServiceRequestRepositoryTest {
   @Autowired private CountryRepository countries;
   @Autowired private TransactionTemplate transactions;
   @Autowired private JdbcTemplate jdbc;
+  @Autowired private EntityManagerFactory entityManagerFactory;
 
   private CityModel city;
   private SchoolModel school;
@@ -582,6 +585,28 @@ class ServiceRequestRepositoryTest {
     assertThat(reread.getStatus()).isEqualTo(ServiceRequestStatus.OPEN);
     assertThat(reread.getExpiresAt()).isEqualTo(deadline);
     assertThat(statusOf(declined)).isEqualTo(ServiceRequestStatus.DECLINED);
+  }
+
+  @Test
+  void findsARequestByTokenWithBothPartiesInOneStatementAndReturnsEmptyWhenMissingOrDeleted() {
+    ServiceRequestModel saved = saveRequest(link, ServiceRequestStatus.OPEN);
+    SqlStatementCounter counter = new SqlStatementCounter(entityManagerFactory);
+
+    long statements =
+        counter.countStatements(
+            () -> {
+              ServiceRequestModel found = requests.findByToken(saved.getToken()).orElseThrow();
+              assertThat(found.getClientDriver().getClient().getUser().getEmail())
+                  .isEqualTo("client@vanep.com");
+              assertThat(found.getClientDriver().getDriver().getUser().getEmail())
+                  .isEqualTo("driver@vanep.com");
+            });
+
+    assertThat(statements).isEqualTo(1);
+    assertThat(requests.findByToken("no-such-token")).isEmpty();
+
+    drivers.delete(driver);
+    assertThat(requests.findByToken(saved.getToken())).isEmpty();
   }
 
   private Integer expire(ServiceRequestModel request, Instant now) {

@@ -1,6 +1,7 @@
 package br.com.vanep.driverstudent.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -24,12 +25,14 @@ import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.driverstudent.service.DriverStudentService;
 import br.com.vanep.familyinvite.StudentFamilyFixtures;
+import br.com.vanep.routepassenger.service.RoutePassengerQueryService;
 import br.com.vanep.schedule.dto.ScheduleSlotRequestDTO;
 import br.com.vanep.schedule.service.ScheduleService;
 import br.com.vanep.school.model.SchoolModel;
 import br.com.vanep.shared.SqlStatementCounter;
 import br.com.vanep.shared.enums.OperationShift;
 import br.com.vanep.shared.enums.RouteLeg;
+import br.com.vanep.trip.service.TripService;
 import br.com.vanep.vehicle.model.VehicleModel;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -73,6 +76,7 @@ class DriverStudentControllerTest {
   @Autowired private ScheduleService schedules;
   @Autowired private TransactionTemplate transactions;
   @Autowired private DriverStudentService service;
+  @Autowired private RoutePassengerQueryService routePassengers;
   @Autowired private EntityManagerFactory entityManagerFactory;
   @Autowired private JdbcTemplate jdbc;
 
@@ -109,11 +113,15 @@ class DriverStudentControllerTest {
         .andExpect(jsonPath("$.length()").value(3))
         .andExpect(jsonPath("$[0].name").value("Ana Lima"))
         .andExpect(jsonPath("$[0].source").value("UNLINKED_PASSENGER"))
+        .andExpect(jsonPath("$[0].startsOn").value(nullValue()))
         .andExpect(jsonPath("$[0].familyStatus").value("NOT_INVITED"))
         .andExpect(jsonPath("$[0].schoolShift").value("MORNING"))
         .andExpect(jsonPath("$[0].slots.length()").value(2))
         .andExpect(jsonPath("$[1].name").value("Bruno Costa"))
         .andExpect(jsonPath("$[1].source").value("CONTRACT_ITEM"))
+        .andExpect(
+            jsonPath("$[1].startsOn")
+                .value(LocalDate.now(TripService.SERVICE_ZONE).minusMonths(1).toString()))
         .andExpect(jsonPath("$[1].familyStatus").value("WITH_FAMILY"))
         .andExpect(jsonPath("$[1].dependentToken").value(bruno.getToken()))
         .andExpect(jsonPath("$[1].slots[0].leg").value("OUTBOUND"))
@@ -205,7 +213,12 @@ class DriverStudentControllerTest {
   @Test
   void theListIssuesTheSameNumberOfStatementsWhateverTheNumberOfStudents() throws Exception {
     SqlStatementCounter counter = new SqlStatementCounter(entityManagerFactory);
+    VehicleModel vanA = fixtures.createVehicle(carlos, "AAA1A11");
+    VehicleModel vanB = fixtures.createVehicle(carlos, "BBB2B22");
+    LocalDate today = LocalDate.now(TripService.SERVICE_ZONE);
     createActiveContract(bruno);
+    DependentModel signedOne = fixtures.createDependent(maria, "Clara Costa", school, city, null);
+    createSignedContract(signedOne, today.plusDays(15), today.plusMonths(6), vanA.getId());
     String first = createPassenger("Ana", carlosVan);
     mockMvc.perform(post(PASSENGERS + "/" + first + "/invite").with(as(carlosUid)));
     long withFew = counter.countStatements(() -> service.findMyStudents(carlosUid, null));
@@ -213,6 +226,10 @@ class DriverStudentControllerTest {
     for (String name : List.of("Bia", "Caio", "Davi", "Eva", "Fabio")) {
       String passenger = createPassenger(name, carlosVan);
       mockMvc.perform(post(PASSENGERS + "/" + passenger + "/invite").with(as(carlosUid)));
+    }
+    for (String name : List.of("Gabi", "Heitor", "Iris")) {
+      DependentModel upcoming = fixtures.createDependent(maria, name, school, city, null);
+      createSignedContract(upcoming, today.plusDays(20), today.plusMonths(6), vanB.getId());
     }
     long withMany = counter.countStatements(() -> service.findMyStudents(carlosUid, null));
 
@@ -242,60 +259,162 @@ class DriverStudentControllerTest {
         .andExpect(jsonPath("$[0].source").value("CONTRACT_ITEM"));
   }
 
+  @Test
+  void aSignedUpcomingContractAppearsWithStartsOnHidesMergedUnlinkedAndStaysOffTodaysRoute()
+      throws Exception {
+    String passenger = createPassenger("Bruno", carlosVan);
+    String code = inviteCode(passenger);
+    mockMvc
+        .perform(
+            post("/api/family-invites/" + code + "/accept")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"dependentToken\":\"" + bruno.getToken() + "\"}")
+                .with(as(maria.getUser().getToken())))
+        .andExpect(status().isOk());
+    mockMvc
+        .perform(post(PASSENGERS + "/" + passenger + "/merge").with(as(carlosUid)))
+        .andExpect(status().isOk());
+
+    LocalDate today = LocalDate.now(TripService.SERVICE_ZONE);
+    LocalDate futureStart = today.plusDays(30);
+    String signedToken = createSignedContract(bruno, futureStart, futureStart.plusMonths(6));
+
+    // Appears once as CONTRACT_ITEM with startsOn; merged unlinked row is hidden.
+    mockMvc
+        .perform(get(STUDENTS).with(as(carlosUid)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(1))
+        .andExpect(jsonPath("$[0].source").value("CONTRACT_ITEM"))
+        .andExpect(jsonPath("$[0].name").value("Bruno Costa"))
+        .andExpect(jsonPath("$[0].startsOn").value(futureStart.toString()));
+
+    // Not in today's contract route passengers (route keeps only ACTIVE contracts in force).
+    LocalDate nextMonday =
+        today.with(java.time.temporal.TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY));
+    assertThat(
+            routePassengers.findPassengers(carlos, nextMonday, OperationShift.MORNING).stream()
+                .filter(p -> p.source().name().equals("CONTRACT_ITEM")))
+        .isEmpty();
+
+    // Cancelled contract is no longer listed.
+    contractService.update(
+        signedToken,
+        new ContractUpdateRequestDTO(JsonNullable.of(ContractStatus.CANCELLED)),
+        false);
+    mockMvc
+        .perform(get(STUDENTS).with(as(carlosUid)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(1))
+        .andExpect(jsonPath("$[0].source").value("UNLINKED_PASSENGER"))
+        .andExpect(jsonPath("$[0].startsOn").value(nullValue()));
+  }
+
+  @Test
+  void filteringByVanKeepsMergedUnlinkedWhenSignedContractIsOnAnotherVan() throws Exception {
+    VehicleModel vanA = fixtures.createVehicle(carlos, "AAA1A11");
+    VehicleModel vanB = fixtures.createVehicle(carlos, "BBB2B22");
+    String passenger = createPassenger("Bruno", vanA.getToken());
+    String code = inviteCode(passenger);
+    mockMvc
+        .perform(
+            post("/api/family-invites/" + code + "/accept")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"dependentToken\":\"" + bruno.getToken() + "\"}")
+                .with(as(maria.getUser().getToken())))
+        .andExpect(status().isOk());
+    mockMvc
+        .perform(post(PASSENGERS + "/" + passenger + "/merge").with(as(carlosUid)))
+        .andExpect(status().isOk());
+
+    LocalDate today = LocalDate.now(TripService.SERVICE_ZONE);
+    LocalDate futureStart = today.plusDays(30);
+    createSignedContract(bruno, futureStart, futureStart.plusMonths(6), vanB.getId());
+
+    mockMvc
+        .perform(get(STUDENTS).param("vehicleToken", vanA.getToken()).with(as(carlosUid)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(1))
+        .andExpect(jsonPath("$[0].source").value("UNLINKED_PASSENGER"))
+        .andExpect(jsonPath("$[0].vehicleToken").value(vanA.getToken()));
+    mockMvc
+        .perform(get(STUDENTS).param("vehicleToken", vanB.getToken()).with(as(carlosUid)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(1))
+        .andExpect(jsonPath("$[0].source").value("CONTRACT_ITEM"))
+        .andExpect(jsonPath("$[0].vehicleToken").value(vanB.getToken()))
+        .andExpect(jsonPath("$[0].startsOn").value(futureStart.toString()));
+    mockMvc
+        .perform(get(STUDENTS).with(as(carlosUid)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(1))
+        .andExpect(jsonPath("$[0].source").value("CONTRACT_ITEM"));
+  }
+
   private void createActiveContract(DependentModel dependent) {
+    LocalDate today = LocalDate.now(TripService.SERVICE_ZONE);
     String contractToken =
-        transactions.execute(
-            status -> {
-              ClientDriverModel link =
-                  links
-                      .findByPair(maria.getId(), carlos.getId())
-                      .orElseGet(
-                          () -> {
-                            ClientDriverModel created = new ClientDriverModel();
-                            created.setClient(maria);
-                            created.setDriver(carlos);
-                            created.setOrigin(LinkOrigin.CLIENT_SEARCH);
-                            created.setStatus(RelationshipStatus.PENDING);
-                            return links.save(created);
-                          });
-              ContractModel contract = new ContractModel();
-              contract.setClientDriver(link);
-              contract.setStatus(ContractStatus.SIGNED);
-              contract.setStartsOn(LocalDate.now().minusMonths(1));
-              contract.setEndsOn(LocalDate.now().plusMonths(6));
-              contract.setTotalAmount(new BigDecimal("4200.00"));
-              contract.setInstallments(12);
-              contract.setDueDay(5);
-
-              ContractItemModel item = new ContractItemModel();
-              item.setDependentId(dependent.getId());
-              item.setSchoolId(school.getId());
-              item.setPickupCityId(city.getId());
-              item.setPickupZipCode("01001000");
-              item.setPickupStreet("Rua A");
-              item.setPickupNumber("10");
-              item.setSnapshot(
-                  new ContractItemModel.Snapshot(
-                      ContractItemModel.Snapshot.CURRENT_VERSION,
-                      new ContractItemModel.Snapshot.Dependent(
-                          dependent.getName(), dependent.getBirthDate()),
-                      new ContractItemModel.Snapshot.School(school.getName()),
-                      new ContractItemModel.Snapshot.Pickup(
-                          city.getName(), city.getState().getUf())));
-              item.setSchedule(
-                  schedules.create(
-                      List.of(
-                          new ScheduleSlotRequestDTO(
-                              DayOfWeek.MONDAY,
-                              RouteLeg.OUTBOUND,
-                              OperationShift.MORNING,
-                              LocalTime.of(6, 40)))));
-              contract.addItem(item);
-
-              return contracts.save(contract).getToken();
-            });
+        createSignedContract(dependent, today.minusMonths(1), today.plusMonths(6), null);
     contractService.update(
         contractToken, new ContractUpdateRequestDTO(JsonNullable.of(ContractStatus.ACTIVE)), false);
+  }
+
+  private String createSignedContract(
+      DependentModel dependent, LocalDate startsOn, LocalDate endsOn) {
+    return createSignedContract(dependent, startsOn, endsOn, null);
+  }
+
+  private String createSignedContract(
+      DependentModel dependent, LocalDate startsOn, LocalDate endsOn, Long vehicleId) {
+    return transactions.execute(
+        status -> {
+          ClientDriverModel link =
+              links
+                  .findByPair(maria.getId(), carlos.getId())
+                  .orElseGet(
+                      () -> {
+                        ClientDriverModel created = new ClientDriverModel();
+                        created.setClient(maria);
+                        created.setDriver(carlos);
+                        created.setOrigin(LinkOrigin.CLIENT_SEARCH);
+                        created.setStatus(RelationshipStatus.PENDING);
+                        return links.save(created);
+                      });
+          ContractModel contract = new ContractModel();
+          contract.setClientDriver(link);
+          contract.setStatus(ContractStatus.SIGNED);
+          contract.setStartsOn(startsOn);
+          contract.setEndsOn(endsOn);
+          contract.setVehicleId(vehicleId);
+          contract.setTotalAmount(new BigDecimal("4200.00"));
+          contract.setInstallments(12);
+          contract.setDueDay(5);
+
+          ContractItemModel item = new ContractItemModel();
+          item.setDependentId(dependent.getId());
+          item.setSchoolId(school.getId());
+          item.setPickupCityId(city.getId());
+          item.setPickupZipCode("01001000");
+          item.setPickupStreet("Rua A");
+          item.setPickupNumber("10");
+          item.setSnapshot(
+              new ContractItemModel.Snapshot(
+                  ContractItemModel.Snapshot.CURRENT_VERSION,
+                  new ContractItemModel.Snapshot.Dependent(
+                      dependent.getName(), dependent.getBirthDate()),
+                  new ContractItemModel.Snapshot.School(school.getName()),
+                  new ContractItemModel.Snapshot.Pickup(city.getName(), city.getState().getUf())));
+          item.setSchedule(
+              schedules.create(
+                  List.of(
+                      new ScheduleSlotRequestDTO(
+                          DayOfWeek.MONDAY,
+                          RouteLeg.OUTBOUND,
+                          OperationShift.MORNING,
+                          LocalTime.of(6, 40)))));
+          contract.addItem(item);
+
+          return contracts.save(contract).getToken();
+        });
   }
 
   private String createPassenger(String name, String vehicleToken) throws Exception {

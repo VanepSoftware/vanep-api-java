@@ -9,6 +9,7 @@ import br.com.vanep.clientdriver.enums.RelationshipStatus;
 import br.com.vanep.clientdriver.model.ClientDriverModel;
 import br.com.vanep.clientdriver.repository.ClientDriverRepository;
 import br.com.vanep.clientdriver.service.LinkStatusPolicy;
+import br.com.vanep.competingnegotiation.handler.RetireCompetingNegotiationsJobHandler;
 import br.com.vanep.contract.dto.ContractResponseDTO;
 import br.com.vanep.contract.dto.ContractTokensDTO;
 import br.com.vanep.contract.dto.ContractUpdateRequestDTO;
@@ -27,6 +28,8 @@ import br.com.vanep.contractdocument.service.ContractDocumentService;
 import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.dependent.repository.DependentRepository;
 import br.com.vanep.driver.DriverApprovalStatus;
+import br.com.vanep.job.enums.JobType;
+import br.com.vanep.job.service.JobService;
 import br.com.vanep.schedule.dto.ScheduleSlotRequestDTO;
 import br.com.vanep.schedule.model.ScheduleSlotModel;
 import br.com.vanep.schedule.service.ScheduleService;
@@ -38,6 +41,7 @@ import br.com.vanep.trip.service.TripService;
 import br.com.vanep.unlinkedpassenger.service.UnlinkedPassengerService;
 import br.com.vanep.vehicle.repository.VehicleRepository;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
@@ -76,6 +80,8 @@ public class ContractService {
   private final UnlinkedPassengerService unlinkedPassengers;
   private final ContractDocumentService documents;
   private final ContractAdminQueryRepository adminQueries;
+  private final JobService jobs;
+  private final Clock clock;
 
   public ContractService(
       ContractRepository contracts,
@@ -94,7 +100,9 @@ public class ContractService {
       ContractMapper mapper,
       UnlinkedPassengerService unlinkedPassengers,
       ContractDocumentService documents,
-      ContractAdminQueryRepository adminQueries) {
+      ContractAdminQueryRepository adminQueries,
+      JobService jobs,
+      Clock clock) {
     this.contracts = contracts;
     this.items = items;
     this.links = links;
@@ -112,6 +120,8 @@ public class ContractService {
     this.unlinkedPassengers = unlinkedPassengers;
     this.documents = documents;
     this.adminQueries = adminQueries;
+    this.jobs = jobs;
+    this.clock = clock;
   }
 
   @Transactional(readOnly = true)
@@ -163,6 +173,13 @@ public class ContractService {
   @Transactional
   public ContractResponseDTO update(
       String token, ContractUpdateRequestDTO request, boolean showAdminDetails) {
+    if (request.status().isPresent()) {
+      // Lock the link before loading the contract so concurrent term transitions or manual updates
+      // finish first and Hibernate reads fresh post-lock contract state.
+      contracts
+          .findClientDriverTokenByToken(token)
+          .ifPresent(linkToken -> links.lockByToken(linkToken));
+    }
     ContractModel contract = requireContract(token);
     if (request.status().isPresent()) {
       changeStatus(contract, request.status().get());
@@ -195,10 +212,14 @@ public class ContractService {
     List<ContractItemModel> restoredItems = items.findByContractIdIn(List.of(contract.getId()));
     if (ContractStatus.SIGNED_AND_NOT_ENDED.contains(contract.getStatus())) {
       links.lockByToken(contract.getClientDriver().getToken());
-      ensureSlotsFree(restoredItems);
+      ensureSlotsFree(contract, restoredItems);
     }
     recomputeLinkStatus(contract.getClientDriver());
-    retireMergedPassengers(contract, restoredItems);
+    retireMergedPassengers(contract, restoredItems, today());
+    if (contract.getStatus() == ContractStatus.SIGNED
+        || contract.getStatus() == ContractStatus.ACTIVE) {
+      enqueueCompetingRetirement(contract.getToken());
+    }
     return toResponse(contract, restoredItems, showAdminDetails);
   }
 
@@ -206,7 +227,7 @@ public class ContractService {
   @Transactional(propagation = Propagation.MANDATORY)
   public SignatureOutcome markSignedBySignature(ContractModel contract) {
     links.lockByToken(contract.getClientDriver().getToken());
-    if (!lockAndCheckSlots(items.findByContractIdIn(List.of(contract.getId())))) {
+    if (!lockAndCheckSlots(contract, items.findByContractIdIn(List.of(contract.getId())))) {
       return SignatureOutcome.SLOT_TAKEN;
     }
     changeStatus(contract, ContractStatus.SIGNED);
@@ -219,6 +240,10 @@ public class ContractService {
   }
 
   void changeStatus(ContractModel contract, ContractStatus target) {
+    changeStatus(contract, target, today());
+  }
+
+  void changeStatus(ContractModel contract, ContractStatus target, LocalDate today) {
     if (target == null) {
       throw ApiProblemException.badRequest("contract.status.required");
     }
@@ -228,6 +253,9 @@ public class ContractService {
     if (!transitionPolicy.allows(contract.getStatus(), target)) {
       throw ApiProblemException.conflict("contract.status.invalid_transition");
     }
+    if (target == ContractStatus.ACTIVE && contract.getStartsOn().isAfter(today)) {
+      throw ApiProblemException.unprocessable("contract.activation.before_start");
+    }
     // Every transition ends by updating the link, so it is locked before the contract is written.
     links.lockByToken(contract.getClientDriver().getToken());
     if (target == ContractStatus.ACTIVE) {
@@ -235,18 +263,28 @@ public class ContractService {
     }
     if (target == ContractStatus.SIGNED) {
       ensureDocumentReady(contract);
-      ensureSlotsFree(items.findByContractIdIn(List.of(contract.getId())));
+      ensureSlotsFree(contract, items.findByContractIdIn(List.of(contract.getId())));
     }
     contract.setStatus(target);
     writeKeepingOneActiveContract(() -> contracts.saveAndFlush(contract));
     recomputeLinkStatus(contract.getClientDriver());
+    if (target == ContractStatus.SIGNED) {
+      enqueueCompetingRetirement(contract.getToken());
+    }
     if (target == ContractStatus.ACTIVE) {
-      retireMergedPassengers(contract, items.findByContractIdIn(List.of(contract.getId())));
+      retireMergedPassengers(contract, items.findByContractIdIn(List.of(contract.getId())), today);
     }
   }
 
-  void retireMergedPassengers(ContractModel contract, Collection<ContractItemModel> contractItems) {
-    if (!inForce(contract)) {
+  void enqueueCompetingRetirement(String contractToken) {
+    jobs.enqueue(
+        JobType.RETIRE_COMPETING_NEGOTIATIONS,
+        new RetireCompetingNegotiationsJobHandler.Payload(contractToken));
+  }
+
+  void retireMergedPassengers(
+      ContractModel contract, Collection<ContractItemModel> contractItems, LocalDate today) {
+    if (!inForce(contract, today)) {
       return;
     }
     unlinkedPassengers.retireMergedPassengers(
@@ -258,25 +296,30 @@ public class ContractService {
     documents.ensureReadyForSigning(contract.getId());
   }
 
-  void ensureSlotsFree(List<ContractItemModel> contractItems) {
-    if (!lockAndCheckSlots(contractItems)) {
+  void ensureSlotsFree(ContractModel contract, List<ContractItemModel> contractItems) {
+    if (!lockAndCheckSlots(contract, contractItems)) {
       throw ApiProblemException.conflict("contract.item.slot_conflict");
     }
   }
 
   // A signed contract reserves the slot, so two contracts of the same dependent can never both get
   // there by signing or restoring at once: the lock makes the second one see the first.
-  boolean lockAndCheckSlots(List<ContractItemModel> contractItems) {
+  boolean lockAndCheckSlots(ContractModel contract, List<ContractItemModel> contractItems) {
     dependents.lockByIdIn(contractItems.stream().map(item -> item.getDependentId()).toList());
-    return contractItems.stream().noneMatch(item -> collidesWithSignedContract(item));
+    return contractItems.stream()
+        .noneMatch(
+            item -> collidesWithSignedContract(item, contract.getStartsOn(), contract.getEndsOn()));
   }
 
-  boolean inForce(ContractModel contract) {
+  boolean inForce(ContractModel contract, LocalDate today) {
     if (contract.getStatus() != ContractStatus.ACTIVE) {
       return false;
     }
-    LocalDate today = LocalDate.now(TripService.SERVICE_ZONE);
     return !contract.getStartsOn().isAfter(today) && !contract.getEndsOn().isBefore(today);
+  }
+
+  LocalDate today() {
+    return LocalDate.now(clock.withZone(TripService.SERVICE_ZONE));
   }
 
   <T> T writeKeepingOneActiveContract(Supplier<T> write) {
@@ -375,18 +418,12 @@ public class ContractService {
     }
   }
 
-  void ensureNoSlotConflict(ContractItemModel item) {
-    if (collidesWithSignedContract(item)) {
-      throw ApiProblemException.conflict("contract.item.slot_conflict");
-    }
-  }
-
-  boolean collidesWithSignedContract(ContractItemModel item) {
+  boolean collidesWithSignedContract(ContractItemModel item, LocalDate from, LocalDate to) {
     Long ownScheduleId = item.getSchedule().getId();
     List<ScheduleSlotModel> taken =
         items
             .findSlotsByDependentIdAndContractStatusIn(
-                item.getDependentId(), ContractStatus.SIGNED_AND_NOT_ENDED)
+                item.getDependentId(), ContractStatus.SIGNED_AND_NOT_ENDED, from, to)
             .stream()
             .filter(slot -> !Objects.equals(slot.getSchedule().getId(), ownScheduleId))
             .toList();
@@ -468,10 +505,6 @@ public class ContractService {
 
   Map<Long, AddressResponseDTO> findSchoolAddresses(Collection<ContractItemModel> contractItems) {
     return schoolService.findAddressesBySchoolIds(idsOf(contractItems, item -> item.getSchoolId()));
-  }
-
-  LocalDate today() {
-    return LocalDate.now(TripService.SERVICE_ZONE);
   }
 
   Map<Long, ContractDocumentModel> findDocuments(List<ContractModel> contractList) {
