@@ -17,7 +17,7 @@ This covers at least:
 - `POST /api/driver-ratings` and the driver's rating status for the caller (`DriverRatingController`);
 - every dependent route (`DependentController` and `DependentService`), including the admin check.
 
-A token without `uid` MUST be answered with HTTP 401 `auth.unauthenticated`. A `uid` that matches no active user MUST be answered with HTTP 404 `user.account.not_found`, as the e-mail lookup did.
+A token without `uid` MUST be rejected without changing state: with HTTP 401 `auth.unauthenticated` when the controller reads the caller directly, or with HTTP 403 when an ownership `@PreAuthorize` check denies access before the controller runs (cancel invite, pause, resume and revoke assistant). A `uid` that matches no active user MUST be answered with HTTP 404 `user.account.not_found`, as the e-mail lookup did.
 
 `SecurityHelper` MUST NOT offer a way to read the caller from `sub`.
 
@@ -53,8 +53,13 @@ A token without `uid` MUST be answered with HTTP 401 `auth.unauthenticated`. A `
 
 #### Scenario: A token without uid is rejected
 
-- **WHEN** any of the routes above is called with a token that has a `sub` but no `uid`
+- **WHEN** a route that reads the caller directly is called with a token that has a `sub` but no `uid`
 - **THEN** the response is HTTP 401 with `code = auth.unauthenticated` and nothing changes
+
+#### Scenario: A token without uid is denied by ownership-guarded assistant routes
+
+- **WHEN** cancel invite, pause, resume or revoke assistant is called with a token that has a `sub` and the permission but no `uid`
+- **THEN** the response is HTTP 403 and nothing changes
 
 #### Scenario: A uid of a removed account is not found
 

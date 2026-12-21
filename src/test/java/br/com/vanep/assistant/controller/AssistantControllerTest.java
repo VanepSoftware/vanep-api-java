@@ -578,14 +578,28 @@ class AssistantControllerTest {
   }
 
   @Test
-  void driverAssistantRoutesWithoutUidReturn401() throws Exception {
+  void driverAssistantRoutesWithoutUidAreRejected() throws Exception {
+    AssistantModel pending = createAssistant("nouid-invite@vanep.com", "27282930315");
+    pending.setStatus(AssistantStatus.PENDING);
+    assistants.save(pending);
+    AssistantInviteModel invite =
+        saveInvite(driver, pending, Instant.now().plus(72, ChronoUnit.HOURS));
+    AssistantModel active =
+        createLinkedAssistant("nouid-active@vanep.com", "28293031326", AssistantStatus.ACTIVE);
+    AssistantModel inactive =
+        createLinkedAssistant("nouid-inactive@vanep.com", "29303132337", AssistantStatus.INACTIVE);
+
     JwtRequestPostProcessor noUid =
         jwt()
             .jwt(t -> t.subject(driverEmail))
             .authorities(
                 new SimpleGrantedAuthority("ROLE_DRIVER"),
                 new SimpleGrantedAuthority("create_assistant_invite"),
-                new SimpleGrantedAuthority("list_assistants"));
+                new SimpleGrantedAuthority("cancel_assistant_invite"),
+                new SimpleGrantedAuthority("list_assistants"),
+                new SimpleGrantedAuthority("pause_assistant"),
+                new SimpleGrantedAuthority("resume_assistant"),
+                new SimpleGrantedAuthority("revoke_assistant"));
 
     mockMvc
         .perform(get("/api/assistants").with(noUid))
@@ -599,6 +613,26 @@ class AssistantControllerTest {
                 .content("{\"email\":\"missing@vanep.com\"}"))
         .andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.code").value("auth.unauthenticated"));
+
+    mockMvc
+        .perform(delete("/api/assistants/invites/" + invite.getToken()).with(noUid))
+        .andExpect(status().isForbidden());
+    mockMvc
+        .perform(post("/api/assistants/" + active.getToken() + "/pause").with(noUid))
+        .andExpect(status().isForbidden());
+    mockMvc
+        .perform(post("/api/assistants/" + inactive.getToken() + "/resume").with(noUid))
+        .andExpect(status().isForbidden());
+    mockMvc
+        .perform(post("/api/assistants/" + active.getToken() + "/revoke").with(noUid))
+        .andExpect(status().isForbidden());
+
+    assertThat(invites.findById(invite.getId()).orElseThrow().getStatus())
+        .isEqualTo(AssistantInviteStatus.PENDING);
+    assertThat(assistants.findById(active.getId()).orElseThrow().getStatus())
+        .isEqualTo(AssistantStatus.ACTIVE);
+    assertThat(assistants.findById(inactive.getId()).orElseThrow().getStatus())
+        .isEqualTo(AssistantStatus.INACTIVE);
   }
 
   private JwtRequestPostProcessor assistantJwt(UserModel assistantUser) {
