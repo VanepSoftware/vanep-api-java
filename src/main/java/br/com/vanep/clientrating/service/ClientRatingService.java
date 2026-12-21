@@ -15,7 +15,7 @@ import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.user.model.UserModel;
-import br.com.vanep.user.repository.UserRepository;
+import br.com.vanep.user.service.UserService;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import org.springframework.data.domain.Page;
@@ -30,7 +30,7 @@ public class ClientRatingService {
   private final DriverRepository driverRepository;
   private final ClientRepository clientRepository;
   private final ClientDriverRepository linkRepository;
-  private final UserRepository userRepository;
+  private final UserService userService;
   private final ClientRatingMapper mapper;
   private final LinkRatingEligibilityPolicy linkEligibility;
   private final ContractRepository contracts;
@@ -40,7 +40,7 @@ public class ClientRatingService {
       DriverRepository driverRepository,
       ClientRepository clientRepository,
       ClientDriverRepository linkRepository,
-      UserRepository userRepository,
+      UserService userService,
       ClientRatingMapper mapper,
       LinkRatingEligibilityPolicy linkEligibility,
       ContractRepository contracts) {
@@ -48,18 +48,15 @@ public class ClientRatingService {
     this.driverRepository = driverRepository;
     this.clientRepository = clientRepository;
     this.linkRepository = linkRepository;
-    this.userRepository = userRepository;
+    this.userService = userService;
     this.mapper = mapper;
     this.linkEligibility = linkEligibility;
     this.contracts = contracts;
   }
 
   @Transactional
-  public ClientRatingResponseDTO create(ClientRatingCreateRequestDTO request, String callerEmail) {
-    UserModel caller =
-        userRepository
-            .findByEmail(callerEmail)
-            .orElseThrow(() -> ApiProblemException.notFound("user.account.not_found"));
+  public ClientRatingResponseDTO create(ClientRatingCreateRequestDTO request, String callerUid) {
+    UserModel caller = userService.requireByToken(callerUid);
 
     DriverModel driver =
         driverRepository
