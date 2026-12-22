@@ -1,12 +1,13 @@
 name: CD
 
-# Roda no push da main, que só recebe merge de PR (ruleset) com a branch atualizada:
-# o código já passou pela CI no PR, então não há CI repetida aqui. Commits que não
+# Roda no push da staging: merge de PR nela publica no servidor de staging. O código
+# já passou pela CI no PR, então não há CI repetida aqui. A main é a futura produção,
+# que ainda não existe: push na main não deploya. Commits que não
 # mudam a imagem (docs, testes, configs do GitHub) não deployam; mudanças neste
 # arquivo deployam, para o próprio CD ser exercitado.
 on:
   push:
-    branches: [main]
+    branches: [staging]
     paths:
       - "**"
       - "!**/*.md"
@@ -21,7 +22,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: deploy-production
+  group: deploy-staging
   cancel-in-progress: false
 
 env:
@@ -29,9 +30,8 @@ env:
 
 jobs:
   build:
-    # Só a main deste repositório deploya (push direto é bloqueado; o dispatch tem
-    # que partir da main).
-    if: github.ref == 'refs/heads/main'
+    # Só a staging deploya (o dispatch também tem que partir dela).
+    if: github.ref == 'refs/heads/staging'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -46,7 +46,7 @@ jobs:
           ref: ${{ env.DEPLOY_SHA }}
 
       # A CI pula o Maven em PR do Dependabot que só mexe em dependências. Esse é o
-      # único caso em que o código da main não foi testado: aqui ele é testado antes
+      # único caso em que o código da staging não foi testado: aqui ele é testado antes
       # da imagem, no mesmo job (um job à parte custaria minutos arredondados a mais).
       - name: Merge de bump do Dependabot? (precisa testar antes)
         id: deps
@@ -138,9 +138,9 @@ jobs:
             cd /home/vanep/vanep-projects/vanep-api-java
 
             # Só para atualizar o docker-compose.yml ao commit deployado (o .env é ignorado pelo git).
-            # Defesa extra: recusa qualquer commit que não esteja na main do GitHub.
-            git fetch origin main
-            git merge-base --is-ancestor "$DEPLOY_SHA" origin/main || { echo "Commit $DEPLOY_SHA não está na main — deploy abortado"; exit 1; }
+            # Defesa extra: recusa qualquer commit que não esteja na staging do GitHub.
+            git fetch origin staging
+            git merge-base --is-ancestor "$DEPLOY_SHA" origin/staging || { echo "Commit $DEPLOY_SHA não está na staging — deploy abortado"; exit 1; }
             git reset --hard "$DEPLOY_SHA"
 
             # A imagem vem pronta do GHCR; o token do job expira ao fim do workflow.
@@ -235,7 +235,7 @@ jobs:
       - name: "Notifica #alertas-deploys"
         env:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_DEPLOYS }}
-          AMBIENTE: produção (API)
+          AMBIENTE: staging (API)
           RESULTADO: ${{ contains(needs.*.result, 'failure') && 'failure' || (contains(needs.*.result, 'cancelled') && 'cancelled' || 'success') }}
           VERSAO: ${{ env.DEPLOY_SHA }}
           REPO: ${{ github.repository }}

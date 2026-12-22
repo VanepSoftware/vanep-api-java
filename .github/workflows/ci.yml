@@ -1,8 +1,7 @@
 name: CI
 
-# Roda só em PR. A main exige branch atualizada antes do merge (strict), então o
-# commit que chega na main tem exatamente o código que esta CI já testou: repetir
-# tudo no push seria pagar duas vezes. O push da main dispara só o CD (cd.yml),
+# Roda só em PR (para a staging ou para a main): repetir tudo no push seria pagar
+# duas vezes. O push da staging dispara só o CD (cd.yml); o da main não dispara nada,
 # que também cobre a exceção do Dependabot (bump de dependência sem teste no PR).
 on:
   pull_request:
