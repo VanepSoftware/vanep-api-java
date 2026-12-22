@@ -1,7 +1,9 @@
 package br.com.vanep.shared.service;
 
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.verify;
 
+import br.com.vanep.assistant.service.AssistantInviteService;
 import br.com.vanep.contract.service.ContractTermService;
 import br.com.vanep.proposal.service.ProposalService;
 import br.com.vanep.servicerequest.service.ServiceRequestService;
@@ -25,12 +27,18 @@ class ExpirySweepServiceTest {
   @Mock private ProposalService proposals;
   @Mock private ServiceRequestService requests;
   @Mock private ContractTermService contractTerms;
+  @Mock private AssistantInviteService assistantInvites;
 
   @Test
   void expiresProposalsThenRequestsThenEndsAndActivatesContractsInSaoPauloDate() {
     ExpirySweepService sweep =
         new ExpirySweepService(
-            Clock.fixed(NOW, ZoneOffset.UTC), proposals, requests, contractTerms, 200);
+            Clock.fixed(NOW, ZoneOffset.UTC),
+            proposals,
+            requests,
+            contractTerms,
+            assistantInvites,
+            200);
 
     sweep.expireOverdue();
 
@@ -39,5 +47,6 @@ class ExpirySweepServiceTest {
     order.verify(requests).expireOverdue(NOW, 200);
     order.verify(contractTerms).endDue(SAO_PAULO_TODAY, 200);
     order.verify(contractTerms).activateDue(SAO_PAULO_TODAY, 200);
+    verify(assistantInvites).expireOverdue(NOW, 200);
   }
 }

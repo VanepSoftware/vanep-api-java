@@ -3,6 +3,7 @@ package br.com.vanep.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import br.com.vanep.assistant.service.AssistantInviteService;
 import br.com.vanep.contract.service.ContractTermService;
 import br.com.vanep.contractsignature.service.SignatureSweepScheduler;
 import br.com.vanep.contractsignature.service.SignatureSweepService;
@@ -36,6 +37,7 @@ class SchedulingConfigTest {
           .withBean(ProposalService.class, () -> mock(ProposalService.class))
           .withBean(ServiceRequestService.class, () -> mock(ServiceRequestService.class))
           .withBean(ContractTermService.class, () -> mock(ContractTermService.class))
+          .withBean(AssistantInviteService.class, () -> mock(AssistantInviteService.class))
           .withBean(SignatureSweepService.class, () -> mock(SignatureSweepService.class))
           .withPropertyValues(
               "vanep.expiry-sweep.interval=PT1M",

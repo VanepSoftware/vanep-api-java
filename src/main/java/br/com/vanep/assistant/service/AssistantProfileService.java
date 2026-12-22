@@ -11,6 +11,7 @@ import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.service.UserService;
+import java.time.Clock;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,16 +23,19 @@ public class AssistantProfileService {
   private final AssistantInviteRepository inviteRepository;
   private final UserService userService;
   private final AssistantMapper mapper;
+  private final Clock clock;
 
   public AssistantProfileService(
       AssistantRepository assistantRepository,
       AssistantInviteRepository inviteRepository,
       UserService userService,
-      AssistantMapper mapper) {
+      AssistantMapper mapper,
+      Clock clock) {
     this.assistantRepository = assistantRepository;
     this.inviteRepository = inviteRepository;
     this.userService = userService;
     this.mapper = mapper;
+    this.clock = clock;
   }
 
   @Transactional(readOnly = true)
@@ -63,6 +67,7 @@ public class AssistantProfileService {
     }
     return inviteRepository
         .findByAssistantIdAndStatus(assistant.getId(), AssistantInviteStatus.PENDING)
+        .filter(invite -> !invite.isOverdue(clock.instant()))
         .map(mapper::toPendingInvite)
         .orElse(null);
   }
