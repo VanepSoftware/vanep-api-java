@@ -7,7 +7,7 @@
 	<parent>
 		<groupId>org.springframework.boot</groupId>
 		<artifactId>spring-boot-starter-parent</artifactId>
-		<version>4.1.3</version>
+		<version>4.2.1</version>
 		<relativePath />
 	</parent>
 
@@ -23,10 +23,10 @@
 		<spotless.version>3.12.0</spotless.version>
 		<google-java-format.version>1.36.1</google-java-format.version>
 		<bouncycastle.version>1.87</bouncycastle.version>
-		<errorprone.version>2.53.0</errorprone.version>
+		<errorprone.version>2.54.0</errorprone.version>
 		<nullaway.version>0.14.4</nullaway.version>
 		<firebase-admin.version>9.12.0</firebase-admin.version>
-		<openhtmltopdf.version>1.2.6</openhtmltopdf.version>
+		<openhtmltopdf.version>1.2.9</openhtmltopdf.version>
 	</properties>
 
 	<dependencies>
@@ -90,7 +90,7 @@
 		<dependency>
 			<groupId>org.springdoc</groupId>
 			<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
-			<version>3.2.0</version>
+			<version>3.3.0</version>
 		</dependency>
 		<dependency>
 			<groupId>org.openapitools</groupId>
