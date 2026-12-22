@@ -18,6 +18,7 @@ class ProductionSecretsValidatorTest {
                         "strong-remember-key",
                         "strong-pepper",
                         "PEM-DATA",
+                        "PUBLIC-PEM-DATA",
                         "web-client-secret",
                         STRONG_CHAT_KEY)
                     .afterPropertiesSet())
@@ -32,6 +33,7 @@ class ProductionSecretsValidatorTest {
                         "vanep-remember-me-change-me",
                         "strong-pepper",
                         "PEM",
+                        "PUBLIC-PEM",
                         "web-client-secret",
                         STRONG_CHAT_KEY)
                     .afterPropertiesSet())
@@ -46,6 +48,7 @@ class ProductionSecretsValidatorTest {
                         "k",
                         "dev-pepper-please-change",
                         "PEM",
+                        "PUBLIC-PEM",
                         "web-client-secret",
                         STRONG_CHAT_KEY)
                     .afterPropertiesSet())
@@ -56,16 +59,28 @@ class ProductionSecretsValidatorTest {
   void rejectsBlankJwk() {
     assertThatThrownBy(
             () ->
-                new ProductionSecretsValidator("k", "p", "  ", "web-client-secret", STRONG_CHAT_KEY)
+                new ProductionSecretsValidator(
+                        "k", "p", "  ", "PUBLIC-PEM", "web-client-secret", STRONG_CHAT_KEY)
                     .afterPropertiesSet())
         .isInstanceOf(IllegalStateException.class);
+  }
+
+  @Test
+  void rejectsBlankJwkPublicKey() {
+    assertThatThrownBy(
+            () ->
+                new ProductionSecretsValidator(
+                        "k", "p", "PEM", "  ", "web-client-secret", STRONG_CHAT_KEY)
+                    .afterPropertiesSet())
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("vanep.oauth.jwk.public-key");
   }
 
   @Test
   void rejectsBlankWebClientSecret() {
     assertThatThrownBy(
             () ->
-                new ProductionSecretsValidator("k", "p", "PEM", "  ", STRONG_CHAT_KEY)
+                new ProductionSecretsValidator("k", "p", "PEM", "PUBLIC-PEM", "  ", STRONG_CHAT_KEY)
                     .afterPropertiesSet())
         .isInstanceOf(IllegalStateException.class);
   }
@@ -74,7 +89,8 @@ class ProductionSecretsValidatorTest {
   void rejectsBlankChatEncryptionKey() {
     assertThatThrownBy(
             () ->
-                new ProductionSecretsValidator("k", "p", "PEM", "web-client-secret", " ")
+                new ProductionSecretsValidator(
+                        "k", "p", "PEM", "PUBLIC-PEM", "web-client-secret", " ")
                     .afterPropertiesSet())
         .isInstanceOf(IllegalStateException.class);
   }
@@ -83,7 +99,8 @@ class ProductionSecretsValidatorTest {
   void rejectsDevelopmentChatEncryptionKey() {
     assertThatThrownBy(
             () ->
-                new ProductionSecretsValidator("k", "p", "PEM", "web-client-secret", "0".repeat(64))
+                new ProductionSecretsValidator(
+                        "k", "p", "PEM", "PUBLIC-PEM", "web-client-secret", "0".repeat(64))
                     .afterPropertiesSet())
         .isInstanceOf(IllegalStateException.class);
   }

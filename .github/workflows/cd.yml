@@ -1,5 +1,6 @@
 name: CD
 
+# Publica em STAGING (https://api-staging.vanep.com.br); produção ainda não tem servidor.
 # Roda no push da main, que só recebe merge de PR (ruleset) com a branch atualizada:
 # o código já passou pela CI no PR, então não há CI repetida aqui. Commits que não
 # mudam a imagem (docs, testes, configs do GitHub) não deployam; mudanças neste
@@ -21,7 +22,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: deploy-production
+  group: deploy-staging
   cancel-in-progress: false
 
 env:
@@ -235,7 +236,7 @@ jobs:
       - name: "Notifica #alertas-deploys"
         env:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_DEPLOYS }}
-          AMBIENTE: produção (API)
+          AMBIENTE: staging (API)
           RESULTADO: ${{ contains(needs.*.result, 'failure') && 'failure' || (contains(needs.*.result, 'cancelled') && 'cancelled' || 'success') }}
           VERSAO: ${{ env.DEPLOY_SHA }}
           REPO: ${{ github.repository }}
