@@ -12,8 +12,8 @@
     </p>
     <p>
       Este convite expira em
-      <span th:text="${expiryHours}">72</span> horas. Abra o aplicativo Vanep para aceitar ou
-      recusar.
+      <span th:text="${expiryHours}">72</span> horas. Toque no botão abaixo para abrir o aplicativo
+      Vanep e aceitar ou recusar.
     </p>
     <th:block th:replace="~{email/fragments/app-link :: button(${deeplink})}"></th:block>
     <p style="color: #666; font-size: 12px">
