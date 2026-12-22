@@ -210,7 +210,12 @@ public class EmailVerificationService {
 
   @Transactional
   public void resend(String email) {
-    users.findByEmail(email).filter(user -> !user.isVerified()).ifPresent(this::startVerification);
+    // This route is public, so a pending e-mail change is throttled here like any other send.
+    users
+        .findByEmail(email)
+        .filter(user -> !user.isVerified())
+        .filter(user -> issueRetryAfter(user).isEmpty())
+        .ifPresent(this::startVerification);
   }
 
   private static boolean hasPendingEmail(UserModel user) {

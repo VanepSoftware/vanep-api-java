@@ -72,7 +72,11 @@ public class OAuthAccountService {
     if (emailVerified && email != null && !email.isBlank()) {
       Optional<UserModel> byEmail = users.findByEmail(email);
       if (byEmail.isPresent()) {
-        OAuthAccountModel linked = link(byEmail.get(), provider, providerUid, email);
+        UserModel user = byEmail.get();
+        if (!user.isVerified()) {
+          claimUnverifiedAccount(user);
+        }
+        OAuthAccountModel linked = link(user, provider, providerUid, email);
         return OAuthResolution.registered(linked.getUser());
       }
     }
@@ -115,6 +119,12 @@ public class OAuthAccountService {
       case ASSISTANT -> RoleName.ASSISTANT;
       case ADMIN -> RoleName.ADMIN;
     };
+  }
+
+  // Whoever signed up never proved the e-mail, so the password may belong to someone else.
+  private static void claimUnverifiedAccount(UserModel user) {
+    user.setPassword(null);
+    user.setVerified(true);
   }
 
   private OAuthAccountModel link(
