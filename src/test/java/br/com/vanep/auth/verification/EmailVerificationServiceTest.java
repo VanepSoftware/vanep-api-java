@@ -137,6 +137,21 @@ class EmailVerificationServiceTest {
   }
 
   @Test
+  void resendInsideTheCooldownAlsoSkipsAPendingEmailChange() {
+    UserModel user = unverifiedUser();
+    user.setPendingEmail("new@vanep.com");
+    when(users.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+    EmailVerificationTokenModel previous = new EmailVerificationTokenModel();
+    previous.setCreatedAt(Instant.now().minus(Duration.ofSeconds(5)));
+    when(tokens.findFirstByUserIdOrderByCreatedAtDesc(USER_ID)).thenReturn(Optional.of(previous));
+
+    service.resend(EMAIL);
+
+    verify(mail, never()).send(anyString(), anyString(), anyString(), anyMap());
+    verify(tokens, never()).save(any());
+  }
+
+  @Test
   void resendBeyondTheDailyCapSendsNothing() {
     UserModel user = unverifiedUser();
     when(users.findByEmail(EMAIL)).thenReturn(Optional.of(user));

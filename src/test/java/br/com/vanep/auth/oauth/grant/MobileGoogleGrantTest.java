@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import br.com.vanep.auth.oauth.GoogleIdTokenValidator;
 import br.com.vanep.auth.oauth.GoogleIdentity;
+import br.com.vanep.auth.security.UserPasswordService;
 import br.com.vanep.auth.security.VanepUserDetails;
 import br.com.vanep.auth.signup.SignupTicketRepository;
 import br.com.vanep.user.enums.AuthProvider;
@@ -65,6 +66,7 @@ class MobileGoogleGrantTest {
   @Autowired private SignupTicketRepository signupTickets;
   @Autowired private OAuth2AuthorizationService authorizations;
   @Autowired private JwtDecoder jwtDecoder;
+  @Autowired private UserPasswordService userPasswords;
   @MockitoBean private GoogleIdTokenValidator idTokenValidator;
 
   private final ObjectMapper objectMapper = new ObjectMapper();
@@ -144,6 +146,40 @@ class MobileGoogleGrantTest {
   }
 
   @Test
+  void thePasswordOfAnUnverifiedAccountStopsWorkingOnceItsEmailOwnerSignsInWithGoogle()
+      throws Exception {
+    UserModel squatted = persistUser(EMAIL);
+    squatted.setVerified(false);
+    userPasswords.assignEncodedPassword(squatted, "squatter-secret");
+    users.saveAndFlush(squatted);
+    googleReturns(new GoogleIdentity(SUBJECT, EMAIL, "Person"));
+
+    grant(MOBILE_CLIENT_ID, status().isOk());
+
+    UserModel linked = users.findByToken(squatted.getToken()).orElseThrow();
+    assertThat(linked.isVerified()).isTrue();
+    assertThat(linked.getPassword()).isNull();
+    mockMvc
+        .perform(post("/oauth2/token").params(passwordForm(EMAIL, "squatter-secret")))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error").value("invalid_grant"));
+  }
+
+  @Test
+  void thePasswordOfAVerifiedAccountKeepsWorkingAfterItIsLinkedToGoogle() throws Exception {
+    UserModel user = persistUser(EMAIL);
+    userPasswords.assignEncodedPassword(user, "own-secret");
+    users.saveAndFlush(user);
+    googleReturns(new GoogleIdentity(SUBJECT, EMAIL, "Person"));
+
+    grant(MOBILE_CLIENT_ID, status().isOk());
+
+    mockMvc
+        .perform(post("/oauth2/token").params(passwordForm(EMAIL, "own-secret")))
+        .andExpect(status().isOk());
+  }
+
+  @Test
   void aDeactivatedAccountIsRejected() throws Exception {
     UserModel user = persistUser(EMAIL);
     linkGoogle(user);
@@ -203,6 +239,15 @@ class MobileGoogleGrantTest {
     parameters.add("grant_type", GRANT_TYPE);
     parameters.add("id_token", ID_TOKEN);
     parameters.add("client_id", clientId);
+    return parameters;
+  }
+
+  private static MultiValueMap<String, String> passwordForm(String username, String password) {
+    MultiValueMap<String, String> parameters = new LinkedMultiValueMap<>();
+    parameters.add("grant_type", "urn:vanep:params:oauth:grant-type:password");
+    parameters.add("username", username);
+    parameters.add("password", password);
+    parameters.add("client_id", MOBILE_CLIENT_ID);
     return parameters;
   }
 
