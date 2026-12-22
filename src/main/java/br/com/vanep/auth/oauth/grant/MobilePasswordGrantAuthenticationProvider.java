@@ -100,7 +100,11 @@ public final class MobilePasswordGrantAuthenticationProvider implements Authenti
     loginActivity.recordSuccessfulLogin(request.getUsername());
 
     return tokenIssuer.issue(
-        clientPrincipal, userPrincipal, MobileAuthorizationGrantTypes.PASSWORD, request);
+        clientPrincipal,
+        registeredClient,
+        userPrincipal,
+        MobileAuthorizationGrantTypes.PASSWORD,
+        request);
   }
 
   private Authentication authenticateCredentials(MobilePasswordGrantAuthenticationToken request) {

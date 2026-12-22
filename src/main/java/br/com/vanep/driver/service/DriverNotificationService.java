@@ -5,6 +5,7 @@ import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.enums.DriverRejectionReason;
 import br.com.vanep.driver.event.DriverReviewEvent;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.shared.deeplink.Deeplinks;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -26,12 +27,17 @@ public class DriverNotificationService {
   private final DriverRepository drivers;
   private final MailService mailService;
   private final MessageSource messages;
+  private final Deeplinks deeplinks;
 
   public DriverNotificationService(
-      DriverRepository drivers, MailService mailService, MessageSource messages) {
+      DriverRepository drivers,
+      MailService mailService,
+      MessageSource messages,
+      Deeplinks deeplinks) {
     this.drivers = drivers;
     this.mailService = mailService;
     this.messages = messages;
+    this.deeplinks = deeplinks;
   }
 
   @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
@@ -66,7 +72,7 @@ public class DriverNotificationService {
         driver.getUser().getEmail(),
         message("driver.approval.email.subject"),
         "email/driver-approved",
-        Map.of("name", name));
+        Map.of("name", name, Deeplinks.DATA_KEY, deeplinks.driverStatus()));
   }
 
   public void notifyRejection(DriverModel driver) {
@@ -83,6 +89,7 @@ public class DriverNotificationService {
       variables.put("reason", message("driver.rejection_reason." + code.name()));
       variables.put("details", written);
     }
+    variables.put(Deeplinks.DATA_KEY, deeplinks.driverStatus());
 
     mailService.send(
         driver.getUser().getEmail(),

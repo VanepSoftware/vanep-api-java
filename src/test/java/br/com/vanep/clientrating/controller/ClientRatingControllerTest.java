@@ -319,6 +319,51 @@ class ClientRatingControllerTest {
     assertThat(clientRatings.count()).isEqualTo(2);
   }
 
+  @Test
+  void aDriverWhoseEmailChangedStillRatesAClientEvenWhenSubBelongsToAnotherAccount()
+      throws Exception {
+    String linkedClientToken =
+        linkTheDriverToANewClient(RelationshipStatus.ACTIVE, ContractStatus.ACTIVE);
+    JwtRequestPostProcessor staleDriver =
+        jwt()
+            .jwt(
+                t ->
+                    t.claim("uid", driverUserUid)
+                        .subject("client@vanep.com")
+                        .claim("roles", List.of("ROLE_DRIVER")))
+            .authorities(
+                new SimpleGrantedAuthority("ROLE_DRIVER"),
+                new SimpleGrantedAuthority("create_client_rating"));
+
+    mockMvc
+        .perform(
+            post("/api/client-ratings")
+                .with(staleDriver)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(ratingBody(linkedClientToken)))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.driverToken").value(driverToken));
+  }
+
+  @Test
+  void createWithoutUidReturns401() throws Exception {
+    JwtRequestPostProcessor noUid =
+        jwt()
+            .jwt(t -> t.subject(driverUserEmail).claim("roles", List.of("ROLE_DRIVER")))
+            .authorities(
+                new SimpleGrantedAuthority("ROLE_DRIVER"),
+                new SimpleGrantedAuthority("create_client_rating"));
+
+    mockMvc
+        .perform(
+            post("/api/client-ratings")
+                .with(noUid)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(ratingBody(clientToken)))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("auth.unauthenticated"));
+  }
+
   private String linkTheDriverToANewClient(
       RelationshipStatus status, ContractStatus... contractStatuses) {
     UserModel clientUser = new UserModel();

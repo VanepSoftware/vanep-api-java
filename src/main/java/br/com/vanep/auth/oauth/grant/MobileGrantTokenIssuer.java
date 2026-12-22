@@ -42,11 +42,11 @@ public final class MobileGrantTokenIssuer {
 
   public OAuth2AccessTokenAuthenticationToken issue(
       OAuth2ClientAuthenticationToken clientPrincipal,
+      RegisteredClient registeredClient,
       Authentication userPrincipal,
       AuthorizationGrantType grantType,
       Authentication authorizationGrant) {
 
-    RegisteredClient registeredClient = clientPrincipal.getRegisteredClient();
     Set<String> authorizedScopes = apiScopesOf(registeredClient);
 
     DefaultOAuth2TokenContext.Builder contextBuilder =

@@ -4,17 +4,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import br.com.vanep.contract.enums.ContractStatus;
+import br.com.vanep.contract.repository.ContractRepository;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.unlinkedpassenger.repository.UnlinkedPassengerRepository;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
-import br.com.vanep.user.repository.UserRepository;
+import br.com.vanep.user.service.UserService;
 import br.com.vanep.vehicle.dto.VehicleRequestDTO;
 import br.com.vanep.vehicle.mapper.VehicleMapper;
 import br.com.vanep.vehicle.model.VehicleModel;
@@ -23,6 +26,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -33,8 +37,9 @@ class VehicleServiceTest {
 
   @Mock private VehicleRepository vehicleRepository;
   @Mock private UnlinkedPassengerRepository unlinkedPassengers;
+  @Mock private ContractRepository contracts;
   @Mock private DriverRepository driverRepository;
-  @Mock private UserRepository userRepository;
+  @Mock private UserService userService;
   @Mock private VehicleMapper mapper;
 
   @InjectMocks private VehicleService service;
@@ -62,11 +67,11 @@ class VehicleServiceTest {
 
   @Test
   void createThrowsConflictWhenPlateExists() {
-    when(userRepository.findByEmail("driver@vanep.com")).thenReturn(Optional.of(user));
+    when(userService.requireByToken("user-token-123")).thenReturn(user);
     when(driverRepository.findByUserId(1L)).thenReturn(Optional.of(driver));
     when(vehicleRepository.existsByPlate("ABC1D23")).thenReturn(true);
 
-    assertThatThrownBy(() -> service.create(request, "driver@vanep.com"))
+    assertThatThrownBy(() -> service.create(request, "user-token-123"))
         .isInstanceOfSatisfying(
             ApiProblemException.class,
             problem -> {
@@ -79,13 +84,13 @@ class VehicleServiceTest {
 
   @Test
   void aPlateWithAHyphenIsStoredWithoutIt() {
-    when(userRepository.findByEmail("driver@vanep.com")).thenReturn(Optional.of(user));
+    when(userService.requireByToken("user-token-123")).thenReturn(user);
     when(driverRepository.findByUserId(1L)).thenReturn(Optional.of(driver));
     when(vehicleRepository.save(any(VehicleModel.class))).thenAnswer(inv -> inv.getArgument(0));
     VehicleRequestDTO hyphenated =
         new VehicleRequestDTO("driver-token-123", "ABC-1D23", "Ford", "Transit", 2022, "White", 15);
 
-    service.create(hyphenated, "driver@vanep.com");
+    service.create(hyphenated, "user-token-123");
 
     verify(vehicleRepository).existsByPlate("ABC1D23");
     verify(vehicleRepository).save(argThat(vehicle -> "ABC1D23".equals(vehicle.getPlate())));
@@ -93,13 +98,13 @@ class VehicleServiceTest {
 
   @Test
   void theSamePlateWithoutTheHyphenIsADuplicate() {
-    when(userRepository.findByEmail("driver@vanep.com")).thenReturn(Optional.of(user));
+    when(userService.requireByToken("user-token-123")).thenReturn(user);
     when(driverRepository.findByUserId(1L)).thenReturn(Optional.of(driver));
     when(vehicleRepository.existsByPlate("ABC1D23")).thenReturn(true);
     VehicleRequestDTO hyphenated =
         new VehicleRequestDTO("driver-token-123", "ABC-1D23", "Ford", "Transit", 2022, "White", 15);
 
-    assertThatThrownBy(() -> service.create(hyphenated, "driver@vanep.com"))
+    assertThatThrownBy(() -> service.create(hyphenated, "user-token-123"))
         .isInstanceOf(ApiProblemException.class);
   }
 
@@ -111,7 +116,7 @@ class VehicleServiceTest {
 
   @Test
   void createSavesVehicleSuccessfully() {
-    when(userRepository.findByEmail("driver@vanep.com")).thenReturn(Optional.of(user));
+    when(userService.requireByToken("user-token-123")).thenReturn(user);
     when(driverRepository.findByUserId(1L)).thenReturn(Optional.of(driver));
     when(vehicleRepository.existsByPlate("ABC1D23")).thenReturn(false);
 
@@ -121,7 +126,7 @@ class VehicleServiceTest {
 
     when(vehicleRepository.save(any(VehicleModel.class))).thenReturn(savedVehicle);
 
-    service.create(request, "driver@vanep.com");
+    service.create(request, "user-token-123");
 
     verify(vehicleRepository).save(any(VehicleModel.class));
   }
@@ -162,17 +167,72 @@ class VehicleServiceTest {
   }
 
   @Test
-  void deleteReleasesStudentsStillPointingAtTheVan() {
+  void aVanNobodyRidesIsDeleted() {
+    VehicleModel vehicle = vanToDelete();
+
+    service.delete("veh-123");
+
+    verify(vehicleRepository).delete(vehicle);
+  }
+
+  @Test
+  void theVanIsLockedBeforeCheckingWhoRidesIt() {
+    vanToDelete();
+
+    service.delete("veh-123");
+
+    InOrder order = inOrder(vehicleRepository, unlinkedPassengers, contracts);
+    order.verify(vehicleRepository).lockById(30L);
+    order.verify(unlinkedPassengers).existsByVehicleId(30L);
+    order.verify(contracts).existsByVehicleIdAndStatusIn(30L, ContractStatus.IN_PROGRESS);
+  }
+
+  @Test
+  void aVanDeletedWhileWaitingForTheLockIsNotFound() {
+    vanToDelete();
+    when(vehicleRepository.lockById(30L)).thenReturn(Optional.empty());
+
+    assertThatThrownBy(() -> service.delete("veh-123"))
+        .isInstanceOfSatisfying(
+            ApiProblemException.class,
+            problem -> assertThat(problem.getMessageKey()).isEqualTo("vehicle.not_found"));
+    verify(vehicleRepository, never()).delete(any(VehicleModel.class));
+  }
+
+  @Test
+  void aVanWithStudentsIsNotDeleted() {
+    vanToDelete();
+    when(unlinkedPassengers.existsByVehicleId(30L)).thenReturn(true);
+
+    assertThatThrownBy(() -> service.delete("veh-123"))
+        .isInstanceOfSatisfying(
+            ApiProblemException.class,
+            problem -> {
+              assertThat(problem.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+              assertThat(problem.getMessageKey()).isEqualTo("vehicle.in_use");
+            });
+    verify(vehicleRepository, never()).delete(any(VehicleModel.class));
+  }
+
+  @Test
+  void aVanWithAContractInProgressIsNotDeleted() {
+    vanToDelete();
+    when(contracts.existsByVehicleIdAndStatusIn(30L, ContractStatus.IN_PROGRESS)).thenReturn(true);
+
+    assertThatThrownBy(() -> service.delete("veh-123"))
+        .isInstanceOfSatisfying(
+            ApiProblemException.class,
+            problem -> assertThat(problem.getMessageKey()).isEqualTo("vehicle.in_use"));
+    verify(vehicleRepository, never()).delete(any(VehicleModel.class));
+  }
+
+  VehicleModel vanToDelete() {
     VehicleModel vehicle = new VehicleModel();
     vehicle.setId(30L);
     vehicle.setToken("veh-123");
     vehicle.setDriver(driver);
     when(vehicleRepository.findByToken("veh-123")).thenReturn(Optional.of(vehicle));
-
-    service.delete("veh-123");
-
-    verify(driverRepository).lockById(driver.getId());
-    verify(unlinkedPassengers).clearVehicleId(30L);
-    verify(vehicleRepository).delete(vehicle);
+    when(vehicleRepository.lockById(30L)).thenReturn(Optional.of(vehicle));
+    return vehicle;
   }
 }

@@ -256,7 +256,7 @@ class DriverControllerTest {
                       "available": true
                     }
                     """))
-        .andExpect(status().isUnprocessableEntity());
+        .andExpect(status().isUnprocessableContent());
     assertThat(drivers.findByToken(driverToken).orElseThrow().isAvailable()).isFalse();
   }
 
@@ -450,7 +450,7 @@ class DriverControllerTest {
                 .with(ownerJwt())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"available\":true}"))
-        .andExpect(status().isUnprocessableEntity());
+        .andExpect(status().isUnprocessableContent());
     assertThat(drivers.findByToken(driverToken).orElseThrow().isAvailable()).isFalse();
 
     mockMvc

@@ -19,6 +19,7 @@ import br.com.vanep.familyinvite.model.FamilyInviteModel;
 import br.com.vanep.familyinvite.repository.FamilyInviteRepository;
 import br.com.vanep.familymatch.model.FamilyMatchModel;
 import br.com.vanep.familymatch.service.FamilyMatchService;
+import br.com.vanep.shared.deeplink.Deeplinks;
 import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.unlinkedpassenger.model.UnlinkedPassengerModel;
 import br.com.vanep.unlinkedpassenger.repository.UnlinkedPassengerRepository;
@@ -30,7 +31,6 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,7 +49,7 @@ public class FamilyInviteService {
   private final ClientDriverService links;
   private final FamilyMatchService matchService;
   private final FamilyInviteCodeGenerator codeGenerator;
-  private final String inviteBaseUrl;
+  private final Deeplinks deeplinks;
 
   public FamilyInviteService(
       FamilyInviteRepository invites,
@@ -63,7 +63,7 @@ public class FamilyInviteService {
       ClientDriverService links,
       FamilyMatchService matchService,
       FamilyInviteCodeGenerator codeGenerator,
-      @Value("${vanep.app.invite-base-url}") String inviteBaseUrl) {
+      Deeplinks deeplinks) {
     this.invites = invites;
     this.passengers = passengers;
     this.passengerService = passengerService;
@@ -75,7 +75,7 @@ public class FamilyInviteService {
     this.links = links;
     this.matchService = matchService;
     this.codeGenerator = codeGenerator;
-    this.inviteBaseUrl = inviteBaseUrl;
+    this.deeplinks = deeplinks;
   }
 
   @Transactional
@@ -170,7 +170,7 @@ public class FamilyInviteService {
   }
 
   String inviteUrlOf(String code) {
-    return inviteBaseUrl.endsWith("/") ? inviteBaseUrl + code : inviteBaseUrl + "/" + code;
+    return deeplinks.familyInvite(code);
   }
 
   static @Nullable String firstNameOf(@Nullable String name) {

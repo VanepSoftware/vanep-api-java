@@ -41,8 +41,8 @@ Detalhes e regras completas: [docs/project-overview.md](docs/project-overview.md
 | Componente | Versão |
 | --- | --- |
 | Java | **25** |
-| Spring Boot | **4.0.6** |
-| Maven (wrapper) | **3.9.12** (`.mvn/wrapper/maven-wrapper.properties`) |
+| Spring Boot | **4.1.3** |
+| Maven (wrapper) | **3.9.16** (`.mvn/wrapper/maven-wrapper.properties`) |
 | Build | **`pom.xml`** |
 
 Outras dependências transitivas seguem o BOM do Spring Boot (`spring-boot-starter-parent`).
@@ -256,6 +256,7 @@ Ao concluir, o usuário é levado a `/login?registered`. E-mail e documento (CPF
 | **`VANEP_OAUTH_JWK_KEY_ID`** | `vanep-rsa-key` | Identificador da chave no JWKS. |
 | **`VANEP_OAUTH_ISSUER`** | *(vazio)* | URL pública da API usada como `iss` nos JWTs. Vazio em dev (sem validação). Ex: `https://api.vanep.com.br` |
 | **`VANEP_APP_BASE_URL`** | `http://localhost:8080` | URL base da API para links nos e-mails (verificação, reset). |
+| **`VANEP_DEEPLINK_BASE_URL`** | `http://localhost:3000` | Site dos deeplinks do app (`/deeplink/...`) usados no push, nas notificações, nos e-mails e nos convites. Staging e produção: `https://www.vanep.com.br` (com `www`). |
 | **`VANEP_OAUTH_CLIENT_ID`** | `vanep-frontend` | ID do cliente público (PKCE) dos frontends. |
 | **`VANEP_OAUTH_REDIRECT_URIS`** | | Callbacks permitidas (separadas por vírgula). |
 | **`VANEP_OAUTH_POST_LOGOUT_REDIRECT_URIS`** | | URIs de redirecionamento pós-logout (separadas por vírgula). |

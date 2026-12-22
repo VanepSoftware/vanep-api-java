@@ -1,5 +1,6 @@
 package br.com.vanep.contractdocument.dto;
 
+import br.com.vanep.contractdocument.enums.ContractDocumentFailureCode;
 import br.com.vanep.contractdocument.enums.ContractDocumentStatus;
 import br.com.vanep.contracttemplate.enums.ContractTemplateType;
 import java.time.Instant;
@@ -10,4 +11,6 @@ public record ContractDocumentResponseDTO(
     ContractTemplateType templateType,
     Integer templateVersion,
     @Nullable String pdfSha256,
-    Instant generatedAt) {}
+    Instant generatedAt,
+    @Nullable Instant failedAt,
+    @Nullable ContractDocumentFailureCode failureCode) {}

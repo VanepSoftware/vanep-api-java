@@ -60,7 +60,7 @@ public class UserModel {
   @Column(unique = true)
   private String username;
 
-  @Column private String password;
+  @Column private @Nullable String password;
 
   @Column(nullable = false, unique = true, length = 64)
   private String document;

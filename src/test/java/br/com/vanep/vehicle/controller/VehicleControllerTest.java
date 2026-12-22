@@ -421,4 +421,95 @@ class VehicleControllerTest {
         .perform(post("/api/vehicles/" + vehicleToken + "/restore").with(driverJwt()))
         .andExpect(status().isConflict());
   }
+
+  @Test
+  void aDriverWhoseEmailChangedStillListsAndCreatesVehiclesEvenWhenOldEmailBelongsToAnother()
+      throws Exception {
+    JwtRequestPostProcessor staleDriver =
+        jwt()
+            .jwt(t -> t.claim("uid", ownerUid).subject(otherDriverEmail))
+            .authorities(
+                new SimpleGrantedAuthority("ROLE_DRIVER"),
+                new SimpleGrantedAuthority("list_vehicles"),
+                new SimpleGrantedAuthority("create_vehicle"));
+
+    mockMvc
+        .perform(get("/api/vehicles").with(staleDriver))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(1))
+        .andExpect(jsonPath("$[0].token").value(vehicleToken));
+
+    String body =
+        """
+        {
+          "plate": "DEF-4G56",
+          "brand": "Renault",
+          "model": "Master",
+          "manufactureYear": 2024,
+          "color": "White",
+          "capacity": 16
+        }
+        """;
+    mockMvc
+        .perform(
+            post("/api/vehicles")
+                .with(staleDriver)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.driverToken").value(driverToken));
+
+    mockMvc
+        .perform(get("/api/vehicles").with(otherDriverJwt()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(0));
+  }
+
+  @Test
+  void listAndCreateWithoutUidReturn401() throws Exception {
+    JwtRequestPostProcessor noUid =
+        jwt()
+            .jwt(t -> t.subject(driverEmail))
+            .authorities(
+                new SimpleGrantedAuthority("ROLE_DRIVER"),
+                new SimpleGrantedAuthority("list_vehicles"),
+                new SimpleGrantedAuthority("create_vehicle"));
+
+    mockMvc
+        .perform(get("/api/vehicles").with(noUid))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("auth.unauthenticated"));
+
+    String body =
+        """
+        {
+          "plate": "GHI-7J89",
+          "brand": "Renault",
+          "model": "Master",
+          "manufactureYear": 2024,
+          "color": "White",
+          "capacity": 16
+        }
+        """;
+    mockMvc
+        .perform(
+            post("/api/vehicles").with(noUid).contentType(MediaType.APPLICATION_JSON).content(body))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("auth.unauthenticated"));
+  }
+
+  @Test
+  void listWithRemovedAccountUidReturns404() throws Exception {
+    JwtRequestPostProcessor removedUid =
+        jwt()
+            .jwt(t -> t.claim("uid", "deleted-user-uid").subject(driverEmail))
+            .authorities(
+                new SimpleGrantedAuthority("ROLE_DRIVER"),
+                new SimpleGrantedAuthority("list_vehicles"));
+
+    mockMvc
+        .perform(get("/api/vehicles").with(removedUid))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("user.account.not_found"));
+  }
 }

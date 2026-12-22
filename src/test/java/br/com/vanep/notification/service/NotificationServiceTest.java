@@ -71,7 +71,7 @@ class NotificationServiceTest {
 
     InOrder order = inOrder(notifications, jobs);
     order.verify(notifications).save(saved.capture());
-    order.verify(jobs).enqueue(JobType.SEND_PUSH, new SendPushJobHandler.Payload("n-1", null));
+    order.verify(jobs).enqueue(JobType.SEND_PUSH, new SendPushJobHandler.Payload("n-1", null), NOW);
     NotificationModel notification = saved.getValue();
     assertThat(notification.getUserId()).isEqualTo(7L);
     assertThat(notification.getType()).isEqualTo(NotificationType.PROPOSAL_RECEIVED);
@@ -79,6 +79,79 @@ class NotificationServiceTest {
     assertThat(notification.getBody()).isEqualTo("Toque para ver.");
     assertThat(notification.getData()).containsExactly(Map.entry("proposalToken", "prop-1"));
     assertThat(notification.getReadAt()).isNull();
+  }
+
+  @Test
+  void storesTheNotificationImmediatelyAndSchedulesPushAtFuturePushAt() {
+    when(notifications.save(any()))
+        .thenAnswer(
+            call -> {
+              NotificationModel notification = call.getArgument(0);
+              notification.setToken("n-2");
+              return notification;
+            });
+    Instant pushAt = NOW.plusSeconds(3600);
+
+    service.notifyUser(
+        7L,
+        NotificationType.CONTRACT_STARTED,
+        "Início do transporte",
+        "O transporte de Lucas com Carlos tem início hoje.",
+        Map.of("contractToken", "c-1"),
+        pushAt);
+
+    InOrder order = inOrder(notifications, jobs);
+    order.verify(notifications).save(saved.capture());
+    order
+        .verify(jobs)
+        .enqueue(JobType.SEND_PUSH, new SendPushJobHandler.Payload("n-2", null), pushAt);
+    NotificationModel notification = saved.getValue();
+    assertThat(notification.getUserId()).isEqualTo(7L);
+    assertThat(notification.getType()).isEqualTo(NotificationType.CONTRACT_STARTED);
+    assertThat(notification.getTitle()).isEqualTo("Início do transporte");
+    assertThat(notification.getBody())
+        .isEqualTo("O transporte de Lucas com Carlos tem início hoje.");
+    assertThat(notification.getData()).containsExactly(Map.entry("contractToken", "c-1"));
+  }
+
+  @Test
+  void clampsPastEqualOrNullPushAtToNow() {
+    when(notifications.save(any()))
+        .thenAnswer(
+            call -> {
+              NotificationModel notification = call.getArgument(0);
+              notification.setToken("n-3");
+              return notification;
+            });
+
+    service.notifyUser(
+        7L, NotificationType.CONTRACT_STARTED, "Title", "Body", Map.of(), NOW.minusSeconds(60));
+    service.notifyUser(7L, NotificationType.CONTRACT_STARTED, "Title", "Body", Map.of(), NOW);
+    service.notifyUser(7L, NotificationType.CONTRACT_STARTED, "Title", "Body", Map.of(), null);
+
+    verify(jobs, org.mockito.Mockito.times(3))
+        .enqueue(JobType.SEND_PUSH, new SendPushJobHandler.Payload("n-3", null), NOW);
+  }
+
+  // The longest names still fit, so a notification never undoes the change it tells about.
+  @Test
+  void aTextTooLongForTheNotificationIsShortened() {
+    NotificationModel notification =
+        service.newNotification(
+            7L, NotificationType.CONTRACT_CANCELLED, "t".repeat(121), "b".repeat(501), Map.of());
+
+    assertThat(notification.getTitle()).isEqualTo("t".repeat(119) + "…");
+    assertThat(notification.getBody()).isEqualTo("b".repeat(499) + "…");
+  }
+
+  @Test
+  void shorteningNeverSplitsAUtf16SurrogatePair() {
+    String withEmojiAtCut = "t".repeat(118) + "\uD83D\uDE8C" + "extra";
+
+    String shortened = NotificationService.shorten(withEmojiAtCut, 120);
+
+    assertThat(shortened).isEqualTo("t".repeat(118) + "…");
+    assertThat(Character.isHighSurrogate(shortened.charAt(shortened.length() - 2))).isFalse();
   }
 
   @Test

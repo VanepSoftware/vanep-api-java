@@ -1,12 +1,13 @@
 package br.com.vanep.vehicle.service;
 
+import br.com.vanep.contract.enums.ContractStatus;
+import br.com.vanep.contract.repository.ContractRepository;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.unlinkedpassenger.repository.UnlinkedPassengerRepository;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
-import br.com.vanep.user.repository.UserRepository;
 import br.com.vanep.user.service.UserService;
 import br.com.vanep.vehicle.dto.VehicleRequestDTO;
 import br.com.vanep.vehicle.dto.VehicleResponseDTO;
@@ -25,32 +26,29 @@ public class VehicleService {
 
   private final VehicleRepository vehicleRepository;
   private final UnlinkedPassengerRepository unlinkedPassengers;
+  private final ContractRepository contracts;
   private final DriverRepository driverRepository;
-  private final UserRepository userRepository;
   private final UserService userService;
   private final VehicleMapper mapper;
 
   public VehicleService(
       VehicleRepository vehicleRepository,
       UnlinkedPassengerRepository unlinkedPassengers,
+      ContractRepository contracts,
       DriverRepository driverRepository,
-      UserRepository userRepository,
       UserService userService,
       VehicleMapper mapper) {
     this.vehicleRepository = vehicleRepository;
     this.unlinkedPassengers = unlinkedPassengers;
+    this.contracts = contracts;
     this.driverRepository = driverRepository;
-    this.userRepository = userRepository;
     this.userService = userService;
     this.mapper = mapper;
   }
 
   @Transactional
-  public VehicleResponseDTO create(VehicleRequestDTO request, String callerEmail) {
-    UserModel caller =
-        userRepository
-            .findByEmail(callerEmail)
-            .orElseThrow(() -> ApiProblemException.notFound("user.account.not_found"));
+  public VehicleResponseDTO create(VehicleRequestDTO request, String callerUid) {
+    UserModel caller = userService.requireByToken(callerUid);
 
     DriverModel driver;
     if (caller.getType() == UserType.ADMIN
@@ -107,11 +105,8 @@ public class VehicleService {
         .orElseThrow(() -> ApiProblemException.notFound("user.driver_profile.not_found"));
   }
 
-  public List<VehicleResponseDTO> findAll(String callerEmail) {
-    UserModel caller =
-        userRepository
-            .findByEmail(callerEmail)
-            .orElseThrow(() -> ApiProblemException.notFound("user.account.not_found"));
+  public List<VehicleResponseDTO> findAll(String callerUid) {
+    UserModel caller = userService.requireByToken(callerUid);
 
     List<VehicleModel> vehicles;
     if (caller.getType() == UserType.ADMIN) {
@@ -152,8 +147,15 @@ public class VehicleService {
   @Transactional
   public void delete(String token) {
     VehicleModel vehicle = requireByToken(token);
-    driverRepository.lockById(vehicle.getDriver().getId());
-    unlinkedPassengers.clearVehicleId(vehicle.getId());
+    // Same row the proposal accept and the passenger writes lock, so they never interleave.
+    vehicleRepository
+        .lockById(vehicle.getId())
+        .orElseThrow(() -> ApiProblemException.notFound("vehicle.not_found"));
+    // Students and contracts must always point at a van, so one still in use cannot go.
+    if (unlinkedPassengers.existsByVehicleId(vehicle.getId())
+        || contracts.existsByVehicleIdAndStatusIn(vehicle.getId(), ContractStatus.IN_PROGRESS)) {
+      throw ApiProblemException.conflict("vehicle.in_use");
+    }
     vehicleRepository.delete(vehicle);
   }
 

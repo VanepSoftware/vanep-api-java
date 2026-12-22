@@ -94,6 +94,37 @@ class OAuthAccountServiceTest {
   }
 
   @Test
+  void linkingAnUnverifiedAccountDropsItsPasswordAndVerifiesTheEmail() {
+    when(oauthAccounts.findLinkedUserId("GOOGLE", "sub-2")).thenReturn(Optional.empty());
+    UserModel existing = new UserModel();
+    existing.setEmail("b@vanep.com");
+    existing.setPassword("hash-of-someone-else");
+    when(users.findByEmail("b@vanep.com")).thenReturn(Optional.of(existing));
+    when(oauthAccounts.save(any(OAuthAccountModel.class))).thenAnswer(inv -> inv.getArgument(0));
+
+    service.resolve(AuthProvider.GOOGLE, "sub-2", "b@vanep.com", true, "B");
+
+    assertThat(existing.getPassword()).isNull();
+    assertThat(existing.isVerified()).isTrue();
+  }
+
+  @Test
+  void linkingAVerifiedAccountKeepsItsPassword() {
+    when(oauthAccounts.findLinkedUserId("GOOGLE", "sub-2")).thenReturn(Optional.empty());
+    UserModel existing = new UserModel();
+    existing.setEmail("b@vanep.com");
+    existing.setPassword("own-hash");
+    existing.setVerified(true);
+    when(users.findByEmail("b@vanep.com")).thenReturn(Optional.of(existing));
+    when(oauthAccounts.save(any(OAuthAccountModel.class))).thenAnswer(inv -> inv.getArgument(0));
+
+    service.resolve(AuthProvider.GOOGLE, "sub-2", "b@vanep.com", true, "B");
+
+    assertThat(existing.getPassword()).isEqualTo("own-hash");
+    assertThat(existing.isVerified()).isTrue();
+  }
+
+  @Test
   void resolveDoesNotLinkWhenEmailNotVerified() {
     when(oauthAccounts.findLinkedUserId("GOOGLE", "sub-5")).thenReturn(Optional.empty());
 

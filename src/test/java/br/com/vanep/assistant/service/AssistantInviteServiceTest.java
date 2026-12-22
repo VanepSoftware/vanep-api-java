@@ -3,8 +3,10 @@ package br.com.vanep.assistant.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -20,27 +22,35 @@ import br.com.vanep.assistant.repository.AssistantRepository;
 import br.com.vanep.auth.mail.MailService;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.shared.deeplink.Deeplinks;
 import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
 import br.com.vanep.user.service.UserService;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
-import java.util.Map;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.MessageSource;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Limit;
 import org.springframework.http.HttpStatus;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @ExtendWith(MockitoExtension.class)
 class AssistantInviteServiceTest {
+
+  private static final Instant NOW = Instant.parse("2026-12-22T12:00:00Z");
 
   @Mock private AssistantInviteRepository inviteRepository;
   @Mock private AssistantRepository assistantRepository;
@@ -50,8 +60,7 @@ class AssistantInviteServiceTest {
   @Mock private MailService mail;
   @Mock private AssistantMapper mapper;
   @Mock private MessageSource messages;
-
-  @Captor private ArgumentCaptor<Map<String, Object>> variables;
+  @Mock private TransactionTemplate transactions;
 
   private AssistantInviteService service;
 
@@ -72,8 +81,14 @@ class AssistantInviteServiceTest {
             mail,
             mapper,
             messages,
-            72L,
-            "https://vanep.com.br/assistente/convite");
+            new Deeplinks("https://www.vanep.com.br"),
+            transactions,
+            Clock.fixed(NOW, ZoneOffset.UTC),
+            72L);
+    lenient()
+        .when(transactions.execute(any()))
+        .thenAnswer(
+            invocation -> invocation.<TransactionCallback<?>>getArgument(0).doInTransaction(null));
 
     lenient()
         .when(messages.getMessage(any(), any(), any()))
@@ -81,6 +96,7 @@ class AssistantInviteServiceTest {
 
     driverUser = new UserModel();
     driverUser.setId(1L);
+    driverUser.setToken("driver-uid-1");
     driverUser.setEmail("driver@vanep.com");
     driverUser.setName("Driver");
     driverUser.setType(UserType.DRIVER);
@@ -103,10 +119,10 @@ class AssistantInviteServiceTest {
 
   @Test
   void createInviteSendsEmailAndSetsPending() {
-    when(userRepository.findByEmail("driver@vanep.com")).thenReturn(Optional.of(driverUser));
+    when(userService.requireByToken("driver-uid-1")).thenReturn(driverUser);
     when(driverRepository.findByUserId(1L)).thenReturn(Optional.of(driver));
     when(userRepository.findByEmail("assistant@vanep.com")).thenReturn(Optional.of(assistantUser));
-    when(assistantRepository.findByUserId(2L)).thenReturn(Optional.of(assistant));
+    when(assistantRepository.lockByUserId(2L)).thenReturn(Optional.of(assistant));
     when(inviteRepository.findByAssistantIdAndStatus(20L, AssistantInviteStatus.PENDING))
         .thenReturn(Optional.empty());
     when(inviteRepository.save(any(AssistantInviteModel.class)))
@@ -114,8 +130,8 @@ class AssistantInviteServiceTest {
             invocation -> {
               AssistantInviteModel invite = invocation.getArgument(0);
               invite.setToken("invite-token");
-              invite.setCreatedAt(Instant.now());
-              invite.setExpiresAt(Instant.now().plus(72, ChronoUnit.HOURS));
+              invite.setCreatedAt(NOW);
+              invite.setExpiresAt(NOW.plus(72, ChronoUnit.HOURS));
               return invite;
             });
     when(mapper.toInviteResponse(any()))
@@ -124,11 +140,11 @@ class AssistantInviteServiceTest {
                 "invite-token",
                 "assistant@vanep.com",
                 AssistantInviteStatus.PENDING,
-                Instant.now().plus(72, ChronoUnit.HOURS),
-                Instant.now()));
+                NOW.plus(72, ChronoUnit.HOURS),
+                NOW));
 
     service.createInvite(
-        "driver@vanep.com", new AssistantInviteCreateRequestDTO("assistant@vanep.com"));
+        "driver-uid-1", new AssistantInviteCreateRequestDTO("assistant@vanep.com"));
 
     assertThat(assistant.getStatus()).isEqualTo(AssistantStatus.PENDING);
     verify(mail)
@@ -136,50 +152,48 @@ class AssistantInviteServiceTest {
             eq("assistant@vanep.com"),
             eq("assistant.invite.email.subject"),
             eq("email/assistant-invite"),
-            variables.capture());
-    assertThat(variables.getValue())
-        .containsEntry("inviteUrl", "https://vanep.com.br/assistente/convite/invite-token");
+            argThat(
+                model ->
+                    "https://www.vanep.com.br/deeplink/convite-assistente"
+                        .equals(model.get(Deeplinks.DATA_KEY))));
   }
 
   @Test
-  void inviteUrlOfDoesNotDuplicateTrailingSlash() {
-    AssistantInviteService withSlash =
-        new AssistantInviteService(
-            inviteRepository,
-            assistantRepository,
-            driverRepository,
-            userRepository,
-            userService,
-            mail,
-            mapper,
-            messages,
-            72L,
-            "https://dev.vanep.com.br/assistente/convite/");
+  void theSweepUnlinksTheAssistantOfEachExpiredInvite() {
+    when(inviteRepository.findOverduePendingIds(NOW, Limit.of(200))).thenReturn(List.of(30L, 31L));
+    when(inviteRepository.expire(any(), eq(NOW))).thenReturn(1);
 
-    assertThat(withSlash.inviteUrlOf("abc"))
-        .isEqualTo("https://dev.vanep.com.br/assistente/convite/abc");
+    assertThat(service.expireOverdue(NOW, 200)).isEqualTo(2);
+
+    verify(assistantRepository).unlinkPendingByInviteId(30L);
+    verify(assistantRepository).unlinkPendingByInviteId(31L);
   }
 
   @Test
-  void expireIfStaleMarksInviteExpiredAndRevertsAssistant() {
-    AssistantInviteModel invite = new AssistantInviteModel();
-    invite.setStatus(AssistantInviteStatus.PENDING);
-    invite.setExpiresAt(Instant.now().minus(1, ChronoUnit.HOURS));
-    invite.setAssistant(assistant);
-    assistant.setStatus(AssistantStatus.PENDING);
+  void theSweepLeavesTheAssistantOfAnInviteAnsweredBeforeItsTurn() {
+    when(inviteRepository.findOverduePendingIds(NOW, Limit.of(200))).thenReturn(List.of(30L));
+    when(inviteRepository.expire(30L, NOW)).thenReturn(0);
 
-    service.expireIfStale(invite);
+    assertThat(service.expireOverdue(NOW, 200)).isZero();
 
-    assertThat(invite.getStatus()).isEqualTo(AssistantInviteStatus.EXPIRED);
-    assertThat(invite.getRespondedAt()).isNotNull();
-    assertThat(assistant.getStatus()).isEqualTo(AssistantStatus.UNLINKED);
-    verify(inviteRepository).save(invite);
-    verify(assistantRepository).save(assistant);
+    verify(assistantRepository, never()).unlinkPendingByInviteId(any());
+  }
+
+  @Test
+  void anInviteThatFailsInTheSweepDoesNotHoldBackTheNextOne() {
+    when(inviteRepository.findOverduePendingIds(NOW, Limit.of(200))).thenReturn(List.of(30L, 31L));
+    when(inviteRepository.expire(30L, NOW))
+        .thenThrow(new DataIntegrityViolationException("broken row"));
+    when(inviteRepository.expire(31L, NOW)).thenReturn(1);
+
+    assertThat(service.expireOverdue(NOW, 200)).isEqualTo(1);
+
+    verify(assistantRepository).unlinkPendingByInviteId(31L);
   }
 
   @Test
   void createInviteThrowsConflictForWrongUserType() {
-    when(userRepository.findByEmail("driver@vanep.com")).thenReturn(Optional.of(driverUser));
+    when(userService.requireByToken("driver-uid-1")).thenReturn(driverUser);
     when(driverRepository.findByUserId(1L)).thenReturn(Optional.of(driver));
     assistantUser.setType(UserType.CLIENT);
     when(userRepository.findByEmail("client@vanep.com")).thenReturn(Optional.of(assistantUser));
@@ -187,7 +201,7 @@ class AssistantInviteServiceTest {
     assertThatThrownBy(
             () ->
                 service.createInvite(
-                    "driver@vanep.com", new AssistantInviteCreateRequestDTO("client@vanep.com")))
+                    "driver-uid-1", new AssistantInviteCreateRequestDTO("client@vanep.com")))
         .isInstanceOfSatisfying(
             ApiProblemException.class,
             ex -> {
@@ -198,16 +212,16 @@ class AssistantInviteServiceTest {
 
   @Test
   void resendCancelsPreviousPendingInviteFromSameDriver() {
-    when(userRepository.findByEmail("driver@vanep.com")).thenReturn(Optional.of(driverUser));
+    when(userService.requireByToken("driver-uid-1")).thenReturn(driverUser);
     when(driverRepository.findByUserId(1L)).thenReturn(Optional.of(driver));
     when(userRepository.findByEmail("assistant@vanep.com")).thenReturn(Optional.of(assistantUser));
-    when(assistantRepository.findByUserId(2L)).thenReturn(Optional.of(assistant));
+    when(assistantRepository.lockByUserId(2L)).thenReturn(Optional.of(assistant));
 
     AssistantInviteModel previous = new AssistantInviteModel();
     previous.setDriver(driver);
     previous.setAssistant(assistant);
     previous.setStatus(AssistantInviteStatus.PENDING);
-    previous.setExpiresAt(Instant.now().plus(24, ChronoUnit.HOURS));
+    previous.setExpiresAt(NOW.plus(24, ChronoUnit.HOURS));
 
     assistant.setStatus(AssistantStatus.PENDING);
     when(inviteRepository.findByAssistantIdAndStatus(20L, AssistantInviteStatus.PENDING))
@@ -216,7 +230,7 @@ class AssistantInviteServiceTest {
         .thenAnswer(invocation -> invocation.getArgument(0));
 
     service.createInvite(
-        "driver@vanep.com", new AssistantInviteCreateRequestDTO("assistant@vanep.com"));
+        "driver-uid-1", new AssistantInviteCreateRequestDTO("assistant@vanep.com"));
 
     ArgumentCaptor<AssistantInviteModel> captor =
         ArgumentCaptor.forClass(AssistantInviteModel.class);

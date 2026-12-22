@@ -42,7 +42,7 @@ start() {
     SPRING_PROFILES_ACTIVE=local SERVER_PORT="$API_PORT" POSTGRES_PORT="$DB_PORT" \
       POSTGRES_USER=vanep POSTGRES_PASSWORD=vanep POSTGRES_DB=vanep VANEP_MAIL_ENABLED=false \
       VANEP_SEED_ENABLED=true VANEP_OAUTH_ISSUER= MEDIA_STORAGE_ROOT="$STATE_DIR/media" \
-      VANEP_APP_INVITE_BASE_URL=https://vanep.com.br/convite \
+      VANEP_DEEPLINK_BASE_URL=https://www.vanep.com.br \
       nohup java -jar "$JAR" >"$LOG" 2>&1 &
     echo $! >"$PID_FILE"
   )

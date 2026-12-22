@@ -11,6 +11,7 @@ import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
+import br.com.vanep.user.service.UserProfileService;
 import br.com.vanep.user.service.UserService;
 import java.util.Objects;
 import org.springframework.data.domain.Page;
@@ -24,6 +25,7 @@ public class ClientService {
   private final UserRepository users;
   private final ClientMapper mapper;
   private final UserService userService;
+  private final UserProfileService userProfileService;
   private final AddressService addressService;
 
   public ClientService(
@@ -31,11 +33,13 @@ public class ClientService {
       UserRepository users,
       ClientMapper mapper,
       UserService userService,
+      UserProfileService userProfileService,
       AddressService addressService) {
     this.clients = clients;
     this.users = users;
     this.mapper = mapper;
     this.userService = userService;
+    this.userProfileService = userProfileService;
     this.addressService = addressService;
   }
 
@@ -80,7 +84,7 @@ public class ClientService {
       user.setName(requireText(request.name().get(), "client.name.required"));
     }
     if (request.email().isPresent()) {
-      applyEmail(user, requireText(request.email().get(), "client.email.required"));
+      requestEmailChange(user, requireText(request.email().get(), "client.email.required"));
     }
     if (request.active().isPresent()) {
       Boolean active = request.active().get();
@@ -89,18 +93,18 @@ public class ClientService {
       }
       client.setActive(active);
     }
-    if (request.rating().isPresent()) {
-      client.setRating(request.rating().get());
-    }
 
     return toListResponse(clients.save(client));
   }
 
-  void applyEmail(UserModel user, String email) {
-    if (!email.equalsIgnoreCase(user.getEmail()) && users.existsByEmail(email)) {
-      throw ApiProblemException.conflict("client.email.duplicate");
+  void requestEmailChange(UserModel user, String newEmail) {
+    if (newEmail.equals(user.getEmail())) {
+      return;
     }
-    user.setEmail(email);
+    if (users.existsByEmail(newEmail)) {
+      throw ApiProblemException.conflict("client.email.duplicate").with("field", "email");
+    }
+    userProfileService.startEmailChange(user, newEmail);
   }
 
   String requireText(String value, String messageKey) {

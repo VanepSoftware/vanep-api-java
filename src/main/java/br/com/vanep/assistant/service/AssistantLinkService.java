@@ -12,7 +12,6 @@ import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
-import br.com.vanep.user.repository.UserRepository;
 import br.com.vanep.user.service.UserService;
 import java.time.Clock;
 import java.util.List;
@@ -25,7 +24,6 @@ public class AssistantLinkService {
 
   private final AssistantRepository assistantRepository;
   private final DriverRepository driverRepository;
-  private final UserRepository userRepository;
   private final UserService userService;
   private final AssistantMapper mapper;
   private final AssistantInviteRepository inviteRepository;
@@ -34,14 +32,12 @@ public class AssistantLinkService {
   public AssistantLinkService(
       AssistantRepository assistantRepository,
       DriverRepository driverRepository,
-      UserRepository userRepository,
       UserService userService,
       AssistantMapper mapper,
       AssistantInviteRepository inviteRepository,
       Clock clock) {
     this.assistantRepository = assistantRepository;
     this.driverRepository = driverRepository;
-    this.userRepository = userRepository;
     this.userService = userService;
     this.mapper = mapper;
     this.inviteRepository = inviteRepository;
@@ -49,8 +45,8 @@ public class AssistantLinkService {
   }
 
   @Transactional(readOnly = true)
-  public List<AssistantListItemResponseDTO> listForDriver(String callerEmail) {
-    DriverModel driver = resolveDriver(callerEmail);
+  public List<AssistantListItemResponseDTO> listForDriver(String callerUid) {
+    DriverModel driver = resolveDriver(callerUid);
     Stream<AssistantListItemResponseDTO> linked =
         assistantRepository.findByDriverId(driver.getId()).stream()
             .filter(
@@ -69,8 +65,8 @@ public class AssistantLinkService {
   }
 
   @Transactional
-  public void pause(String callerEmail, String assistantToken) {
-    AssistantModel assistant = findAssistantForDriver(callerEmail, assistantToken);
+  public void pause(String callerUid, String assistantToken) {
+    AssistantModel assistant = findAssistantForDriver(callerUid, assistantToken);
     if (assistant.getStatus() != AssistantStatus.ACTIVE) {
       throw ApiProblemException.conflict("assistant.link.not_active");
     }
@@ -79,8 +75,8 @@ public class AssistantLinkService {
   }
 
   @Transactional
-  public void resume(String callerEmail, String assistantToken) {
-    AssistantModel assistant = findAssistantForDriver(callerEmail, assistantToken);
+  public void resume(String callerUid, String assistantToken) {
+    AssistantModel assistant = findAssistantForDriver(callerUid, assistantToken);
     if (assistant.getStatus() != AssistantStatus.INACTIVE) {
       throw ApiProblemException.conflict("assistant.link.not_inactive");
     }
@@ -89,8 +85,8 @@ public class AssistantLinkService {
   }
 
   @Transactional
-  public void revokeByDriver(String callerEmail, String assistantToken) {
-    AssistantModel assistant = findAssistantForDriver(callerEmail, assistantToken);
+  public void revokeByDriver(String callerUid, String assistantToken) {
+    AssistantModel assistant = findAssistantForDriver(callerUid, assistantToken);
     if (assistant.getStatus() != AssistantStatus.ACTIVE) {
       throw ApiProblemException.conflict("assistant.link.not_active");
     }
@@ -120,8 +116,8 @@ public class AssistantLinkService {
     assistantRepository.save(assistant);
   }
 
-  private AssistantModel findAssistantForDriver(String callerEmail, String assistantToken) {
-    DriverModel driver = resolveDriver(callerEmail);
+  private AssistantModel findAssistantForDriver(String callerUid, String assistantToken) {
+    DriverModel driver = resolveDriver(callerUid);
     AssistantModel assistant =
         assistantRepository
             .findByToken(assistantToken)
@@ -134,11 +130,8 @@ public class AssistantLinkService {
     return assistant;
   }
 
-  private DriverModel resolveDriver(String callerEmail) {
-    UserModel user =
-        userRepository
-            .findByEmail(callerEmail)
-            .orElseThrow(() -> ApiProblemException.notFound("user.account.not_found"));
+  private DriverModel resolveDriver(String callerUid) {
+    UserModel user = userService.requireByToken(callerUid);
     return driverRepository
         .findByUserId(user.getId())
         .orElseThrow(() -> ApiProblemException.notFound("user.driver_profile.not_found"));

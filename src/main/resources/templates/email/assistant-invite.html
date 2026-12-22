@@ -15,22 +15,7 @@
       <span th:text="${expiryHours}">72</span> horas. Toque no botão abaixo para abrir o aplicativo
       Vanep e aceitar ou recusar.
     </p>
-    <p>
-      <a
-        th:href="${inviteUrl}"
-        style="
-          display: inline-block;
-          padding: 12px 20px;
-          background: #111;
-          color: #fff;
-          border-radius: 8px;
-          text-decoration: none;
-        "
-        >Aceitar convite</a
-      >
-    </p>
-    <p>Se o botão não funcionar, copie e cole este endereço no navegador:</p>
-    <p><a th:href="${inviteUrl}" th:text="${inviteUrl}">link</a></p>
+    <th:block th:replace="~{email/fragments/app-link :: button(${deeplink})}"></th:block>
     <p style="color: #666; font-size: 12px">
       Se você não esperava este convite, pode ignorar este e-mail.
     </p>

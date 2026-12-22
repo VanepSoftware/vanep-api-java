@@ -11,17 +11,25 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import br.com.vanep.address.model.AddressModel;
+import br.com.vanep.address.repository.AddressRepository;
 import br.com.vanep.client.model.ClientModel;
 import br.com.vanep.dependent.model.DependentModel;
+import br.com.vanep.dependent.repository.DependentRepository;
+import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.school.model.SchoolModel;
+import br.com.vanep.school.repository.SchoolRepository;
 import br.com.vanep.schooltransportcredential.SchoolTransportCredentialFixtures;
 import br.com.vanep.schooltransportcredential.service.SchoolTransportCredentialService;
 import br.com.vanep.servicerequest.controller.ServiceRequestControllerFixtures;
+import br.com.vanep.shared.SqlStatementCounter;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.vehicle.model.VehicleModel;
 import br.com.vanep.vehicledocument.enums.VehicleDocumentType;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.persistence.EntityManagerFactory;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -58,10 +66,16 @@ class ClientProposalControllerTest {
   @Autowired private WebApplicationContext context;
   @Autowired private MessageSource messages;
   @Autowired private JdbcTemplate jdbc;
+  @Autowired private AddressRepository addresses;
+  @Autowired private SchoolRepository schools;
+  @Autowired private DependentRepository dependents;
+  @Autowired private DriverRepository drivers;
+  @Autowired private EntityManagerFactory entityManagerFactory;
 
   private MockMvc mockMvc;
   private ServiceRequestControllerFixtures fixtures;
   private ProposalControllerFixtures proposalFixtures;
+  private ClientModel ana;
   private UserModel anaUser;
   private DriverModel carlos;
   private DependentModel lucas;
@@ -74,7 +88,7 @@ class ClientProposalControllerTest {
     mockMvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
     fixtures = new ServiceRequestControllerFixtures(context);
     proposalFixtures = new ProposalControllerFixtures(context);
-    ClientModel ana = fixtures.createReadyClient("Ana Souza", "ana@vanep.com", "11144477735");
+    ana = fixtures.createReadyClient("Ana Souza", "ana@vanep.com", "11144477735");
     anaUser = ana.getUser();
     carlos = fixtures.createAvailableDriver("Carlos Lima", "carlos@vanep.com", "52998224725");
     lucas = fixtures.createDependentGoingEveryWeekday(ana, "Lucas Souza", LocalDate.of(2016, 5, 4));
@@ -418,6 +432,79 @@ class ClientProposalControllerTest {
   }
 
   @Test
+  void theRequestListTellsAContractAwaitingSignaturesFromOneCancelledElsewhere() throws Exception {
+    mockMvc
+        .perform(postJson(proposal() + "/accept", CONSENT).with(as(anaUser)))
+        .andExpect(status().isOk());
+    String contractToken = jdbc.queryForObject("select token from contract", String.class);
+
+    mockMvc
+        .perform(
+            get("/api/clients/me/service-requests")
+                .param("status", "CONVERTED")
+                .param("awaitingSignature", "true")
+                .with(as(anaUser)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.content.length()").value(1))
+        .andExpect(jsonPath("$.content[0].currentProposal.contract.token").value(contractToken))
+        .andExpect(
+            jsonPath("$.content[0].currentProposal.contract.status").value("AWAITING_SIGNATURES"))
+        .andExpect(
+            jsonPath("$.content[0].currentProposal.contract.cancelReason").value(nullValue()));
+    mockMvc
+        .perform(
+            get("/api/clients/me/service-requests")
+                .param("status", "CONVERTED")
+                .param("awaitingSignature", "false")
+                .with(as(anaUser)))
+        .andExpect(jsonPath("$.totalElements").value(0));
+
+    jdbc.update("update contract set status = 'CANCELLED'");
+    jdbc.update("update contract_document set cancel_reason = 'CONTRACTED_ELSEWHERE'");
+
+    mockMvc
+        .perform(
+            get("/api/clients/me/service-requests")
+                .param("status", "CONVERTED")
+                .param("awaitingSignature", "true")
+                .with(as(anaUser)))
+        .andExpect(jsonPath("$.totalElements").value(0));
+    mockMvc
+        .perform(
+            get("/api/clients/me/service-requests")
+                .param("status", "CONVERTED")
+                .param("awaitingSignature", "false")
+                .with(as(anaUser)))
+        .andExpect(jsonPath("$.totalElements").value(1))
+        .andExpect(jsonPath("$.content[0].currentProposal.contract.status").value("CANCELLED"))
+        .andExpect(
+            jsonPath("$.content[0].currentProposal.contract.cancelReason")
+                .value("CONTRACTED_ELSEWHERE"));
+    mockMvc
+        .perform(
+            get("/api/clients/me/service-requests").param("status", "CONVERTED").with(as(anaUser)))
+        .andExpect(jsonPath("$.totalElements").value(1));
+  }
+
+  @Test
+  void readsTheContractOfOneOrThreeAcceptedProposalsInTheSameNumberOfStatements() throws Exception {
+    SqlStatementCounter counter = new SqlStatementCounter(entityManagerFactory);
+    mockMvc
+        .perform(postJson(proposal() + "/accept", CONSENT).with(as(anaUser)))
+        .andExpect(status().isOk());
+    long awaitingWithOne = counter.countStatements(() -> listConverted("true", 1));
+    long allWithOne = counter.countStatements(() -> listConverted(null, 1));
+
+    acceptAnotherDriversProposal("Bruna Reis", "bruna@vanep.com", "39053344705", "VAN2B34");
+    acceptAnotherDriversProposal("Diego Melo", "diego@vanep.com", "86288366757", "VAN3C45");
+    long awaitingWithThree = counter.countStatements(() -> listConverted("true", 3));
+    long allWithThree = counter.countStatements(() -> listConverted(null, 3));
+
+    assertThat(awaitingWithThree).isEqualTo(awaitingWithOne);
+    assertThat(allWithThree).isEqualTo(allWithOne);
+  }
+
+  @Test
   void declinesWithAReason() throws Exception {
     mockMvc
         .perform(
@@ -522,6 +609,115 @@ class ClientProposalControllerTest {
         .perform(withJson(put(proposal()), Map.of("totalAmount", "1.00")).with(as(anaUser)))
         .andExpect(status().isMethodNotAllowed());
     assertThat(proposalStatuses()).containsExactly("SENT");
+  }
+
+  @Test
+  void returnsSchoolPickupAddressAndWaitToleranceWithoutDependentAgeAcrossClientRoutes()
+      throws Exception {
+    SchoolModel school = schools.findById(lucas.getSchoolId()).orElseThrow();
+    AddressModel schoolAddress = new AddressModel();
+    schoolAddress.setCity(school.getCity());
+    schoolAddress.setZipCode("13073000");
+    schoolAddress.setStreet("Avenida Brasil");
+    schoolAddress.setNumber("500");
+    schoolAddress.setNeighborhood("Guanabara");
+    schoolAddress = addresses.save(schoolAddress);
+    school.setAddressId(schoolAddress.getId());
+    schools.save(school);
+
+    carlos.setWaitToleranceMinutes(null);
+    drivers.save(carlos);
+
+    mockMvc
+        .perform(get(proposal()).with(as(anaUser)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.driverWaitToleranceMinutes").value(nullValue()))
+        .andExpect(jsonPath("$.items[0].dependentAge").value(nullValue()))
+        .andExpect(jsonPath("$.items[0].schoolName").value("Escola Municipal"))
+        .andExpect(jsonPath("$.items[0].schoolAddress.street").value("Avenida Brasil"))
+        .andExpect(jsonPath("$.items[0].pickupNeighborhood").value("Cambuí"))
+        .andExpect(jsonPath("$.items[0].pickupCityName").value("Campinas"))
+        .andExpect(jsonPath("$.items[0].pickupStateUf").value("SP"))
+        .andExpect(jsonPath("$.items[0].pickupAddress.street").value("Rua A"));
+
+    carlos.setWaitToleranceMinutes(10);
+    drivers.save(carlos);
+
+    mockMvc
+        .perform(get(chainOf(requestToken)).with(as(anaUser)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].driverWaitToleranceMinutes").value(10))
+        .andExpect(jsonPath("$[0].items[0].dependentAge").value(nullValue()))
+        .andExpect(jsonPath("$[0].items[0].schoolAddress.street").value("Avenida Brasil"))
+        .andExpect(jsonPath("$[0].items[0].pickupAddress.street").value("Rua A"));
+
+    mockMvc
+        .perform(postJson(proposal() + "/adjustments", priceAdjustment()).with(as(anaUser)))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.driverWaitToleranceMinutes").value(10))
+        .andExpect(jsonPath("$.items[0].dependentAge").value(nullValue()))
+        .andExpect(jsonPath("$.items[0].pickupAddress.street").value("Rua A"));
+
+    mockMvc
+        .perform(postJson(proposal() + "/accept", CONSENT).with(as(anaUser)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.driverWaitToleranceMinutes").value(10))
+        .andExpect(jsonPath("$.items[0].dependentAge").value(nullValue()))
+        .andExpect(jsonPath("$.items[0].schoolAddress.street").value("Avenida Brasil"))
+        .andExpect(jsonPath("$.items[0].pickupAddress.street").value("Rua A"));
+  }
+
+  @Test
+  void dependentWithoutAddressReturnsNullPickupAddressAndDeclineIncludesNewFields()
+      throws Exception {
+    lucas.setAddressId(null);
+    dependents.save(lucas);
+    carlos.setWaitToleranceMinutes(5);
+    drivers.save(carlos);
+
+    mockMvc
+        .perform(get(proposal()).with(as(anaUser)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.driverWaitToleranceMinutes").value(5))
+        .andExpect(jsonPath("$.items[0].pickupAddress").value(nullValue()))
+        .andExpect(jsonPath("$.items[0].pickupNeighborhood").value("Cambuí"))
+        .andExpect(jsonPath("$.items[0].pickupCityName").value("Campinas"))
+        .andExpect(jsonPath("$.items[0].pickupStateUf").value("SP"));
+
+    mockMvc
+        .perform(post(proposal() + "/decline").with(as(anaUser)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.driverWaitToleranceMinutes").value(5))
+        .andExpect(jsonPath("$.items[0].pickupAddress").value(nullValue()))
+        .andExpect(jsonPath("$.items[0].dependentAge").value(nullValue()));
+  }
+
+  private void acceptAnotherDriversProposal(
+      String name, String email, String document, String plate) throws Exception {
+    DriverModel driver = fixtures.createAvailableDriver(name, email, document);
+    VehicleModel vehicle = proposalFixtures.createVehicle(driver, plate);
+    String request = fixtures.sendRequest(ana, driver, lucas);
+    String offer = proposalFixtures.sendProposal(driver, request, vehicle, lucas);
+    mockMvc
+        .perform(postJson(PROPOSALS + "/" + offer + "/accept", CONSENT).with(as(anaUser)))
+        .andExpect(status().isOk());
+  }
+
+  private void listConverted(String awaitingSignature, int expected) {
+    MockHttpServletRequestBuilder list =
+        get(REQUESTS).param("status", "CONVERTED").with(as(anaUser));
+    if (awaitingSignature != null) {
+      list.param("awaitingSignature", awaitingSignature);
+    }
+    try {
+      mockMvc
+          .perform(list)
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.content.length()").value(expected))
+          .andExpect(jsonPath("$.content[*].currentProposal.contract.token").isNotEmpty());
+    } catch (Exception failure) {
+      throw new IllegalStateException(failure);
+    }
   }
 
   private String chainOf(String token) {

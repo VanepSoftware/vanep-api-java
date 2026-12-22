@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 import br.com.vanep.assistant.repository.AssistantRepository;
+import br.com.vanep.auth.security.VanepUserDetails;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.role.model.RoleModel;
 import br.com.vanep.role.repository.RoleRepository;
@@ -27,7 +28,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabase;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseType;
-import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.core.OAuth2AccessToken;
@@ -88,7 +88,8 @@ class JwtClaimsAuthorizationStoreTest {
     user.setType(UserType.CLIENT);
     user.setEmail(PRINCIPAL);
     user.setToken("tok-1");
-    when(users.findByEmail(PRINCIPAL)).thenReturn(Optional.of(user));
+    user.setVerified(true);
+    when(users.findByToken("tok-1")).thenReturn(Optional.of(user));
     return user;
   }
 
@@ -97,10 +98,11 @@ class JwtClaimsAuthorizationStoreTest {
         JwtEncodingContext.with(
                 JwsHeader.with(SignatureAlgorithm.RS256),
                 JwtClaimsSet.builder().subject(user.getEmail()))
-            .principal(new TestingAuthenticationToken(user.getEmail(), null))
+            .principal(VanepUserDetails.authenticatedFor(user))
             .tokenType(OAuth2TokenType.ACCESS_TOKEN)
             .build();
-    new JwtTokenCustomizer(users, drivers, assistants, roles).customize(context);
+    new JwtTokenCustomizer(users, drivers, assistants, roles, new PrincipalUserTokenResolver())
+        .customize(context);
     return context.getClaims().build().getClaims();
   }
 

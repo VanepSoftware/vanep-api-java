@@ -11,6 +11,7 @@ import br.com.vanep.drivercompliance.enums.DriverComplianceView.EvaluatedDriver;
 import br.com.vanep.drivercompliance.enums.NextAction;
 import br.com.vanep.drivercompliance.mapper.DriverComplianceMapper;
 import br.com.vanep.schooltransportcredential.service.SchoolTransportCredentialService;
+import br.com.vanep.shared.text.LikePatterns;
 import br.com.vanep.vehicle.repository.VehicleRepository;
 import br.com.vanep.vehicle.service.VehicleService;
 import java.time.LocalDate;
@@ -102,12 +103,8 @@ public class DriverComplianceQueueService {
     String plate = text == null ? null : VehicleService.normalizePlate(text);
     return drivers.findQueueCandidates(
         status,
-        text == null ? null : contains(text),
-        plate == null || plate.isEmpty() ? null : contains(plate));
-  }
-
-  static String contains(String value) {
-    return "%" + value.replaceAll("([\\\\%_])", "\\\\$1") + "%";
+        text == null ? null : LikePatterns.contains(text),
+        plate == null || plate.isEmpty() ? null : LikePatterns.contains(plate));
   }
 
   List<EvaluatedDriver> evaluate(List<DriverModel> candidates, LocalDate today) {

@@ -3,6 +3,7 @@ package br.com.vanep.servicerequest.mapper;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.groups.Tuple.tuple;
 
+import br.com.vanep.address.dto.AddressResponseDTO;
 import br.com.vanep.address.model.AddressModel;
 import br.com.vanep.city.model.CityModel;
 import br.com.vanep.client.model.ClientModel;
@@ -68,6 +69,7 @@ class ServiceRequestMapperTest {
         item(
             12L,
             22L,
+            8L,
             "Ana Souza Lima",
             TEN_YEARS_AGO_TOMORROW,
             day(DayOfWeek.MONDAY, SchoolShift.AFTERNOON)));
@@ -75,6 +77,7 @@ class ServiceRequestMapperTest {
         item(
             11L,
             21L,
+            7L,
             "Lucas Souza Lima",
             TEN_YEARS_AGO_TODAY,
             day(DayOfWeek.FRIDAY, SchoolShift.MORNING),
@@ -82,10 +85,16 @@ class ServiceRequestMapperTest {
   }
 
   @Test
-  void theDriverSeesFirstNamesAndAgesInWholeYears() {
+  void theDriverSeesFirstNamesAgesAndSchoolAddresses() {
+    AddressResponseDTO schoolAddress = schoolAddress();
     ServiceRequestDriverResponseDTO view =
         mapper.toDriverResponse(
-            request, Map.of(21L, "lucas", 22L, "ana"), TODAY, null, "conversation");
+            request,
+            Map.of(21L, "lucas", 22L, "ana"),
+            Map.of(7L, schoolAddress),
+            TODAY,
+            null,
+            "conversation");
 
     assertThat(view.clientFirstName()).isEqualTo("Maria");
     assertThat(view.conversationToken()).isEqualTo("conversation");
@@ -95,12 +104,21 @@ class ServiceRequestMapperTest {
             item -> item.dependentFirstName(),
             item -> item.dependentAge(),
             item -> item.schoolName(),
+            item -> item.schoolAddress(),
             item -> item.pickupCityName(),
             item -> item.pickupStateUf(),
             item -> item.pickupNeighborhood())
         .containsExactly(
-            tuple("lucas", "Lucas", 10, "Escola Municipal", "Campinas", "SP", "Cambuí"),
-            tuple("ana", "Ana", 9, "Escola Municipal", "Campinas", "SP", "Cambuí"));
+            tuple(
+                "lucas",
+                "Lucas",
+                10,
+                "Escola Municipal",
+                schoolAddress,
+                "Campinas",
+                "SP",
+                "Cambuí"),
+            tuple("ana", "Ana", 9, "Escola Municipal", null, "Campinas", "SP", "Cambuí"));
   }
 
   @Test
@@ -108,7 +126,8 @@ class ServiceRequestMapperTest {
     String json =
         JsonMapper.builder()
             .build()
-            .writeValueAsString(mapper.toDriverResponse(request, Map.of(), TODAY, null, null));
+            .writeValueAsString(
+                mapper.toDriverResponse(request, Map.of(), Map.of(), TODAY, null, null));
 
     assertThat(json)
         .doesNotContain("Souza", "Lima", "2016")
@@ -171,10 +190,16 @@ class ServiceRequestMapperTest {
   }
 
   private ServiceRequestItemModel item(
-      Long id, Long dependentId, String name, LocalDate birthDate, ServiceRequestDayModel... days) {
+      Long id,
+      Long dependentId,
+      Long schoolId,
+      String name,
+      LocalDate birthDate,
+      ServiceRequestDayModel... days) {
     ServiceRequestItemModel item = new ServiceRequestItemModel();
     item.setId(id);
     item.setDependentId(dependentId);
+    item.setSchoolId(schoolId);
     item.setSnapshot(
         new ServiceRequestItemModel.Snapshot(
             ServiceRequestItemModel.Snapshot.CURRENT_VERSION,
@@ -185,6 +210,23 @@ class ServiceRequestMapperTest {
       item.addDay(day);
     }
     return item;
+  }
+
+  private AddressResponseDTO schoolAddress() {
+    return new AddressResponseDTO(
+        "school-addr",
+        "13073000",
+        "Avenida Brasil",
+        "500",
+        null,
+        "Guanabara",
+        "city-campinas",
+        "Campinas",
+        "SP",
+        null,
+        null,
+        true,
+        Instant.parse("2026-01-01T00:00:00Z"));
   }
 
   private ServiceRequestDayModel day(DayOfWeek weekday, SchoolShift schoolShift) {

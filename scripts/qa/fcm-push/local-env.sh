@@ -17,27 +17,11 @@ LOG="$STATE_DIR/api.log"
 PID_FILE="$STATE_DIR/api.pid"
 CREDENTIALS="$STATE_DIR/fake-service-account.json"
 
-write_fake_credentials() {
-  local key
-  key=$(openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 2>/dev/null | awk '{printf "%s\\n", $0}')
-  cat >"$CREDENTIALS" <<JSON
-{
-  "type": "service_account",
-  "project_id": "vanep-qa",
-  "private_key_id": "qa",
-  "private_key": "$key",
-  "client_email": "push@vanep-qa.iam.gserviceaccount.com",
-  "client_id": "1",
-  "token_uri": "http://localhost:1/token"
-}
-JSON
-}
-
 start() {
   local mode=${1:?usage: local-env.sh start disabled|unreachable} credentials=""
   mkdir -p "$STATE_DIR"
   if [[ $mode == unreachable ]]; then
-    write_fake_credentials
+    "$ROOT/scripts/qa/fcm-push/fake-service-account.sh" >"$CREDENTIALS"
     credentials="$CREDENTIALS"
   fi
   (cd "$ROOT" && ./mvnw -q -DskipTests package && cp target/vanep-0.0.1-SNAPSHOT.jar "$JAR")
@@ -51,7 +35,7 @@ start() {
     . ./.env
     set +a
     SPRING_PROFILES_ACTIVE=local SERVER_PORT="$API_PORT" POSTGRES_PORT="$DB_PORT" \
-      POSTGRES_USER=vanep POSTGRES_PASSWORD=vanep POSTGRES_DB=vanep VANEP_MAIL_ENABLED=false \
+      POSTGRES_USER=vanep POSTGRES_PASSWORD=vanep POSTGRES_DB=vanep VANEP_MAIL_ENABLED=false VANEP_SIGNATURE_ENABLED=false \
       VANEP_SEED_ENABLED=true VANEP_OAUTH_ISSUER= MEDIA_STORAGE_ROOT="$STATE_DIR/media" \
       FIREBASE_CREDENTIALS_PATH="$credentials" \
       nohup java -jar "$JAR" >"$LOG" 2>&1 &
