@@ -1,5 +1,6 @@
 package br.com.vanep.shared.service;
 
+import br.com.vanep.assistant.service.AssistantInviteService;
 import br.com.vanep.contract.service.ContractTermService;
 import br.com.vanep.proposal.service.ProposalService;
 import br.com.vanep.servicerequest.service.ServiceRequestService;
@@ -24,6 +25,7 @@ public class ExpirySweepService {
   private final ProposalService proposals;
   private final ServiceRequestService requests;
   private final ContractTermService contractTerms;
+  private final AssistantInviteService assistantInvites;
   private final int batchSize;
 
   public ExpirySweepService(
@@ -31,11 +33,13 @@ public class ExpirySweepService {
       ProposalService proposals,
       ServiceRequestService requests,
       ContractTermService contractTerms,
+      AssistantInviteService assistantInvites,
       @Value("${vanep.expiry-sweep.batch-size}") int batchSize) {
     this.clock = clock;
     this.proposals = proposals;
     this.requests = requests;
     this.contractTerms = contractTerms;
+    this.assistantInvites = assistantInvites;
     this.batchSize = batchSize;
   }
 
@@ -50,14 +54,17 @@ public class ExpirySweepService {
     int expiredRequests = requests.expireOverdue(now, batchSize);
     int endedContracts = contractTerms.endDue(today, batchSize);
     int activatedContracts = contractTerms.activateDue(today, batchSize);
-    if (expiredProposals + expiredRequests + endedContracts + activatedContracts > 0) {
+    int expiredInvites = assistantInvites.expireOverdue(now, batchSize);
+    if (expiredProposals + expiredRequests + endedContracts + activatedContracts + expiredInvites
+        > 0) {
       log.info(
           "Expiry sweep: {} proposals and {} service requests expired; {} contracts ended and {}"
-              + " activated.",
+              + " activated; {} assistant invites expired.",
           expiredProposals,
           expiredRequests,
           endedContracts,
-          activatedContracts);
+          activatedContracts,
+          expiredInvites);
     }
   }
 }

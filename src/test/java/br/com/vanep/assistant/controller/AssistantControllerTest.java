@@ -1,6 +1,7 @@
 package br.com.vanep.assistant.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -15,6 +16,7 @@ import br.com.vanep.assistant.model.AssistantInviteModel;
 import br.com.vanep.assistant.model.AssistantModel;
 import br.com.vanep.assistant.repository.AssistantInviteRepository;
 import br.com.vanep.assistant.repository.AssistantRepository;
+import br.com.vanep.assistant.service.AssistantInviteService;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.user.enums.UserType;
@@ -29,12 +31,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.domain.Limit;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
@@ -48,6 +52,7 @@ class AssistantControllerTest {
   @Autowired private DriverRepository drivers;
   @Autowired private AssistantRepository assistants;
   @Autowired private AssistantInviteRepository invites;
+  @Autowired private AssistantInviteService inviteService;
   @Autowired private VehicleRepository vehicles;
 
   private MockMvc mockMvc;
@@ -271,6 +276,137 @@ class AssistantControllerTest {
     assertThat(
             invites.findAll().stream().filter(i -> i.getStatus() == AssistantInviteStatus.PENDING))
         .hasSize(1);
+  }
+
+  @Test
+  void anOverdueInviteIsRefusedAsExpiredBeforeAndAfterTheSweep() throws Exception {
+    AssistantModel assistant = createAssistant("overdue@vanep.com", "10111213142");
+    AssistantInviteModel invite = saveOverdueInvite(assistant);
+
+    assertPendingInviteRoutesAnswerExpired(assistant);
+    assertThat(invites.findById(invite.getId()).orElseThrow().getStatus())
+        .isEqualTo(AssistantInviteStatus.PENDING);
+
+    assertThat(inviteService.expireOverdue(Instant.now(), 200)).isEqualTo(1);
+
+    AssistantInviteModel expired = invites.findById(invite.getId()).orElseThrow();
+    assertThat(expired.getStatus()).isEqualTo(AssistantInviteStatus.EXPIRED);
+    assertThat(expired.getRespondedAt()).isNotNull();
+    assertThat(assistants.findById(assistant.getId()).orElseThrow().getStatus())
+        .isEqualTo(AssistantStatus.UNLINKED);
+    assertPendingInviteRoutesAnswerExpired(assistant);
+  }
+
+  @Test
+  void cancelInviteReturnsConflictForAnOverdueInvite() throws Exception {
+    AssistantModel assistant = createAssistant("overdue@vanep.com", "10111213142");
+    AssistantInviteModel invite = saveOverdueInvite(assistant);
+
+    mockMvc
+        .perform(delete("/api/assistants/invites/" + invite.getToken()).with(driverJwt()))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("assistant.invite.not_pending"));
+  }
+
+  @Test
+  void anExpiredInviteIsForgottenAfterANewerOneIsAnswered() throws Exception {
+    AssistantModel assistant = createAssistant("former@vanep.com", "10111213142");
+    saveOverdueInvite(assistant);
+    inviteService.expireOverdue(Instant.now(), 200);
+    acceptedInvite(driver, assistant);
+
+    mockMvc
+        .perform(get("/api/assistants/me/invite").with(assistantJwt(assistant.getUser())))
+        .andExpect(status().isNotFound());
+  }
+
+  @Test
+  void theSweepLeavesInvitesInsideTheDeadlineAndAnsweredOnesAlone() {
+    AssistantModel waiting = createAssistant("waiting@vanep.com", "10111213143");
+    waiting.setStatus(AssistantStatus.PENDING);
+    assistants.save(waiting);
+    AssistantInviteModel open =
+        saveInvite(driver, waiting, Instant.now().plus(1, ChronoUnit.HOURS));
+    AssistantModel linked =
+        createLinkedAssistant("linked@vanep.com", "10111213144", AssistantStatus.ACTIVE);
+    acceptedInvite(driver, linked);
+
+    assertThat(inviteService.expireOverdue(Instant.now(), 200)).isZero();
+
+    assertThat(invites.findById(open.getId()).orElseThrow().getStatus())
+        .isEqualTo(AssistantInviteStatus.PENDING);
+    assertThat(assistants.findById(waiting.getId()).orElseThrow().getStatus())
+        .isEqualTo(AssistantStatus.PENDING);
+    assertThat(assistants.findById(linked.getId()).orElseThrow().getStatus())
+        .isEqualTo(AssistantStatus.ACTIVE);
+  }
+
+  @Test
+  void theSweepExpiresTheInviteOfADriverRemovedMeanwhile() throws Exception {
+    AssistantModel assistant = createAssistant("overdue@vanep.com", "10111213142");
+    saveOverdueInvite(assistant);
+    drivers.delete(driver);
+
+    assertThat(inviteService.expireOverdue(Instant.now(), 200)).isEqualTo(1);
+
+    assertThat(assistants.findById(assistant.getId()).orElseThrow().getStatus())
+        .isEqualTo(AssistantStatus.UNLINKED);
+    assertThat(invites.findOverduePendingIds(Instant.now(), Limit.of(200))).isEmpty();
+    assertPendingInviteRoutesAnswerExpired(assistant);
+  }
+
+  @Test
+  void theSweepExpiresTheInviteOfAnAssistantRemovedMeanwhile() {
+    AssistantModel assistant = createAssistant("overdue@vanep.com", "10111213142");
+    saveOverdueInvite(assistant);
+    assistants.delete(assistant);
+
+    assertThat(inviteService.expireOverdue(Instant.now(), 200)).isEqualTo(1);
+
+    assertThat(invites.findOverduePendingIds(Instant.now(), Limit.of(200))).isEmpty();
+  }
+
+  @Test
+  void anotherDriverMayInviteAfterTheSweepExpiresTheInvite() throws Exception {
+    AssistantModel assistant = createAssistant("overdue@vanep.com", "10111213142");
+    saveOverdueInvite(assistant);
+    inviteService.expireOverdue(Instant.now(), 200);
+
+    mockMvc
+        .perform(
+            post("/api/assistants/invites")
+                .with(otherDriverJwt())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"overdue@vanep.com\"}"))
+        .andExpect(status().isCreated());
+
+    mockMvc
+        .perform(get("/api/assistants/me/invite").with(assistantJwt(assistant.getUser())))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.driver.name").value("Other Driver"));
+  }
+
+  @Test
+  void anUnlinkedAssistantHasNoInviteWhenTheLastDriverWasRemoved() throws Exception {
+    AssistantModel assistant = createAssistant("former@vanep.com", "10111213142");
+    acceptedInvite(driver, assistant);
+    drivers.delete(driver);
+
+    mockMvc
+        .perform(get("/api/assistants/me/invite").with(assistantJwt(assistant.getUser())))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("assistant.invite.not_found"));
+  }
+
+  @Test
+  void getMeHidesAnOverdueInvite() throws Exception {
+    AssistantModel assistant = createAssistant("overdue@vanep.com", "10111213142");
+    saveOverdueInvite(assistant);
+
+    mockMvc
+        .perform(get("/api/assistants/me").with(assistantJwt(assistant.getUser())))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.pendingInvite").value(nullValue()));
   }
 
   @Test
@@ -723,6 +859,25 @@ class AssistantControllerTest {
     invite.setAssistant(assistant);
     invite.setExpiresAt(expiresAt);
     return invites.save(invite);
+  }
+
+  private AssistantInviteModel saveOverdueInvite(AssistantModel assistant) {
+    assistant.setStatus(AssistantStatus.PENDING);
+    assistants.save(assistant);
+    return saveInvite(driver, assistant, Instant.now().minus(1, ChronoUnit.HOURS));
+  }
+
+  private void assertPendingInviteRoutesAnswerExpired(AssistantModel assistant) throws Exception {
+    for (MockHttpServletRequestBuilder request :
+        List.of(
+            get("/api/assistants/me/invite"),
+            post("/api/assistants/me/invite/accept"),
+            post("/api/assistants/me/invite/reject"))) {
+      mockMvc
+          .perform(request.with(assistantJwt(assistant.getUser())))
+          .andExpect(status().isGone())
+          .andExpect(jsonPath("$.code").value("assistant.invite.expired"));
+    }
   }
 
   private void acceptedInvite(DriverModel inviteDriver, AssistantModel assistant) {

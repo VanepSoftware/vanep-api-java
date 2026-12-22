@@ -19,19 +19,26 @@ import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
 import br.com.vanep.user.service.UserService;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
+import org.springframework.data.domain.Limit;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class AssistantInviteService {
+
+  private static final Logger log = LoggerFactory.getLogger(AssistantInviteService.class);
 
   private static final Duration REJECTION_COOLDOWN = Duration.ofDays(7);
 
@@ -44,6 +51,8 @@ public class AssistantInviteService {
   private final AssistantMapper mapper;
   private final MessageSource messages;
   private final Deeplinks deeplinks;
+  private final TransactionTemplate transactions;
+  private final Clock clock;
   private final Duration inviteTtl;
 
   public AssistantInviteService(
@@ -56,6 +65,8 @@ public class AssistantInviteService {
       AssistantMapper mapper,
       MessageSource messages,
       Deeplinks deeplinks,
+      TransactionTemplate transactions,
+      Clock clock,
       @Value("${vanep.mail.assistant-invite-ttl-hours:72}") long inviteTtlHours) {
     this.inviteRepository = inviteRepository;
     this.assistantRepository = assistantRepository;
@@ -66,6 +77,8 @@ public class AssistantInviteService {
     this.mapper = mapper;
     this.messages = messages;
     this.deeplinks = deeplinks;
+    this.transactions = transactions;
+    this.clock = clock;
     this.inviteTtl = Duration.ofHours(inviteTtlHours);
   }
 
@@ -88,10 +101,13 @@ public class AssistantInviteService {
 
     AssistantModel assistant =
         assistantRepository
-            .findByUserId(user.getId())
+            .lockByUserId(user.getId())
             .orElseThrow(() -> ApiProblemException.notFound("assistant.invite.email_not_found"));
 
-    expireStalePendingInviteForAssistant(assistant);
+    inviteRepository
+        .findByAssistantIdAndStatus(assistant.getId(), AssistantInviteStatus.PENDING)
+        .filter(pending -> pending.isOverdue(clock.instant()))
+        .ifPresent(this::expireBeforeInvitingAgain);
 
     if (isWithinRejectionCooldown(driver.getId(), assistant.getId())) {
       throw ApiProblemException.conflict("assistant.invite.cooldown");
@@ -108,20 +124,17 @@ public class AssistantInviteService {
               assistant.getId(), AssistantInviteStatus.PENDING);
       if (pending.isPresent()) {
         AssistantInviteModel existing = pending.get();
-        expireIfStale(existing);
-        if (existing.getStatus() == AssistantInviteStatus.PENDING) {
-          if (!existing.getDriver().getId().equals(driver.getId())) {
-            throw ApiProblemException.conflict("assistant.invite.not_unlinked");
-          }
-          cancelPendingInvite(existing, false);
+        if (!existing.getDriver().getId().equals(driver.getId())) {
+          throw ApiProblemException.conflict("assistant.invite.not_unlinked");
         }
+        cancelPendingInvite(existing, false);
       }
     }
 
     AssistantInviteModel invite = new AssistantInviteModel();
     invite.setDriver(driver);
     invite.setAssistant(assistant);
-    invite.setExpiresAt(Instant.now().plus(inviteTtl));
+    invite.setExpiresAt(clock.instant().plus(inviteTtl));
     invite = inviteRepository.save(invite);
 
     assistant.setStatus(AssistantStatus.PENDING);
@@ -144,15 +157,14 @@ public class AssistantInviteService {
       throw ApiProblemException.forbidden("assistant.invite.forbidden");
     }
 
-    expireIfStale(invite);
-    if (invite.getStatus() != AssistantInviteStatus.PENDING) {
+    if (invite.getStatus() != AssistantInviteStatus.PENDING || invite.isOverdue(clock.instant())) {
       throw ApiProblemException.conflict("assistant.invite.not_pending");
     }
 
     cancelPendingInvite(invite, true);
   }
 
-  @Transactional
+  @Transactional(readOnly = true)
   public AssistantPendingInviteDTO getPendingInvite(String callerUid) {
     AssistantModel assistant = resolveAssistant(callerUid);
     return mapper.toPendingInvite(requireActionablePendingInvite(assistant));
@@ -165,11 +177,11 @@ public class AssistantInviteService {
 
     assistant.setStatus(AssistantStatus.ACTIVE);
     assistant.setDriver(invite.getDriver());
-    assistant.setActivatedAt(Instant.now());
+    assistant.setActivatedAt(clock.instant());
     assistantRepository.save(assistant);
 
     invite.setStatus(AssistantInviteStatus.ACCEPTED);
-    invite.setRespondedAt(Instant.now());
+    invite.setRespondedAt(clock.instant());
     inviteRepository.save(invite);
   }
 
@@ -179,43 +191,54 @@ public class AssistantInviteService {
     AssistantInviteModel invite = requireActionablePendingInvite(assistant);
 
     invite.setStatus(AssistantInviteStatus.REJECTED);
-    invite.setRespondedAt(Instant.now());
+    invite.setRespondedAt(clock.instant());
     inviteRepository.save(invite);
 
-    if (assistant.getStatus() == AssistantStatus.PENDING) {
-      assistant.setStatus(AssistantStatus.UNLINKED);
-      assistantRepository.save(assistant);
+    unlinkIfPending(assistant);
+  }
+
+  public int expireOverdue(Instant now, int limit) {
+    int expired = 0;
+    for (Long id : inviteRepository.findOverduePendingIds(now, Limit.of(limit))) {
+      if (expire(id, now)) {
+        expired++;
+      }
+    }
+    return expired;
+  }
+
+  // A failing row is logged and retried next round, so it never holds back the rows behind it.
+  private boolean expire(Long id, Instant now) {
+    try {
+      return Boolean.TRUE.equals(
+          transactions.execute(
+              status -> {
+                assistantRepository.lockByInviteId(id);
+                if (inviteRepository.expire(id, now) == 0) {
+                  return false;
+                }
+                assistantRepository.unlinkPendingByInviteId(id);
+                return true;
+              }));
+    } catch (RuntimeException unexpected) {
+      log.warn("Assistant invite {} failed to expire; retried next round.", id, unexpected);
+      return false;
     }
   }
 
-  @Transactional
-  public void expireIfStale(AssistantInviteModel invite) {
-    if (invite.getStatus() != AssistantInviteStatus.PENDING) {
-      return;
-    }
-    if (!invite.getExpiresAt().isBefore(Instant.now())) {
-      return;
-    }
-    invite.setStatus(AssistantInviteStatus.EXPIRED);
-    invite.setRespondedAt(Instant.now());
-    inviteRepository.save(invite);
-
-    AssistantModel assistant = invite.getAssistant();
-    if (assistant.getStatus() == AssistantStatus.PENDING) {
-      assistant.setStatus(AssistantStatus.UNLINKED);
-      assistantRepository.save(assistant);
-    }
+  private void expireBeforeInvitingAgain(AssistantInviteModel overdue) {
+    overdue.setStatus(AssistantInviteStatus.EXPIRED);
+    overdue.setRespondedAt(clock.instant());
+    inviteRepository.save(overdue);
+    unlinkIfPending(overdue.getAssistant());
   }
 
-  void expireStalePendingInviteForAssistant(AssistantModel assistant) {
-    inviteRepository
-        .findByAssistantIdAndStatus(assistant.getId(), AssistantInviteStatus.PENDING)
-        .ifPresent(this::expireIfStale);
-  }
-
+  // Never writes: the error would roll the expiry back, so closing the invite is up to the sweep.
   private AssistantInviteModel requireActionablePendingInvite(AssistantModel assistant) {
     if (assistant.getStatus() != AssistantStatus.PENDING) {
-      throw ApiProblemException.notFound("assistant.invite.not_found");
+      throw lastInviteExpired(assistant)
+          ? inviteExpired()
+          : ApiProblemException.notFound("assistant.invite.not_found");
     }
 
     AssistantInviteModel invite =
@@ -223,33 +246,41 @@ public class AssistantInviteService {
             .findByAssistantIdAndStatus(assistant.getId(), AssistantInviteStatus.PENDING)
             .orElseThrow(() -> ApiProblemException.notFound("assistant.invite.not_found"));
 
-    expireIfStale(invite);
-    if (invite.getStatus() == AssistantInviteStatus.EXPIRED) {
-      throw ApiProblemException.of(HttpStatus.GONE, "assistant.invite.expired");
-    }
-    if (invite.getStatus() != AssistantInviteStatus.PENDING) {
-      throw ApiProblemException.conflict("assistant.invite.not_pending");
+    if (invite.isOverdue(clock.instant())) {
+      throw inviteExpired();
     }
 
     return invite;
   }
 
+  private boolean lastInviteExpired(AssistantModel assistant) {
+    return inviteRepository.findStatusesNewestFirst(assistant.getId(), Limit.of(1)).stream()
+        .anyMatch(AssistantInviteStatus.EXPIRED::equals);
+  }
+
+  private static ApiProblemException inviteExpired() {
+    return ApiProblemException.of(HttpStatus.GONE, "assistant.invite.expired");
+  }
+
   private boolean isWithinRejectionCooldown(Long driverId, Long assistantId) {
-    Instant since = Instant.now().minus(REJECTION_COOLDOWN);
+    Instant since = clock.instant().minus(REJECTION_COOLDOWN);
     return inviteRepository.existsByDriverIdAndAssistantIdAndStatusAndRespondedAtGreaterThanEqual(
         driverId, assistantId, AssistantInviteStatus.REJECTED, since);
   }
 
   private void cancelPendingInvite(AssistantInviteModel invite, boolean revertAssistant) {
     invite.setStatus(AssistantInviteStatus.CANCELLED);
-    invite.setRespondedAt(Instant.now());
+    invite.setRespondedAt(clock.instant());
     inviteRepository.save(invite);
     if (revertAssistant) {
-      AssistantModel assistant = invite.getAssistant();
-      if (assistant.getStatus() == AssistantStatus.PENDING) {
-        assistant.setStatus(AssistantStatus.UNLINKED);
-        assistantRepository.save(assistant);
-      }
+      unlinkIfPending(invite.getAssistant());
+    }
+  }
+
+  private void unlinkIfPending(AssistantModel assistant) {
+    if (assistant.getStatus() == AssistantStatus.PENDING) {
+      assistant.setStatus(AssistantStatus.UNLINKED);
+      assistantRepository.save(assistant);
     }
   }
 

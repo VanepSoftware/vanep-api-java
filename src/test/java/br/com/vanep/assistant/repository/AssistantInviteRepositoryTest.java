@@ -12,11 +12,15 @@ import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Objects;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest
 @ActiveProfiles("test")
@@ -27,6 +31,7 @@ class AssistantInviteRepositoryTest {
   @Autowired private AssistantRepository assistantRepository;
   @Autowired private DriverRepository driverRepository;
   @Autowired private UserRepository users;
+  @Autowired private TransactionTemplate transactions;
 
   @Test
   void saveAssignsPublicTokenAndFindsByToken() {
@@ -90,6 +95,27 @@ class AssistantInviteRepositoryTest {
             inviteRepository.existsByDriverIdAndAssistantIdAndStatusAndRespondedAtGreaterThanEqual(
                 driver.getId(), assistant.getId(), AssistantInviteStatus.REJECTED, sevenDaysAgo))
         .isFalse();
+  }
+
+  @ParameterizedTest
+  @EnumSource(
+      value = AssistantInviteStatus.class,
+      names = {"ACCEPTED", "REJECTED", "CANCELLED"})
+  void anAnsweredInviteNeverExpires(AssistantInviteStatus answered) {
+    Instant now = Instant.now();
+    AssistantInviteModel invite =
+        buildInvite(
+            createDriver("driver6@vanep.com", "55566677799"),
+            createAssistant("assistant6@vanep.com", "99900011133"));
+    invite.setStatus(answered);
+    invite.setExpiresAt(now.minus(1, ChronoUnit.HOURS));
+    Long id = inviteRepository.save(invite).getId();
+
+    int expired =
+        Objects.requireNonNull(transactions.execute(status -> inviteRepository.expire(id, now)));
+
+    assertThat(expired).isZero();
+    assertThat(inviteRepository.findById(id).orElseThrow().getStatus()).isEqualTo(answered);
   }
 
   @Test
