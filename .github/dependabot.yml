@@ -2,6 +2,7 @@ version: 2
 updates:
   - package-ecosystem: maven
     directory: "/"
+    target-branch: staging
     schedule:
       interval: weekly
       day: monday
@@ -40,6 +41,7 @@ updates:
   # Dockerfile na raiz (eclipse-temurin builder + runtime)
   - package-ecosystem: docker
     directory: "/"
+    target-branch: staging
     schedule:
       interval: weekly
       day: monday
@@ -61,6 +63,7 @@ updates:
   # docker-compose.yml na raiz (postgres, mailpit)
   - package-ecosystem: docker-compose
     directory: "/"
+    target-branch: staging
     schedule:
       interval: weekly
       day: monday
@@ -86,6 +89,7 @@ updates:
 
   - package-ecosystem: github-actions
     directory: "/"
+    target-branch: staging
     schedule:
       interval: weekly
       day: monday

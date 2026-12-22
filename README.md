@@ -258,7 +258,7 @@ Ao concluir, o usuário é levado a `/login?registered`. E-mail e documento (CPF
 
 Em produção o host é sempre o `www`: `vanep.com.br` redireciona para ele, e o Android não verifica App Links com redirect.
 
-O push na `main` publica em **staging** (`.github/workflows/cd.yml`).
+O push na `staging` publica no servidor de staging (`.github/workflows/cd.yml`); o push na `main` não publica nada enquanto não existir produção.
 
 ### Variáveis de ambiente (ver `.env.example`)
 
