@@ -1,10 +1,10 @@
 # QA — admin-user-lookup (constitution rule 55)
 
-Run date: 2026-12-11, branch `feat/VAN-27-admin-users`, packaged jar, real PostgreSQL 17 and Redis, empty schema (Flyway ran every migration, V93 included, then the seeder filled the data). Real OAuth tokens for the seeded ADMIN and a seeded CLIENT.
+Run date: 2026-12-24, branch `feat/VAN-27-admin-users`, packaged jar, real PostgreSQL 17 and Redis, empty schema (Flyway ran every migration, V96 included, then the seeder filled the data). Real OAuth tokens for the seeded ADMIN and a seeded CLIENT.
 
 | Group | Scenarios | Result |
 |---|---|---|
-| Migration V93 | M1–M3 | 3/3 |
+| Migration V96 | M1–M3 | 3/3 |
 | Search | S1–S14 | 18/18 (S9 runs once per type) |
 | Misuse of the search | X1–X15 | 15/15 |
 | Detail | D1–D10 | 10/10 |

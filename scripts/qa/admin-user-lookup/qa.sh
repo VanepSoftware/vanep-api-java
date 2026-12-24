@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Running-API QA for admin-user-lookup (constitution rule 55).
 # Starts a throwaway Postgres and Redis, boots the packaged jar on an empty schema (Flyway runs
-# every migration for real, V93 included, and the seeder fills the data), then exercises
+# every migration for real, V96 included, and the seeder fills the data), then exercises
 # POST /api/users/search and GET /api/users/{token} with real OAuth tokens.
 # Needs docker, jq, curl, Java 25 and the jar (QA_JAR, default target/vanep-0.0.1-SNAPSHOT.jar).
 set -euo pipefail
@@ -77,15 +77,16 @@ LINKED_DRIVER=$(sql "select u.token from client_driver l join driver d on d.id =
 LOG_MARK=$(wc -l <"$WORK/api.log")
 search() { request POST /api/users/search "$1" "$2"; }
 
-table "Migration V93"
+table "Migration V96"
 check M1 "ADMIN bundle has list_users and show_user" "1" \
   "$(sql "select count(*) from role_permissions where name = 'ADMIN' and permissions ?& array['list_users','show_user']")"
 check M2 "no other bundle has them" "0" \
   "$(sql "select count(*) from role_permissions where name <> 'ADMIN' and (permissions ? 'list_users' or permissions ? 'show_user')")"
 sql "update role_permissions set permissions = permissions - 'list_users' - 'show_user' where name = 'ADMIN'"
-apply_migration V93
-apply_migration V93
-check M3 "V93 over a bundle without them adds each once, twice applied" "2" \
+V96_SQL="$(<"$REPO/src/main/resources/db/migration/V96__admin_lists_and_shows_users.sql")"
+sql "$V96_SQL"
+sql "$V96_SQL"
+check M3 "V96 over a bundle without them adds each once, twice applied" "2" \
   "$(sql "select jsonb_array_length(jsonb_path_query_array(permissions, '\$[*] ? (@ == \"list_users\" || @ == \"show_user\")')) from role_permissions where name = 'ADMIN'")"
 
 table "Search"

@@ -8,7 +8,7 @@ O contrato foi proposto pelo front em `docs/admin-users-api.md` (`vanep-frontend
 
 - `POST /api/users/search` (permissão `list_users`): busca paginada por nome, e-mail ou CPF inteiro, com filtro por tipo. A busca vai no **corpo**, nunca na URL (CPF é dado pessoal, LGPD). A linha da lista não traz CPF nem telefone. Contas `ADMIN` nunca aparecem.
 - `GET /api/users/{token}` (permissão `show_user`): cadastro (com CPF, telefone e nascimento) e vínculos do usuário.
-- Novas permissões `list_users` e `show_user`, só no bundle `ADMIN` (migration `V93` para onde o seeder não roda).
+- Novas permissões `list_users` e `show_user`, só no bundle `ADMIN` (migration `V96` para onde o seeder não roda).
 - Novas chaves de mensagem `user.search.*` (en e pt-BR).
 
 **Fora de escopo:**
@@ -25,6 +25,6 @@ O contrato foi proposto pelo front em `docs/admin-users-api.md` (`vanep-frontend
 
 ## Impact
 
-- **Schema:** nenhuma tabela muda; `V93` só acrescenta duas permissões ao bundle `ADMIN`. Tokens emitidos antes exigem novo login para enxergar as permissões.
+- **Schema:** nenhuma tabela muda; `V96` só acrescenta duas permissões ao bundle `ADMIN`. Tokens emitidos antes exigem novo login para enxergar as permissões.
 - **Sem breaking change.** Nenhum endpoint existente muda.
 - **Contrato público novo:** os `code` `user.search.page.required`, `user.search.page.invalid`, `user.search.size.required`, `user.search.size.invalid`, `user.search.query.too_long` e `user.search.account_status.unavailable`.
