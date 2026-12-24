@@ -1,10 +1,12 @@
 package br.com.vanep.client.dto;
 
 import br.com.vanep.shared.validation.NoPlusEmail;
+import br.com.vanep.shared.validation.RejectJsonProperties;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Size;
 import org.openapitools.jackson.nullable.JsonNullable;
 
+@RejectJsonProperties("rating")
 public record ClientUpdateRequestDTO(
     JsonNullable<@Size(max = 255, message = "{client.name.too_long}") String> name,
     JsonNullable<

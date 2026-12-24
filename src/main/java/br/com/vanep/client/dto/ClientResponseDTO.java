@@ -10,7 +10,7 @@ public record ClientResponseDTO(
     String name,
     String email,
     @Nullable String photo,
-    BigDecimal rating,
+    @Nullable BigDecimal rating,
     @Nullable AddressResponseDTO address,
     boolean active,
     Instant createdAt) {}

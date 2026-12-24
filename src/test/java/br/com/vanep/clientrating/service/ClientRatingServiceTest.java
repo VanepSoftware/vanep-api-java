@@ -280,6 +280,22 @@ class ClientRatingServiceTest {
   }
 
   @Test
+  void deletingTheLastRatingLeavesTheClientWithoutARating() {
+    ClientModel client = mockClient(1L, 10L);
+    client.setRating(BigDecimal.valueOf(4.00));
+    ClientRatingModel ratingModel = new ClientRatingModel();
+    ratingModel.setLink(mockLink(7L, client, mockDriver(2L, 20L)));
+
+    when(clientRatingRepository.findByToken("tok")).thenReturn(Optional.of(ratingModel));
+    when(clientRatingRepository.calculateAverageRatingForClient(1L)).thenReturn(Optional.empty());
+
+    service.delete("tok");
+
+    assertThat(client.getRating()).isNull();
+    verify(clientRepository).save(client);
+  }
+
+  @Test
   void ratingHangsOnTheLinkAndNotOnThePair() {
     UserModel caller = new UserModel();
     caller.setId(20L);

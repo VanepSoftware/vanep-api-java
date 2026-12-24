@@ -42,4 +42,10 @@ public class JacksonConfig {
     return new SimpleModule("strict-enum-values")
         .setDeserializerModifier(new StrictEnumDeserializerModifier());
   }
+
+  @Bean
+  public JacksonModule strictPropertiesModule() {
+    return new SimpleModule("strict-properties")
+        .setDeserializerModifier(new StrictPropertiesDeserializerModifier());
+  }
 }

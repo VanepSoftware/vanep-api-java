@@ -400,7 +400,6 @@ class ClientControllerTest {
       strings = {
         "{\"name\":\"Outro Nome\"}",
         "{\"email\":\"maria@gmail.com\"}",
-        "{\"rating\":5.0}",
         "{\"active\":false}"
       })
   void updateReturns403ForTheOwnerAndChangesNothing(String body) throws Exception {
@@ -410,12 +409,25 @@ class ClientControllerTest {
     verify(mail, never()).send(anyString(), anyString(), anyString(), anyMap());
   }
 
-  @Test
-  void updateIgnoresTheRating() throws Exception {
+  @ParameterizedTest
+  @ValueSource(strings = {"{\"rating\":5.0}", "{\"name\":\"Outro Nome\",\"rating\":5.0}"})
+  void updateRejectsRatingWith400ForTheOwnerAndChangesNothing(String body) throws Exception {
     mockMvc
-        .perform(patchClient("{\"rating\":5.0}").with(adminWithUpdateJwt()))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.rating").value(3.5));
+        .perform(patchClient(body).with(ownerJwt()))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("request.body_unreadable"));
+
+    assertClientIsUntouched();
+    verify(mail, never()).send(anyString(), anyString(), anyString(), anyMap());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"{\"rating\":5.0}", "{\"name\":\"Nome Editado\",\"rating\":5.0}"})
+  void updateRejectsRatingWith400ForAdminAndChangesNothing(String body) throws Exception {
+    mockMvc
+        .perform(patchClient(body).with(adminWithUpdateJwt()))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("request.body_unreadable"));
 
     assertClientIsUntouched();
   }
