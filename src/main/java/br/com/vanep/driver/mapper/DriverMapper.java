@@ -12,6 +12,7 @@ import br.com.vanep.driverrating.dto.DriverRatingStarCountDTO;
 import br.com.vanep.driverrating.model.DriverRatingModel;
 import br.com.vanep.media.web.MediaUrl;
 import br.com.vanep.user.dto.UserMeResponseDTO;
+import br.com.vanep.vehicle.mapper.VehiclePhotoUrls;
 import br.com.vanep.vehicle.model.VehicleModel;
 import java.time.DayOfWeek;
 import java.util.Arrays;
@@ -141,8 +142,8 @@ public class DriverMapper {
         vehicle.getManufactureYear(),
         vehicle.getColor(),
         vehicle.getCapacity(),
-        MediaUrl.of("/api/vehicles", vehicle.getToken(), "photo-front", vehicle.getPhotoFront()),
-        MediaUrl.of("/api/vehicles", vehicle.getToken(), "photo-side", vehicle.getPhotoSide()));
+        VehiclePhotoUrls.frontOf(vehicle),
+        VehiclePhotoUrls.sideOf(vehicle));
   }
 
   private @Nullable String photoUrl(DriverModel driver) {
