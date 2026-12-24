@@ -22,9 +22,9 @@ RATING_TOKEN=$(sql "select cr.token from client_rating cr order by cr.id limit 1
 RATED_CLIENT_TOKEN=$(sql "select c.token from client_rating cr join client_driver cd on cd.id = cr.client_driver_id join client c on c.id = cd.client_id where cr.token = '$RATING_TOKEN'")
 INITIAL_ANA_RATING=$(sql "select coalesce(rating::text, 'NULL') from client where token = '$ANA_TOKEN'")
 
-table "V95 migration & seeder sync"
-check M1 "V95 Flyway migration applied" "t" \
-  "$(sql "select exists(select 1 from flyway_schema_history where version = '95' and success)")"
+table "V96 migration & seeder sync"
+check M1 "V96 Flyway migration applied" "t" \
+  "$(sql "select exists(select 1 from flyway_schema_history where version = '96' and success)")"
 check M2 "all active clients match calculated client_rating average" "0" \
   "$(sql "select count(*) from client c left join client_driver cd on cd.client_id = c.id and cd.deleted_at is null left join client_rating cr on cr.client_driver_id = cd.id where c.deleted_at is null group by c.id, c.rating having c.rating is distinct from round(avg(cr.rating), 2)" | wc -l | tr -d ' ')"
 
@@ -67,15 +67,15 @@ expect D3b "admin restores name" 200 '.name == "Ana Souza"'
 request PATCH "/api/clients/$ANA_TOKEN" "$ADMIN" '{"photo":"https://example.com/photo.jpg"}'
 expect D4 "legacy unknown field photo stays ignored with 200" 200 '.token == "'"$ANA_TOKEN"'"'
 
-table "Deleting last client rating & V95 drift repair"
+table "Deleting last client rating & V96 drift repair"
 request DELETE "/api/client-ratings/$RATING_TOKEN" "$ADMIN"
 expect R1 "admin deletes last client rating" 204
 request GET "/api/clients/$RATED_CLIENT_TOKEN" "$ADMIN"
 expect R2 "client rating becomes null instead of 5.00" 200 '.rating == null'
 
 sql "update client set rating = 4.99 where token = '$RATED_CLIENT_TOKEN'" >/dev/null
-apply_migration V95
-check V1 "V95 migration repairs drifted rating back to null" "NULL" \
+apply_migration V96
+check V1 "V96 migration repairs drifted rating back to null" "NULL" \
   "$(sql "select coalesce(rating::text, 'NULL') from client where token = '$RATED_CLIENT_TOKEN'")"
 
 echo

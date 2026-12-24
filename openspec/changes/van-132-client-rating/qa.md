@@ -14,7 +14,7 @@ scripts/qa/van-132-client-rating/local-env.sh stop
 
 | id | scenario | expected | result |
 |---|---|---|---|
-| M1 | V95 Flyway migration applied | `t` | PASS |
+| M1 | V96 Flyway migration applied | `t` | PASS |
 | M2 | all active clients match calculated `client_rating` average | `0` | PASS |
 | A1 | unauthenticated `PATCH /api/clients/{token}` returns `401` | `401` (`auth.unauthenticated`) | PASS |
 | A2 | invalid bearer token returns `401` | `401` (`auth.unauthenticated`) | PASS |
@@ -32,4 +32,4 @@ scripts/qa/van-132-client-rating/local-env.sh stop
 | D4 | legacy unknown field `photo` stays ignored with `200` | `200` | PASS |
 | R1 | admin deletes last `client_rating` | `204` | PASS |
 | R2 | `GET /api/clients/{token}` returns `rating: null` instead of `5.00` | `200` (`.rating == null`) | PASS |
-| V1 | `V95` migration repairs drifted `4.99` rating back to `null` | `NULL` | PASS |
+| V1 | `V96` migration repairs drifted `4.99` rating back to `null` | `NULL` | PASS |
