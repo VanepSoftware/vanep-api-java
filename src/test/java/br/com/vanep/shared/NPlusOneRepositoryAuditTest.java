@@ -1134,6 +1134,11 @@ class NPlusOneRepositoryAuditTest {
               rowContract.setTotalAmount(new BigDecimal("4200.00"));
               rowContract.setInstallments(12);
               rowContract.setDueDay(5);
+              VehicleModel rowVehicle =
+                  createVehicleForDriver(targetLink.getDriver(), "LKC%dA11".formatted(index));
+              rowVehicle.setPhotoFront(saveMedia());
+              rowVehicle.setPhotoSide(saveMedia());
+              rowContract.setVehicleId(vehicles.save(rowVehicle).getId());
               rowContract.addItem(createContractItem("Link Aluno " + index, rowSchool.getId()));
               contracts.save(rowContract);
             });
@@ -1158,6 +1163,7 @@ class NPlusOneRepositoryAuditTest {
               assertThat(contract.items()).hasSize(1);
               assertThat(contract.items().getFirst().schoolAddress()).isNotNull();
               assertThat(contract.items().getFirst().pickupStateUf()).isEqualTo("SP");
+              assertThat(contract.vehicle()).isNotNull();
             });
   }
 

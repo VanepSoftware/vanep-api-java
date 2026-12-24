@@ -39,6 +39,7 @@ import br.com.vanep.school.service.SchoolService;
 import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.trip.service.TripService;
 import br.com.vanep.unlinkedpassenger.service.UnlinkedPassengerService;
+import br.com.vanep.vehicle.model.VehicleModel;
 import br.com.vanep.vehicle.repository.VehicleRepository;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -50,6 +51,7 @@ import java.util.Objects;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -144,6 +146,7 @@ public class ContractService {
         adminQueries.findPage(filter, findActivityDirection(pageable.getSort()), pageable);
     Map<Long, List<ContractItemModel>> itemsByContract = findItemsByContract(page.getContent());
     ContractTokensDTO tokens = findTokens(page.getContent(), itemsByContract);
+    Map<Long, VehicleModel> vehiclesById = findVehicles(page.getContent());
     Map<Long, AddressResponseDTO> schoolAddresses = findSchoolAddresses(itemsByContract);
     Map<Long, ContractDocumentModel> documentsByContract = findDocuments(page.getContent());
     LocalDate today = today();
@@ -153,6 +156,7 @@ public class ContractService {
                 contract,
                 itemsByContract,
                 tokens,
+                vehiclesById,
                 schoolAddresses,
                 today,
                 documentsByContract,
@@ -454,6 +458,7 @@ public class ContractService {
         contract,
         itemList,
         findTokens(List.of(contract), itemList),
+        vehicleOf(contract, findVehicles(List.of(contract))),
         findSchoolAddresses(itemList),
         today(),
         findDocuments(List.of(contract)).get(contract.getId()),
@@ -463,6 +468,7 @@ public class ContractService {
   List<ContractResponseDTO> toResponses(List<ContractModel> contractList) {
     Map<Long, List<ContractItemModel>> itemsByContract = findItemsByContract(contractList);
     ContractTokensDTO tokens = findTokens(contractList, itemsByContract);
+    Map<Long, VehicleModel> vehiclesById = findVehicles(contractList);
     Map<Long, AddressResponseDTO> schoolAddresses = findSchoolAddresses(itemsByContract);
     Map<Long, ContractDocumentModel> documentsByContract = findDocuments(contractList);
     LocalDate today = today();
@@ -473,6 +479,7 @@ public class ContractService {
                     contract,
                     itemsByContract,
                     tokens,
+                    vehiclesById,
                     schoolAddresses,
                     today,
                     documentsByContract,
@@ -484,6 +491,7 @@ public class ContractService {
       ContractModel contract,
       Map<Long, List<ContractItemModel>> itemsByContract,
       ContractTokensDTO tokens,
+      Map<Long, VehicleModel> vehiclesById,
       Map<Long, AddressResponseDTO> schoolAddresses,
       LocalDate today,
       Map<Long, ContractDocumentModel> documentsByContract,
@@ -492,6 +500,7 @@ public class ContractService {
         contract,
         itemsByContract.getOrDefault(contract.getId(), List.of()),
         tokens,
+        vehicleOf(contract, vehiclesById),
         schoolAddresses,
         today,
         documentsByContract.get(contract.getId()),
@@ -506,6 +515,20 @@ public class ContractService {
 
   Map<Long, AddressResponseDTO> findSchoolAddresses(Collection<ContractItemModel> contractItems) {
     return schoolService.findAddressesBySchoolIds(idsOf(contractItems, item -> item.getSchoolId()));
+  }
+
+  // A removed van is out of the map: only a closed contract can point at one.
+  Map<Long, VehicleModel> findVehicles(Collection<ContractModel> contractList) {
+    List<Long> vehicleIds = idsOf(contractList, contract -> contract.getVehicleId());
+    if (vehicleIds.isEmpty()) {
+      return Map.of();
+    }
+    return vehicles.findByIdIn(vehicleIds).stream()
+        .collect(Collectors.toMap(vehicle -> vehicle.getId(), vehicle -> vehicle));
+  }
+
+  @Nullable VehicleModel vehicleOf(ContractModel contract, Map<Long, VehicleModel> vehiclesById) {
+    return contract.getVehicleId() == null ? null : vehiclesById.get(contract.getVehicleId());
   }
 
   Map<Long, ContractDocumentModel> findDocuments(List<ContractModel> contractList) {

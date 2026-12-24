@@ -616,6 +616,18 @@ class ContractServiceTest {
   }
 
   @Test
+  void aContractOfARemovedVanKeepsItsTokenWithoutTheVanDetails() {
+    ContractModel contract = contract(ContractStatus.ACTIVE);
+    contract.setVehicleId(44L);
+    when(vehicles.findByIdIn(List.of(44L))).thenReturn(List.of());
+
+    ContractResponseDTO response =
+        service.update("contract", statusPatch(ContractStatus.ENDED), false);
+
+    assertThat(response.vehicle()).isNull();
+  }
+
+  @Test
   void suspendingAnActiveContractKeepsTheLinkActive() {
     contract(ContractStatus.ACTIVE);
     link.setStatus(RelationshipStatus.ACTIVE);

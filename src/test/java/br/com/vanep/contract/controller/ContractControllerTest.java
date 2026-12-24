@@ -54,6 +54,8 @@ import br.com.vanep.trip.service.TripService;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
+import br.com.vanep.vehicle.model.VehicleModel;
+import br.com.vanep.vehicle.repository.VehicleRepository;
 import java.math.BigDecimal;
 import java.time.DayOfWeek;
 import java.time.Instant;
@@ -86,6 +88,7 @@ class ContractControllerTest {
 
   @Autowired private WebApplicationContext context;
   @Autowired private ContractRepository contracts;
+  @Autowired private VehicleRepository vehicles;
   @Autowired private ContractDocumentRepository documents;
   @Autowired private ContractTemplateRepository templates;
   @Autowired private ScheduleService schedules;
@@ -273,6 +276,23 @@ class ContractControllerTest {
         .perform(linkContracts().with(partyJwt(carlosUid, "DRIVER")))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.length()").value(1));
+  }
+
+  @Test
+  void theFamilySeesTheVanOfTheContractWithItsPlate() throws Exception {
+    ContractModel contract = contracts.findByToken(createContract()).orElseThrow();
+    VehicleModel van = saveVehicle(link.getDriver());
+    jdbc.update("update contract set vehicle_id = ? where id = ?", van.getId(), contract.getId());
+
+    mockMvc
+        .perform(linkContracts().with(partyJwt(mariaUid, "CLIENT")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].vehicleToken").value(van.getToken()))
+        .andExpect(jsonPath("$[0].vehicle.plate").value("SDF4E21"))
+        .andExpect(jsonPath("$[0].vehicle.model").value("Sprinter 415"))
+        .andExpect(jsonPath("$[0].vehicle.color").value("Branca"))
+        .andExpect(jsonPath("$[0].vehicle.photoFront").value(nullValue()))
+        .andExpect(jsonPath("$[0].closedAt").value(nullValue()));
   }
 
   @Test
@@ -1040,6 +1060,18 @@ class ContractControllerTest {
         "update contract set updated_at = ? where id = ?",
         OffsetDateTime.ofInstant(updatedAt, ZoneOffset.UTC),
         contract.getId());
+  }
+
+  private VehicleModel saveVehicle(DriverModel owner) {
+    VehicleModel vehicle = new VehicleModel();
+    vehicle.setDriver(owner);
+    vehicle.setPlate("SDF4E21");
+    vehicle.setBrand("Mercedes-Benz");
+    vehicle.setModel("Sprinter 415");
+    vehicle.setManufactureYear(2020);
+    vehicle.setColor("Branca");
+    vehicle.setCapacity(15);
+    return vehicles.save(vehicle);
   }
 
   private void setDocumentUpdatedAt(ContractModel contract, Instant updatedAt) {
