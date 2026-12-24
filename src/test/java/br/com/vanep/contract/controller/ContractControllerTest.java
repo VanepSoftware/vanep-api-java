@@ -779,14 +779,15 @@ class ContractControllerTest {
   }
 
   @Test
-  void aPendingContractShowsItsSignatureAndAClosedOneItsLastActivity() throws Exception {
+  void aPendingContractShowsItsSignatureAndAClosedOneWhenItClosed() throws Exception {
     ContractModel pending = saveAwaitingContract(link, ContractControllerTest::sent);
     ClientModel ana = createClient("Ana Costa", "ana@vanep.com", "98765432100");
     ContractModel cancelled =
         saveAwaitingContract(createLink(ana, link.getDriver()), ContractControllerTest::sent);
-    jdbc.update("update contract set status = 'CANCELLED' where id = ?", cancelled.getId());
-    setUpdatedAt(cancelled, T0.minusSeconds(60));
-    setDocumentUpdatedAt(cancelled, T0.plusSeconds(60));
+    jdbc.update(
+        "update contract set status = 'CANCELLED', closed_at = ? where id = ?",
+        OffsetDateTime.ofInstant(T0.plusSeconds(60), ZoneOffset.UTC),
+        cancelled.getId());
 
     mockMvc
         .perform(

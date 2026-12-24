@@ -31,5 +31,6 @@ public record ContractResponseDTO(
     List<ContractItemResponseDTO> items,
     @Nullable ContractDocumentResponseDTO document,
     @Nullable ContractSignatureResponseDTO signature,
+    @Nullable Instant closedAt,
     Instant createdAt,
     Instant updatedAt) {}

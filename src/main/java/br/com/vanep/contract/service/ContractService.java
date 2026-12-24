@@ -266,6 +266,7 @@ public class ContractService {
       ensureSlotsFree(contract, items.findByContractIdIn(List.of(contract.getId())));
     }
     contract.setStatus(target);
+    contract.setClosedAt(ContractStatus.CLOSED.contains(target) ? clock.instant() : null);
     writeKeepingOneActiveContract(() -> contracts.saveAndFlush(contract));
     recomputeLinkStatus(contract.getClientDriver());
     if (target == ContractStatus.SIGNED) {

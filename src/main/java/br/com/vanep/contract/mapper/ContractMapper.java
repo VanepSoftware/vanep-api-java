@@ -70,6 +70,7 @@ public class ContractMapper {
         document == null
             ? null
             : documentMapper.toSignatureResponse(document, contract.getStatus(), showAdminDetails),
+        contract.getClosedAt(),
         contract.getCreatedAt(),
         lastActivityAt(contract.getUpdatedAt(), document == null ? null : document.getUpdatedAt()));
   }

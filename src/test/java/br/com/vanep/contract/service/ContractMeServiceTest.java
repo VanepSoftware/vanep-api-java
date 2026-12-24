@@ -191,40 +191,11 @@ class ContractMeServiceTest {
   }
 
   @Test
-  void onlyClosedContractsCarryTheirLastActivityAsClosedAt() {
-    Instant contractUpdatedAt = Instant.parse("2030-04-01T10:00:00Z");
-    Instant documentUpdatedAt = Instant.parse("2030-05-01T10:00:00Z");
-    for (ContractStatus status : ContractStatus.values()) {
-      if (status == ContractStatus.SUPERSEDED) {
-        continue;
-      }
-      ContractModel contract = contract(10L, "token", status);
-      contract.setUpdatedAt(contractUpdatedAt);
-      ContractDocumentModel document = document(10L);
-      document.setUpdatedAt(documentUpdatedAt);
-      when(users.requireByToken("client-uid")).thenReturn(clientUser);
-      when(queries.findPage(any(), any()))
-          .thenReturn(new PageImpl<>(List.of(contract), FIRST_PAGE, 1));
-      when(items.findDependentNamesByContractIdIn(any())).thenReturn(List.of());
-      when(documents.findByContractIdIn(any())).thenReturn(Map.of(10L, document));
-
-      ContractListItemDTO item =
-          service
-              .findPage("client-uid", ContractMeGroup.CLOSED, null, FIRST_PAGE)
-              .getContent()
-              .getFirst();
-
-      assertThat(item.closedAt())
-          .as("closedAt of %s", status)
-          .isEqualTo(ContractMeGroup.CLOSED.contains(status) ? documentUpdatedAt : null);
-    }
-  }
-
-  @Test
-  void closedAtFallsBackToTheContractUpdateWithoutDocument() {
-    Instant contractUpdatedAt = Instant.parse("2030-04-01T10:00:00Z");
+  void aClosedContractCarriesTheMomentItClosedAndNotItsLastActivity() {
+    Instant closedAt = Instant.parse("2030-04-01T10:00:00Z");
     ContractModel cancelled = contract(10L, "token", ContractStatus.CANCELLED);
-    cancelled.setUpdatedAt(contractUpdatedAt);
+    cancelled.setClosedAt(closedAt);
+    cancelled.setUpdatedAt(Instant.parse("2030-05-01T10:00:00Z"));
     when(users.requireByToken("client-uid")).thenReturn(clientUser);
     when(queries.findPage(any(), any()))
         .thenReturn(new PageImpl<>(List.of(cancelled), FIRST_PAGE, 1));
@@ -237,7 +208,7 @@ class ContractMeServiceTest {
             .getContent()
             .getFirst();
 
-    assertThat(item.closedAt()).isEqualTo(contractUpdatedAt);
+    assertThat(item.closedAt()).isEqualTo(closedAt);
     assertThat(item.signature()).isNull();
   }
 
