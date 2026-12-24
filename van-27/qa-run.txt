@@ -1,0 +1,68 @@
+== setup
+
+== Migration V96
+| id | scenario | expected | result |
+|---|---|---|---|
+| M1 | ADMIN bundle has list_users and show_user | 1 | PASS |
+| M2 | no other bundle has them | 0 | PASS |
+| M3 | V96 over a bundle without them adds each once, twice applied | 2 | PASS |
+
+== Search
+| id | scenario | expected | result |
+|---|---|---|---|
+| S1 | lists non-admin accounts, newest first, no CPF or phone | 200 | PASS |
+| S2 | name, any case, padded | 200 | PASS |
+| S3 | part of the e-mail | 200 | PASS |
+| S4 | whole CPF with punctuation | 200 | PASS |
+| S5 | whole CPF, digits only | 200 | PASS |
+| S6 | part of a CPF matches nothing | 200 | PASS |
+| S7 | an admin's CPF matches nothing | 200 | PASS |
+| S8 | type ADMIN returns nothing | 200 | PASS |
+| S9-CLIENT | filter by type matches the database | 200 | PASS |
+| S9-DRIVER | filter by type matches the database | 200 | PASS |
+| S9-ASSISTANT | filter by type matches the database | 200 | PASS |
+| S10 | percent is literal | 200 | PASS |
+| S11 | underscore is literal | 200 | PASS |
+| S12 | server-side pagination | 200 | PASS |
+| S13 | a page past the end is empty, not an error | 200 | PASS |
+| S14 | account status filter refused | 400 | PASS |
+
+== Misuse of the search
+| id | scenario | expected | result |
+|---|---|---|---|
+| X1 | negative page | 400 | PASS |
+| X2 | size 0 | 400 | PASS |
+| X3 | size 101 | 400 | PASS |
+| X4 | size 100 is accepted | 200 | PASS |
+| X5 | page and size are required | 400 | PASS |
+| X6 | text of 201 characters | 400 | PASS |
+| X7 | text of 200 characters | 200 | PASS |
+| X8 | wrong JSON type | 400 | PASS |
+| X9 | unknown type | 400 | PASS |
+| X10 | malformed JSON | 400 | PASS |
+| X11 | SQL text is only text | 200 | PASS |
+| X12 | no token | 401 | PASS |
+| X13 | invalid token | 401 | PASS |
+| X14 | a client cannot search | 403 | PASS |
+| X15 | GET never searches: the CPF in the URL is not accepted as a query | 404 | PASS |
+
+== Detail
+| id | scenario | expected | result |
+|---|---|---|---|
+| D1 | registration with CPF, phone and birth date | 200 | PASS |
+| D2 | client links match client_driver | 200 | PASS |
+| D3 | driver links include its clients | 200 | PASS |
+| D4 | an admin account is not found | 404 | PASS |
+| D5 | unknown token | 404 | PASS |
+| D6 | no token | 401 | PASS |
+| D7 | a client cannot open a user | 403 | PASS |
+| D8 | a deleted account is not found | 404 | PASS |
+| D9 | a deleted account is not searchable | 200 | PASS |
+| D10 | rejected and read-only requests changed no account | 10 | PASS |
+
+== Personal data in the log
+| id | scenario | expected | result |
+|---|---|---|---|
+| L1 | the API log has no searched CPF, name or e-mail | 0 | PASS |
+
+Result: 45 passed
