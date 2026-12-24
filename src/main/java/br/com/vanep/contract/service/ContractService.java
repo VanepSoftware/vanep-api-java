@@ -1,5 +1,6 @@
 package br.com.vanep.contract.service;
 
+import br.com.vanep.address.dto.AddressResponseDTO;
 import br.com.vanep.address.model.AddressModel;
 import br.com.vanep.address.repository.AddressRepository;
 import br.com.vanep.city.model.CityModel;
@@ -8,6 +9,7 @@ import br.com.vanep.clientdriver.enums.RelationshipStatus;
 import br.com.vanep.clientdriver.model.ClientDriverModel;
 import br.com.vanep.clientdriver.repository.ClientDriverRepository;
 import br.com.vanep.clientdriver.service.LinkStatusPolicy;
+import br.com.vanep.competingnegotiation.handler.RetireCompetingNegotiationsJobHandler;
 import br.com.vanep.contract.dto.ContractResponseDTO;
 import br.com.vanep.contract.dto.ContractTokensDTO;
 import br.com.vanep.contract.dto.ContractUpdateRequestDTO;
@@ -17,24 +19,30 @@ import br.com.vanep.contract.enums.SignatureOutcome;
 import br.com.vanep.contract.mapper.ContractMapper;
 import br.com.vanep.contract.model.ContractItemModel;
 import br.com.vanep.contract.model.ContractModel;
+import br.com.vanep.contract.repository.ContractAdminFilter;
+import br.com.vanep.contract.repository.ContractAdminQueryRepository;
 import br.com.vanep.contract.repository.ContractItemRepository;
 import br.com.vanep.contract.repository.ContractRepository;
-import br.com.vanep.contractdocument.enums.ContractDocumentStatus;
 import br.com.vanep.contractdocument.model.ContractDocumentModel;
 import br.com.vanep.contractdocument.service.ContractDocumentService;
 import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.dependent.repository.DependentRepository;
 import br.com.vanep.driver.DriverApprovalStatus;
+import br.com.vanep.job.enums.JobType;
+import br.com.vanep.job.service.JobService;
 import br.com.vanep.schedule.dto.ScheduleSlotRequestDTO;
 import br.com.vanep.schedule.model.ScheduleSlotModel;
 import br.com.vanep.schedule.service.ScheduleService;
 import br.com.vanep.school.model.SchoolModel;
 import br.com.vanep.school.repository.SchoolRepository;
+import br.com.vanep.school.service.SchoolService;
 import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.trip.service.TripService;
 import br.com.vanep.unlinkedpassenger.service.UnlinkedPassengerService;
+import br.com.vanep.vehicle.model.VehicleModel;
 import br.com.vanep.vehicle.repository.VehicleRepository;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
@@ -47,6 +55,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -54,11 +63,14 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ContractService {
 
+  static final String ACTIVITY_SORT_PROPERTY = "updatedAt";
+
   private final ContractRepository contracts;
   private final ContractItemRepository items;
   private final ClientDriverRepository links;
   private final DependentRepository dependents;
   private final SchoolRepository schools;
+  private final SchoolService schoolService;
   private final CityRepository cities;
   private final VehicleRepository vehicles;
   private final AddressRepository addresses;
@@ -69,6 +81,9 @@ public class ContractService {
   private final ContractMapper mapper;
   private final UnlinkedPassengerService unlinkedPassengers;
   private final ContractDocumentService documents;
+  private final ContractAdminQueryRepository adminQueries;
+  private final JobService jobs;
+  private final Clock clock;
 
   public ContractService(
       ContractRepository contracts,
@@ -76,6 +91,7 @@ public class ContractService {
       ClientDriverRepository links,
       DependentRepository dependents,
       SchoolRepository schools,
+      SchoolService schoolService,
       CityRepository cities,
       VehicleRepository vehicles,
       AddressRepository addresses,
@@ -85,12 +101,16 @@ public class ContractService {
       LinkStatusPolicy linkStatusPolicy,
       ContractMapper mapper,
       UnlinkedPassengerService unlinkedPassengers,
-      ContractDocumentService documents) {
+      ContractDocumentService documents,
+      ContractAdminQueryRepository adminQueries,
+      JobService jobs,
+      Clock clock) {
     this.contracts = contracts;
     this.items = items;
     this.links = links;
     this.dependents = dependents;
     this.schools = schools;
+    this.schoolService = schoolService;
     this.cities = cities;
     this.vehicles = vehicles;
     this.addresses = addresses;
@@ -101,13 +121,16 @@ public class ContractService {
     this.mapper = mapper;
     this.unlinkedPassengers = unlinkedPassengers;
     this.documents = documents;
+    this.adminQueries = adminQueries;
+    this.jobs = jobs;
+    this.clock = clock;
   }
 
   @Transactional(readOnly = true)
-  public ContractResponseDTO findByToken(String token, boolean showRefusalNote) {
+  public ContractResponseDTO findByToken(String token, boolean showAdminDetails) {
     ContractModel contract = requireContract(token);
     return toResponse(
-        contract, items.findByContractIdIn(List.of(contract.getId())), showRefusalNote);
+        contract, items.findByContractIdIn(List.of(contract.getId())), showAdminDetails);
   }
 
   @Transactional(readOnly = true)
@@ -117,30 +140,56 @@ public class ContractService {
   }
 
   @Transactional(readOnly = true)
-  public Page<ContractResponseDTO> findAll(Pageable pageable) {
-    return findAll(null, pageable);
-  }
-
-  @Transactional(readOnly = true)
   public Page<ContractResponseDTO> findAll(
-      @Nullable ContractDocumentStatus documentStatus, Pageable pageable) {
+      ContractAdminFilter filter, Pageable pageable, boolean showAdminDetails) {
     Page<ContractModel> page =
-        documentStatus == null
-            ? contracts.findPage(pageable)
-            : contracts.findPageByDocumentStatus(documentStatus, pageable);
+        adminQueries.findPage(filter, findActivityDirection(pageable.getSort()), pageable);
     Map<Long, List<ContractItemModel>> itemsByContract = findItemsByContract(page.getContent());
     ContractTokensDTO tokens = findTokens(page.getContent(), itemsByContract);
+    Map<Long, VehicleModel> vehiclesById = findVehicles(page.getContent());
+    Map<Long, AddressResponseDTO> schoolAddresses = findSchoolAddresses(itemsByContract);
     Map<Long, ContractDocumentModel> documentsByContract = findDocuments(page.getContent());
-    return page.map(contract -> toResponse(contract, itemsByContract, tokens, documentsByContract));
+    LocalDate today = today();
+    return page.map(
+        contract ->
+            toResponse(
+                contract,
+                itemsByContract,
+                tokens,
+                vehiclesById,
+                schoolAddresses,
+                today,
+                documentsByContract,
+                showAdminDetails));
+  }
+
+  Sort.Direction findActivityDirection(Sort sort) {
+    if (sort.isUnsorted()) {
+      return Sort.Direction.DESC;
+    }
+    List<Sort.Order> orders = sort.toList();
+    if (orders.size() != 1 || !ACTIVITY_SORT_PROPERTY.equals(orders.getFirst().getProperty())) {
+      throw ApiProblemException.badRequest("contract.sort.invalid");
+    }
+    return orders.getFirst().getDirection();
   }
 
   @Transactional
-  public ContractResponseDTO update(String token, ContractUpdateRequestDTO request) {
+  public ContractResponseDTO update(
+      String token, ContractUpdateRequestDTO request, boolean showAdminDetails) {
+    if (request.status().isPresent()) {
+      // Lock the link before loading the contract so concurrent term transitions or manual updates
+      // finish first and Hibernate reads fresh post-lock contract state.
+      contracts
+          .findClientDriverTokenByToken(token)
+          .ifPresent(linkToken -> links.lockByToken(linkToken));
+    }
     ContractModel contract = requireContract(token);
     if (request.status().isPresent()) {
       changeStatus(contract, request.status().get());
     }
-    return toResponse(contract);
+    return toResponse(
+        contract, items.findByContractIdIn(List.of(contract.getId())), showAdminDetails);
   }
 
   @Transactional
@@ -151,7 +200,7 @@ public class ContractService {
   }
 
   @Transactional
-  public ContractResponseDTO restore(String token) {
+  public ContractResponseDTO restore(String token, boolean showAdminDetails) {
     if (!contracts.existsDeletedByToken(token)) {
       throw ApiProblemException.notFound("contract.not_found");
     }
@@ -167,18 +216,22 @@ public class ContractService {
     List<ContractItemModel> restoredItems = items.findByContractIdIn(List.of(contract.getId()));
     if (ContractStatus.SIGNED_AND_NOT_ENDED.contains(contract.getStatus())) {
       links.lockByToken(contract.getClientDriver().getToken());
-      ensureSlotsFree(restoredItems);
+      ensureSlotsFree(contract, restoredItems);
     }
     recomputeLinkStatus(contract.getClientDriver());
-    retireMergedPassengers(contract, restoredItems);
-    return toResponse(contract, restoredItems);
+    retireMergedPassengers(contract, restoredItems, today());
+    if (contract.getStatus() == ContractStatus.SIGNED
+        || contract.getStatus() == ContractStatus.ACTIVE) {
+      enqueueCompetingRetirement(contract.getToken());
+    }
+    return toResponse(contract, restoredItems, showAdminDetails);
   }
 
   // No route calls it: only both signatures at the provider make a contract signed this way.
   @Transactional(propagation = Propagation.MANDATORY)
   public SignatureOutcome markSignedBySignature(ContractModel contract) {
     links.lockByToken(contract.getClientDriver().getToken());
-    if (!lockAndCheckSlots(items.findByContractIdIn(List.of(contract.getId())))) {
+    if (!lockAndCheckSlots(contract, items.findByContractIdIn(List.of(contract.getId())))) {
       return SignatureOutcome.SLOT_TAKEN;
     }
     changeStatus(contract, ContractStatus.SIGNED);
@@ -191,6 +244,10 @@ public class ContractService {
   }
 
   void changeStatus(ContractModel contract, ContractStatus target) {
+    changeStatus(contract, target, today());
+  }
+
+  void changeStatus(ContractModel contract, ContractStatus target, LocalDate today) {
     if (target == null) {
       throw ApiProblemException.badRequest("contract.status.required");
     }
@@ -200,6 +257,9 @@ public class ContractService {
     if (!transitionPolicy.allows(contract.getStatus(), target)) {
       throw ApiProblemException.conflict("contract.status.invalid_transition");
     }
+    if (target == ContractStatus.ACTIVE && contract.getStartsOn().isAfter(today)) {
+      throw ApiProblemException.unprocessable("contract.activation.before_start");
+    }
     // Every transition ends by updating the link, so it is locked before the contract is written.
     links.lockByToken(contract.getClientDriver().getToken());
     if (target == ContractStatus.ACTIVE) {
@@ -207,18 +267,29 @@ public class ContractService {
     }
     if (target == ContractStatus.SIGNED) {
       ensureDocumentReady(contract);
-      ensureSlotsFree(items.findByContractIdIn(List.of(contract.getId())));
+      ensureSlotsFree(contract, items.findByContractIdIn(List.of(contract.getId())));
     }
     contract.setStatus(target);
+    contract.setClosedAt(ContractStatus.CLOSED.contains(target) ? clock.instant() : null);
     writeKeepingOneActiveContract(() -> contracts.saveAndFlush(contract));
     recomputeLinkStatus(contract.getClientDriver());
+    if (target == ContractStatus.SIGNED) {
+      enqueueCompetingRetirement(contract.getToken());
+    }
     if (target == ContractStatus.ACTIVE) {
-      retireMergedPassengers(contract, items.findByContractIdIn(List.of(contract.getId())));
+      retireMergedPassengers(contract, items.findByContractIdIn(List.of(contract.getId())), today);
     }
   }
 
-  void retireMergedPassengers(ContractModel contract, Collection<ContractItemModel> contractItems) {
-    if (!inForce(contract)) {
+  void enqueueCompetingRetirement(String contractToken) {
+    jobs.enqueue(
+        JobType.RETIRE_COMPETING_NEGOTIATIONS,
+        new RetireCompetingNegotiationsJobHandler.Payload(contractToken));
+  }
+
+  void retireMergedPassengers(
+      ContractModel contract, Collection<ContractItemModel> contractItems, LocalDate today) {
+    if (!inForce(contract, today)) {
       return;
     }
     unlinkedPassengers.retireMergedPassengers(
@@ -230,25 +301,30 @@ public class ContractService {
     documents.ensureReadyForSigning(contract.getId());
   }
 
-  void ensureSlotsFree(List<ContractItemModel> contractItems) {
-    if (!lockAndCheckSlots(contractItems)) {
+  void ensureSlotsFree(ContractModel contract, List<ContractItemModel> contractItems) {
+    if (!lockAndCheckSlots(contract, contractItems)) {
       throw ApiProblemException.conflict("contract.item.slot_conflict");
     }
   }
 
   // A signed contract reserves the slot, so two contracts of the same dependent can never both get
   // there by signing or restoring at once: the lock makes the second one see the first.
-  boolean lockAndCheckSlots(List<ContractItemModel> contractItems) {
+  boolean lockAndCheckSlots(ContractModel contract, List<ContractItemModel> contractItems) {
     dependents.lockByIdIn(contractItems.stream().map(item -> item.getDependentId()).toList());
-    return contractItems.stream().noneMatch(item -> collidesWithSignedContract(item));
+    return contractItems.stream()
+        .noneMatch(
+            item -> collidesWithSignedContract(item, contract.getStartsOn(), contract.getEndsOn()));
   }
 
-  boolean inForce(ContractModel contract) {
+  boolean inForce(ContractModel contract, LocalDate today) {
     if (contract.getStatus() != ContractStatus.ACTIVE) {
       return false;
     }
-    LocalDate today = LocalDate.now(TripService.SERVICE_ZONE);
     return !contract.getStartsOn().isAfter(today) && !contract.getEndsOn().isBefore(today);
+  }
+
+  LocalDate today() {
+    return LocalDate.now(clock.withZone(TripService.SERVICE_ZONE));
   }
 
   <T> T writeKeepingOneActiveContract(Supplier<T> write) {
@@ -347,18 +423,12 @@ public class ContractService {
     }
   }
 
-  void ensureNoSlotConflict(ContractItemModel item) {
-    if (collidesWithSignedContract(item)) {
-      throw ApiProblemException.conflict("contract.item.slot_conflict");
-    }
-  }
-
-  boolean collidesWithSignedContract(ContractItemModel item) {
+  boolean collidesWithSignedContract(ContractItemModel item, LocalDate from, LocalDate to) {
     Long ownScheduleId = item.getSchedule().getId();
     List<ScheduleSlotModel> taken =
         items
             .findSlotsByDependentIdAndContractStatusIn(
-                item.getDependentId(), ContractStatus.SIGNED_AND_NOT_ENDED)
+                item.getDependentId(), ContractStatus.SIGNED_AND_NOT_ENDED, from, to)
             .stream()
             .filter(slot -> !Objects.equals(slot.getSchedule().getId(), ownScheduleId))
             .toList();
@@ -379,33 +449,41 @@ public class ContractService {
     links.updateStatusUnlessBlocked(link.getId(), derived.name());
   }
 
-  ContractResponseDTO toResponse(ContractModel contract) {
-    return toResponse(contract, items.findByContractIdIn(List.of(contract.getId())));
-  }
-
-  ContractResponseDTO toResponse(
-      ContractModel contract, Collection<ContractItemModel> contractItems) {
-    return toResponse(contract, contractItems, false);
-  }
-
   ContractResponseDTO toResponse(
       ContractModel contract,
       Collection<ContractItemModel> contractItems,
-      boolean showRefusalNote) {
+      boolean showAdminDetails) {
+    List<ContractItemModel> itemList = List.copyOf(contractItems);
     return mapper.toResponse(
         contract,
-        contractItems,
-        findTokens(List.of(contract), List.copyOf(contractItems)),
+        itemList,
+        findTokens(List.of(contract), itemList),
+        vehicleOf(contract, findVehicles(List.of(contract))),
+        findSchoolAddresses(itemList),
+        today(),
         findDocuments(List.of(contract)).get(contract.getId()),
-        showRefusalNote);
+        showAdminDetails);
   }
 
   List<ContractResponseDTO> toResponses(List<ContractModel> contractList) {
     Map<Long, List<ContractItemModel>> itemsByContract = findItemsByContract(contractList);
     ContractTokensDTO tokens = findTokens(contractList, itemsByContract);
+    Map<Long, VehicleModel> vehiclesById = findVehicles(contractList);
+    Map<Long, AddressResponseDTO> schoolAddresses = findSchoolAddresses(itemsByContract);
     Map<Long, ContractDocumentModel> documentsByContract = findDocuments(contractList);
+    LocalDate today = today();
     return contractList.stream()
-        .map(contract -> toResponse(contract, itemsByContract, tokens, documentsByContract))
+        .map(
+            contract ->
+                toResponse(
+                    contract,
+                    itemsByContract,
+                    tokens,
+                    vehiclesById,
+                    schoolAddresses,
+                    today,
+                    documentsByContract,
+                    false))
         .toList();
   }
 
@@ -413,13 +491,44 @@ public class ContractService {
       ContractModel contract,
       Map<Long, List<ContractItemModel>> itemsByContract,
       ContractTokensDTO tokens,
-      Map<Long, ContractDocumentModel> documentsByContract) {
+      Map<Long, VehicleModel> vehiclesById,
+      Map<Long, AddressResponseDTO> schoolAddresses,
+      LocalDate today,
+      Map<Long, ContractDocumentModel> documentsByContract,
+      boolean showAdminDetails) {
     return mapper.toResponse(
         contract,
         itemsByContract.getOrDefault(contract.getId(), List.of()),
         tokens,
+        vehicleOf(contract, vehiclesById),
+        schoolAddresses,
+        today,
         documentsByContract.get(contract.getId()),
-        false);
+        showAdminDetails);
+  }
+
+  Map<Long, AddressResponseDTO> findSchoolAddresses(
+      Map<Long, List<ContractItemModel>> itemsByContract) {
+    return findSchoolAddresses(
+        itemsByContract.values().stream().flatMap(list -> list.stream()).toList());
+  }
+
+  Map<Long, AddressResponseDTO> findSchoolAddresses(Collection<ContractItemModel> contractItems) {
+    return schoolService.findAddressesBySchoolIds(idsOf(contractItems, item -> item.getSchoolId()));
+  }
+
+  // A removed van is out of the map: only a closed contract can point at one.
+  Map<Long, VehicleModel> findVehicles(Collection<ContractModel> contractList) {
+    List<Long> vehicleIds = idsOf(contractList, contract -> contract.getVehicleId());
+    if (vehicleIds.isEmpty()) {
+      return Map.of();
+    }
+    return vehicles.findByIdIn(vehicleIds).stream()
+        .collect(Collectors.toMap(vehicle -> vehicle.getId(), vehicle -> vehicle));
+  }
+
+  @Nullable VehicleModel vehicleOf(ContractModel contract, Map<Long, VehicleModel> vehiclesById) {
+    return contract.getVehicleId() == null ? null : vehiclesById.get(contract.getVehicleId());
   }
 
   Map<Long, ContractDocumentModel> findDocuments(List<ContractModel> contractList) {

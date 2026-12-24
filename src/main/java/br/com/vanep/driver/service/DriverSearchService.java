@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -116,15 +117,18 @@ public class DriverSearchService {
         .toList();
   }
 
-  Integer rankOf(
-      Long districtId,
+  @Nullable Integer rankOf(
+      @Nullable Long districtId,
       Map<Long, Integer> distanceByDistrict,
       boolean anchoredOnTheWholeCity,
       int wholeCityRank) {
     if (districtId == null) {
       return wholeCityRank;
     }
-    return anchoredOnTheWholeCity ? 0 : distanceByDistrict.get(districtId);
+    if (anchoredOnTheWholeCity) {
+      return 0;
+    }
+    return distanceByDistrict.get(districtId);
   }
 
   Map<Long, Integer> distanceByDistrict(ResolvedLocationChainDTO anchor) {

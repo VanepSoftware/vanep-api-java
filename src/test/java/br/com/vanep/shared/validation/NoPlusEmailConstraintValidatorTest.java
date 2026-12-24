@@ -72,7 +72,6 @@ class NoPlusEmailConstraintValidatorTest {
         new ClientUpdateRequestDTO(
             JsonNullable.undefined(),
             JsonNullable.of("maria+admin@gmail.com"),
-            JsonNullable.undefined(),
             JsonNullable.undefined());
     Set<ConstraintViolation<ClientUpdateRequestDTO>> clientViolations =
         beanValidator.validate(clientUpdate);

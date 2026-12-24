@@ -10,6 +10,7 @@ import br.com.vanep.clientdriver.model.ClientDriverModel;
 import br.com.vanep.clientdriver.repository.ClientDriverRepository;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.driverrating.dto.DriverRatingStarCountDTO;
 import br.com.vanep.driverrating.model.DriverRatingModel;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
@@ -20,6 +21,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
 
@@ -85,6 +88,61 @@ class DriverRatingRepositoryTest {
   @Test
   void aDriverWithoutRatingsCountsZero() {
     assertThat(repository.countByDriverId(carlos.getId())).isZero();
+  }
+
+  @Test
+  void countsTheRatingsPerRoundedStarOnLiveLinks() {
+    rate(link(createClient("maria@vanep.com", "11144477735")), "5.00");
+    rate(link(createClient("bruno@vanep.com", "12345678909")), "4.50");
+    rate(link(createClient("pedro@vanep.com", "39053344705")), "4.49");
+    ClientDriverModel removed = link(createClient("julia@vanep.com", "93541134780"));
+    rate(removed, "1.00");
+
+    links.delete(removed);
+
+    assertThat(repository.countByStarsForDriver(carlos.getId()))
+        .containsExactlyInAnyOrder(
+            new DriverRatingStarCountDTO(5, 2), new DriverRatingStarCountDTO(4, 1));
+  }
+
+  @Test
+  void findsTheNewestRatingsFirstPageByPage() {
+    rate(link(createClient("maria@vanep.com", "11144477735")), "5.00");
+    rate(link(createClient("bruno@vanep.com", "12345678909")), "4.00");
+    rate(link(createClient("pedro@vanep.com", "39053344705")), "3.00");
+
+    Page<DriverRatingModel> first =
+        repository.findNewestByDriverId(carlos.getId(), PageRequest.of(0, 2));
+    Page<DriverRatingModel> second =
+        repository.findNewestByDriverId(carlos.getId(), PageRequest.of(1, 2));
+
+    assertThat(first.getTotalElements()).isEqualTo(3);
+    assertThat(first.getContent())
+        .extracting(rating -> rating.getLink().getClient().getUser().getEmail())
+        .containsExactly("pedro@vanep.com", "bruno@vanep.com");
+    assertThat(second.getContent())
+        .extracting(rating -> rating.getLink().getClient().getUser().getEmail())
+        .containsExactly("maria@vanep.com");
+  }
+
+  @Test
+  void theNewestRatingsLeaveOutOtherDriversAndRemovedLinks() {
+    rate(link(createClient("maria@vanep.com", "11144477735")), "5.00");
+    ClientDriverModel removed = link(createClient("bruno@vanep.com", "12345678909"));
+    rate(removed, "1.00");
+    links.delete(removed);
+    DriverModel other = createDriver("outro@vanep.com", "39053344705");
+    ClientDriverModel otherLink = link(createClient("pedro@vanep.com", "93541134780"));
+    otherLink.setDriver(other);
+    rate(links.save(otherLink), "2.00");
+
+    Page<DriverRatingModel> page =
+        repository.findNewestByDriverId(carlos.getId(), PageRequest.of(0, 10));
+
+    assertThat(page.getTotalElements()).isEqualTo(1);
+    assertThat(page.getContent())
+        .extracting(rating -> rating.getLink().getClient().getUser().getEmail())
+        .containsExactly("maria@vanep.com");
   }
 
   private ClientDriverModel link(ClientModel client) {

@@ -2,6 +2,7 @@ package br.com.vanep.contractdocument.mapper;
 
 import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contractdocument.dto.ContractDocumentResponseDTO;
+import br.com.vanep.contractdocument.dto.ContractMeSignatureDTO;
 import br.com.vanep.contractdocument.dto.ContractSignatureResponseDTO;
 import br.com.vanep.contractdocument.enums.ContractDocumentStatus;
 import br.com.vanep.contractdocument.enums.SignatureSendFailureCode;
@@ -20,13 +21,16 @@ public class ContractDocumentMapper {
     this.deadlines = deadlines;
   }
 
-  public ContractDocumentResponseDTO toResponse(ContractDocumentModel document) {
+  public ContractDocumentResponseDTO toResponse(
+      ContractDocumentModel document, boolean showAdminDetails) {
     return new ContractDocumentResponseDTO(
         document.getStatus(),
         document.getTemplate().getContractType(),
         document.getTemplate().getVersion(),
         document.getStatus() == ContractDocumentStatus.READY ? document.getPdfSha256() : null,
-        document.getTermsSnapshot().generatedAt());
+        document.getTermsSnapshot().generatedAt(),
+        showAdminDetails ? document.getFailedAt() : null,
+        showAdminDetails ? document.getFailureCode() : null);
   }
 
   // The signing links stay out: each party gets only their own, on their turn.
@@ -39,15 +43,27 @@ public class ContractDocumentMapper {
             : null;
     return new ContractSignatureResponseDTO(
         status,
+        document.isSendingRequested(),
         document.getSignatureSentAt(),
         document.getSignatureClientSignedAt(),
         document.getSignatureDriverSignedAt(),
+        document.getSignatureFinishedAt(),
         deadlines.findTurnDeadline(document, status),
         contractStatus == ContractStatus.CANCELLED ? null : document.getSignedPdfSha256(),
         sendFailureCode,
+        showAdminDetails ? document.getSignatureDeliveryFailedAt() : null,
+        showAdminDetails ? document.getSignatureDocumentMissingAt() : null,
         document.getCancelReason(),
+        showAdminDetails ? document.getCancelledAt() : null,
         document.getRefusalReason(),
         showAdminDetails ? document.getRefusalNote() : null);
+  }
+
+  public ContractMeSignatureDTO toMeSignatureResponse(
+      ContractDocumentModel document, ContractStatus contractStatus) {
+    SignatureStatus status = SignatureStatus.deriveFrom(document, contractStatus);
+    return new ContractMeSignatureDTO(
+        status, deadlines.findTurnDeadline(document, status), document.getCancelReason());
   }
 
   static @Nullable SignatureSendFailureCode visibleFailureCode(

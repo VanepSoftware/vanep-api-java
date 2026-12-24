@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import br.com.vanep.address.dto.AddressResponseDTO;
 import br.com.vanep.address.dto.DependentAddressRequestDTO;
 import br.com.vanep.address.mapper.AddressMapper;
 import br.com.vanep.address.model.AddressModel;
@@ -29,6 +30,7 @@ import br.com.vanep.schedule.service.ScheduleService;
 import br.com.vanep.schedule.service.ScheduleSlotPolicy;
 import br.com.vanep.school.model.SchoolModel;
 import br.com.vanep.school.repository.SchoolRepository;
+import br.com.vanep.school.service.SchoolService;
 import br.com.vanep.shared.enums.OperationShift;
 import br.com.vanep.shared.enums.RouteLeg;
 import br.com.vanep.shared.enums.SchoolShift;
@@ -46,10 +48,13 @@ import br.com.vanep.user.model.UserModel;
 import br.com.vanep.vehicle.model.VehicleModel;
 import br.com.vanep.vehicle.repository.VehicleRepository;
 import br.com.vanep.vehicle.service.OwnVehicleService;
+import java.math.BigDecimal;
 import java.time.DayOfWeek;
+import java.time.Instant;
 import java.time.LocalTime;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -73,6 +78,7 @@ class UnlinkedPassengerServiceTest {
   @Mock private UnlinkedPassengerRepository passengers;
   @Mock private DriverService drivers;
   @Mock private SchoolRepository schools;
+  @Mock private SchoolService schoolService;
   @Mock private AddressService addresses;
   @Mock private ScheduleRepository scheduleRepository;
   @Mock private VehicleRepository vehicles;
@@ -96,6 +102,7 @@ class UnlinkedPassengerServiceTest {
             passengers,
             drivers,
             schools,
+            schoolService,
             addresses,
             new ScheduleService(scheduleRepository, new ScheduleSlotPolicy()),
             new OwnVehicleService(vehicles),
@@ -110,6 +117,8 @@ class UnlinkedPassengerServiceTest {
     carlos.setApprovalStatus(DriverApprovalStatus.APPROVED);
     carlos.setUser(new UserModel());
     when(drivers.requireCallerDriver(CALLER)).thenReturn(carlos);
+    when(vehicles.findByToken("van-a")).thenReturn(Optional.of(van(30L, carlos, true)));
+    when(vehicles.lockById(30L)).thenReturn(Optional.of(van(30L, carlos, true)));
 
     school = new SchoolModel();
     school.setId(7L);
@@ -184,7 +193,7 @@ class UnlinkedPassengerServiceTest {
             addressRequest("Rua das Flores"),
             null,
             slots(),
-            null);
+            "van-a");
 
     assertThatThrownBy(() -> service.create(CALLER, request))
         .isInstanceOfSatisfying(
@@ -206,7 +215,7 @@ class UnlinkedPassengerServiceTest {
             addressRequest("Rua das Flores"),
             null,
             List.of(),
-            null);
+            "van-a");
 
     assertThatThrownBy(() -> service.create(CALLER, request))
         .isInstanceOfSatisfying(
@@ -234,6 +243,36 @@ class UnlinkedPassengerServiceTest {
         .thenReturn(Optional.of(passenger("lucas")));
 
     assertThat(service.findMineByToken(CALLER, "lucas").token()).isEqualTo("lucas");
+  }
+
+  @Test
+  void readingOnePassengerCarriesTheSchoolAddress() {
+    AddressResponseDTO schoolAddress = schoolAddress();
+    when(schoolService.findAddressesBySchoolIds(any()))
+        .thenReturn(Map.of(school.getId(), schoolAddress));
+    when(passengers.findByTokenAndDriverId("lucas", 2L))
+        .thenReturn(Optional.of(passenger("lucas")));
+
+    assertThat(service.findMineByToken(CALLER, "lucas").schoolAddress()).isSameAs(schoolAddress);
+  }
+
+  @Test
+  void listingLeavesTheSchoolAddressToTheStudentPage() {
+    when(passengers.findByDriverId(2L)).thenReturn(List.of(passenger("lucas"), passenger("bia")));
+
+    List<UnlinkedPassengerResponseDTO> response = service.findMine(CALLER);
+
+    assertThat(response).extracting(dto -> dto.schoolAddress()).containsOnlyNulls();
+    verifyNoInteractions(schoolService);
+  }
+
+  @Test
+  void aSchoolWithoutAddressLeavesTheSchoolAddressEmpty() {
+    when(schoolService.findAddressesBySchoolIds(any())).thenReturn(Map.of());
+    when(passengers.findByTokenAndDriverId("lucas", 2L))
+        .thenReturn(Optional.of(passenger("lucas")));
+
+    assertThat(service.findMineByToken(CALLER, "lucas").schoolAddress()).isNull();
   }
 
   @Test
@@ -423,6 +462,25 @@ class UnlinkedPassengerServiceTest {
   }
 
   @Test
+  void aVanDeletedWhileBeingChosenIsRefusedWithoutSaving() {
+    UnlinkedPassengerModel passenger = passenger("lucas");
+    passenger.setVehicleId(29L);
+    when(passengers.findByTokenAndDriverId("lucas", 2L)).thenReturn(Optional.of(passenger));
+    when(vehicles.lockById(30L)).thenReturn(Optional.empty());
+
+    assertThatThrownBy(
+            () ->
+                service.update(CALLER, "lucas", patch().withVehicleToken(JsonNullable.of("van-a"))))
+        .isInstanceOfSatisfying(
+            ApiProblemException.class,
+            exception ->
+                assertThat(exception.getCode()).isEqualTo("unlinked_passenger.vehicle.not_owned"));
+
+    assertThat(passenger.getVehicleId()).isEqualTo(29L);
+    verify(passengers, never()).save(any());
+  }
+
+  @Test
   void aVanOfAnotherDriverOrInactiveIsRefusedWithoutSaving() {
     DriverModel other = new DriverModel();
     other.setId(99L);
@@ -468,14 +526,16 @@ class UnlinkedPassengerServiceTest {
   }
 
   @Test
-  void aNullVehicleClearsTheVan() {
+  void aNullVehicleIsRefusedAndTheVanKept() {
     UnlinkedPassengerModel passenger = passenger("lucas");
     passenger.setVehicleId(30L);
     when(passengers.findByTokenAndDriverId("lucas", 2L)).thenReturn(Optional.of(passenger));
 
-    service.update(CALLER, "lucas", patch().withVehicleToken(JsonNullable.of(null)));
+    assertBadRequest(
+        patch().withVehicleToken(JsonNullable.of(null)), "unlinked_passenger.field.null");
 
-    assertThat(passenger.getVehicleId()).isNull();
+    assertThat(passenger.getVehicleId()).isEqualTo(30L);
+    verify(passengers, never()).save(any());
   }
 
   VehicleModel van(Long id, DriverModel owner, boolean active) {
@@ -519,7 +579,7 @@ class UnlinkedPassengerServiceTest {
         addressRequest("Rua das Flores"),
         null,
         slots(),
-        null);
+        "van-a");
   }
 
   PatchBuilder patch() {
@@ -582,6 +642,23 @@ class UnlinkedPassengerServiceTest {
     schedule.addSlot(slot);
     passenger.setSchedule(schedule);
     return passenger;
+  }
+
+  AddressResponseDTO schoolAddress() {
+    return new AddressResponseDTO(
+        "school-address",
+        "13015-000",
+        "Rua da Escola",
+        "100",
+        null,
+        "Centro",
+        "campinas",
+        "Campinas",
+        "SP",
+        BigDecimal.ZERO,
+        BigDecimal.ZERO,
+        true,
+        Instant.parse("2026-01-01T00:00:00Z"));
   }
 
   AddressModel address(String street) {

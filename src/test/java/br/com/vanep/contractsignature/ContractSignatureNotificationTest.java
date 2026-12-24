@@ -55,7 +55,7 @@ class ContractSignatureNotificationTest extends SignatureFlowTestBase {
         .satisfies(
             notification -> {
               assertThat(notification.getUserId()).isEqualTo(carlos.getUser().getId());
-              assertThat(notification.getData()).isEqualTo(Map.of("contractToken", contractToken));
+              assertThat(notification.getData()).isEqualTo(expectedData());
               assertThat(notification.getBody()).startsWith("Ana Souza assinou").contains("Lucas");
               assertThat(countPushJobs(notification)).isOne();
             });
@@ -147,6 +147,14 @@ class ContractSignatureNotificationTest extends SignatureFlowTestBase {
     assertThat(findNotifications(NotificationType.CONTRACT_SIGNED)).isEmpty();
   }
 
+  private Map<String, String> expectedData() {
+    return Map.of(
+        "contractToken",
+        contractToken,
+        "deeplink",
+        "http://localhost:3000/deeplink/contratos/" + contractToken);
+  }
+
   private void assertBothPartiesWereTold(NotificationType type, String title, String template) {
     List<NotificationModel> told = findNotifications(type);
     assertThat(told)
@@ -155,7 +163,7 @@ class ContractSignatureNotificationTest extends SignatureFlowTestBase {
     assertThat(told)
         .allSatisfy(
             notification -> {
-              assertThat(notification.getData()).isEqualTo(Map.of("contractToken", contractToken));
+              assertThat(notification.getData()).isEqualTo(expectedData());
               assertThat(countPushJobs(notification)).isOne();
             });
     assertThat(findEmails())
@@ -169,6 +177,7 @@ class ContractSignatureNotificationTest extends SignatureFlowTestBase {
                   .containsAnyOf(told.getFirst().getBody(), told.getLast().getBody())
                   .contains(
                       "Olá, " + (email.get("to").equals("ana@vanep.com") ? "Ana!" : "Carlos!"))
+                  .contains("/deeplink/contratos/" + contractToken)
                   .doesNotContainIgnoringCase("autentique");
             });
   }

@@ -76,6 +76,20 @@ public interface DependentRepository extends JpaRepository<DependentModel, Long>
     String getToken();
   }
 
+  @Query(
+      """
+      select dependent.id as id, dependent.addressId as addressId
+      from DependentModel dependent
+      where dependent.id in :ids and dependent.addressId is not null
+      """)
+  List<IdAndAddressId> findAddressIdsByIdIn(Collection<Long> ids);
+
+  interface IdAndAddressId {
+    Long getId();
+
+    @Nullable Long getAddressId();
+  }
+
   boolean existsByClientIdAndName(Long clientId, String name);
 
   boolean existsByDocument(String document);

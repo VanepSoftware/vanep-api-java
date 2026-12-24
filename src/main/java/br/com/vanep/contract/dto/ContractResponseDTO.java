@@ -1,5 +1,6 @@
 package br.com.vanep.contract.dto;
 
+import br.com.vanep.contract.enums.ContractSituation;
 import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contractdocument.dto.ContractDocumentResponseDTO;
 import br.com.vanep.contractdocument.dto.ContractSignatureResponseDTO;
@@ -16,8 +17,11 @@ public record ContractResponseDTO(
     String clientName,
     String driverToken,
     String driverName,
+    @Nullable Integer driverWaitToleranceMinutes,
     @Nullable String vehicleToken,
+    @Nullable ContractVehicleResponseDTO vehicle,
     ContractStatus status,
+    ContractSituation situation,
     LocalDate startsOn,
     LocalDate endsOn,
     BigDecimal totalAmount,
@@ -28,5 +32,6 @@ public record ContractResponseDTO(
     List<ContractItemResponseDTO> items,
     @Nullable ContractDocumentResponseDTO document,
     @Nullable ContractSignatureResponseDTO signature,
+    @Nullable Instant closedAt,
     Instant createdAt,
     Instant updatedAt) {}

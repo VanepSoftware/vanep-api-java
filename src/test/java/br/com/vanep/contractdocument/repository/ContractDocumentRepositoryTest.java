@@ -168,6 +168,7 @@ class ContractDocumentRepositoryTest {
     assertThat(afterReady.getPdfMediaId()).isEqualTo(1L);
     assertThat(afterReady.getPdfSha256()).isEqualTo("a".repeat(64));
     assertThat(afterReady.getRenderedAt()).isEqualTo(RENDERED_AT);
+    assertThat(afterReady.getUpdatedAt()).isEqualTo(RENDERED_AT);
     assertThat(afterReady.getFailureCode()).isNull();
     assertThat(afterReady.getFailedAt()).isNull();
 
@@ -205,8 +206,9 @@ class ContractDocumentRepositoryTest {
     ContractDocumentModel doc =
         documents.save(newPendingDocument(10L, TermsSnapshotFixtures.oneDependent(), "jobtoken10"));
 
+    Instant retryAt = FAILED_AT.plusSeconds(30);
     int fromPending =
-        transactions.execute(status -> documents.markPending(doc.getId(), "newtoken"));
+        transactions.execute(status -> documents.markPending(doc.getId(), "newtoken", retryAt));
     assertThat(fromPending).isZero();
     assertThat(documents.findById(doc.getId()).orElseThrow().getRenderJobToken())
         .isEqualTo("jobtoken10");
@@ -215,7 +217,8 @@ class ContractDocumentRepositoryTest {
         documents.save(newFailedDocument(11L, ContractDocumentFailureCode.STORAGE_FAILED));
 
     int fromFailed =
-        transactions.execute(status -> documents.markPending(failed.getId(), "retrytoken11"));
+        transactions.execute(
+            status -> documents.markPending(failed.getId(), "retrytoken11", retryAt));
     assertThat(fromFailed).isEqualTo(1);
 
     ContractDocumentModel retried = documents.findById(failed.getId()).orElseThrow();
@@ -223,10 +226,12 @@ class ContractDocumentRepositoryTest {
     assertThat(retried.getRenderJobToken()).isEqualTo("retrytoken11");
     assertThat(retried.getFailureCode()).isNull();
     assertThat(retried.getFailedAt()).isNull();
+    assertThat(retried.getUpdatedAt()).isEqualTo(retryAt);
 
     transactions.executeWithoutResult(
         status -> documents.markReady(failed.getId(), 1L, "a".repeat(64), RENDERED_AT));
-    int fromReady = transactions.execute(status -> documents.markPending(failed.getId(), "nope"));
+    int fromReady =
+        transactions.execute(status -> documents.markPending(failed.getId(), "nope", retryAt));
     assertThat(fromReady).isZero();
     ContractDocumentModel stillReady = documents.findById(failed.getId()).orElseThrow();
     assertThat(stillReady.getStatus()).isEqualTo(ContractDocumentStatus.READY);
@@ -280,6 +285,7 @@ class ContractDocumentRepositoryTest {
     assertThat(sent.getSignatureClientUrl()).isEqualTo("https://sign.example.com/client");
     assertThat(sent.getSignatureDriverUrl()).isEqualTo("https://sign.example.com/driver");
     assertThat(sent.getSignatureSentAt()).isEqualTo(SENT_AT);
+    assertThat(sent.getUpdatedAt()).isEqualTo(SENT_AT);
     assertThat(sent.getSignatureSendFailureCode()).isNull();
     assertThat(sent.getSignatureSendFailedAt()).isNull();
   }
@@ -296,6 +302,7 @@ class ContractDocumentRepositoryTest {
 
     ContractDocumentModel sent = documents.findById(id).orElseThrow();
     assertThat(sent.getSignatureSentAt()).isEqualTo(SENT_AT);
+    assertThat(sent.getUpdatedAt()).isEqualTo(SENT_AT);
     assertThat(sent.getSignatureSendFailureCode()).isNull();
     assertThat(sent.getSignatureSendFailedAt()).isNull();
   }
@@ -318,12 +325,15 @@ class ContractDocumentRepositoryTest {
     document.setSignatureSendFailedAt(FAILED_AT);
     Long id = documents.save(document).getId();
 
-    assertThat(update(repository -> repository.markSendRequested(id, "newjobtoken"))).isEqualTo(1);
+    Instant requestedAt = FAILED_AT.plusSeconds(45);
+    assertThat(update(repository -> repository.markSendRequested(id, "newjobtoken", requestedAt)))
+        .isEqualTo(1);
 
     ContractDocumentModel retried = documents.findById(id).orElseThrow();
     assertThat(retried.getSignatureSendJobToken()).isEqualTo("newjobtoken");
     assertThat(retried.getSignatureSendFailureCode()).isNull();
     assertThat(retried.getSignatureSendFailedAt()).isNull();
+    assertThat(retried.getUpdatedAt()).isEqualTo(requestedAt);
   }
 
   @Test
@@ -331,7 +341,8 @@ class ContractDocumentRepositoryTest {
     Long id = savePendingDocument(10L);
     markCancelled(id, ContractCancelReason.ADMIN_CANCELLED, null, null);
 
-    assertThat(update(repository -> repository.markSendRequested(id, "newjobtoken"))).isZero();
+    assertThat(update(repository -> repository.markSendRequested(id, "newjobtoken", SENT_AT)))
+        .isZero();
   }
 
   @Test
@@ -344,8 +355,9 @@ class ContractDocumentRepositoryTest {
         .isEqualTo(1);
     assertThat(update(repository -> repository.markClientSigned(id, DRIVER_SIGNED_AT))).isZero();
 
-    assertThat(documents.findById(id).orElseThrow().getSignatureClientSignedAt())
-        .isEqualTo(CLIENT_SIGNED_AT);
+    ContractDocumentModel clientSigned = documents.findById(id).orElseThrow();
+    assertThat(clientSigned.getSignatureClientSignedAt()).isEqualTo(CLIENT_SIGNED_AT);
+    assertThat(clientSigned.getUpdatedAt()).isEqualTo(CLIENT_SIGNED_AT);
   }
 
   @Test
@@ -359,8 +371,9 @@ class ContractDocumentRepositoryTest {
         .isEqualTo(1);
     assertThat(update(repository -> repository.markDriverSigned(id, FINISHED_AT))).isZero();
 
-    assertThat(documents.findById(id).orElseThrow().getSignatureDriverSignedAt())
-        .isEqualTo(DRIVER_SIGNED_AT);
+    ContractDocumentModel driverSigned = documents.findById(id).orElseThrow();
+    assertThat(driverSigned.getSignatureDriverSignedAt()).isEqualTo(DRIVER_SIGNED_AT);
+    assertThat(driverSigned.getUpdatedAt()).isEqualTo(DRIVER_SIGNED_AT);
   }
 
   @Test
@@ -379,6 +392,7 @@ class ContractDocumentRepositoryTest {
     assertThat(finished.getPadesMediaId()).isEqualTo(2L);
     assertThat(finished.getSignedPdfSha256()).isEqualTo("a".repeat(64));
     assertThat(finished.getSignatureFinishedAt()).isEqualTo(FINISHED_AT);
+    assertThat(finished.getUpdatedAt()).isEqualTo(FINISHED_AT);
   }
 
   @Test
@@ -399,6 +413,7 @@ class ContractDocumentRepositoryTest {
     assertThat(cancelled.getRefusalReason()).isEqualTo(ContractRefusalReason.OTHER);
     assertThat(cancelled.getRefusalNote()).isEqualTo("Changed plans");
     assertThat(cancelled.getCancelledAt()).isEqualTo(FINISHED_AT);
+    assertThat(cancelled.getUpdatedAt()).isEqualTo(FINISHED_AT);
   }
 
   @Test
@@ -436,8 +451,54 @@ class ContractDocumentRepositoryTest {
     assertThat(update(repository -> repository.markReconciled(id, CLIENT_SIGNED_AT))).isZero();
     assertThat(update(repository -> repository.markReconciled(id, DRIVER_SIGNED_AT))).isEqualTo(1);
 
-    assertThat(documents.findById(id).orElseThrow().getSignatureLastReconciledAt())
-        .isEqualTo(DRIVER_SIGNED_AT);
+    ContractDocumentModel reconciled = documents.findById(id).orElseThrow();
+    assertThat(reconciled.getSignatureLastReconciledAt()).isEqualTo(DRIVER_SIGNED_AT);
+    assertThat(reconciled.getUpdatedAt()).isEqualTo(SENT_AT);
+  }
+
+  @Test
+  void markDocumentMissingAndFoundAdvanceUpdatedAtWithoutResettingOnRepeatedMissingChecks() {
+    Long id = savePendingDocument(10L);
+    markSent(id, "provider-document-1", SENT_AT);
+
+    Instant missingAt = SENT_AT.plusSeconds(120);
+    Instant repeatedMissingAt = SENT_AT.plusSeconds(180);
+    Instant foundAt = SENT_AT.plusSeconds(240);
+    assertThat(update(repository -> repository.markDocumentMissing(id, missingAt))).isEqualTo(1);
+    ContractDocumentModel missing = documents.findById(id).orElseThrow();
+    assertThat(missing.getSignatureDocumentMissingAt()).isEqualTo(missingAt);
+    assertThat(missing.getUpdatedAt()).isEqualTo(missingAt);
+
+    // Repeated missing sweeps advance the backoff timestamp without moving updatedAt.
+    assertThat(update(repository -> repository.markDocumentMissing(id, repeatedMissingAt)))
+        .isEqualTo(1);
+    ContractDocumentModel stillMissing = documents.findById(id).orElseThrow();
+    assertThat(stillMissing.getSignatureDocumentMissingAt()).isEqualTo(repeatedMissingAt);
+    assertThat(stillMissing.getUpdatedAt()).isEqualTo(missingAt);
+
+    assertThat(update(repository -> repository.markDocumentFound(id, foundAt))).isEqualTo(1);
+    assertThat(update(repository -> repository.markDocumentFound(id, foundAt.plusSeconds(60))))
+        .isZero();
+    ContractDocumentModel found = documents.findById(id).orElseThrow();
+    assertThat(found.getSignatureDocumentMissingAt()).isNull();
+    assertThat(found.getUpdatedAt()).isEqualTo(foundAt);
+  }
+
+  @Test
+  void updatedAtNeverMovesBackwardsWhenAnOlderProviderEventArrives() {
+    Long id = savePendingDocument(10L);
+    markSent(id, "provider-document-1", SENT_AT);
+    Instant deliveryFailedAt = SENT_AT.plusSeconds(300);
+    Instant earlierClientSignedAt = SENT_AT.plusSeconds(120);
+
+    assertThat(update(repository -> repository.markDeliveryFailed(id, deliveryFailedAt)))
+        .isEqualTo(1);
+    assertThat(update(repository -> repository.markClientSigned(id, earlierClientSignedAt)))
+        .isEqualTo(1);
+
+    ContractDocumentModel updated = documents.findById(id).orElseThrow();
+    assertThat(updated.getSignatureClientSignedAt()).isEqualTo(earlierClientSignedAt);
+    assertThat(updated.getUpdatedAt()).isEqualTo(deliveryFailedAt);
   }
 
   @Test
@@ -450,8 +511,9 @@ class ContractDocumentRepositoryTest {
         .isEqualTo(1);
     assertThat(update(repository -> repository.markDeliveryFailed(id, DRIVER_SIGNED_AT))).isZero();
 
-    assertThat(documents.findById(id).orElseThrow().getSignatureDeliveryFailedAt())
-        .isEqualTo(CLIENT_SIGNED_AT);
+    ContractDocumentModel deliveryFailed = documents.findById(id).orElseThrow();
+    assertThat(deliveryFailed.getSignatureDeliveryFailedAt()).isEqualTo(CLIENT_SIGNED_AT);
+    assertThat(deliveryFailed.getUpdatedAt()).isEqualTo(CLIENT_SIGNED_AT);
   }
 
   @Test

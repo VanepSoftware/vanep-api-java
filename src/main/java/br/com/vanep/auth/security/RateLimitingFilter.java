@@ -9,7 +9,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Set;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.security.autoconfigure.web.servlet.SecurityFilterProperties;
 import org.springframework.core.annotation.Order;
@@ -43,7 +42,6 @@ public class RateLimitingFilter extends OncePerRequestFilter {
   private final RateLimiter rateLimiter;
   private final ApiProblemResponseWriter problemWriter;
 
-  @Autowired
   public RateLimitingFilter(
       @Qualifier("authRateLimiter") RateLimiter rateLimiter,
       ApiProblemResponseWriter problemWriter) {

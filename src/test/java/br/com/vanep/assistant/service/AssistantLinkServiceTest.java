@@ -16,7 +16,6 @@ import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
-import br.com.vanep.user.repository.UserRepository;
 import br.com.vanep.user.service.UserService;
 import java.time.Clock;
 import java.time.Instant;
@@ -37,7 +36,6 @@ class AssistantLinkServiceTest {
 
   @Mock private AssistantRepository assistantRepository;
   @Mock private DriverRepository driverRepository;
-  @Mock private UserRepository userRepository;
   @Mock private UserService userService;
   @Mock private AssistantInviteRepository inviteRepository;
 
@@ -49,7 +47,6 @@ class AssistantLinkServiceTest {
         new AssistantLinkService(
             assistantRepository,
             driverRepository,
-            userRepository,
             userService,
             new AssistantMapper(),
             inviteRepository,
@@ -58,11 +55,11 @@ class AssistantLinkServiceTest {
 
   @Test
   void listsThePendingInvitesStillValidAtTheClockInstant() {
-    DriverModel driver = driver(7L, "driver@vanep.test");
-    when(userRepository.findByEmail("driver@vanep.test")).thenReturn(Optional.of(driver.getUser()));
+    DriverModel driver = driver(7L, "driver-uid-7");
+    when(userService.requireByToken("driver-uid-7")).thenReturn(driver.getUser());
     when(driverRepository.findByUserId(driver.getUser().getId())).thenReturn(Optional.of(driver));
 
-    assertThat(service.listForDriver("driver@vanep.test")).isEmpty();
+    assertThat(service.listForDriver("driver-uid-7")).isEmpty();
 
     verify(inviteRepository)
         .findByDriverIdAndStatusAndExpiresAtAfterOrderByCreatedAtDesc(
@@ -72,16 +69,16 @@ class AssistantLinkServiceTest {
 
   @Test
   void pauseResumeAndRevokeEnforceExpectedAssistantStates() {
-    DriverModel driver = driver(10L, "driver@vanep.com");
+    DriverModel driver = driver(10L, "driver-uid-10");
     AssistantModel active = assistant(20L, "ast-1", AssistantStatus.ACTIVE, driver);
-    when(userRepository.findByEmail("driver@vanep.com")).thenReturn(Optional.of(driver.getUser()));
+    when(userService.requireByToken("driver-uid-10")).thenReturn(driver.getUser());
     when(driverRepository.findByUserId(driver.getUser().getId())).thenReturn(Optional.of(driver));
     when(assistantRepository.findByToken("ast-1")).thenReturn(Optional.of(active));
 
-    service.pause("driver@vanep.com", "ast-1");
+    service.pause("driver-uid-10", "ast-1");
     assertThat(active.getStatus()).isEqualTo(AssistantStatus.INACTIVE);
 
-    assertThatThrownBy(() -> service.pause("driver@vanep.com", "ast-1"))
+    assertThatThrownBy(() -> service.pause("driver-uid-10", "ast-1"))
         .isInstanceOf(ApiProblemException.class)
         .satisfies(
             ex -> {
@@ -90,10 +87,10 @@ class AssistantLinkServiceTest {
               assertThat(problem.getCode()).isEqualTo("assistant.link.not_active");
             });
 
-    service.resume("driver@vanep.com", "ast-1");
+    service.resume("driver-uid-10", "ast-1");
     assertThat(active.getStatus()).isEqualTo(AssistantStatus.ACTIVE);
 
-    assertThatThrownBy(() -> service.resume("driver@vanep.com", "ast-1"))
+    assertThatThrownBy(() -> service.resume("driver-uid-10", "ast-1"))
         .isInstanceOf(ApiProblemException.class)
         .satisfies(
             ex -> {
@@ -102,13 +99,13 @@ class AssistantLinkServiceTest {
               assertThat(problem.getCode()).isEqualTo("assistant.link.not_inactive");
             });
 
-    service.revokeByDriver("driver@vanep.com", "ast-1");
+    service.revokeByDriver("driver-uid-10", "ast-1");
     assertThat(active.getStatus()).isEqualTo(AssistantStatus.UNLINKED);
     assertThat(active.getDriver()).isNull();
     assertThat(active.getActivatedAt()).isNull();
 
     active.setDriver(driver);
-    assertThatThrownBy(() -> service.revokeByDriver("driver@vanep.com", "ast-1"))
+    assertThatThrownBy(() -> service.revokeByDriver("driver-uid-10", "ast-1"))
         .isInstanceOf(ApiProblemException.class)
         .satisfies(
             ex ->
@@ -118,17 +115,16 @@ class AssistantLinkServiceTest {
 
   @Test
   void revokeSelfAndOwnershipValidationRejectInvalidLinks() {
-    DriverModel owner = driver(10L, "owner@vanep.com");
-    DriverModel stranger = driver(99L, "stranger@vanep.com");
+    DriverModel owner = driver(10L, "owner-uid");
+    DriverModel stranger = driver(99L, "stranger-uid");
     AssistantModel linkedToOwner = assistant(20L, "ast-1", AssistantStatus.ACTIVE, owner);
 
-    when(userRepository.findByEmail("stranger@vanep.com"))
-        .thenReturn(Optional.of(stranger.getUser()));
+    when(userService.requireByToken("stranger-uid")).thenReturn(stranger.getUser());
     when(driverRepository.findByUserId(stranger.getUser().getId()))
         .thenReturn(Optional.of(stranger));
     when(assistantRepository.findByToken("ast-1")).thenReturn(Optional.of(linkedToOwner));
 
-    assertThatThrownBy(() -> service.pause("stranger@vanep.com", "ast-1"))
+    assertThatThrownBy(() -> service.pause("stranger-uid", "ast-1"))
         .isInstanceOf(ApiProblemException.class)
         .satisfies(
             ex -> {
@@ -156,22 +152,23 @@ class AssistantLinkServiceTest {
 
   @Test
   void listForDriverIncludesOnlyActiveAndInactiveAssistants() {
-    DriverModel driver = driver(10L, "driver@vanep.com");
+    DriverModel driver = driver(10L, "driver-uid-10");
     AssistantModel active = assistant(1L, "a1", AssistantStatus.ACTIVE, driver);
     AssistantModel unlinked = assistant(2L, "a2", AssistantStatus.UNLINKED, driver);
-    when(userRepository.findByEmail("driver@vanep.com")).thenReturn(Optional.of(driver.getUser()));
+    when(userService.requireByToken("driver-uid-10")).thenReturn(driver.getUser());
     when(driverRepository.findByUserId(driver.getUser().getId())).thenReturn(Optional.of(driver));
     when(assistantRepository.findByDriverId(10L)).thenReturn(List.of(active, unlinked));
 
-    assertThat(service.listForDriver("driver@vanep.com"))
+    assertThat(service.listForDriver("driver-uid-10"))
         .extracting(item -> item.token())
         .containsExactly("a1");
   }
 
-  private static DriverModel driver(Long id, String email) {
+  private static DriverModel driver(Long id, String uid) {
     UserModel user = new UserModel();
     user.setId(id + 100);
-    user.setEmail(email);
+    user.setToken(uid);
+    user.setEmail(uid + "@vanep.com");
     user.setName("Driver " + id);
 
     DriverModel driver = new DriverModel();

@@ -22,6 +22,9 @@ public interface VehicleRepository extends JpaRepository<VehicleModel, Long> {
   List<VehicleModel> findByDriverId(Long driverId);
 
   @EntityGraph(attributePaths = {"driver.user", "photoFront", "photoSide"})
+  List<VehicleModel> findByIdIn(Collection<Long> ids);
+
+  @EntityGraph(attributePaths = {"driver.user", "photoFront", "photoSide"})
   List<VehicleModel> findByDriverIdInAndActiveTrueOrderByCreatedAtAscIdAsc(
       Collection<Long> driverIds);
 

@@ -19,8 +19,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import br.com.vanep.address.dto.AddressResponseDTO;
 import br.com.vanep.address.model.AddressModel;
 import br.com.vanep.address.repository.AddressRepository;
+import br.com.vanep.address.service.AddressService;
 import br.com.vanep.city.model.CityModel;
 import br.com.vanep.client.model.ClientModel;
 import br.com.vanep.client.repository.ClientRepository;
@@ -60,6 +62,7 @@ import br.com.vanep.schedule.model.ScheduleModel;
 import br.com.vanep.schedule.repository.ScheduleRepository;
 import br.com.vanep.schedule.service.ScheduleService;
 import br.com.vanep.schedule.service.ScheduleSlotPolicy;
+import br.com.vanep.school.service.SchoolService;
 import br.com.vanep.schooltransportcredential.dto.SchoolTransportCredentialsDTO;
 import br.com.vanep.schooltransportcredential.enums.CredentialRequirement;
 import br.com.vanep.schooltransportcredential.service.SchoolTransportCredentialService;
@@ -82,15 +85,18 @@ import br.com.vanep.user.service.UserService;
 import br.com.vanep.vehicle.model.VehicleModel;
 import br.com.vanep.vehicle.repository.VehicleRepository;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -130,6 +136,8 @@ class ProposalServiceTest {
   @Mock private DependentRepository dependents;
   @Mock private DependentSchoolDayRepository schoolDays;
   @Mock private AddressRepository addresses;
+  @Mock private AddressService addressService;
+  @Mock private SchoolService schoolService;
   @Mock private VehicleRepository vehicles;
   @Mock private ScheduleRepository scheduleRepository;
   @Mock private TransactionTemplate transactions;
@@ -153,8 +161,11 @@ class ProposalServiceTest {
   private VehicleModel van;
   private ProposalModel sent;
 
+  private Instant now;
+
   @BeforeEach
   void setUp() {
+    now = Instant.now();
     service =
         new ProposalService(
             proposals,
@@ -166,6 +177,8 @@ class ProposalServiceTest {
             dependents,
             schoolDays,
             addresses,
+            addressService,
+            schoolService,
             vehicles,
             credentials,
             contractGeneration,
@@ -177,12 +190,16 @@ class ProposalServiceTest {
             new ProposalSlotsPolicy(),
             new ProposalMapper(new ScheduleMapper(), new InstallmentMapper()),
             transactions,
-            events);
+            events,
+            Clock.fixed(now, ZoneOffset.UTC));
     ContractModel generated = new ContractModel();
     generated.setId(900L);
     generated.setToken("generated-contract");
     when(contractGeneration.generate(any())).thenReturn(generated);
     when(proposals.recordResultingContract(anyLong(), anyLong())).thenReturn(1);
+    when(schoolService.findAddressesBySchoolIds(any())).thenReturn(Map.of());
+    when(addressService.toResponsesByIds(any())).thenReturn(Map.of());
+    when(dependents.findAddressIdsByIdIn(any())).thenReturn(List.of());
     when(credentials.findCredentials(any(), any(), any()))
         .thenReturn(new SchoolTransportCredentialsDTO(List.of(), Set.of(), Set.of()));
     doAnswer(
@@ -1177,6 +1194,73 @@ class ProposalServiceTest {
   }
 
   @Test
+  void theDriverKeepsTheTermsGivingTheFamilyAtLeastADayToAnswer() {
+    when(adjustments.answerPending(eq(71L), any())).thenReturn(1);
+
+    ProposalResponseDTO response = service.keepCurrent(CARLOS_UID, "sent");
+
+    verify(proposals).touchSent(71L);
+    verify(adjustments).answerPending(eq(71L), any());
+    verify(events).publishEvent(new ProposalEvent.KeptCurrent("sent", ANA_UID));
+    verify(proposals).extendValidUntil(71L, now.plus(Duration.ofHours(24)));
+    assertThat(response.status()).isEqualTo(ProposalStatus.SENT);
+  }
+
+  @Test
+  void keepingAfterTheValidityIsRefused() {
+    sent.setValidUntil(now);
+
+    expectRefusal(
+        () -> service.keepCurrent(CARLOS_UID, "sent"), HttpStatus.CONFLICT, "proposal.expired");
+    verify(adjustments, never()).answerPending(anyLong(), any());
+    verify(proposals, never()).extendValidUntil(anyLong(), any());
+  }
+
+  @Test
+  void askingForAnAdjustmentAfterTheValidityIsRefused() {
+    sent.setValidUntil(now);
+
+    expectRefusal(
+        () ->
+            service.requestAdjustment(
+                ANA_UID,
+                "sent",
+                new ProposalAdjustmentRequestDTO(ProposalAdjustmentField.SCHEDULE, null, "Só ida")),
+        HttpStatus.CONFLICT,
+        "proposal.expired");
+    verify(adjustments, never()).save(any());
+  }
+
+  @Test
+  void keepingWithoutAPendingAdjustmentIsRefused() {
+    when(adjustments.answerPending(eq(71L), any())).thenReturn(0);
+
+    expectRefusal(
+        () -> service.keepCurrent(CARLOS_UID, "sent"),
+        HttpStatus.CONFLICT,
+        "proposal.adjustment.none_pending");
+    verifyNoInteractions(events);
+  }
+
+  @Test
+  void keepingAVersionThatIsNotCurrentIsRefused() {
+    sent.setStatus(ProposalStatus.SUPERSEDED);
+
+    expectRefusal(
+        () -> service.keepCurrent(CARLOS_UID, "sent"), HttpStatus.CONFLICT, "proposal.not_current");
+    verify(adjustments, never()).answerPending(anyLong(), any());
+  }
+
+  @Test
+  void keepingAVersionReplacedMeanwhileIsRefused() {
+    when(proposals.touchSent(71L)).thenReturn(0);
+
+    expectRefusal(
+        () -> service.keepCurrent(CARLOS_UID, "sent"), HttpStatus.CONFLICT, "proposal.not_current");
+    verify(adjustments, never()).answerPending(anyLong(), any());
+  }
+
+  @Test
   void expiresTheOverdueProposalsAndReopensTheirRequests() {
     Instant now = Instant.now();
     when(proposals.findOverdueSentIds(now, Limit.of(200))).thenReturn(List.of(71L));
@@ -1452,6 +1536,64 @@ class ProposalServiceTest {
     user.setType(type);
     return user;
   }
+
+  @Test
+  void driverReadSkipsDependentPickupAddressLookupWhileClientReadLoadsItInBatch() {
+    AddressResponseDTO schoolAddress =
+        new AddressResponseDTO(
+            "school-addr",
+            "13073000",
+            "Avenida Brasil",
+            "500",
+            null,
+            "Guanabara",
+            "campinas",
+            "Campinas",
+            "SP",
+            null,
+            null,
+            true,
+            null);
+    AddressResponseDTO pickupAddress =
+        new AddressResponseDTO(
+            "pickup-addr",
+            "13015904",
+            "Rua das Flores",
+            "10",
+            null,
+            "Cambuí",
+            "campinas",
+            "Campinas",
+            "SP",
+            null,
+            null,
+            true,
+            null);
+    when(schoolService.findAddressesBySchoolIds(List.of(7L))).thenReturn(Map.of(7L, schoolAddress));
+    when(dependents.findAddressIdsByIdIn(List.of(21L, 22L)))
+        .thenReturn(List.of(new DependentAddressRow(21L, 31L)));
+    when(addressService.toResponsesByIds(List.of(31L))).thenReturn(Map.of(31L, pickupAddress));
+    when(proposals.findByTokenAndDriverId("proposal", 20L)).thenReturn(Optional.of(sent));
+    when(proposals.findByTokenAndClientId("proposal", 10L)).thenReturn(Optional.of(sent));
+
+    ProposalResponseDTO driverView = service.findForDriver(CARLOS_UID, "proposal");
+
+    assertThat(driverView.items().getFirst().schoolAddress()).isEqualTo(schoolAddress);
+    assertThat(driverView.items().getFirst().pickupAddress()).isNull();
+    verify(dependents, never()).findAddressIdsByIdIn(any());
+    verify(addressService, never()).toResponsesByIds(any());
+
+    ProposalResponseDTO clientView = service.findForClient(ANA_UID, "proposal");
+
+    assertThat(clientView.items().getFirst().schoolAddress()).isEqualTo(schoolAddress);
+    assertThat(clientView.items().getFirst().pickupAddress()).isEqualTo(pickupAddress);
+    assertThat(clientView.items().getFirst().dependentAge()).isNull();
+    verify(dependents).findAddressIdsByIdIn(List.of(21L, 22L));
+    verify(addressService).toResponsesByIds(List.of(31L));
+  }
+
+  private record DependentAddressRow(Long getId, Long getAddressId)
+      implements DependentRepository.IdAndAddressId {}
 
   private record IdAndToken(Long getId, String getToken)
       implements DependentRepository.IdAndToken {}

@@ -3,6 +3,8 @@ package br.com.vanep.contract.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.groups.Tuple.tuple;
 
+import br.com.vanep.address.model.AddressModel;
+import br.com.vanep.address.repository.AddressRepository;
 import br.com.vanep.city.model.CityModel;
 import br.com.vanep.city.repository.CityRepository;
 import br.com.vanep.client.model.ClientModel;
@@ -10,6 +12,7 @@ import br.com.vanep.client.repository.ClientRepository;
 import br.com.vanep.clientdriver.enums.LinkOrigin;
 import br.com.vanep.clientdriver.model.ClientDriverModel;
 import br.com.vanep.clientdriver.repository.ClientDriverRepository;
+import br.com.vanep.contract.dto.ContractedSlotDTO;
 import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contract.model.ContractItemModel;
 import br.com.vanep.contract.model.ContractModel;
@@ -28,8 +31,11 @@ import br.com.vanep.school.repository.SchoolRepository;
 import br.com.vanep.shared.SqlStatementCounter;
 import br.com.vanep.shared.enums.OperationShift;
 import br.com.vanep.shared.enums.RouteLeg;
+import br.com.vanep.shared.enums.SchoolShift;
 import br.com.vanep.state.model.StateModel;
 import br.com.vanep.state.repository.StateRepository;
+import br.com.vanep.unlinkedpassenger.model.UnlinkedPassengerModel;
+import br.com.vanep.unlinkedpassenger.repository.UnlinkedPassengerRepository;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
@@ -46,8 +52,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
@@ -60,6 +64,13 @@ class ContractRepositoryTest {
 
   private static final LocalDate STARTS_ON = LocalDate.of(2027, 2, 1);
   private static final LocalDate MONDAY_IN_TERM = LocalDate.of(2027, 3, 1);
+  private static final List<ContractStatus> RIDING = List.of(ContractStatus.ACTIVE);
+  private static final List<ContractStatus> SEAT_HOLDING =
+      List.of(
+          ContractStatus.AWAITING_SIGNATURES,
+          ContractStatus.SIGNED,
+          ContractStatus.ACTIVE,
+          ContractStatus.SUSPENDED);
 
   @Autowired private ContractRepository contracts;
   @Autowired private ContractItemRepository items;
@@ -69,6 +80,8 @@ class ContractRepositoryTest {
   @Autowired private UserRepository users;
   @Autowired private DependentRepository dependents;
   @Autowired private VehicleRepository vehicles;
+  @Autowired private UnlinkedPassengerRepository unlinkedPassengers;
+  @Autowired private AddressRepository addresses;
   @Autowired private SchoolRepository schools;
   @Autowired private CityRepository cities;
   @Autowired private StateRepository states;
@@ -179,12 +192,17 @@ class ContractRepositoryTest {
         contracts.save(newContract(link, ContractStatus.SIGNED, newItem(lucas, RouteLeg.RETURN)));
     contracts.save(newContract(link, ContractStatus.ENDED, newItem(lucas, RouteLeg.RETURN)));
     contracts.save(newContract(link, ContractStatus.CANCELLED, newItem(lucas, RouteLeg.OUTBOUND)));
+    contracts.save(newContract(link, ContractStatus.TERMINATED, newItem(lucas, RouteLeg.OUTBOUND)));
+    contracts.save(newContract(link, ContractStatus.SUPERSEDED, newItem(lucas, RouteLeg.OUTBOUND)));
     contracts.save(
         newContract(secondDriverLink, ContractStatus.ACTIVE, newItem(ana, RouteLeg.RETURN)));
 
     List<ScheduleSlotModel> slots =
         items.findSlotsByDependentIdAndContractStatusIn(
-            lucas.getId(), ContractStatus.SIGNED_AND_NOT_ENDED);
+            lucas.getId(),
+            ContractStatus.SIGNED_AND_NOT_ENDED,
+            STARTS_ON,
+            STARTS_ON.plusMonths(10));
 
     assertThat(slots)
         .extracting(slot -> slot.getSchedule().getId(), slot -> slot.getLeg())
@@ -195,16 +213,191 @@ class ContractRepositoryTest {
   }
 
   @Test
-  void pagesContractsWithTheirLinks() {
-    contracts.save(newContract(link, ContractStatus.ENDED, newItem(lucas, RouteLeg.OUTBOUND)));
-    contracts.save(newContract(link, ContractStatus.ACTIVE, newItem(lucas, RouteLeg.OUTBOUND)));
+  void findsTakenSlotsOnlyWhenContractTermsOverlapIncludingBoundaryDays() {
+    ContractModel active2027 =
+        newContract(link, ContractStatus.ACTIVE, newItem(lucas, RouteLeg.OUTBOUND));
+    active2027.setStartsOn(LocalDate.of(2027, 2, 1));
+    active2027.setEndsOn(LocalDate.of(2027, 12, 15));
+    contracts.save(active2027);
 
-    Page<ContractModel> page = contracts.findPage(PageRequest.of(0, 1));
+    ClientDriverModel secondDriverLink =
+        createLink(client, createDriver("second2028@vanep.com", "52998224725"));
+    ContractModel signed2028 =
+        newContract(secondDriverLink, ContractStatus.SIGNED, newItem(lucas, RouteLeg.OUTBOUND));
+    signed2028.setStartsOn(LocalDate.of(2028, 2, 1));
+    signed2028.setEndsOn(LocalDate.of(2028, 12, 15));
+    contracts.save(signed2028);
 
-    assertThat(page.getTotalElements()).isEqualTo(2);
-    assertThat(page.getContent()).hasSize(1);
-    assertThat(page.getContent().getFirst().getClientDriver().getToken())
-        .isEqualTo(link.getToken());
+    ContractModel awaiting2027 =
+        newContract(
+            secondDriverLink, ContractStatus.AWAITING_SIGNATURES, newItem(lucas, RouteLeg.RETURN));
+    awaiting2027.setStartsOn(LocalDate.of(2027, 2, 1));
+    awaiting2027.setEndsOn(LocalDate.of(2027, 12, 15));
+    contracts.save(awaiting2027);
+
+    // Day immediately after 2027 ends until before 2028 starts does not overlap either contract.
+    assertThat(
+            items.findSlotsByDependentIdAndContractStatusIn(
+                lucas.getId(),
+                ContractStatus.SIGNED_AND_NOT_ENDED,
+                LocalDate.of(2027, 12, 16),
+                LocalDate.of(2028, 1, 31)))
+        .isEmpty();
+
+    // Querying 2027 returns only the 2027 contract, not the 2028 contract or AWAITING_SIGNATURES.
+    assertThat(
+            items.findSlotsByDependentIdAndContractStatusIn(
+                lucas.getId(),
+                ContractStatus.SIGNED_AND_NOT_ENDED,
+                LocalDate.of(2027, 2, 1),
+                LocalDate.of(2027, 12, 15)))
+        .extracting(slot -> slot.getSchedule().getId(), slot -> slot.getLeg())
+        .containsExactly(tuple(scheduleIdOf(active2027), RouteLeg.OUTBOUND));
+
+    // Previous year ending the day before does not overlap.
+    assertThat(
+            items.findSlotsByDependentIdAndContractStatusIn(
+                lucas.getId(),
+                ContractStatus.SIGNED_AND_NOT_ENDED,
+                LocalDate.of(2026, 2, 1),
+                LocalDate.of(2027, 1, 31)))
+        .isEmpty();
+
+    // Overlapping terms return the taken slot.
+    assertThat(
+            items.findSlotsByDependentIdAndContractStatusIn(
+                lucas.getId(),
+                ContractStatus.SIGNED_AND_NOT_ENDED,
+                LocalDate.of(2027, 11, 1),
+                LocalDate.of(2028, 1, 15)))
+        .extracting(slot -> slot.getSchedule().getId(), slot -> slot.getLeg())
+        .containsExactly(tuple(scheduleIdOf(active2027), RouteLeg.OUTBOUND));
+
+    // Touching on the end date (2027-12-15) still overlaps.
+    assertThat(
+            items.findSlotsByDependentIdAndContractStatusIn(
+                lucas.getId(),
+                ContractStatus.SIGNED_AND_NOT_ENDED,
+                LocalDate.of(2027, 12, 15),
+                LocalDate.of(2028, 1, 31)))
+        .extracting(slot -> slot.getSchedule().getId(), slot -> slot.getLeg())
+        .containsExactly(tuple(scheduleIdOf(active2027), RouteLeg.OUTBOUND));
+
+    // Touching on the start date (2027-02-01) still overlaps.
+    assertThat(
+            items.findSlotsByDependentIdAndContractStatusIn(
+                lucas.getId(),
+                ContractStatus.SIGNED_AND_NOT_ENDED,
+                LocalDate.of(2026, 6, 1),
+                LocalDate.of(2027, 2, 1)))
+        .extracting(slot -> slot.getSchedule().getId(), slot -> slot.getLeg())
+        .containsExactly(tuple(scheduleIdOf(active2027), RouteLeg.OUTBOUND));
+  }
+
+  @Test
+  void findsContractedSlotsOfMultipleDependentsInOneQueryWithEndDate() {
+    SqlStatementCounter counter = new SqlStatementCounter(entityManagerFactory);
+    ContractModel signed =
+        newContract(link, ContractStatus.SIGNED, newItem(lucas, RouteLeg.OUTBOUND));
+    signed.setStartsOn(LocalDate.of(2027, 2, 1));
+    signed.setEndsOn(LocalDate.of(2027, 12, 15));
+    contracts.save(signed);
+
+    ClientDriverModel secondLink =
+        createLink(client, createDriver("second-taken@vanep.com", "52998224725"));
+    ContractModel suspended =
+        newContract(secondLink, ContractStatus.SUSPENDED, newItem(ana, RouteLeg.RETURN));
+    suspended.setStartsOn(LocalDate.of(2027, 2, 1));
+    suspended.setEndsOn(LocalDate.of(2027, 12, 15));
+    contracts.save(suspended);
+
+    ContractModel awaiting =
+        newContract(
+            secondLink, ContractStatus.AWAITING_SIGNATURES, newItem(lucas, RouteLeg.RETURN));
+    awaiting.setStartsOn(LocalDate.of(2027, 2, 1));
+    awaiting.setEndsOn(LocalDate.of(2027, 12, 15));
+    contracts.save(awaiting);
+
+    ContractModel ended = newContract(link, ContractStatus.ENDED, newItem(ana, RouteLeg.OUTBOUND));
+    ended.setStartsOn(LocalDate.of(2027, 2, 1));
+    ended.setEndsOn(LocalDate.of(2027, 12, 15));
+    contracts.save(ended);
+
+    ContractModel cancelled =
+        newContract(link, ContractStatus.CANCELLED, newItem(ana, RouteLeg.OUTBOUND));
+    cancelled.setStartsOn(LocalDate.of(2027, 2, 1));
+    cancelled.setEndsOn(LocalDate.of(2027, 12, 15));
+    contracts.save(cancelled);
+
+    ContractModel terminated =
+        newContract(link, ContractStatus.TERMINATED, newItem(ana, RouteLeg.OUTBOUND));
+    terminated.setStartsOn(LocalDate.of(2027, 2, 1));
+    terminated.setEndsOn(LocalDate.of(2027, 12, 15));
+    contracts.save(terminated);
+
+    ContractModel superseded =
+        newContract(link, ContractStatus.SUPERSEDED, newItem(ana, RouteLeg.OUTBOUND));
+    superseded.setStartsOn(LocalDate.of(2027, 2, 1));
+    superseded.setEndsOn(LocalDate.of(2027, 12, 15));
+    contracts.save(superseded);
+
+    ContractModel softDeleted =
+        newContract(secondLink, ContractStatus.ACTIVE, newItem(lucas, RouteLeg.RETURN));
+    softDeleted.setStartsOn(LocalDate.of(2027, 2, 1));
+    softDeleted.setEndsOn(LocalDate.of(2027, 12, 15));
+    softDeleted = contracts.save(softDeleted);
+    contracts.delete(softDeleted);
+
+    List<ContractedSlotDTO> found =
+        items.findContractedSlotsOfDependents(
+            List.of(lucas.getId(), ana.getId()),
+            ContractStatus.SIGNED_AND_NOT_ENDED,
+            LocalDate.of(2027, 3, 1));
+    assertThat(found)
+        .containsExactlyInAnyOrder(
+            new ContractedSlotDTO(
+                lucas.getId(), DayOfWeek.MONDAY, RouteLeg.OUTBOUND, LocalDate.of(2027, 12, 15)),
+            new ContractedSlotDTO(
+                ana.getId(), DayOfWeek.MONDAY, RouteLeg.RETURN, LocalDate.of(2027, 12, 15)));
+
+    // Ends on exact desiredStartDate still counts; day after endsOn does not.
+    assertThat(
+            items.findContractedSlotsOfDependents(
+                List.of(lucas.getId(), ana.getId()),
+                ContractStatus.SIGNED_AND_NOT_ENDED,
+                LocalDate.of(2027, 12, 15)))
+        .hasSize(2);
+    assertThat(
+            items.findContractedSlotsOfDependents(
+                List.of(lucas.getId(), ana.getId()),
+                ContractStatus.SIGNED_AND_NOT_ENDED,
+                LocalDate.of(2027, 12, 16)))
+        .isEmpty();
+
+    long withOne =
+        counter.countStatements(
+            () ->
+                transactions.execute(
+                    status -> {
+                      status.setRollbackOnly();
+                      return items.findContractedSlotsOfDependents(
+                          List.of(lucas.getId()),
+                          ContractStatus.SIGNED_AND_NOT_ENDED,
+                          LocalDate.of(2027, 3, 1));
+                    }));
+    long withTwo =
+        counter.countStatements(
+            () ->
+                transactions.execute(
+                    status -> {
+                      status.setRollbackOnly();
+                      return items.findContractedSlotsOfDependents(
+                          List.of(lucas.getId(), ana.getId()),
+                          ContractStatus.SIGNED_AND_NOT_ENDED,
+                          LocalDate.of(2027, 3, 1));
+                    }));
+    assertThat(withOne).isEqualTo(1);
+    assertThat(withTwo).isEqualTo(1);
   }
 
   @Test
@@ -234,7 +427,10 @@ class ContractRepositoryTest {
     assertThat(items.findByContractIdIn(List.of(saved.getId()))).isEmpty();
     assertThat(
             items.findSlotsByDependentIdAndContractStatusIn(
-                lucas.getId(), ContractStatus.SIGNED_AND_NOT_ENDED))
+                lucas.getId(),
+                ContractStatus.SIGNED_AND_NOT_ENDED,
+                STARTS_ON,
+                STARTS_ON.plusMonths(10)))
         .isEmpty();
     assertThat(countSoftDeleted("contract")).isEqualTo(1);
     assertThat(countSoftDeleted("contract_item")).isEqualTo(2);
@@ -451,21 +647,25 @@ class ContractRepositoryTest {
     Long vanA = createVehicle("VANA001").getId();
     Long vanB = createVehicle("VANB001").getId();
     DependentModel bia = createDependent(client, "Bia");
-    saveWithVehicle(
-        newContract(link, ContractStatus.ACTIVE, newItem(lucas, RouteLeg.OUTBOUND)), vanA);
+    ContractModel lucasContract =
+        newContract(link, ContractStatus.ACTIVE, newItem(lucas, RouteLeg.OUTBOUND));
+    saveWithVehicle(lucasContract, vanA);
     saveWithVehicle(
         newContract(link, ContractStatus.ACTIVE, newItem(ana, RouteLeg.OUTBOUND)), vanB);
-    contracts.save(newContract(link, ContractStatus.ACTIVE, newItem(bia, RouteLeg.OUTBOUND)));
+    ContractModel biaContract =
+        contracts.save(newContract(link, ContractStatus.ACTIVE, newItem(bia, RouteLeg.OUTBOUND)));
 
-    assertThat(items.findActiveStudentsOfDriver(driverId(), vanA, MONDAY_IN_TERM))
-        .extracting(row -> row.dependentName(), row -> row.vehicleId())
-        .containsExactlyInAnyOrder(tuple("Lucas", vanA), tuple("Bia", null));
-    assertThat(items.findActiveStudentsOfDriver(driverId(), null, MONDAY_IN_TERM))
+    assertThat(items.findStudentsOfDriver(driverId(), vanA, MONDAY_IN_TERM))
+        .extracting(row -> row.dependentName(), row -> row.vehicleId(), row -> row.contractToken())
+        .containsExactlyInAnyOrder(
+            tuple("Lucas", vanA, lucasContract.getToken()),
+            tuple("Bia", null, biaContract.getToken()));
+    assertThat(items.findStudentsOfDriver(driverId(), null, MONDAY_IN_TERM))
         .extracting(row -> row.dependentName())
         .containsExactlyInAnyOrder("Lucas", "Ana", "Bia");
-    assertThat(items.countActiveDependents(driverId(), vanB, MONDAY_IN_TERM)).isEqualTo(2);
-    assertThat(items.countActiveDependents(driverId(), null, MONDAY_IN_TERM)).isEqualTo(3);
-    assertThat(items.countActivePassengersByShift(driverId(), vanB, MONDAY_IN_TERM))
+    assertThat(items.countDependents(driverId(), vanB, MONDAY_IN_TERM, RIDING)).isEqualTo(2);
+    assertThat(items.countDependents(driverId(), null, MONDAY_IN_TERM, RIDING)).isEqualTo(3);
+    assertThat(items.countPassengersByShift(driverId(), vanB, MONDAY_IN_TERM, RIDING))
         .extracting(count -> count.shift(), count -> count.passengers())
         .containsExactly(tuple(OperationShift.MORNING, 2L));
   }
@@ -484,16 +684,132 @@ class ContractRepositoryTest {
     vehicles.save(deactivated);
     vehicles.delete(removed);
 
-    assertThat(items.findActiveStudentsOfDriver(driverId(), vanB, MONDAY_IN_TERM))
+    assertThat(items.findStudentsOfDriver(driverId(), vanB, MONDAY_IN_TERM))
         .extracting(row -> row.dependentName())
         .containsExactlyInAnyOrder("Lucas", "Ana");
-    assertThat(items.countActiveDependents(driverId(), vanB, MONDAY_IN_TERM)).isEqualTo(2);
-    assertThat(items.countActivePassengersByShift(driverId(), vanB, MONDAY_IN_TERM))
+    assertThat(items.countDependents(driverId(), vanB, MONDAY_IN_TERM, RIDING)).isEqualTo(2);
+    assertThat(items.countPassengersByShift(driverId(), vanB, MONDAY_IN_TERM, RIDING))
         .extracting(count -> count.passengers())
         .containsExactly(2L);
     assertThat(vehicles.findTokensByIdIn(List.of(removed.getId())))
         .extracting(row -> row.getToken())
         .containsExactly(removed.getToken());
+  }
+
+  @Test
+  void aVanIsInUseOnlyWhileOneOfItsContractsIsInProgress() {
+    Long vanA = createVehicle("VANA001").getId();
+    Long vanB = createVehicle("VANB001").getId();
+    saveWithVehicle(
+        newContract(link, ContractStatus.ENDED, newItem(lucas, RouteLeg.OUTBOUND)), vanA);
+    saveWithVehicle(
+        newContract(link, ContractStatus.CANCELLED, newItem(lucas, RouteLeg.OUTBOUND)), vanA);
+    ContractModel removed =
+        newContract(link, ContractStatus.ACTIVE, newItem(ana, RouteLeg.OUTBOUND));
+    removed.setVehicleId(vanA);
+    contracts.delete(contracts.save(removed));
+
+    assertThat(contracts.existsByVehicleIdAndStatusIn(vanA, ContractStatus.IN_PROGRESS)).isFalse();
+
+    saveWithVehicle(
+        newContract(link, ContractStatus.AWAITING_SIGNATURES, newItem(ana, RouteLeg.OUTBOUND)),
+        vanA);
+
+    assertThat(contracts.existsByVehicleIdAndStatusIn(vanA, ContractStatus.IN_PROGRESS)).isTrue();
+    assertThat(contracts.existsByVehicleIdAndStatusIn(vanB, ContractStatus.IN_PROGRESS)).isFalse();
+  }
+
+  @Test
+  void listsActiveContractsInForceAndSignedContractsNotEndedWithStartsOnAndVehicleFilter() {
+    Long vanA = createVehicle("VANA001").getId();
+    Long vanB = createVehicle("VANB001").getId();
+    LocalDate today = LocalDate.of(2026, 12, 20);
+    LocalDate feb2027 = LocalDate.of(2027, 2, 1);
+
+    ContractModel activeInForce =
+        newContract(link, ContractStatus.ACTIVE, newItem(lucas, RouteLeg.OUTBOUND));
+    activeInForce.setStartsOn(today.minusMonths(2));
+    activeInForce.setEndsOn(today.plusMonths(2));
+    activeInForce.setVehicleId(vanA);
+    contracts.save(activeInForce);
+
+    ClientDriverModel secondLink =
+        createLink(createClient("second-upcoming@vanep.com", "39053344705"), link.getDriver());
+    DependentModel pedro = createDependent(secondLink.getClient(), "Pedro");
+    ContractModel signedUpcoming =
+        newContract(secondLink, ContractStatus.SIGNED, newItem(pedro, RouteLeg.OUTBOUND));
+    signedUpcoming.setStartsOn(feb2027);
+    signedUpcoming.setEndsOn(LocalDate.of(2027, 12, 15));
+    signedUpcoming.setVehicleId(vanB);
+    contracts.save(signedUpcoming);
+
+    // Included: SIGNED with endsOn == today and startsOn <= today (waiting for sweep), no van.
+    DependentModel endsTodayDep = createDependent(secondLink.getClient(), "EndsToday");
+    ContractModel signedEndsToday =
+        newContract(secondLink, ContractStatus.SIGNED, newItem(endsTodayDep, RouteLeg.OUTBOUND));
+    signedEndsToday.setStartsOn(today.minusDays(1));
+    signedEndsToday.setEndsOn(today);
+    contracts.save(signedEndsToday);
+
+    // Excluded: SIGNED already past endsOn, soft-deleted SIGNED, CANCELLED, AWAITING_SIGNATURES,
+    // ENDED, and SUSPENDED.
+    DependentModel expiredSignedDep = createDependent(secondLink.getClient(), "ExpiredSigned");
+    ContractModel expiredSigned =
+        newContract(
+            secondLink, ContractStatus.SIGNED, newItem(expiredSignedDep, RouteLeg.OUTBOUND));
+    expiredSigned.setStartsOn(today.minusMonths(6));
+    expiredSigned.setEndsOn(today.minusDays(1));
+    contracts.save(expiredSigned);
+
+    DependentModel deletedSignedDep = createDependent(secondLink.getClient(), "DeletedSigned");
+    ContractModel deletedSigned =
+        newContract(
+            secondLink, ContractStatus.SIGNED, newItem(deletedSignedDep, RouteLeg.OUTBOUND));
+    deletedSigned.setStartsOn(feb2027);
+    deletedSigned.setEndsOn(LocalDate.of(2027, 12, 15));
+    contracts.delete(contracts.save(deletedSigned));
+
+    DependentModel cancelledDep = createDependent(secondLink.getClient(), "Cancelled");
+    ContractModel cancelled =
+        newContract(secondLink, ContractStatus.CANCELLED, newItem(cancelledDep, RouteLeg.OUTBOUND));
+    cancelled.setStartsOn(feb2027);
+    cancelled.setEndsOn(LocalDate.of(2027, 12, 15));
+    contracts.save(cancelled);
+
+    DependentModel awaitingDep = createDependent(secondLink.getClient(), "Awaiting");
+    ContractModel awaiting =
+        newContract(
+            secondLink,
+            ContractStatus.AWAITING_SIGNATURES,
+            newItem(awaitingDep, RouteLeg.OUTBOUND));
+    awaiting.setStartsOn(feb2027);
+    awaiting.setEndsOn(LocalDate.of(2027, 12, 15));
+    contracts.save(awaiting);
+
+    DependentModel endedDep = createDependent(secondLink.getClient(), "Ended");
+    ContractModel ended =
+        newContract(secondLink, ContractStatus.ENDED, newItem(endedDep, RouteLeg.OUTBOUND));
+    ended.setStartsOn(today.minusMonths(2));
+    ended.setEndsOn(today.plusMonths(2));
+    contracts.save(ended);
+
+    DependentModel suspendedDep = createDependent(secondLink.getClient(), "Suspended");
+    ContractModel suspended =
+        newContract(secondLink, ContractStatus.SUSPENDED, newItem(suspendedDep, RouteLeg.OUTBOUND));
+    suspended.setStartsOn(today.minusMonths(2));
+    suspended.setEndsOn(today.plusMonths(2));
+    contracts.save(suspended);
+
+    assertThat(items.findStudentsOfDriver(driverId(), null, today))
+        .extracting(row -> row.dependentName(), row -> row.startsOn(), row -> row.vehicleId())
+        .containsExactlyInAnyOrder(
+            tuple("Lucas", today.minusMonths(2), vanA),
+            tuple("Pedro", feb2027, vanB),
+            tuple("EndsToday", today.minusDays(1), null));
+
+    assertThat(items.findStudentsOfDriver(driverId(), vanB, today))
+        .extracting(row -> row.dependentName(), row -> row.startsOn())
+        .containsExactlyInAnyOrder(tuple("Pedro", feb2027), tuple("EndsToday", today.minusDays(1)));
   }
 
   @Test
@@ -505,11 +821,11 @@ class ContractRepositoryTest {
             newItemOnShifts(lucas, OperationShift.MORNING, OperationShift.AFTERNOON),
             newItemOnShifts(ana, OperationShift.MORNING)));
 
-    assertThat(items.countActivePassengersByShift(driverId(), null, MONDAY_IN_TERM))
+    assertThat(items.countPassengersByShift(driverId(), null, MONDAY_IN_TERM, RIDING))
         .extracting(count -> count.shift(), count -> count.passengers())
         .containsExactlyInAnyOrder(
             tuple(OperationShift.MORNING, 2L), tuple(OperationShift.AFTERNOON, 1L));
-    assertThat(items.countActiveDependents(driverId(), null, MONDAY_IN_TERM)).isEqualTo(2);
+    assertThat(items.countDependents(driverId(), null, MONDAY_IN_TERM, RIDING)).isEqualTo(2);
   }
 
   @Test
@@ -519,11 +835,58 @@ class ContractRepositoryTest {
 
     LocalDate beforeTerm = STARTS_ON.minusDays(1);
 
-    assertThat(items.countActivePassengersByShift(driverId(), null, beforeTerm)).isEmpty();
-    assertThat(items.countActiveDependents(driverId(), null, beforeTerm)).isZero();
-    assertThat(items.countActivePassengersByShift(driverId(), null, MONDAY_IN_TERM))
+    assertThat(items.countPassengersByShift(driverId(), null, beforeTerm, RIDING)).isEmpty();
+    assertThat(items.countDependents(driverId(), null, beforeTerm, RIDING)).isZero();
+    assertThat(items.countPassengersByShift(driverId(), null, MONDAY_IN_TERM, RIDING))
         .extracting(count -> count.passengers())
         .containsExactly(1L);
+  }
+
+  @Test
+  void aContractAwaitingSignaturesOrSignedHoldsItsSeatFromItsStartDate() {
+    DependentModel bia = createDependent(client, "Bia");
+    contracts.save(
+        newContract(link, ContractStatus.AWAITING_SIGNATURES, newItem(lucas, RouteLeg.OUTBOUND)));
+    contracts.save(newContract(link, ContractStatus.SIGNED, newItem(ana, RouteLeg.OUTBOUND)));
+    contracts.save(newContract(link, ContractStatus.CANCELLED, newItem(bia, RouteLeg.OUTBOUND)));
+
+    assertThat(items.countPassengersByShift(driverId(), null, STARTS_ON.minusDays(1), SEAT_HOLDING))
+        .isEmpty();
+    assertThat(items.countPassengersByShift(driverId(), null, STARTS_ON, SEAT_HOLDING))
+        .extracting(count -> count.shift(), count -> count.passengers())
+        .containsExactly(tuple(OperationShift.MORNING, 2L));
+    assertThat(items.countPassengersByShift(driverId(), null, STARTS_ON, RIDING)).isEmpty();
+  }
+
+  @Test
+  void aSuspendedContractKeepsItsSeatOnTheChosenDay() {
+    contracts.save(newContract(link, ContractStatus.SUSPENDED, newItem(lucas, RouteLeg.OUTBOUND)));
+
+    assertThat(items.countPassengersByShift(driverId(), null, MONDAY_IN_TERM, SEAT_HOLDING))
+        .extracting(count -> count.shift(), count -> count.passengers())
+        .containsExactly(tuple(OperationShift.MORNING, 1L));
+    assertThat(items.countDependents(driverId(), null, MONDAY_IN_TERM, SEAT_HOLDING)).isEqualTo(1);
+  }
+
+  @Test
+  void aMergedPassengerWhoseDependentHoldsASeatByContractCountsOnce() {
+    contracts.save(newContract(link, ContractStatus.SIGNED, newItem(lucas, RouteLeg.OUTBOUND)));
+    unlinkedPassengers.save(newMergedPassenger(lucas));
+
+    assertThat(
+            unlinkedPassengers.countPassengersByShift(
+                driverId(), null, MONDAY_IN_TERM, SEAT_HOLDING))
+        .isEmpty();
+    assertThat(unlinkedPassengers.countPassengersByShift(driverId(), null, MONDAY_IN_TERM, RIDING))
+        .extracting(count -> count.passengers())
+        .containsExactly(1L);
+    assertThat(unlinkedPassengers.countStudents(driverId(), null, MONDAY_IN_TERM, SEAT_HOLDING))
+        .isZero();
+    assertThat(
+            unlinkedPassengers.countMergedStudents(driverId(), null, MONDAY_IN_TERM, SEAT_HOLDING))
+        .isZero();
+    assertThat(unlinkedPassengers.countStudents(driverId(), null, MONDAY_IN_TERM, RIDING))
+        .isEqualTo(1);
   }
 
   @Test
@@ -531,9 +894,9 @@ class ContractRepositoryTest {
     contracts.save(newContract(link, ContractStatus.ACTIVE, newItem(lucas, RouteLeg.OUTBOUND)));
     DriverModel otherDriver = createDriver("other@vanep.com", "52998224725");
 
-    assertThat(items.countActivePassengersByShift(otherDriver.getId(), null, MONDAY_IN_TERM))
+    assertThat(items.countPassengersByShift(otherDriver.getId(), null, MONDAY_IN_TERM, RIDING))
         .isEmpty();
-    assertThat(items.countActiveDependents(otherDriver.getId(), null, MONDAY_IN_TERM)).isZero();
+    assertThat(items.countDependents(otherDriver.getId(), null, MONDAY_IN_TERM, RIDING)).isZero();
   }
 
   @Test
@@ -542,12 +905,12 @@ class ContractRepositoryTest {
     contracts.save(newContract(link, ContractStatus.ACTIVE, newItem(lucas, RouteLeg.OUTBOUND)));
     long withOne =
         counter.countStatements(
-            () -> items.countActivePassengersByShift(driverId(), null, MONDAY_IN_TERM));
+            () -> items.countPassengersByShift(driverId(), null, MONDAY_IN_TERM, RIDING));
 
     contracts.save(newContract(link, ContractStatus.ACTIVE, newItem(ana, RouteLeg.RETURN)));
     long withTwo =
         counter.countStatements(
-            () -> items.countActivePassengersByShift(driverId(), null, MONDAY_IN_TERM));
+            () -> items.countPassengersByShift(driverId(), null, MONDAY_IN_TERM, RIDING));
 
     assertThat(withOne).isEqualTo(1);
     assertThat(withTwo).isEqualTo(1);
@@ -575,6 +938,22 @@ class ContractRepositoryTest {
   private List<RoutePassengerDTO> findMondayMorningPassengers(LocalDate serviceDate) {
     return items.findRoutePassengers(
         driverId(), serviceDate, DayOfWeek.MONDAY, OperationShift.MORNING);
+  }
+
+  private UnlinkedPassengerModel newMergedPassenger(DependentModel dependent) {
+    AddressModel address = new AddressModel();
+    address.setCity(city);
+    address.setStreet("Rua A");
+    address.setNumber("10");
+    UnlinkedPassengerModel passenger = new UnlinkedPassengerModel();
+    passenger.setDriver(link.getDriver());
+    passenger.setName(dependent.getName());
+    passenger.setSchool(school);
+    passenger.setSchoolShift(SchoolShift.MORNING);
+    passenger.setAddress(addresses.save(address));
+    passenger.setSchedule(mondaySchedule(RouteLeg.OUTBOUND));
+    passenger.setDependentId(dependent.getId());
+    return passenger;
   }
 
   private Long driverId() {

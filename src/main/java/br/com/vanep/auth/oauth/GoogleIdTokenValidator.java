@@ -49,8 +49,12 @@ public class GoogleIdTokenValidator {
   public GoogleIdentity validate(String idToken) {
     try {
       Jwt jwt = decoder.decode(idToken);
+      String subject = jwt.getSubject();
+      if (subject == null) {
+        throw new OAuth2AuthenticationException(new OAuth2Error(OAuth2ErrorCodes.INVALID_GRANT));
+      }
       return new GoogleIdentity(
-          jwt.getSubject(), jwt.getClaimAsString("email"), jwt.getClaimAsString("name"));
+          subject, jwt.getClaimAsString("email"), jwt.getClaimAsString("name"));
     } catch (JwtException ex) {
       throw new OAuth2AuthenticationException(new OAuth2Error(OAuth2ErrorCodes.INVALID_GRANT), ex);
     }
@@ -61,7 +65,8 @@ public class GoogleIdTokenValidator {
       if (!ISSUERS.contains(jwt.getClaimAsString("iss"))) {
         return failure("The ID token was not issued by Google.");
       }
-      if (audiences.stream().noneMatch(jwt.getAudience()::contains)) {
+      List<String> tokenAudience = jwt.getAudience();
+      if (tokenAudience == null || audiences.stream().noneMatch(tokenAudience::contains)) {
         return failure("The ID token audience is not allowed.");
       }
       if (!Boolean.TRUE.equals(jwt.getClaimAsBoolean("email_verified"))) {

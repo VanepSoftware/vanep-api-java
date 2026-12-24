@@ -4,7 +4,9 @@ import static br.com.vanep.proposal.controller.ProposalControllerFixtures.propos
 import static br.com.vanep.proposal.controller.ProposalControllerFixtures.proposalItemBody;
 import static br.com.vanep.servicerequest.controller.ServiceRequestControllerFixtures.as;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -13,19 +15,29 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import br.com.vanep.address.model.AddressModel;
+import br.com.vanep.address.repository.AddressRepository;
 import br.com.vanep.client.model.ClientModel;
 import br.com.vanep.dependent.model.DependentModel;
+import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.school.model.SchoolModel;
+import br.com.vanep.school.repository.SchoolRepository;
 import br.com.vanep.schooltransportcredential.SchoolTransportCredentialFixtures;
 import br.com.vanep.schooltransportcredential.service.SchoolTransportCredentialService;
 import br.com.vanep.servicerequest.controller.ServiceRequestControllerFixtures;
+import br.com.vanep.shared.time.PersonAges;
 import br.com.vanep.trip.service.TripService;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.vehicle.model.VehicleModel;
 import br.com.vanep.vehicle.repository.VehicleRepository;
 import br.com.vanep.vehicledocument.enums.VehicleDocumentType;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -40,6 +52,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
@@ -57,6 +70,9 @@ class DriverProposalControllerTest {
   @Autowired private WebApplicationContext context;
   @Autowired private MessageSource messages;
   @Autowired private JdbcTemplate jdbc;
+  @Autowired private AddressRepository addresses;
+  @Autowired private SchoolRepository schools;
+  @Autowired private DriverRepository drivers;
 
   private MockMvc mockMvc;
   private ServiceRequestControllerFixtures fixtures;
@@ -91,6 +107,7 @@ class DriverProposalControllerTest {
     mockMvc.perform(get(chainOf(requestToken))).andExpect(status().isUnauthorized());
     mockMvc.perform(get(PROPOSALS + "/unknown")).andExpect(status().isUnauthorized());
     mockMvc.perform(post(PROPOSALS + "/unknown/withdraw")).andExpect(status().isUnauthorized());
+    mockMvc.perform(post(PROPOSALS + "/unknown/keep")).andExpect(status().isUnauthorized());
   }
 
   @Test
@@ -108,6 +125,9 @@ class DriverProposalControllerTest {
         .andExpect(status().isForbidden());
     mockMvc
         .perform(post(PROPOSALS + "/" + proposalToken + "/withdraw").with(as(client)))
+        .andExpect(status().isForbidden());
+    mockMvc
+        .perform(post(PROPOSALS + "/" + proposalToken + "/keep").with(as(client)))
         .andExpect(status().isForbidden());
     assertThat(proposalStatuses()).containsExactly("SENT");
   }
@@ -131,13 +151,82 @@ class DriverProposalControllerTest {
             .andExpect(jsonPath("$.items[0].dependentToken").value(lucas.getToken()))
             .andExpect(jsonPath("$.items[0].dependentName").doesNotExist())
             .andExpect(jsonPath("$.items[0].dependentFirstName").value("Lucas"))
+            .andExpect(jsonPath("$.items[0].pickupAddress").doesNotExist())
             .andExpect(jsonPath("$.items[0].slots.length()").value(10))
             .andReturn()
             .getResponse()
             .getContentAsString();
 
-    assertThat(body).doesNotContain("Souza");
+    assertThat(body).doesNotContain("Souza").doesNotContain("Rua A").doesNotContain("13015904");
     assertThat(requestStatus()).isEqualTo("ANSWERED");
+  }
+
+  @Test
+  void returnsSchoolAgeAndWaitToleranceWithoutPickupAddressAcrossDriverRoutes() throws Exception {
+    SchoolModel school = schools.findById(lucas.getSchoolId()).orElseThrow();
+    AddressModel schoolAddress = new AddressModel();
+    schoolAddress.setCity(school.getCity());
+    schoolAddress.setZipCode("13073000");
+    schoolAddress.setStreet("Avenida Brasil");
+    schoolAddress.setNumber("500");
+    schoolAddress.setNeighborhood("Guanabara");
+    schoolAddress = addresses.save(schoolAddress);
+    school.setAddressId(schoolAddress.getId());
+    schools.save(school);
+
+    carlos.setWaitToleranceMinutes(10);
+    drivers.save(carlos);
+
+    int expectedAge =
+        PersonAges.ageOn(lucas.getBirthDate(), LocalDate.now(TripService.SERVICE_ZONE));
+
+    String sendBody =
+        mockMvc
+            .perform(postJson(chainOf(requestToken), validBody()).with(as(carlosUser)))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.driverWaitToleranceMinutes").value(10))
+            .andExpect(jsonPath("$.items[0].dependentAge").value(expectedAge))
+            .andExpect(jsonPath("$.items[0].schoolName").value("Escola Municipal"))
+            .andExpect(jsonPath("$.items[0].schoolAddress.street").value("Avenida Brasil"))
+            .andExpect(jsonPath("$.items[0].pickupNeighborhood").value("Cambuí"))
+            .andExpect(jsonPath("$.items[0].pickupCityName").value("Campinas"))
+            .andExpect(jsonPath("$.items[0].pickupStateUf").value("SP"))
+            .andExpect(jsonPath("$.items[0].pickupAddress").value(nullValue()))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    assertThat(sendBody).doesNotContain("Souza").doesNotContain("Rua A").doesNotContain("13015904");
+
+    String proposalToken = objectMapper.readTree(sendBody).get("token").asText();
+
+    String getBody =
+        mockMvc
+            .perform(get(PROPOSALS + "/" + proposalToken).with(as(carlosUser)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.driverWaitToleranceMinutes").value(10))
+            .andExpect(jsonPath("$.items[0].dependentAge").value(expectedAge))
+            .andExpect(jsonPath("$.items[0].schoolAddress.street").value("Avenida Brasil"))
+            .andExpect(jsonPath("$.items[0].pickupAddress").value(nullValue()))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    assertThat(getBody).doesNotContain("Rua A").doesNotContain("13015904");
+
+    mockMvc
+        .perform(get(chainOf(requestToken)).with(as(carlosUser)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].driverWaitToleranceMinutes").value(10))
+        .andExpect(jsonPath("$[0].items[0].dependentAge").value(expectedAge))
+        .andExpect(jsonPath("$[0].items[0].schoolAddress.street").value("Avenida Brasil"))
+        .andExpect(jsonPath("$[0].items[0].pickupAddress").value(nullValue()));
+
+    mockMvc
+        .perform(post(PROPOSALS + "/" + proposalToken + "/withdraw").with(as(carlosUser)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.driverWaitToleranceMinutes").value(10))
+        .andExpect(jsonPath("$.items[0].dependentAge").value(expectedAge))
+        .andExpect(jsonPath("$.items[0].schoolAddress.street").value("Avenida Brasil"))
+        .andExpect(jsonPath("$.items[0].pickupAddress").value(nullValue()));
   }
 
   @Test
@@ -433,6 +522,88 @@ class DriverProposalControllerTest {
   }
 
   @Test
+  void keepsTheTermsOnceAnsweringTheAdjustmentForBothParties() throws Exception {
+    String proposalToken = proposalFixtures.sendProposal(carlos, requestToken, van, lucas);
+    String keep = PROPOSALS + "/" + proposalToken + "/keep";
+    String validUntil = validUntilOf(proposalToken);
+
+    mockMvc
+        .perform(post(keep).with(as(carlosUser)))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.detail").value(message("proposal.adjustment.none_pending")));
+    mockMvc
+        .perform(
+            postJson(
+                    "/api/clients/me/proposals/" + proposalToken + "/adjustments",
+                    Map.of("field", "PRICE", "suggestedValue", "320,00"))
+                .with(as(ana.getUser())))
+        .andExpect(status().isCreated());
+    mockMvc
+        .perform(post(keep).with(as(carlosUser)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("SENT"))
+        .andExpect(jsonPath("$.adjustments[0].answeredAt").isNotEmpty());
+    mockMvc
+        .perform(get("/api/clients/me/proposals/" + proposalToken).with(as(ana.getUser())))
+        .andExpect(jsonPath("$.adjustments[0].answeredAt").isNotEmpty());
+    mockMvc.perform(post(keep).with(as(carlosUser))).andExpect(status().isConflict());
+    assertThat(validUntilOf(proposalToken)).isEqualTo(validUntil);
+    assertThat(
+            jdbc.queryForObject(
+                "select count(*) from notification where type = 'PROPOSAL_KEPT'", Integer.class))
+        .isEqualTo(1);
+  }
+
+  @Test
+  void keepingNearTheEndOfTheValidityLeavesADayToAnswer() throws Exception {
+    String proposalToken = proposalFixtures.sendProposal(carlos, requestToken, van, lucas);
+    askForAPriceAdjustment(proposalToken).andExpect(status().isCreated());
+    setValidUntil(proposalToken, Instant.now().plus(Duration.ofHours(2)));
+
+    Instant before = Instant.now();
+    mockMvc
+        .perform(post(PROPOSALS + "/" + proposalToken + "/keep").with(as(carlosUser)))
+        .andExpect(status().isOk());
+
+    assertThat(
+            jdbc.queryForObject(
+                    "select valid_until from proposal where token = ?",
+                    Timestamp.class,
+                    proposalToken)
+                .toInstant())
+        .isCloseTo(before.plus(Duration.ofHours(24)), within(1, ChronoUnit.MINUTES));
+  }
+
+  @Test
+  void anExpiredProposalTakesNeitherAdjustmentsNorKeep() throws Exception {
+    String proposalToken = proposalFixtures.sendProposal(carlos, requestToken, van, lucas);
+    setValidUntil(proposalToken, Instant.now().minusSeconds(60));
+
+    askForAPriceAdjustment(proposalToken)
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.detail").value(message("proposal.expired")));
+    mockMvc
+        .perform(post(PROPOSALS + "/" + proposalToken + "/keep").with(as(carlosUser)))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.detail").value(message("proposal.expired")));
+  }
+
+  private ResultActions askForAPriceAdjustment(String proposalToken) throws Exception {
+    return mockMvc.perform(
+        postJson(
+                "/api/clients/me/proposals/" + proposalToken + "/adjustments",
+                Map.of("field", "PRICE", "suggestedValue", "320,00"))
+            .with(as(ana.getUser())));
+  }
+
+  private void setValidUntil(String proposalToken, Instant validUntil) {
+    jdbc.update(
+        "update proposal set valid_until = ? where token = ?",
+        Timestamp.from(validUntil),
+        proposalToken);
+  }
+
+  @Test
   void aProposalCannotBeEdited() throws Exception {
     String proposalToken = proposalFixtures.sendProposal(carlos, requestToken, van, lucas);
     Map<String, Object> body = validBody();
@@ -470,6 +641,13 @@ class DriverProposalControllerTest {
 
   private List<String> proposalStatuses() {
     return jdbc.queryForList("select status from proposal order by version", String.class);
+  }
+
+  private String validUntilOf(String proposalToken) {
+    return jdbc.queryForObject(
+        "select cast(valid_until as varchar) from proposal where token = ?",
+        String.class,
+        proposalToken);
   }
 
   private String requestStatus() {

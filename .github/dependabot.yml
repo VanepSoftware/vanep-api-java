@@ -2,6 +2,7 @@ version: 2
 updates:
   - package-ecosystem: maven
     directory: "/"
+    target-branch: staging
     schedule:
       interval: weekly
       day: monday
@@ -14,7 +15,24 @@ updates:
     commit-message:
       prefix: chore
       include: scope
+    # First matching group wins. Boot and static analysis get their own PRs because
+    # they usually need code changes and would block every other bump.
     groups:
+      # springdoc releases track the Boot version.
+      spring-boot:
+        patterns:
+          - "org.springframework.boot:*"
+          - "org.springdoc:*"
+        update-types:
+          - minor
+          - patch
+      static-analysis:
+        patterns:
+          - "com.google.errorprone:*"
+          - "com.uber.nullaway:*"
+        update-types:
+          - minor
+          - patch
       maven-minor-and-patch:
         update-types:
           - minor
@@ -23,6 +41,7 @@ updates:
   # Dockerfile na raiz (eclipse-temurin builder + runtime)
   - package-ecosystem: docker
     directory: "/"
+    target-branch: staging
     schedule:
       interval: weekly
       day: monday
@@ -44,6 +63,7 @@ updates:
   # docker-compose.yml na raiz (postgres, mailpit)
   - package-ecosystem: docker-compose
     directory: "/"
+    target-branch: staging
     schedule:
       interval: weekly
       day: monday
@@ -56,6 +76,11 @@ updates:
     commit-message:
       prefix: chore
       include: scope
+    # A Postgres major upgrade needs pg_upgrade on the data volume; do it manually.
+    ignore:
+      - dependency-name: postgres
+        update-types:
+          - version-update:semver-major
     groups:
       docker-compose-minor-and-patch:
         update-types:
@@ -64,6 +89,7 @@ updates:
 
   - package-ecosystem: github-actions
     directory: "/"
+    target-branch: staging
     schedule:
       interval: weekly
       day: monday

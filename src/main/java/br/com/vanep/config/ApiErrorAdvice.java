@@ -44,7 +44,7 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @RestControllerAdvice
 @Order(Ordered.LOWEST_PRECEDENCE)
-public class ApiErrorAdvice extends ResponseEntityExceptionHandler {
+public final class ApiErrorAdvice extends ResponseEntityExceptionHandler {
 
   private static final Logger log = LoggerFactory.getLogger(ApiErrorAdvice.class);
 
@@ -163,21 +163,21 @@ public class ApiErrorAdvice extends ResponseEntityExceptionHandler {
 
   private String resolveGenericCode(Exception exception, HttpStatusCode statusCode) {
     return switch (exception) {
-      case HttpMessageNotReadableException ignored -> "request.body_unreadable";
-      case MissingServletRequestParameterException ignored -> "request.parameter_invalid";
-      case MissingPathVariableException ignored -> "request.parameter_invalid";
-      case MissingRequestValueException ignored -> "request.parameter_invalid";
-      case TypeMismatchException ignored -> "request.parameter_invalid";
-      case ServletRequestBindingException ignored -> "request.parameter_invalid";
-      case HandlerMethodValidationException ignored -> "request.parameter_invalid";
-      case MissingServletRequestPartException ignored -> "request.parameter_invalid";
-      case NoResourceFoundException ignored -> "request.route_not_found";
-      case NoHandlerFoundException ignored -> "request.route_not_found";
-      case HttpRequestMethodNotSupportedException ignored -> "request.method_not_allowed";
-      case HttpMediaTypeNotSupportedException ignored -> "request.media_type_unsupported";
-      case HttpMediaTypeNotAcceptableException ignored -> "request.media_type_not_acceptable";
-      case MaxUploadSizeExceededException ignored -> "request.payload_too_large";
-      case AccessDeniedException ignored -> "auth.forbidden";
+      case HttpMessageNotReadableException _ -> "request.body_unreadable";
+      case MissingServletRequestParameterException _ -> "request.parameter_invalid";
+      case MissingPathVariableException _ -> "request.parameter_invalid";
+      case MissingRequestValueException _ -> "request.parameter_invalid";
+      case TypeMismatchException _ -> "request.parameter_invalid";
+      case ServletRequestBindingException _ -> "request.parameter_invalid";
+      case HandlerMethodValidationException _ -> "request.parameter_invalid";
+      case MissingServletRequestPartException _ -> "request.parameter_invalid";
+      case NoResourceFoundException _ -> "request.route_not_found";
+      case NoHandlerFoundException _ -> "request.route_not_found";
+      case HttpRequestMethodNotSupportedException _ -> "request.method_not_allowed";
+      case HttpMediaTypeNotSupportedException _ -> "request.media_type_unsupported";
+      case HttpMediaTypeNotAcceptableException _ -> "request.media_type_not_acceptable";
+      case MaxUploadSizeExceededException _ -> "request.payload_too_large";
+      case AccessDeniedException _ -> "auth.forbidden";
       default -> fallbackCodeForStatus(statusCode);
     };
   }

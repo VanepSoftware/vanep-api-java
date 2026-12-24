@@ -113,9 +113,9 @@ public class ContractSeeder {
     transactions.executeWithoutResult(
         status -> pdfGenerator.perform(new GenerateContractPdfJobHandler.Payload(contractToken)));
     contractService.update(
-        contractToken, new ContractUpdateRequestDTO(JsonNullable.of(ContractStatus.SIGNED)));
+        contractToken, new ContractUpdateRequestDTO(JsonNullable.of(ContractStatus.SIGNED)), false);
     contractService.update(
-        contractToken, new ContractUpdateRequestDTO(JsonNullable.of(ContractStatus.ACTIVE)));
+        contractToken, new ContractUpdateRequestDTO(JsonNullable.of(ContractStatus.ACTIVE)), false);
     log.info("Seed: active contract generated and activated for link {}.", context.linkToken());
   }
 

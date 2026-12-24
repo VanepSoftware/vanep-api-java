@@ -9,6 +9,7 @@
     <p th:text="${driverName} + ' recusou a sua solicitação de orçamento.'">Solicitação recusada.</p>
     <p th:if="${reason}" th:text="'Motivo: ' + ${reason}">Motivo.</p>
     <p>No aplicativo Vanep você pode pedir orçamento a outros motoristas.</p>
+    <th:block th:replace="~{email/fragments/app-link :: button(${deeplink})}"></th:block>
     <p style="color: #666; font-size: 12px">
       Equipe Vanep.
     </p>

@@ -33,7 +33,7 @@ start() {
     -e VANEP_REMEMBER_ME_KEY="$(secret)" -e VANEP_OAUTH_CLIENT_SECRET="$(secret)" \
     -e VANEP_OAUTH_ISSUER= -e GOOGLE_CLIENT_ID=qa -e GOOGLE_CLIENT_SECRET=qa \
     -e VANEP_MAIL_ENABLED=false -e VANEP_RATE_LIMIT_ENABLED=false -e VANEP_SEED_ENABLED=true \
-    -e MEDIA_STORAGE_ROOT=/tmp/media -e VANEP_APP_INVITE_BASE_URL=https://vanep.com.br/convite \
+    -e MEDIA_STORAGE_ROOT=/tmp/media -e VANEP_DEEPLINK_BASE_URL=https://www.vanep.com.br \
     "$IMAGE" >/dev/null
   until docker logs "$API_CONTAINER" 2>&1 | grep -qE 'Seed: trips created|APPLICATION FAILED'; do
     if [[ $(docker inspect -f '{{.State.Running}}' "$API_CONTAINER") != true ]]; then break; fi

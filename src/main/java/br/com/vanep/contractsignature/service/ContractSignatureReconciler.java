@@ -208,7 +208,7 @@ public class ContractSignatureReconciler {
       documents.markDocumentMissing(document.getId(), clock.instant());
       return Applied.of(ReconciliationResult.DOCUMENT_MISSING);
     }
-    documents.markDocumentFound(document.getId());
+    documents.markDocumentFound(document.getId(), clock.instant());
     SignerState client = findSigner(state, document.getSignatureClientSignatureId());
     SignerState driver = findSigner(state, document.getSignatureDriverSignatureId());
     recordSignatures(document, contract.getToken(), client, driver);

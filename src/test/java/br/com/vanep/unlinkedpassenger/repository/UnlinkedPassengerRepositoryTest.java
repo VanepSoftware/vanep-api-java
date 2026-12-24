@@ -7,8 +7,19 @@ import br.com.vanep.address.model.AddressModel;
 import br.com.vanep.address.repository.AddressRepository;
 import br.com.vanep.city.model.CityModel;
 import br.com.vanep.city.repository.CityRepository;
+import br.com.vanep.client.model.ClientModel;
+import br.com.vanep.client.repository.ClientRepository;
+import br.com.vanep.clientdriver.enums.LinkOrigin;
+import br.com.vanep.clientdriver.model.ClientDriverModel;
+import br.com.vanep.clientdriver.repository.ClientDriverRepository;
+import br.com.vanep.contract.enums.ContractStatus;
+import br.com.vanep.contract.model.ContractItemModel;
+import br.com.vanep.contract.model.ContractModel;
+import br.com.vanep.contract.repository.ContractRepository;
 import br.com.vanep.country.model.CountryModel;
 import br.com.vanep.country.repository.CountryRepository;
+import br.com.vanep.dependent.model.DependentModel;
+import br.com.vanep.dependent.repository.DependentRepository;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.routepassenger.dto.RoutePassengerDTO;
@@ -28,7 +39,10 @@ import br.com.vanep.unlinkedpassenger.model.UnlinkedPassengerModel;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
+import br.com.vanep.vehicle.model.VehicleModel;
+import br.com.vanep.vehicle.repository.VehicleRepository;
 import jakarta.persistence.EntityManagerFactory;
+import java.math.BigDecimal;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -48,10 +62,16 @@ import org.springframework.test.context.jdbc.Sql;
 class UnlinkedPassengerRepositoryTest {
 
   private static final LocalDate TODAY = LocalDate.of(2026, 11, 15);
+  private static final List<ContractStatus> RIDING = List.of(ContractStatus.ACTIVE);
 
   @Autowired private UnlinkedPassengerRepository passengers;
   @Autowired private ScheduleRepository schedules;
   @Autowired private DriverRepository drivers;
+  @Autowired private ClientRepository clients;
+  @Autowired private ClientDriverRepository links;
+  @Autowired private DependentRepository dependents;
+  @Autowired private ContractRepository contracts;
+  @Autowired private VehicleRepository vehicles;
   @Autowired private UserRepository users;
   @Autowired private SchoolRepository schools;
   @Autowired private AddressRepository addresses;
@@ -195,11 +215,13 @@ class UnlinkedPassengerRepositoryTest {
     passengers.save(newPassenger(otherDriver, "Bia", "Rua C"));
     passengers.delete(passengers.save(newPassenger(driver, "Caio", "Rua D")));
 
-    assertThat(passengers.countPassengersByShift(driver.getId(), null, TODAY))
+    assertThat(passengers.countPassengersByShift(driver.getId(), null, TODAY, RIDING))
         .extracting(count -> count.shift(), count -> count.passengers())
         .containsExactlyInAnyOrder(
             tuple(OperationShift.MORNING, 2L), tuple(OperationShift.AFTERNOON, 2L));
-    assertThat(passengers.countStudents(driver.getId(), null, TODAY)).isEqualTo(2);
+    assertThat(
+            passengers.countStudents(driver.getId(), null, TODAY, List.of(ContractStatus.ACTIVE)))
+        .isEqualTo(2);
   }
 
   @Test
@@ -208,15 +230,188 @@ class UnlinkedPassengerRepositoryTest {
     passengers.save(newPassenger(driver, "Lucas", "Rua A"));
     long withOne =
         counter.countStatements(
-            () -> passengers.countPassengersByShift(driver.getId(), null, TODAY));
+            () -> passengers.countPassengersByShift(driver.getId(), null, TODAY, RIDING));
 
     passengers.save(newPassenger(driver, "Ana", "Rua B"));
     long withTwo =
         counter.countStatements(
-            () -> passengers.countPassengersByShift(driver.getId(), null, TODAY));
+            () -> passengers.countPassengersByShift(driver.getId(), null, TODAY, RIDING));
 
     assertThat(withOne).isEqualTo(1);
     assertThat(withTwo).isEqualTo(1);
+  }
+
+  @Test
+  void aVanIsInUseWhileOneOfItsPassengersRemains() {
+    Long van = createVehicle(driver, "VANA001").getId();
+    Long otherVan = createVehicle(driver, "VANB001").getId();
+    UnlinkedPassengerModel lucas = newPassenger(driver, "Lucas", "Rua A");
+    lucas.setVehicleId(van);
+    lucas = passengers.save(lucas);
+
+    assertThat(passengers.existsByVehicleId(van)).isTrue();
+    assertThat(passengers.existsByVehicleId(otherVan)).isFalse();
+
+    passengers.delete(lucas);
+
+    assertThat(passengers.existsByVehicleId(van)).isFalse();
+  }
+
+  @Test
+  void hidesMergedUnlinkedPassengerForNonExpiredSignedContractAndRespectsVehicleFilter() {
+    ClientModel client = createClient("client@vanep.com", "39053344705");
+    ClientDriverModel link = createLink(client, driver);
+    VehicleModel vanA = createVehicle(driver, "VANA001");
+    VehicleModel vanB = createVehicle(driver, "VANB001");
+
+    DependentModel hiddenFuture = createDependent(client, "HiddenFuture");
+    DependentModel hiddenEndsToday = createDependent(client, "HiddenEndsToday");
+    DependentModel expiredSigned = createDependent(client, "ExpiredSigned");
+    DependentModel cancelledSigned = createDependent(client, "CancelledSigned");
+    DependentModel deletedSigned = createDependent(client, "DeletedSigned");
+    DependentModel otherVanSigned = createDependent(client, "OtherVanSigned");
+
+    saveMergedPassenger("HiddenFuture", hiddenFuture.getId(), vanA.getId());
+    saveMergedPassenger("HiddenEndsToday", hiddenEndsToday.getId(), null);
+    saveMergedPassenger("ExpiredSigned", expiredSigned.getId(), null);
+    saveMergedPassenger("CancelledSigned", cancelledSigned.getId(), null);
+    saveMergedPassenger("DeletedSigned", deletedSigned.getId(), null);
+    saveMergedPassenger("OtherVanSigned", otherVanSigned.getId(), vanA.getId());
+
+    saveContract(
+        link,
+        ContractStatus.SIGNED,
+        hiddenFuture,
+        TODAY.plusDays(10),
+        TODAY.plusMonths(6),
+        vanA.getId());
+    saveContract(link, ContractStatus.SIGNED, hiddenEndsToday, TODAY.minusDays(5), TODAY, null);
+    saveContract(
+        link, ContractStatus.SIGNED, expiredSigned, TODAY.minusMonths(2), TODAY.minusDays(1), null);
+    saveContract(
+        link,
+        ContractStatus.CANCELLED,
+        cancelledSigned,
+        TODAY.plusDays(10),
+        TODAY.plusMonths(6),
+        null);
+    ContractModel softDeleted =
+        saveContract(
+            link,
+            ContractStatus.SIGNED,
+            deletedSigned,
+            TODAY.plusDays(10),
+            TODAY.plusMonths(6),
+            null);
+    contracts.delete(softDeleted);
+    saveContract(
+        link,
+        ContractStatus.SIGNED,
+        otherVanSigned,
+        TODAY.plusDays(10),
+        TODAY.plusMonths(6),
+        vanB.getId());
+
+    // Without vehicle filter: all non-expired active SIGNED contracts hide their merged row.
+    assertThat(passengers.findStudentsOfDriver(driver.getId(), null, TODAY))
+        .extracting(row -> row.name())
+        .containsExactlyInAnyOrder("ExpiredSigned", "CancelledSigned", "DeletedSigned");
+
+    // Filtering by vanA: OtherVanSigned's SIGNED contract is on active vanB, so it is NOT shown
+    // as a contract row on vanA and its merged unlinked passenger on vanA stays visible.
+    assertThat(passengers.findStudentsOfDriver(driver.getId(), vanA.getId(), TODAY))
+        .extracting(row -> row.name())
+        .containsExactlyInAnyOrder(
+            "ExpiredSigned", "CancelledSigned", "DeletedSigned", "OtherVanSigned");
+
+    // Filtering by vanB: OtherVanSigned appears as a contract row on vanB, so unlinked stays out.
+    assertThat(passengers.findStudentsOfDriver(driver.getId(), vanB.getId(), TODAY))
+        .extracting(row -> row.name())
+        .containsExactlyInAnyOrder("ExpiredSigned", "CancelledSigned", "DeletedSigned");
+  }
+
+  private void saveMergedPassenger(String name, Long dependentId, Long vehicleId) {
+    UnlinkedPassengerModel passenger = newPassenger(driver, name, "Rua " + name);
+    passenger.setDependentId(dependentId);
+    passenger.setVehicleId(vehicleId);
+    passengers.save(passenger);
+  }
+
+  private ContractModel saveContract(
+      ClientDriverModel link,
+      ContractStatus status,
+      DependentModel dependent,
+      LocalDate startsOn,
+      LocalDate endsOn,
+      Long vehicleId) {
+    ContractModel contract = new ContractModel();
+    contract.setClientDriver(link);
+    contract.setStatus(status);
+    contract.setStartsOn(startsOn);
+    contract.setEndsOn(endsOn);
+    contract.setVehicleId(vehicleId);
+    contract.setTotalAmount(new BigDecimal("4200.00"));
+    contract.setInstallments(12);
+    contract.setDueDay(5);
+
+    ContractItemModel item = new ContractItemModel();
+    item.setDependentId(dependent.getId());
+    item.setSchoolId(school.getId());
+    item.setPickupCityId(city.getId());
+    item.setPickupZipCode("13015904");
+    item.setPickupStreet("Rua A");
+    item.setPickupNumber("10");
+    item.setSnapshot(
+        new ContractItemModel.Snapshot(
+            ContractItemModel.Snapshot.CURRENT_VERSION,
+            new ContractItemModel.Snapshot.Dependent(dependent.getName(), null),
+            new ContractItemModel.Snapshot.School(school.getName()),
+            new ContractItemModel.Snapshot.Pickup(city.getName(), "SP")));
+    item.setSchedule(fullTimeMonday());
+    contract.addItem(item);
+    return contracts.save(contract);
+  }
+
+  private ClientModel createClient(String email, String document) {
+    UserModel user = new UserModel();
+    user.setType(UserType.CLIENT);
+    user.setName("Client");
+    user.setEmail(email);
+    user.setDocument(document);
+    user.setVerified(true);
+    user.setTermsAcceptedAt(Instant.now());
+    user = users.save(user);
+
+    ClientModel model = new ClientModel();
+    model.setUser(user);
+    return clients.save(model);
+  }
+
+  private ClientDriverModel createLink(ClientModel client, DriverModel owner) {
+    ClientDriverModel model = new ClientDriverModel();
+    model.setClient(client);
+    model.setDriver(owner);
+    model.setOrigin(LinkOrigin.CLIENT_SEARCH);
+    return links.save(model);
+  }
+
+  private DependentModel createDependent(ClientModel client, String name) {
+    DependentModel dependent = new DependentModel();
+    dependent.setClientId(client.getId());
+    dependent.setName(name);
+    return dependents.save(dependent);
+  }
+
+  private VehicleModel createVehicle(DriverModel owner, String plate) {
+    VehicleModel vehicle = new VehicleModel();
+    vehicle.setDriver(owner);
+    vehicle.setPlate(plate);
+    vehicle.setBrand("Mercedes");
+    vehicle.setModel("Sprinter");
+    vehicle.setManufactureYear(2022);
+    vehicle.setColor("Branca");
+    vehicle.setCapacity(15);
+    return vehicles.save(vehicle);
   }
 
   private List<RoutePassengerDTO> findMondayMorningPassengers() {

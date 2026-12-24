@@ -2,12 +2,11 @@ package br.com.vanep.contract.repository;
 
 import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contract.model.ContractModel;
-import br.com.vanep.contractdocument.enums.ContractDocumentStatus;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -59,43 +58,11 @@ public interface ContractRepository extends JpaRepository<ContractModel, Long> {
   Optional<String> findClientDriverTokenByToken(String token);
 
   @Query(
-      value =
-          """
-          select contract from ContractModel contract
-          join fetch contract.clientDriver link
-          join fetch link.client client
-          join fetch client.user
-          join fetch link.driver driver
-          join fetch driver.user
-          """,
-      countQuery = "select count(contract) from ContractModel contract")
-  Page<ContractModel> findPage(Pageable pageable);
-
-  @Query(
-      value =
-          """
-          select contract from ContractModel contract
-          join fetch contract.clientDriver link
-          join fetch link.client client
-          join fetch client.user
-          join fetch link.driver driver
-          join fetch driver.user
-          join ContractDocumentModel document on document.contractId = contract.id
-          where document.status = :documentStatus
-          """,
-      countQuery =
-          """
-          select count(contract) from ContractModel contract
-          join ContractDocumentModel document on document.contractId = contract.id
-          where document.status = :documentStatus
-          """)
-  Page<ContractModel> findPageByDocumentStatus(
-      @Param("documentStatus") ContractDocumentStatus documentStatus, Pageable pageable);
-
-  @Query(
       value = "SELECT count(*) > 0 FROM contract WHERE token = :token AND deleted_at IS NOT NULL",
       nativeQuery = true)
   boolean existsDeletedByToken(@Param("token") String token);
+
+  boolean existsByVehicleIdAndStatusIn(Long vehicleId, Collection<ContractStatus> statuses);
 
   @Query(
       value =
@@ -124,4 +91,53 @@ public interface ContractRepository extends JpaRepository<ContractModel, Long> {
   @Modifying
   @Query(value = "UPDATE contract SET deleted_at = NULL WHERE token = :token", nativeQuery = true)
   int restoreByToken(@Param("token") String token);
+
+  @Query(
+      """
+      select distinct contract from ContractModel contract
+      join fetch contract.clientDriver link
+      join fetch link.client client
+      join fetch client.user
+      join fetch link.driver driver
+      join fetch driver.user
+      join fetch contract.items item
+      join fetch item.schedule schedule
+      left join fetch schedule.slots
+      where contract.status = br.com.vanep.contract.enums.ContractStatus.AWAITING_SIGNATURES
+        and contract.id <> :excludedContractId
+        and link.id <> :excludedLinkId
+        and contract.startsOn <= :endsOn
+        and contract.endsOn >= :startsOn
+        and exists (
+          select candidateItem.id from ContractItemModel candidateItem
+          where candidateItem.contract = contract
+            and candidateItem.dependentId in :dependentIds)
+      order by contract.id
+      """)
+  List<ContractModel> findCompetingAwaitingSignatureContracts(
+      Long excludedContractId,
+      Long excludedLinkId,
+      LocalDate startsOn,
+      LocalDate endsOn,
+      Collection<Long> dependentIds);
+
+  @Query(
+      """
+      select contract.token from ContractModel contract
+      where contract.status in (
+          br.com.vanep.contract.enums.ContractStatus.ACTIVE,
+          br.com.vanep.contract.enums.ContractStatus.SUSPENDED)
+        and contract.endsOn < :today
+      order by contract.endsOn, contract.id
+      """)
+  List<String> findDueToEndTokens(LocalDate today, Limit limit);
+
+  @Query(
+      """
+      select contract.token from ContractModel contract
+      where contract.status = br.com.vanep.contract.enums.ContractStatus.SIGNED
+        and contract.startsOn <= :today
+      order by contract.startsOn, contract.id
+      """)
+  List<String> findDueToActivateTokens(LocalDate today, Limit limit);
 }

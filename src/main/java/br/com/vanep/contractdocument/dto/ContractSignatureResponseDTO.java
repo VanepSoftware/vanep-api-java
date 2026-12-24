@@ -9,12 +9,17 @@ import org.jspecify.annotations.Nullable;
 
 public record ContractSignatureResponseDTO(
     SignatureStatus status,
+    boolean sendRequested,
     @Nullable Instant sentAt,
     @Nullable Instant clientSignedAt,
     @Nullable Instant driverSignedAt,
+    @Nullable Instant finishedAt,
     @Nullable Instant deadlineAt,
     @Nullable String signedPdfSha256,
     @Nullable SignatureSendFailureCode sendFailureCode,
+    @Nullable Instant deliveryFailedAt,
+    @Nullable Instant documentMissingAt,
     @Nullable ContractCancelReason cancelReason,
+    @Nullable Instant cancelledAt,
     @Nullable ContractRefusalReason refusalReason,
     @Nullable String refusalNote) {}

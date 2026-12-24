@@ -2,12 +2,14 @@ package br.com.vanep.auth.oauth.grant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import br.com.vanep.auth.security.VanepUserDetails;
 import br.com.vanep.driver.DriverApprovalStatus;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
@@ -19,13 +21,30 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.Principal;
+import java.time.Instant;
 import java.util.Base64;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
+import org.springframework.security.oauth2.core.OAuth2AccessToken;
+import org.springframework.security.oauth2.core.OAuth2RefreshToken;
+import org.springframework.security.oauth2.core.oidc.OidcIdToken;
+import org.springframework.security.oauth2.core.oidc.OidcUserInfo;
+import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.server.authorization.OAuth2Authorization;
+import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
+import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
+import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
 import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
@@ -55,9 +74,12 @@ class MobileTokenFlowTest {
   @Autowired private DriverRepository drivers;
   @Autowired private PasswordEncoder passwordEncoder;
   @Autowired private JwtDecoder jwtDecoder;
+  @Autowired private OAuth2AuthorizationService authorizations;
+  @Autowired private RegisteredClientRepository registeredClients;
 
   private final ObjectMapper objectMapper = new ObjectMapper();
   private MockMvc mockMvc;
+  private UserModel driverUser;
 
   @BeforeEach
   void setUp() {
@@ -65,7 +87,7 @@ class MobileTokenFlowTest {
         MockMvcBuilders.webAppContextSetup(context)
             .apply(SecurityMockMvcConfigurers.springSecurity())
             .build();
-    persistDriver();
+    driverUser = persistDriver();
   }
 
   @Test
@@ -216,6 +238,190 @@ class MobileTokenFlowTest {
         .andExpect(jsonPath("$.error").value("invalid_client"));
   }
 
+  @Test
+  void passwordGrantRefreshAfterEmailChangeKeepsTheOriginalUserUid() throws Exception {
+    String refreshToken = passwordGrant(DRIVER_EMAIL, "secret1").get("refresh_token").asText();
+
+    driverUser.setEmail("driver-new@vanep.com");
+    users.saveAndFlush(driverUser);
+
+    JsonNode refreshed = refresh(MOBILE_CLIENT_ID, refreshToken, status().isOk());
+    var claims = jwtDecoder.decode(refreshed.get("access_token").asText()).getClaims();
+
+    assertThat(claims).containsEntry("uid", driverUser.getToken());
+    assertThat(claims).containsEntry("user_type", "DRIVER");
+  }
+
+  @Test
+  void passwordGrantRefreshAfterEmailChangeAndEmailReuseNeverIssuesTheOtherAccount()
+      throws Exception {
+    String refreshToken = passwordGrant(DRIVER_EMAIL, "secret1").get("refresh_token").asText();
+
+    driverUser.setEmail("driver-moved@vanep.com");
+    users.saveAndFlush(driverUser);
+
+    UserModel other = new UserModel();
+    other.setType(UserType.CLIENT);
+    other.setName("Other User");
+    other.setEmail(DRIVER_EMAIL);
+    other.setDocument("39053344705");
+    other.setVerified(true);
+    users.saveAndFlush(other);
+
+    JsonNode refreshed = refresh(MOBILE_CLIENT_ID, refreshToken, status().isOk());
+    var claims = jwtDecoder.decode(refreshed.get("access_token").asText()).getClaims();
+
+    assertThat(claims).containsEntry("uid", driverUser.getToken());
+    assertThat(claims).containsEntry("user_type", "DRIVER");
+  }
+
+  @Test
+  void webAuthorizationCodeRefreshAfterEmailChangeKeepsTheOriginalUserUid() throws Exception {
+    String refreshToken =
+        exchangeAuthorizationCode(WEB_CLIENT_ID, WEB_REDIRECT_URI).get("refresh_token").asText();
+
+    driverUser.setEmail("web-driver-new@vanep.com");
+    users.saveAndFlush(driverUser);
+
+    JsonNode refreshed = refreshAsWebClient(refreshToken, status().isOk());
+    var claims = jwtDecoder.decode(refreshed.get("access_token").asText()).getClaims();
+
+    assertThat(claims).containsEntry("uid", driverUser.getToken());
+  }
+
+  @Test
+  void webOidcAuthorizationCodeRefreshAfterEmailChangeKeepsTheOriginalUserUid() throws Exception {
+    Instant now = Instant.now();
+    OidcIdToken idToken =
+        new OidcIdToken(
+            "id-token-web",
+            now,
+            now.plusSeconds(300),
+            Map.of("sub", "google-web-sub", "email", DRIVER_EMAIL));
+    OidcUserInfo userInfo =
+        new OidcUserInfo(
+            Map.of("sub", "google-web-sub", "email", DRIVER_EMAIL, "uid", driverUser.getToken()));
+    DefaultOidcUser oidcUser =
+        new DefaultOidcUser(
+            List.of(new SimpleGrantedAuthority("ROLE_DRIVER")), idToken, userInfo, "email");
+    OAuth2AuthenticationToken oidcAuth =
+        new OAuth2AuthenticationToken(oidcUser, oidcUser.getAuthorities(), "google");
+
+    MvcResult authResult =
+        mockMvc
+            .perform(
+                get("/oauth2/authorize")
+                    .queryParam("response_type", "code")
+                    .queryParam("client_id", WEB_CLIENT_ID)
+                    .queryParam("redirect_uri", WEB_REDIRECT_URI)
+                    .queryParam("scope", "read write")
+                    .queryParam("code_challenge", codeChallenge())
+                    .queryParam("code_challenge_method", "S256")
+                    .with(authentication(oidcAuth)))
+            .andExpect(status().is3xxRedirection())
+            .andReturn();
+    String code =
+        UriComponentsBuilder.fromUri(URI.create(authResult.getResponse().getRedirectedUrl()))
+            .build()
+            .getQueryParams()
+            .getFirst("code");
+
+    MvcResult tokenResult =
+        mockMvc
+            .perform(
+                post("/oauth2/token")
+                    .params(
+                        form(
+                            "grant_type",
+                            "authorization_code",
+                            "code",
+                            code,
+                            "redirect_uri",
+                            WEB_REDIRECT_URI,
+                            "client_id",
+                            WEB_CLIENT_ID,
+                            "client_secret",
+                            WEB_CLIENT_SECRET,
+                            "code_verifier",
+                            CODE_VERIFIER)))
+            .andExpect(status().isOk())
+            .andReturn();
+    String refreshToken =
+        objectMapper
+            .readTree(tokenResult.getResponse().getContentAsString())
+            .get("refresh_token")
+            .asText();
+
+    driverUser.setEmail("oidc-driver-new@vanep.com");
+    users.saveAndFlush(driverUser);
+
+    JsonNode refreshed = refreshAsWebClient(refreshToken, status().isOk());
+    var claims = jwtDecoder.decode(refreshed.get("access_token").asText()).getClaims();
+
+    assertThat(claims).containsEntry("uid", driverUser.getToken());
+  }
+
+  @Test
+  void refreshOfRemovedAccountIsRejectedWithInvalidGrant() throws Exception {
+    String refreshToken = passwordGrant(DRIVER_EMAIL, "secret1").get("refresh_token").asText();
+
+    users.delete(driverUser);
+
+    JsonNode error = refresh(MOBILE_CLIENT_ID, refreshToken, status().isBadRequest());
+
+    assertThat(error.get("error").asText()).isEqualTo("invalid_grant");
+  }
+
+  @Test
+  void refreshOfAuthorizationWithEmailOnlyPrincipalIsRejectedWithInvalidGrant() throws Exception {
+    RegisteredClient mobileClient = registeredClients.findByClientId(MOBILE_CLIENT_ID);
+    Instant now = Instant.now();
+    String legacyRefresh = "legacy-email-only-refresh-token";
+    OAuth2Authorization legacy =
+        OAuth2Authorization.withRegisteredClient(mobileClient)
+            .principalName(DRIVER_EMAIL)
+            .authorizationGrantType(MobileAuthorizationGrantTypes.PASSWORD)
+            .authorizedScopes(Set.of("read", "write"))
+            .attribute(
+                Principal.class.getName(),
+                UsernamePasswordAuthenticationToken.authenticated(
+                    DRIVER_EMAIL, null, List.of(new SimpleGrantedAuthority("ROLE_DRIVER"))))
+            .accessToken(
+                new OAuth2AccessToken(
+                    OAuth2AccessToken.TokenType.BEARER,
+                    "legacy-access-token",
+                    now,
+                    now.plusSeconds(300),
+                    Set.of("read", "write")))
+            .refreshToken(new OAuth2RefreshToken(legacyRefresh, now, now.plusSeconds(3600)))
+            .build();
+    authorizations.save(legacy);
+
+    JsonNode error = refresh(MOBILE_CLIENT_ID, legacyRefresh, status().isBadRequest());
+
+    assertThat(error.get("error").asText()).isEqualTo("invalid_grant");
+  }
+
+  private JsonNode passwordGrant(String username, String password) throws Exception {
+    MvcResult result =
+        mockMvc
+            .perform(
+                post("/oauth2/token")
+                    .params(
+                        form(
+                            "grant_type",
+                            MobileAuthorizationGrantTypes.PASSWORD.getValue(),
+                            "username",
+                            username,
+                            "password",
+                            password,
+                            "client_id",
+                            MOBILE_CLIENT_ID)))
+            .andExpect(status().isOk())
+            .andReturn();
+    return objectMapper.readTree(result.getResponse().getContentAsString());
+  }
+
   private JsonNode refreshAsWebClient(
       String refreshToken, org.springframework.test.web.servlet.ResultMatcher expectedStatus)
       throws Exception {
@@ -296,7 +502,15 @@ class MobileTokenFlowTest {
                     .queryParam("scope", "read write")
                     .queryParam("code_challenge", codeChallenge())
                     .queryParam("code_challenge_method", "S256")
-                    .with(user(DRIVER_EMAIL).roles("DRIVER")))
+                    .with(
+                        user(
+                            new VanepUserDetails(
+                                driverUser.getEmail(),
+                                driverUser.getPassword(),
+                                driverUser.getToken(),
+                                true,
+                                true,
+                                List.of(new SimpleGrantedAuthority("ROLE_DRIVER"))))))
             .andExpect(status().is3xxRedirection())
             .andReturn();
     String location = result.getResponse().getRedirectedUrl();
@@ -320,7 +534,7 @@ class MobileTokenFlowTest {
     return parameters;
   }
 
-  private void persistDriver() {
+  private UserModel persistDriver() {
     UserModel user = new UserModel();
     user.setType(UserType.DRIVER);
     user.setName("Mobile Driver");
@@ -334,5 +548,6 @@ class MobileTokenFlowTest {
     driver.setUser(saved);
     driver.setApprovalStatus(DriverApprovalStatus.PENDING);
     drivers.save(driver);
+    return saved;
   }
 }

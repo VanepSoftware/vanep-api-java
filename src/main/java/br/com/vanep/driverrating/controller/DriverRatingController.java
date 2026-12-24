@@ -1,5 +1,6 @@
 package br.com.vanep.driverrating.controller;
 
+import br.com.vanep.auth.security.SecurityHelper;
 import br.com.vanep.driverrating.dto.DriverRatingCreateRequestDTO;
 import br.com.vanep.driverrating.dto.DriverRatingResponseDTO;
 import br.com.vanep.driverrating.dto.DriverRatingStatusResponseDTO;
@@ -10,8 +11,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -36,8 +36,8 @@ public class DriverRatingController {
   @ResponseStatus(HttpStatus.CREATED)
   @PreAuthorize("hasAuthority('create_driver_rating')")
   public DriverRatingResponseDTO create(
-      @Valid @RequestBody DriverRatingCreateRequestDTO request, @AuthenticationPrincipal Jwt jwt) {
-    return service.create(request, jwt.getSubject());
+      @Valid @RequestBody DriverRatingCreateRequestDTO request, Authentication authentication) {
+    return service.create(request, SecurityHelper.requireCallerUid(authentication));
   }
 
   @GetMapping
@@ -51,8 +51,8 @@ public class DriverRatingController {
   @GetMapping("/status")
   @PreAuthorize("hasAuthority('create_driver_rating')")
   public DriverRatingStatusResponseDTO status(
-      @RequestParam String driverToken, @AuthenticationPrincipal Jwt jwt) {
-    return service.findRatingStatus(driverToken, jwt.getSubject());
+      @RequestParam String driverToken, Authentication authentication) {
+    return service.findRatingStatus(driverToken, SecurityHelper.requireCallerUid(authentication));
   }
 
   @GetMapping("/{token}")

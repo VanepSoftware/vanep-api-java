@@ -2,15 +2,19 @@ package br.com.vanep.servicerequest.controller;
 
 import static br.com.vanep.servicerequest.controller.ServiceRequestControllerFixtures.as;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import br.com.vanep.address.model.AddressModel;
+import br.com.vanep.address.repository.AddressRepository;
 import br.com.vanep.client.model.ClientModel;
 import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.school.repository.SchoolRepository;
 import br.com.vanep.trip.service.TripService;
 import br.com.vanep.user.model.UserModel;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -42,6 +46,8 @@ class DriverServiceRequestControllerTest {
   @Autowired private WebApplicationContext context;
   @Autowired private MessageSource messages;
   @Autowired private JdbcTemplate jdbc;
+  @Autowired private AddressRepository addresses;
+  @Autowired private SchoolRepository schools;
 
   private MockMvc mockMvc;
   private ServiceRequestControllerFixtures fixtures;
@@ -107,6 +113,7 @@ class DriverServiceRequestControllerTest {
             .andExpect(jsonPath("$.items[0].dependentFirstName").value("Lucas"))
             .andExpect(jsonPath("$.items[0].dependentAge").value(10))
             .andExpect(jsonPath("$.items[0].schoolName").value("Escola Municipal"))
+            .andExpect(jsonPath("$.items[0].schoolAddress").value(nullValue()))
             .andExpect(jsonPath("$.items[0].pickupCityName").value("Campinas"))
             .andExpect(jsonPath("$.items[0].pickupNeighborhood").value("Cambuí"))
             .andExpect(jsonPath("$.items[0].days.length()").value(5))
@@ -122,6 +129,20 @@ class DriverServiceRequestControllerTest {
         .doesNotContain("11144477735")
         .doesNotContain("ana@vanep.com")
         .doesNotContain("19999990000");
+  }
+
+  @Test
+  void theDriverReadsWithdrawalReasonOnARetiredRequestWithoutOtherDriverDetails() throws Exception {
+    jdbc.update(
+        "update service_request set status = 'WITHDRAWN', withdrawal_reason = 'CONTRACTED_ELSEWHERE'"
+            + " where token = ?",
+        requestToken);
+
+    mockMvc
+        .perform(get(BASE + "/" + requestToken).with(as(carlosUser)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("WITHDRAWN"))
+        .andExpect(jsonPath("$.withdrawalReason").value("CONTRACTED_ELSEWHERE"));
   }
 
   @Test
@@ -271,6 +292,48 @@ class DriverServiceRequestControllerTest {
                 .with(as(carlosUser)))
         .andExpect(status().isBadRequest());
     assertThat(statusOf(requestToken)).isEqualTo("OPEN");
+  }
+
+  @Test
+  void includesCurrentSchoolAddressInGetListAndDeclineWithoutLeakingPickupAddress()
+      throws Exception {
+    AddressModel schoolAddress = new AddressModel();
+    schoolAddress.setCity(fixtures.city);
+    schoolAddress.setZipCode("13073000");
+    schoolAddress.setStreet("Avenida Brasil");
+    schoolAddress.setNumber("500");
+    schoolAddress.setNeighborhood("Guanabara");
+    schoolAddress = addresses.save(schoolAddress);
+    fixtures.school.setAddressId(schoolAddress.getId());
+    schools.save(fixtures.school);
+
+    String getBody =
+        mockMvc
+            .perform(get(BASE + "/" + requestToken).with(as(carlosUser)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].schoolAddress.street").value("Avenida Brasil"))
+            .andExpect(jsonPath("$.items[0].schoolAddress.number").value("500"))
+            .andExpect(jsonPath("$.items[0].schoolAddress.neighborhood").value("Guanabara"))
+            .andExpect(jsonPath("$.items[0].schoolAddress.cityName").value("Campinas"))
+            .andExpect(jsonPath("$.items[0].schoolAddress.stateUf").value("SP"))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    assertThat(getBody).doesNotContain("Rua A").doesNotContain("13015904");
+
+    schoolAddress.setStreet("Avenida Nova Escola");
+    addresses.save(schoolAddress);
+
+    mockMvc
+        .perform(get(BASE).with(as(carlosUser)))
+        .andExpect(status().isOk())
+        .andExpect(
+            jsonPath("$.content[0].items[0].schoolAddress.street").value("Avenida Nova Escola"));
+
+    mockMvc
+        .perform(post(BASE + "/" + requestToken + "/decline").with(as(carlosUser)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items[0].schoolAddress.street").value("Avenida Nova Escola"));
   }
 
   private String statusOf(String token) {

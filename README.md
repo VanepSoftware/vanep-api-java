@@ -41,8 +41,8 @@ Detalhes e regras completas: [docs/project-overview.md](docs/project-overview.md
 | Componente | Versão |
 | --- | --- |
 | Java | **25** |
-| Spring Boot | **4.0.6** |
-| Maven (wrapper) | **3.9.12** (`.mvn/wrapper/maven-wrapper.properties`) |
+| Spring Boot | **4.1.3** |
+| Maven (wrapper) | **3.9.16** (`.mvn/wrapper/maven-wrapper.properties`) |
 | Build | **`pom.xml`** |
 
 Outras dependências transitivas seguem o BOM do Spring Boot (`spring-boot-starter-parent`).
@@ -245,17 +245,33 @@ Telas públicas servidas pela API (Thymeleaf):
 
 Ao concluir, o usuário é levado a `/login?registered`. E-mail e documento (CPF) são únicos.
 
+### Ambientes
+
+| | Dev | Staging | Produção (ainda sem servidor) |
+| --- | --- | --- | --- |
+| `SPRING_PROFILES_ACTIVE` | `docker` ou `local` | `docker,staging` | `docker,prod` |
+| `VANEP_OAUTH_ISSUER` | *(vazio)* | `https://api-staging.vanep.com.br` | `https://api.vanep.com.br` |
+| `VANEP_APP_BASE_URL` | `http://localhost:8080` | `https://api-staging.vanep.com.br` | `https://api.vanep.com.br` |
+| `VANEP_DEEPLINK_BASE_URL` | `http://localhost:3000` | `https://staging.vanep.com.br` | `https://www.vanep.com.br` |
+| `VANEP_OAUTH_REDIRECT_URIS` | `http://localhost:3000/api/auth/callback/vanep` | `https://staging.vanep.com.br/api/auth/callback/vanep` | `https://www.vanep.com.br/api/auth/callback/vanep` |
+| `VANEP_OAUTH_POST_LOGOUT_REDIRECT_URIS` | `http://localhost:3000` | `https://staging.vanep.com.br` | `https://www.vanep.com.br` |
+
+Em produção o host é sempre o `www`: `vanep.com.br` redireciona para ele, e o Android não verifica App Links com redirect.
+
+O push na `staging` publica no servidor de staging (`.github/workflows/cd.yml`); o push na `main` não publica nada enquanto não existir produção.
+
 ### Variáveis de ambiente (ver `.env.example`)
 
 | Variável | Default | Descrição |
 | --- | --- | --- |
 | **`VANEP_PASSWORD_PEPPER`** | *(obrigatório)* | Pepper global do Argon2 (HMAC-SHA256 antes do hash, junto com o `token` do usuário). **Gere uma vez e nunca troque** após ter usuários. `openssl rand -hex 32` |
 | **`VANEP_REMEMBER_ME_KEY`** | *(obrigatório)* | Chave HMAC do cookie "lembrar-me". `openssl rand -hex 32` |
-| **`VANEP_OAUTH_JWK_PRIVATE_KEY`** | *(vazio = efêmera)* | Chave RSA privada (PEM) para assinar JWTs. Em dev pode deixar vazio (chave efêmera gerada no boot). **Obrigatório em produção.** |
-| **`VANEP_OAUTH_JWK_PUBLIC_KEY`** | *(vazio = efêmera)* | Chave RSA pública (PEM). Par da privada. |
+| **`VANEP_OAUTH_JWK_PRIVATE_KEY`** | *(vazio = efêmera)* | Chave RSA privada (PEM) para assinar JWTs. Em dev pode deixar vazio (chave efêmera gerada no boot). **Obrigatório em staging e produção.** |
+| **`VANEP_OAUTH_JWK_PUBLIC_KEY`** | *(vazio = efêmera)* | Chave RSA pública (PEM). Par da privada. **Obrigatório em staging e produção.** |
 | **`VANEP_OAUTH_JWK_KEY_ID`** | `vanep-rsa-key` | Identificador da chave no JWKS. |
-| **`VANEP_OAUTH_ISSUER`** | *(vazio)* | URL pública da API usada como `iss` nos JWTs. Vazio em dev (sem validação). Ex: `https://api.vanep.com.br` |
-| **`VANEP_APP_BASE_URL`** | `http://localhost:8080` | URL base da API para links nos e-mails (verificação, reset). |
+| **`VANEP_OAUTH_ISSUER`** | *(vazio)* | URL pública da API usada como `iss` nos JWTs. Vazio em dev (sem validação). Staging e produção: ver [Ambientes](#ambientes). |
+| **`VANEP_APP_BASE_URL`** | `http://localhost:8080` | URL base da API para links nos e-mails (verificação, reset). Staging e produção: ver [Ambientes](#ambientes). |
+| **`VANEP_DEEPLINK_BASE_URL`** | `http://localhost:3000` | Site dos deeplinks do app (`/deeplink/...`) usados no push, nas notificações, nos e-mails e nos convites. Staging e produção: ver [Ambientes](#ambientes). |
 | **`VANEP_OAUTH_CLIENT_ID`** | `vanep-frontend` | ID do cliente público (PKCE) dos frontends. |
 | **`VANEP_OAUTH_REDIRECT_URIS`** | | Callbacks permitidas (separadas por vírgula). |
 | **`VANEP_OAUTH_POST_LOGOUT_REDIRECT_URIS`** | | URIs de redirecionamento pós-logout (separadas por vírgula). |

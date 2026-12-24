@@ -27,7 +27,7 @@ public class ContractSignatureSendFailureListener {
   private static final String MARK_SEND_FAILED_SQL =
       """
       UPDATE contract_document
-      SET signature_send_failure_code = ?, signature_send_failed_at = ?
+      SET signature_send_failure_code = ?, signature_send_failed_at = ?, updated_at = GREATEST(updated_at, ?)
       WHERE contract_id IN (SELECT id FROM contract WHERE token = ?)
         AND signature_provider_document_id IS NULL
         AND signature_send_job_token = ?
@@ -87,8 +87,9 @@ public class ContractSignatureSendFailureListener {
     try (PreparedStatement update = connection.prepareStatement(MARK_SEND_FAILED_SQL)) {
       update.setString(1, code.name());
       update.setTimestamp(2, Timestamp.from(failedAt));
-      update.setString(3, contractToken);
-      update.setString(4, jobToken);
+      update.setTimestamp(3, Timestamp.from(failedAt));
+      update.setString(4, contractToken);
+      update.setString(5, jobToken);
       return update.executeUpdate();
     }
   }

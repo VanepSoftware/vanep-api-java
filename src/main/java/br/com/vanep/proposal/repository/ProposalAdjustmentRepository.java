@@ -1,11 +1,22 @@
 package br.com.vanep.proposal.repository;
 
 import br.com.vanep.proposal.model.ProposalAdjustmentModel;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
 
 public interface ProposalAdjustmentRepository extends JpaRepository<ProposalAdjustmentModel, Long> {
   List<ProposalAdjustmentModel> findByProposalIdInOrderByCreatedAtAscIdAsc(
       Collection<Long> proposalIds);
+
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(
+      """
+      update ProposalAdjustmentModel adjustment set adjustment.answeredAt = :now
+      where adjustment.proposalId = :proposalId and adjustment.answeredAt is null
+      """)
+  int answerPending(Long proposalId, Instant now);
 }

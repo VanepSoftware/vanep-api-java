@@ -56,5 +56,5 @@ O app está saindo com essas partes fictícias, marcadas com `TODO(VAN-57)`. Est
   - novos: `familyinvite`, `familymatch` e `driverstudent`;
   - alterados: `unlinkedpassenger`, `driveroccupancy`, `contract` (ativação aposenta o aluno juntado), `clientdriver` (`findOrCreate` com origem), `schedule` (slots em lote) e `routepassenger`.
 - **Segurança:** endpoints do motorista em `/api/drivers/me/**`; a prévia do convite é pública e o aceite exige `CLIENT`; os dois ficam declarados no `SecurityConfig` (regra 20).
-- **Config:** `vanep.app.invite-base-url` (env `VANEP_APP_INVITE_BASE_URL`) monta o `inviteUrl` (regra 1).
+- **Config:** `vanep.app.deeplink-base-url` (env `VANEP_DEEPLINK_BASE_URL`) monta o `inviteUrl` via `Deeplinks.familyInvite` (regra 1; antes era o `vanep.app.invite-base-url`, removido na change `deeplinks`).
 - **Fora do escopo:** aviso por push e e-mail ao responsável e ao motorista, que depende da VAN-70 (`notification`/FCM); a tela de aceite do convite no app do responsável, que é task própria no vanep-mobile.

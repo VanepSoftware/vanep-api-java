@@ -72,6 +72,9 @@ public class ContractModel {
   @Column(name = "vehicle_id", updatable = false)
   private @Nullable Long vehicleId;
 
+  @Column(name = "closed_at")
+  private @Nullable Instant closedAt;
+
   // A Set, not a List: Hibernate can fetch it together with each item's slot list.
   @OneToMany(mappedBy = "contract", cascade = CascadeType.ALL)
   private Set<ContractItemModel> items = new LinkedHashSet<>();

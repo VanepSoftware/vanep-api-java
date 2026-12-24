@@ -1,5 +1,7 @@
 package br.com.vanep.proposal.repository;
 
+import br.com.vanep.contract.enums.ContractStatus;
+import br.com.vanep.contractdocument.enums.ContractCancelReason;
 import br.com.vanep.proposal.enums.ProposalStatus;
 import br.com.vanep.proposal.model.ProposalModel;
 import java.math.BigDecimal;
@@ -68,9 +70,16 @@ public interface ProposalRepository extends JpaRepository<ProposalModel, Long> {
         proposal.totalAmount as totalAmount, proposal.installments as installments,
         proposal.validUntil as validUntil, proposal.startsOn as startsOn,
         case when exists (
-          select 1 from ProposalAdjustmentModel adjustment where adjustment.proposalId = proposal.id
-        ) then true else false end as hasAdjustments
+          select 1 from ProposalAdjustmentModel adjustment
+          where adjustment.proposalId = proposal.id and adjustment.answeredAt is null
+        ) then true else false end as hasAdjustments,
+        (select max(answered.answeredAt) from ProposalAdjustmentModel answered
+          where answered.proposalId = proposal.id) as keptAt,
+        contract.token as contractToken, contract.status as contractStatus,
+        document.cancelReason as contractCancelReason
       from ProposalModel proposal
+      left join ContractModel contract on contract.id = proposal.resultingContractId
+      left join ContractDocumentModel document on document.contractId = contract.id
       where proposal.serviceRequest.id in :serviceRequestIds
         and proposal.status in (br.com.vanep.proposal.enums.ProposalStatus.SENT,
           br.com.vanep.proposal.enums.ProposalStatus.ACCEPTED)
@@ -99,6 +108,14 @@ public interface ProposalRepository extends JpaRepository<ProposalModel, Long> {
     LocalDate getStartsOn();
 
     boolean getHasAdjustments();
+
+    @Nullable Instant getKeptAt();
+
+    @Nullable String getContractToken();
+
+    @Nullable ContractStatus getContractStatus();
+
+    @Nullable ContractCancelReason getContractCancelReason();
   }
 
   @Query(
@@ -170,4 +187,15 @@ public interface ProposalRepository extends JpaRepository<ProposalModel, Long> {
         and proposal.status = br.com.vanep.proposal.enums.ProposalStatus.SENT
       """)
   int touchSent(Long id);
+
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(
+      """
+      update ProposalModel proposal
+      set proposal.validUntil = :until, proposal.updatedAt = instant
+      where proposal.id = :id
+        and proposal.status = br.com.vanep.proposal.enums.ProposalStatus.SENT
+        and proposal.validUntil < :until
+      """)
+  int extendValidUntil(Long id, Instant until);
 }
