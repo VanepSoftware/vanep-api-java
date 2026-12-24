@@ -8,6 +8,7 @@ import br.com.vanep.clientdriver.model.ClientDriverModel;
 import br.com.vanep.contract.dto.ContractItemResponseDTO;
 import br.com.vanep.contract.dto.ContractResponseDTO;
 import br.com.vanep.contract.dto.ContractTokensDTO;
+import br.com.vanep.contract.dto.ContractVehicleResponseDTO;
 import br.com.vanep.contract.enums.ContractSituation;
 import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contract.model.ContractItemModel;
@@ -21,10 +22,12 @@ import br.com.vanep.contractdocument.service.SignatureDeadlinePolicy;
 import br.com.vanep.contracttemplate.enums.ContractTemplateType;
 import br.com.vanep.contracttemplate.model.ContractTemplateModel;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.media.model.MediaFileModel;
 import br.com.vanep.schedule.mapper.ScheduleMapper;
 import br.com.vanep.schedule.model.ScheduleModel;
 import br.com.vanep.shared.mapper.InstallmentMapper;
 import br.com.vanep.user.model.UserModel;
+import br.com.vanep.vehicle.model.VehicleModel;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
@@ -55,14 +58,16 @@ class ContractMapperTest {
     document.setFailureCode(ContractDocumentFailureCode.RENDER_FAILED);
 
     ContractResponseDTO withoutAdminDetails =
-        mapper.toResponse(contract, List.of(), emptyTokens(), Map.of(), TODAY, document, false);
+        mapper.toResponse(
+            contract, List.of(), emptyTokens(), null, Map.of(), TODAY, document, false);
     assertThat(withoutAdminDetails.situation()).isEqualTo(ContractSituation.DOCUMENT_FAILED);
     assertThat(withoutAdminDetails.updatedAt()).isEqualTo(DOC_NEWER);
     assertThat(withoutAdminDetails.document().failedAt()).isNull();
     assertThat(withoutAdminDetails.document().failureCode()).isNull();
 
     ContractResponseDTO withAdminDetails =
-        mapper.toResponse(contract, List.of(), emptyTokens(), Map.of(), TODAY, document, true);
+        mapper.toResponse(
+            contract, List.of(), emptyTokens(), null, Map.of(), TODAY, document, true);
     assertThat(withAdminDetails.situation()).isEqualTo(ContractSituation.DOCUMENT_FAILED);
     assertThat(withAdminDetails.updatedAt()).isEqualTo(DOC_NEWER);
     assertThat(withAdminDetails.document().failedAt()).isEqualTo(DOC_NEWER);
@@ -76,12 +81,13 @@ class ContractMapperTest {
     ContractDocumentModel olderDoc = document(ContractDocumentStatus.READY, DOC_OLDER);
 
     ContractResponseDTO withOlderDoc =
-        mapper.toResponse(contract, List.of(), emptyTokens(), Map.of(), TODAY, olderDoc, false);
+        mapper.toResponse(
+            contract, List.of(), emptyTokens(), null, Map.of(), TODAY, olderDoc, false);
     assertThat(withOlderDoc.updatedAt()).isEqualTo(CONTRACT_UPDATED_AT);
     assertThat(withOlderDoc.situation()).isEqualTo(ContractSituation.AWAITING_SEND);
 
     ContractResponseDTO withoutDoc =
-        mapper.toResponse(contract, List.of(), emptyTokens(), Map.of(), TODAY, null, true);
+        mapper.toResponse(contract, List.of(), emptyTokens(), null, Map.of(), TODAY, null, true);
     assertThat(withoutDoc.updatedAt()).isEqualTo(CONTRACT_UPDATED_AT);
     assertThat(withoutDoc.situation()).isEqualTo(ContractSituation.AWAITING_SIGNATURES);
     assertThat(withoutDoc.document()).isNull();
@@ -101,6 +107,7 @@ class ContractMapperTest {
             contract,
             List.of(withBirthDate, withoutBirthDate),
             emptyTokens(),
+            null,
             Map.of(7L, schoolAddress),
             TODAY,
             null,
@@ -124,9 +131,56 @@ class ContractMapperTest {
     ContractModel contract = contract(ContractStatus.ACTIVE, CONTRACT_UPDATED_AT);
 
     ContractResponseDTO response =
-        mapper.toResponse(contract, List.of(), emptyTokens(), Map.of(), TODAY, null, false);
+        mapper.toResponse(contract, List.of(), emptyTokens(), null, Map.of(), TODAY, null, false);
 
     assertThat(response.driverWaitToleranceMinutes()).isNull();
+  }
+
+  @Test
+  void carriesTheVanWithPlateAndPhotosAndTheMomentTheContractClosed() {
+    ContractModel contract = contract(ContractStatus.TERMINATED, CONTRACT_UPDATED_AT);
+    contract.setClosedAt(DOC_NEWER);
+    MediaFileModel front = new MediaFileModel();
+    front.setToken("front-media");
+    VehicleModel vehicle = new VehicleModel();
+    vehicle.setToken("van");
+    vehicle.setPlate("SDF4E21");
+    vehicle.setBrand("Mercedes-Benz");
+    vehicle.setModel("Sprinter 415");
+    vehicle.setColor("Branca");
+    vehicle.setPhotoFront(front);
+
+    ContractResponseDTO response =
+        mapper.toResponse(
+            contract, List.of(), emptyTokens(), vehicle, Map.of(), TODAY, null, false);
+
+    assertThat(response.closedAt()).isEqualTo(DOC_NEWER);
+    assertThat(response.vehicle())
+        .isEqualTo(
+            new ContractVehicleResponseDTO(
+                "SDF4E21",
+                "Mercedes-Benz",
+                "Sprinter 415",
+                "Branca",
+                "/api/vehicles/van/photo-front?v=front-media",
+                null));
+  }
+
+  @Test
+  void aContractInProgressWithoutVanHasNeitherVehicleNorClosingMoment() {
+    ContractResponseDTO response =
+        mapper.toResponse(
+            contract(ContractStatus.ACTIVE, CONTRACT_UPDATED_AT),
+            List.of(),
+            emptyTokens(),
+            null,
+            Map.of(),
+            TODAY,
+            null,
+            false);
+
+    assertThat(response.vehicle()).isNull();
+    assertThat(response.closedAt()).isNull();
   }
 
   private static ContractItemModel item(Long schoolId, LocalDate birthDate) {

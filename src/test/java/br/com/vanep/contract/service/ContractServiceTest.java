@@ -602,6 +602,32 @@ class ContractServiceTest {
   }
 
   @Test
+  void onlyAFinalStatusRecordsWhenTheContractClosed() {
+    for (ContractStatus target :
+        List.of(ContractStatus.SUSPENDED, ContractStatus.ENDED, ContractStatus.TERMINATED)) {
+      ContractModel contract = contract(ContractStatus.ACTIVE);
+
+      ContractResponseDTO response = service.update("contract", statusPatch(target), false);
+
+      Instant expected = target == ContractStatus.SUSPENDED ? null : CLOCK.instant();
+      assertThat(contract.getClosedAt()).as("closedAt of %s", target).isEqualTo(expected);
+      assertThat(response.closedAt()).isEqualTo(expected);
+    }
+  }
+
+  @Test
+  void aContractOfARemovedVanKeepsItsTokenWithoutTheVanDetails() {
+    ContractModel contract = contract(ContractStatus.ACTIVE);
+    contract.setVehicleId(44L);
+    when(vehicles.findByIdIn(List.of(44L))).thenReturn(List.of());
+
+    ContractResponseDTO response =
+        service.update("contract", statusPatch(ContractStatus.ENDED), false);
+
+    assertThat(response.vehicle()).isNull();
+  }
+
+  @Test
   void suspendingAnActiveContractKeepsTheLinkActive() {
     contract(ContractStatus.ACTIVE);
     link.setStatus(RelationshipStatus.ACTIVE);

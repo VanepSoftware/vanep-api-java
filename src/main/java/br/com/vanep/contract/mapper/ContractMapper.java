@@ -5,6 +5,7 @@ import br.com.vanep.clientdriver.model.ClientDriverModel;
 import br.com.vanep.contract.dto.ContractItemResponseDTO;
 import br.com.vanep.contract.dto.ContractResponseDTO;
 import br.com.vanep.contract.dto.ContractTokensDTO;
+import br.com.vanep.contract.dto.ContractVehicleResponseDTO;
 import br.com.vanep.contract.enums.ContractSituation;
 import br.com.vanep.contract.model.ContractItemModel;
 import br.com.vanep.contract.model.ContractModel;
@@ -13,6 +14,8 @@ import br.com.vanep.contractdocument.model.ContractDocumentModel;
 import br.com.vanep.schedule.mapper.ScheduleMapper;
 import br.com.vanep.shared.mapper.InstallmentMapper;
 import br.com.vanep.shared.time.PersonAges;
+import br.com.vanep.vehicle.mapper.VehiclePhotoUrls;
+import br.com.vanep.vehicle.model.VehicleModel;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
@@ -40,6 +43,7 @@ public class ContractMapper {
       ContractModel contract,
       Collection<ContractItemModel> contractItems,
       ContractTokensDTO tokens,
+      @Nullable VehicleModel vehicle,
       Map<Long, AddressResponseDTO> schoolAddresses,
       LocalDate today,
       @Nullable ContractDocumentModel document,
@@ -54,6 +58,7 @@ public class ContractMapper {
         link.getDriver().getUser().getName(),
         link.getDriver().getWaitToleranceMinutes(),
         tokens.vehicleOf(contract.getVehicleId()),
+        vehicle == null ? null : toVehicleResponse(vehicle),
         contract.getStatus(),
         ContractSituation.deriveFrom(contract.getStatus(), document),
         contract.getStartsOn(),
@@ -70,8 +75,19 @@ public class ContractMapper {
         document == null
             ? null
             : documentMapper.toSignatureResponse(document, contract.getStatus(), showAdminDetails),
+        contract.getClosedAt(),
         contract.getCreatedAt(),
         lastActivityAt(contract.getUpdatedAt(), document == null ? null : document.getUpdatedAt()));
+  }
+
+  ContractVehicleResponseDTO toVehicleResponse(VehicleModel vehicle) {
+    return new ContractVehicleResponseDTO(
+        vehicle.getPlate(),
+        vehicle.getBrand(),
+        vehicle.getModel(),
+        vehicle.getColor(),
+        VehiclePhotoUrls.frontOf(vehicle),
+        VehiclePhotoUrls.sideOf(vehicle));
   }
 
   static Instant lastActivityAt(Instant contractUpdatedAt, @Nullable Instant documentUpdatedAt) {
