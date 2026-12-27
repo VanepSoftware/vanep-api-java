@@ -87,6 +87,7 @@ class NotificationEventListenerTest {
     mariaClient.setUser(maria);
     carlosDriver = new DriverModel();
     carlosDriver.setUser(carlos);
+    carlosDriver.setDisplayName("Trans Vans");
   }
 
   private NotificationEventListener listenerAt(LocalTime startNoticeTime) {
@@ -130,9 +131,9 @@ class NotificationEventListenerTest {
         .notifyUser(
             1L,
             NotificationType.CHAT_MESSAGE,
-            "Nova mensagem de Carlos",
+            "Nova mensagem de Trans Vans",
             "Toque para abrir a conversa.",
-            chatData("Carlos"));
+            chatData("Trans Vans"));
   }
 
   @Test
@@ -392,7 +393,7 @@ class NotificationEventListenerTest {
             1L,
             NotificationType.CONTRACT_STARTED,
             "Início do transporte",
-            "O transporte de Lucas com Carlos tem início hoje.",
+            "O transporte de Lucas com Trans Vans tem início hoje.",
             contractData(),
             expectedSevenThirty);
     verify(notifications)
@@ -424,7 +425,7 @@ class NotificationEventListenerTest {
             1L,
             NotificationType.CONTRACT_STARTED,
             "Início do transporte",
-            "O transporte de Lucas, Ana e Pedro com Carlos tem início hoje.",
+            "O transporte de Lucas, Ana e Pedro com Trans Vans tem início hoje.",
             contractData(),
             expectedPushAt);
     verify(notifications)

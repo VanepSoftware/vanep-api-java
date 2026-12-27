@@ -104,6 +104,7 @@ class AssistantInviteServiceTest {
     driver = new DriverModel();
     driver.setId(10L);
     driver.setUser(driverUser);
+    driver.setDisplayName(driver.getUser().getName());
 
     assistantUser = new UserModel();
     assistantUser.setId(2L);

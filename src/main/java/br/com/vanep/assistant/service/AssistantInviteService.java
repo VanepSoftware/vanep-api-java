@@ -293,7 +293,7 @@ public class AssistantInviteService {
             "name",
             assistant.getUser().getName(),
             "driverName",
-            driver.getUser().getName(),
+            driver.getDisplayName(),
             "expiryHours",
             String.valueOf(inviteTtl.toHours()),
             Deeplinks.DATA_KEY,

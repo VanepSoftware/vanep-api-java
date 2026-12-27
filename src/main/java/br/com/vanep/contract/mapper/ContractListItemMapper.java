@@ -27,7 +27,7 @@ public class ContractListItemMapper {
         contract.getToken(),
         contract.getStatus(),
         link.getClient().getUser().getName(),
-        link.getDriver().getUser().getName(),
+        link.getDriver().getDisplayName(),
         dependentNames,
         contract.getStartsOn(),
         contract.getEndsOn(),

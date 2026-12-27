@@ -833,6 +833,7 @@ class AssistantControllerTest {
   private DriverModel createDriver(UserModel user) {
     DriverModel driverModel = new DriverModel();
     driverModel.setUser(user);
+    driverModel.setDisplayName(driverModel.getUser().getName());
     return drivers.save(driverModel);
   }
 

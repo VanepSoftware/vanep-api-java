@@ -7,6 +7,7 @@ import org.jspecify.annotations.Nullable;
 
 public record DriverMeSummaryResponseDTO(
     String token,
+    String displayName,
     @Nullable String photo,
     @Nullable BigDecimal rating,
     long ratingCount,

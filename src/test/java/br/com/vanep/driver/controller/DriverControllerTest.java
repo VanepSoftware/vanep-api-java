@@ -61,6 +61,7 @@ class DriverControllerTest {
 
     DriverModel driver = new DriverModel();
     driver.setUser(user);
+    driver.setDisplayName(driver.getUser().getName());
     driver.setCnpj("11222333000181");
     driver.setExperienceYears(8);
     driver.setApprovalStatus(DriverApprovalStatus.APPROVED);
@@ -182,6 +183,7 @@ class DriverControllerTest {
     String requestBody =
         """
         {
+          "displayName": "  Trans Vans  ",
           "bio": "Expert driver",
           "cnpj": "11222333000181",
           "experienceYears": 10,
@@ -201,6 +203,7 @@ class DriverControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(requestBody))
         .andExpect(status().isOk())
+        .andExpect(jsonPath("$.displayName").value("Trans Vans"))
         .andExpect(jsonPath("$.photo").doesNotExist())
         .andExpect(jsonPath("$.bio").value("Expert driver"))
         .andExpect(jsonPath("$.basePrice").doesNotExist())
@@ -213,6 +216,7 @@ class DriverControllerTest {
     String requestBody =
         """
         {
+          "displayName": "Trans Vans",
           "bio": "Expert driver",
           "basePrice": 120.50,
           "available": true
@@ -245,6 +249,7 @@ class DriverControllerTest {
                 .content(
                     """
                     {
+                      "displayName": "Trans Vans",
                       "bio": "Expert driver",
                       "cnpj": "11222333000181",
                       "experienceYears": 10,
@@ -265,6 +270,7 @@ class DriverControllerTest {
     String requestBody =
         """
         {
+          "displayName": "Trans Vans",
           "available": false
         }
         """;
@@ -284,6 +290,7 @@ class DriverControllerTest {
     String requestBody =
         """
         {
+          "displayName": "Trans Vans",
           "available": null
         }
         """;
@@ -298,10 +305,32 @@ class DriverControllerTest {
   }
 
   @Test
+  void updateRequiresADisplayNameAndKeepsTheStoredOne() throws Exception {
+    String stored = drivers.findByToken(driverToken).orElseThrow().getDisplayName();
+    for (String body :
+        List.of(
+            "{\"available\": true}",
+            "{\"displayName\": null, \"available\": true}",
+            "{\"displayName\": \"   \", \"available\": true}",
+            "{\"displayName\": \"" + "a".repeat(256) + "\", \"available\": true}")) {
+      mockMvc
+          .perform(
+              put("/api/drivers/" + driverToken)
+                  .with(ownerJwt())
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content(body))
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.errors[?(@.field == 'displayName')]").exists());
+    }
+    assertThat(drivers.findByToken(driverToken).orElseThrow().getDisplayName()).isEqualTo(stored);
+  }
+
+  @Test
   void updateForbidsOtherDriver() throws Exception {
     String requestBody =
         """
         {
+          "displayName": "Trans Vans",
           "available": true
         }
         """;

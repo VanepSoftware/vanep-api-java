@@ -74,6 +74,7 @@ class UserControllerTest {
 
     DriverModel driver = new DriverModel();
     driver.setUser(carlos);
+    driver.setDisplayName(driver.getUser().getName());
     driver = drivers.save(driver);
 
     ClientDriverModel link = new ClientDriverModel();

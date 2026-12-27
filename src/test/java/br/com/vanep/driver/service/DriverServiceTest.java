@@ -58,6 +58,7 @@ class DriverServiceTest {
     DriverModel driver = new DriverModel();
     driver.setToken(token);
     driver.setUser(user);
+    driver.setDisplayName(driver.getUser().getName());
     driver.setApprovalStatus(DriverApprovalStatus.APPROVED);
     return driver;
   }
@@ -67,8 +68,8 @@ class DriverServiceTest {
     DriverModel driver = driverWithToken("abc");
     DriverResponseDTO response =
         new DriverResponseDTO(
-            "abc", "Test", "t@t.com", null, null, null, null, null, null, null, null, null, null,
-            null, null, true, false, null, null);
+            "abc", "Test", "Test", "t@t.com", null, null, null, null, null, null, null, null, null,
+            null, null, null, true, false, null, null);
     when(repository.findAll(any(Pageable.class))).thenReturn(new PageImpl<>(List.of(driver)));
     when(mapper.toResponse(driver)).thenReturn(response);
 
@@ -82,8 +83,8 @@ class DriverServiceTest {
     DriverModel driver = driverWithToken("tok");
     DriverResponseDTO response =
         new DriverResponseDTO(
-            "tok", "Test", "t@t.com", null, null, null, null, null, null, null, null, null, null,
-            null, null, true, false, null, null);
+            "tok", "Test", "Test", "t@t.com", null, null, null, null, null, null, null, null, null,
+            null, null, null, true, false, null, null);
     when(repository.findByToken("tok")).thenReturn(Optional.of(driver));
     when(mapper.toResponse(driver)).thenReturn(response);
 
@@ -110,6 +111,7 @@ class DriverServiceTest {
         new DriverResponseDTO(
             "tok",
             "Test",
+            "Test",
             "t@t.com",
             null,
             null,
@@ -133,6 +135,7 @@ class DriverServiceTest {
 
     DriverUpdateRequestDTO req =
         new DriverUpdateRequestDTO(
+            "  Trans Vans  ",
             "bio text",
             "123",
             5,
@@ -169,8 +172,8 @@ class DriverServiceTest {
     DriverModel driver = driverWithToken("tok");
     DriverResponseDTO response =
         new DriverResponseDTO(
-            "tok", "Test", "t@t.com", null, null, null, null, null, null, null, null, null, null,
-            null, null, true, false, null, null);
+            "tok", "Test", "Test", "t@t.com", null, null, null, null, null, null, null, null, null,
+            null, null, null, true, false, null, null);
     when(repository.existsDeletedByToken("tok")).thenReturn(true);
     when(repository.findByToken("tok")).thenReturn(Optional.of(driver));
     when(mapper.toResponse(driver)).thenReturn(response);
@@ -217,7 +220,7 @@ class DriverServiceTest {
     UserMeResponseDTO me = null;
     DriverMeSummaryResponseDTO summary =
         new DriverMeSummaryResponseDTO(
-            "tok", null, null, 3, DriverApprovalStatus.APPROVED, true, true, 8, me);
+            "tok", "Tio Carlos", null, null, 3, DriverApprovalStatus.APPROVED, true, true, 8, me);
     when(userService.requireByTokenAndType("owner-uid", UserType.DRIVER)).thenReturn(user);
     when(repository.findByUserId(1L)).thenReturn(Optional.of(driver));
     when(repository.save(driver)).thenReturn(driver);

@@ -59,6 +59,7 @@ class ContractNoticeServiceTest {
     client.setUser(maria);
     DriverModel driver = new DriverModel();
     driver.setUser(carlos);
+    driver.setDisplayName(driver.getUser().getName());
     ClientDriverModel link = new ClientDriverModel();
     link.setClient(client);
     link.setDriver(driver);

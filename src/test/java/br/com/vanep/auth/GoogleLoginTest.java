@@ -118,6 +118,7 @@ class GoogleLoginTest {
                 .with(csrf())
                 .locale(Locale.forLanguageTag("pt-BR"))
                 .param("type", "DRIVER")
+                .param("displayName", "Trans Vans")
                 .param("document", "52998224725")
                 .param("acceptTerms", "true"))
         .andExpect(status().is3xxRedirection());

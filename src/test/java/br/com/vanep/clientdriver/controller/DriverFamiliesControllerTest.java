@@ -108,6 +108,7 @@ class DriverFamiliesControllerTest {
   private DriverModel saveDriver(String email, String document) {
     DriverModel model = new DriverModel();
     model.setUser(saveUser(UserType.DRIVER, email, document));
+    model.setDisplayName(model.getUser().getName());
     model.setApprovalStatus(DriverApprovalStatus.APPROVED);
     return drivers.save(model);
   }

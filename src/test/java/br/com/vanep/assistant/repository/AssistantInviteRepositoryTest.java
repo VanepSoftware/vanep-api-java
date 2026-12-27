@@ -143,6 +143,7 @@ class AssistantInviteRepositoryTest {
 
     DriverModel driver = new DriverModel();
     driver.setUser(user);
+    driver.setDisplayName(driver.getUser().getName());
     return driverRepository.save(driver);
   }
 

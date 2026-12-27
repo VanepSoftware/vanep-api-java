@@ -165,6 +165,7 @@ class NPlusOneRepositoryAuditTest {
     UserModel driverUser = saveUser("driver@vanep.com", UserType.DRIVER, "driver-user");
     driver = new DriverModel();
     driver.setUser(driverUser);
+    driver.setDisplayName(driver.getUser().getName());
     driver.setWaitToleranceMinutes(5);
     driver = drivers.save(driver);
 
@@ -655,6 +656,7 @@ class NPlusOneRepositoryAuditTest {
   private void createDocumentForNewDriver(int index) {
     DriverModel owner = new DriverModel();
     owner.setUser(saveUser("owner" + index + "@vanep.com", UserType.DRIVER, "owner-" + index));
+    owner.setDisplayName(owner.getUser().getName());
     owner = drivers.save(owner);
     DriverDocumentModel document = new DriverDocumentModel();
     document.setDriver(owner);
@@ -708,6 +710,7 @@ class NPlusOneRepositoryAuditTest {
     DriverModel rowDriver = new DriverModel();
     rowDriver.setUser(
         saveUser("docdriver" + index + "@vanep.com", UserType.DRIVER, "doc-driver-" + index));
+    rowDriver.setDisplayName(rowDriver.getUser().getName());
     rowDriver = drivers.save(rowDriver);
 
     ClientModel rowClient = new ClientModel();
@@ -967,6 +970,7 @@ class NPlusOneRepositoryAuditTest {
     DriverModel auditDriver = new DriverModel();
     auditDriver.setUser(
         saveUser(prefix + "-driver@vanep.com", UserType.DRIVER, prefix + "-driver"));
+    auditDriver.setDisplayName(auditDriver.getUser().getName());
     auditDriver.setWaitToleranceMinutes(5);
     auditDriver = drivers.save(auditDriver);
     ClientModel auditClient = new ClientModel();

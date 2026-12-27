@@ -14,6 +14,7 @@ import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.OAuthAccountRepository;
 import br.com.vanep.user.repository.UserRepository;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -76,11 +77,32 @@ class GoogleSignupCompleteApiTest {
 
   @Test
   void aDriverIsCreatedPending() throws Exception {
-    mockMvc.perform(complete(issuedTicket(), "DRIVER", VALID_CPF)).andExpect(status().isCreated());
+    mockMvc
+        .perform(completeDriver(issuedTicket(), "\"Trans Vans\""))
+        .andExpect(status().isCreated());
 
     UserModel created = users.findByEmail(EMAIL).orElseThrow();
-    assertThat(drivers.findByUserId(created.getId()).orElseThrow().getApprovalStatus())
-        .isEqualTo(DriverApprovalStatus.PENDING);
+    assertThat(drivers.findByUserId(created.getId()).orElseThrow())
+        .satisfies(
+            driver -> {
+              assertThat(driver.getApprovalStatus()).isEqualTo(DriverApprovalStatus.PENDING);
+              assertThat(driver.getDisplayName()).isEqualTo("Trans Vans");
+            });
+  }
+
+  @Test
+  void aDriverWithoutADisplayNameIsRejectedAndLeavesTheTicketUnused() throws Exception {
+    String ticket = issuedTicket();
+
+    for (String displayName : List.of("null", "\"  \"")) {
+      mockMvc
+          .perform(completeDriver(ticket, displayName))
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.errors[?(@.field == 'displayName')]").exists());
+    }
+
+    assertThat(users.count()).isZero();
+    mockMvc.perform(completeDriver(ticket, "\"Trans Vans\"")).andExpect(status().isCreated());
   }
 
   @Test
@@ -150,6 +172,19 @@ class GoogleSignupCompleteApiTest {
                 + "\",\"document\":\""
                 + document
                 + "\",\"acceptTerms\":true}");
+  }
+
+  private RequestBuilder completeDriver(String ticket, String displayNameJson) {
+    return post("/api/auth/signup/complete")
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(
+            "{\"signupTicket\":\""
+                + ticket
+                + "\",\"type\":\"DRIVER\",\"document\":\""
+                + VALID_CPF
+                + "\",\"displayName\":"
+                + displayNameJson
+                + ",\"acceptTerms\":true}");
   }
 
   private void persistUserWith(String email, String document) {

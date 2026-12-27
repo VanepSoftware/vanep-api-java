@@ -44,6 +44,22 @@
           </div>
 
           <div class="field">
+            <label for="displayName">Nome de exibição (só para motorista)</label>
+            <input
+              id="displayName"
+              type="text"
+              maxlength="255"
+              th:field="*{displayName}"
+              placeholder="Ex.: Tio Carlos, Trans Vans"
+            />
+            <div
+              class="form-error"
+              th:if="${#fields.hasErrors('displayName')}"
+              th:errors="*{displayName}"
+            ></div>
+          </div>
+
+          <div class="field">
             <label for="document">CPF</label>
             <input id="document" type="text" th:field="*{document}" placeholder="000.000.000-00" />
             <div

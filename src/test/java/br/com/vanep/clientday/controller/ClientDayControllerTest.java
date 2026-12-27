@@ -105,7 +105,7 @@ class ClientDayControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.date").value(LocalDate.now(TripService.SERVICE_ZONE).toString()))
         .andExpect(jsonPath("$.vans.length()").value(1))
-        .andExpect(jsonPath("$.vans[0].driverName").value("Carlos Souza"))
+        .andExpect(jsonPath("$.vans[0].driverName").value("Van Carlos Souza"))
         .andExpect(jsonPath("$.vans[0].vehicleModel").value("Sprinter"))
         .andExpect(jsonPath("$.vans[0].plate").value("SDF4E21"))
         .andExpect(jsonPath("$.vans[0].shift").value("MORNING"))
@@ -167,7 +167,7 @@ class ClientDayControllerTest {
         .perform(get("/api/clients/me/day").with(clientJwt()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.expiredInspections.length()").value(1))
-        .andExpect(jsonPath("$.expiredInspections[0].driverName").value("Carlos Souza"))
+        .andExpect(jsonPath("$.expiredInspections[0].driverName").value("Van Carlos Souza"))
         .andExpect(jsonPath("$.expiredInspections[0].expiredOn").value(expired.toString()));
   }
 
@@ -243,6 +243,7 @@ class ClientDayControllerTest {
   private DriverModel createDriver() {
     DriverModel driver = new DriverModel();
     driver.setUser(createUser(UserType.DRIVER, "Carlos Souza", "driver@vanep.com", "11144477735"));
+    driver.setDisplayName("Van " + driver.getUser().getName());
     return drivers.save(driver);
   }
 

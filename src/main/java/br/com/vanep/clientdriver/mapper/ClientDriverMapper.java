@@ -15,7 +15,7 @@ public class ClientDriverMapper {
         link.getClient().getToken(),
         link.getClient().getUser().getName(),
         link.getDriver().getToken(),
-        link.getDriver().getUser().getName(),
+        link.getDriver().getDisplayName(),
         link.getStatus(),
         link.getOrigin(),
         blockerOf(link),

@@ -185,7 +185,7 @@ public class AssistantVansService {
     return new AssistantVanResponseDTO(
         vehicle.getToken(),
         driver.getToken(),
-        driver.getUser().getName(),
+        driver.getDisplayName(),
         vehicle.getPlate(),
         vehicle.getModel(),
         shift,

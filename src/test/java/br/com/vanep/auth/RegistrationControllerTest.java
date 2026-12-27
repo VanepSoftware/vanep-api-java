@@ -104,6 +104,7 @@ class RegistrationControllerTest {
             post("/signup/driver")
                 .with(csrf())
                 .param("name", "Bruno")
+                .param("displayName", "Trans Vans")
                 .param("email", "bruno@vanep.com")
                 .param("password", "Secret@1")
                 .param("document", VALID_CPF_BRUNO)

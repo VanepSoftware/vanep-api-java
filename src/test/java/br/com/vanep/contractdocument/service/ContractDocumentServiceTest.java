@@ -352,6 +352,7 @@ class ContractDocumentServiceTest {
     DriverModel driver = new DriverModel();
     driver.setId(2L);
     driver.setUser(driverUser);
+    driver.setDisplayName(driver.getUser().getName());
     ClientDriverModel link = new ClientDriverModel();
     link.setClient(client);
     link.setDriver(driver);

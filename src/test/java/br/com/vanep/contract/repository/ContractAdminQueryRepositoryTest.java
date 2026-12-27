@@ -561,6 +561,7 @@ class ContractAdminQueryRepositoryTest {
     client = clients.save(client);
     DriverModel driver = new DriverModel();
     driver.setUser(saveUser(UserType.DRIVER, driverName));
+    driver.setDisplayName(driver.getUser().getName());
     driver = drivers.save(driver);
 
     ClientDriverModel link = new ClientDriverModel();

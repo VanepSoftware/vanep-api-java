@@ -186,6 +186,7 @@ class VehicleMeControllerTest {
   private DriverModel saveDriver(String email, String document) {
     DriverModel model = new DriverModel();
     model.setUser(saveUser(UserType.DRIVER, email, document));
+    model.setDisplayName(model.getUser().getName());
     return drivers.save(model);
   }
 

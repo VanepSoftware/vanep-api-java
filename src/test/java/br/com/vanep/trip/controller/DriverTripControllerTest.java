@@ -251,6 +251,7 @@ class DriverTripControllerTest {
 
     DriverModel driver = new DriverModel();
     driver.setUser(user);
+    driver.setDisplayName(driver.getUser().getName());
     driver.setApprovalStatus(status);
     drivers.save(driver);
     return user.getToken();

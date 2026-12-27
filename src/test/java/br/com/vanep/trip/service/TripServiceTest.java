@@ -67,6 +67,7 @@ class TripServiceTest {
     driver = new DriverModel();
     driver.setId(10L);
     driver.setUser(user);
+    driver.setDisplayName(driver.getUser().getName());
     driver.setApprovalStatus(DriverApprovalStatus.APPROVED);
 
     when(users.requireByTokenAndType(CALLER, UserType.DRIVER)).thenReturn(user);

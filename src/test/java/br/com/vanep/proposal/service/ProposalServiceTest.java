@@ -225,6 +225,7 @@ class ProposalServiceTest {
     carlos = new DriverModel();
     carlos.setId(20L);
     carlos.setUser(carlosUser);
+    carlos.setDisplayName(carlos.getUser().getName());
     carlos.setApprovalStatus(DriverApprovalStatus.APPROVED);
     when(users.requireByTokenAndType(CARLOS_UID, UserType.DRIVER)).thenReturn(carlosUser);
     when(drivers.findByUserId(2L)).thenReturn(Optional.of(carlos));

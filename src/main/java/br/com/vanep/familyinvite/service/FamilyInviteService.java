@@ -115,7 +115,7 @@ public class FamilyInviteService {
     Optional<UnlinkedPassengerModel> passenger =
         Optional.ofNullable(invite.getUnlinkedPassengerId()).flatMap(id -> passengers.findById(id));
     return new FamilyInvitePreviewResponseDTO(
-        firstNameOf(driver.getUser().getName()),
+        driver.getDisplayName(),
         passenger.map(found -> found.getSchool().getName()).orElse(null),
         passenger.map(found -> firstNameOf(found.getName())).orElse(null));
   }

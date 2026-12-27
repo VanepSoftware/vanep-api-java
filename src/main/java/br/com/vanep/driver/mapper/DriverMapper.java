@@ -30,6 +30,7 @@ public class DriverMapper {
     return new DriverResponseDTO(
         driver.getToken(),
         driver.getUser().getName(),
+        driver.getDisplayName(),
         driver.getUser().getEmail(),
         driver.getUser().getPhone(),
         driver.getUser().getDocument(),
@@ -53,6 +54,7 @@ public class DriverMapper {
       DriverModel driver, long ratingCount, UserMeResponseDTO user) {
     return new DriverMeSummaryResponseDTO(
         driver.getToken(),
+        driver.getDisplayName(),
         photoUrl(driver),
         driver.getRating(),
         ratingCount,
@@ -72,7 +74,7 @@ public class DriverMapper {
       List<DriverRatingModel> newestRatings) {
     return new DriverProfileResponseDTO(
         driver.getToken(),
-        driver.getUser().getName(),
+        driver.getDisplayName(),
         driver.getUser().getPhone(),
         photoUrl(driver),
         driver.getRating(),

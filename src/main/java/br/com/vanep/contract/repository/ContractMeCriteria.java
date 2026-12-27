@@ -93,11 +93,12 @@ final class ContractMeCriteria {
     String foldedText = AccentNormalizer.normalize(text);
     return cb.or(
         joins.nameContains(joins.clientName(), foldedText),
+        joins.nameContains(joins.driverDisplayName(), foldedText),
         joins.nameContains(joins.driverName(), foldedText));
   }
 
   private Path<String> counterpartyName() {
-    return party.isClient() ? joins.driverName() : joins.clientName();
+    return party.isClient() ? joins.driverDisplayName() : joins.clientName();
   }
 
   // SignatureStatus AWAITING_CLIENT or AWAITING_DRIVER: sent and not yet signed by the driver.
