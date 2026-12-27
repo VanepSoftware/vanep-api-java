@@ -104,7 +104,7 @@ class AssistantInviteServiceTest {
     driver = new DriverModel();
     driver.setId(10L);
     driver.setUser(driverUser);
-    driver.setDisplayName(driver.getUser().getName());
+    driver.setDisplayName("Trans Vans");
 
     assistantUser = new UserModel();
     assistantUser.setId(2L);
@@ -156,7 +156,8 @@ class AssistantInviteServiceTest {
             argThat(
                 model ->
                     "https://www.vanep.com.br/deeplink/convite-assistente"
-                        .equals(model.get(Deeplinks.DATA_KEY))));
+                            .equals(model.get(Deeplinks.DATA_KEY))
+                        && "Trans Vans".equals(model.get("driverName"))));
   }
 
   @Test

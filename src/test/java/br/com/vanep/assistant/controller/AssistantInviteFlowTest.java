@@ -124,7 +124,7 @@ class AssistantInviteFlowTest {
     mockMvc
         .perform(get("/api/assistants/me/invite").with(assistantJwt(assistantUser)))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.driver.name").value("João"));
+        .andExpect(jsonPath("$.driver.name").value("João Vans"));
 
     mockMvc
         .perform(post("/api/assistants/me/invite/accept").with(assistantJwt(assistantUser)))
@@ -255,7 +255,7 @@ class AssistantInviteFlowTest {
   private DriverModel createDriver(UserModel user) {
     DriverModel driver = new DriverModel();
     driver.setUser(user);
-    driver.setDisplayName(driver.getUser().getName());
+    driver.setDisplayName(user.getName() + " Vans");
     return drivers.save(driver);
   }
 

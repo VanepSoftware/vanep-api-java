@@ -147,6 +147,7 @@ class DriverServiceTest {
     DriverResponseDTO result = service.update("tok", req);
 
     assertThat(result).isEqualTo(response);
+    assertThat(driver.getDisplayName()).isEqualTo("Trans Vans");
     assertThat(driver.getBio()).isEqualTo("bio text");
     assertThat(driver.getCnpj()).isEqualTo("123");
     assertThat(driver.getExperienceYears()).isEqualTo(5);

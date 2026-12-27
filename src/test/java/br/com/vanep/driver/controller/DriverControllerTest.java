@@ -61,7 +61,7 @@ class DriverControllerTest {
 
     DriverModel driver = new DriverModel();
     driver.setUser(user);
-    driver.setDisplayName(driver.getUser().getName());
+    driver.setDisplayName("Tio Carlos");
     driver.setCnpj("11222333000181");
     driver.setExperienceYears(8);
     driver.setApprovalStatus(DriverApprovalStatus.APPROVED);
@@ -142,6 +142,8 @@ class DriverControllerTest {
         .perform(get("/api/drivers/" + driverToken).with(adminJwt()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.token").value(driverToken))
+        .andExpect(jsonPath("$.name").value("Test Driver"))
+        .andExpect(jsonPath("$.displayName").value("Tio Carlos"))
         .andExpect(jsonPath("$.email").value("driver@vanep.com"));
   }
 
@@ -150,7 +152,9 @@ class DriverControllerTest {
     mockMvc
         .perform(get("/api/drivers/" + driverToken).with(clientJwt()))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.token").value(driverToken));
+        .andExpect(jsonPath("$.token").value(driverToken))
+        .andExpect(jsonPath("$.name").value("Test Driver"))
+        .andExpect(jsonPath("$.displayName").value("Tio Carlos"));
   }
 
   @Test
@@ -158,7 +162,9 @@ class DriverControllerTest {
     mockMvc
         .perform(get("/api/drivers/" + driverToken).with(ownerJwt()))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.token").value(driverToken));
+        .andExpect(jsonPath("$.token").value(driverToken))
+        .andExpect(jsonPath("$.name").value("Test Driver"))
+        .andExpect(jsonPath("$.displayName").value("Tio Carlos"));
   }
 
   @Test
@@ -402,6 +408,8 @@ class DriverControllerTest {
         .perform(get("/api/drivers/me").with(ownerJwt()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.token").value(driverToken))
+        .andExpect(jsonPath("$.displayName").value("Tio Carlos"))
+        .andExpect(jsonPath("$.user.name").value("Test Driver"))
         .andExpect(jsonPath("$.user.email").value("driver@vanep.com"))
         .andExpect(jsonPath("$.user.document").value("66666666666"))
         .andExpect(jsonPath("$.user.type").value("DRIVER"))

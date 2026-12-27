@@ -106,6 +106,23 @@ class GoogleSignupCompleteApiTest {
   }
 
   @Test
+  void aMissingDisplayNameIsTheMainErrorAheadOfNonRequiredOnes() throws Exception {
+    mockMvc
+        .perform(
+            post("/api/auth/signup/complete")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"signupTicket\":\""
+                        + issuedTicket()
+                        + "\",\"type\":\"DRIVER\",\"document\":\""
+                        + VALID_CPF
+                        + "\",\"acceptTerms\":false}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.field").value("displayName"))
+        .andExpect(jsonPath("$.errors[?(@.field == 'acceptTerms')]").exists());
+  }
+
+  @Test
   void anAdminTypeIsRejectedAndLeavesTheTicketUnused() throws Exception {
     String ticket = issuedTicket();
 

@@ -115,6 +115,26 @@ class RegistrationControllerTest {
     UserModel user = users.findByEmail("bruno@vanep.com").orElseThrow();
     assertThat(user.getType()).isEqualTo(UserType.DRIVER);
     assertThat(drivers.count()).isEqualTo(1);
+    assertThat(drivers.findByUserId(user.getId()).orElseThrow().getDisplayName())
+        .isEqualTo("Trans Vans");
+  }
+
+  @Test
+  void rejectsADriverWithoutADisplayName() throws Exception {
+    mockMvc
+        .perform(
+            post("/signup/driver")
+                .with(csrf())
+                .param("name", "Bruno")
+                .param("email", "bruno@vanep.com")
+                .param("password", "Secret@1")
+                .param("document", VALID_CPF_BRUNO)
+                .param("acceptTerms", "true"))
+        .andExpect(status().isOk())
+        .andExpect(
+            content().string(org.hamcrest.Matchers.containsString("Informe o nome de exibição.")));
+
+    assertThat(users.count()).isZero();
   }
 
   @Test

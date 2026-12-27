@@ -10,7 +10,7 @@ public class DriverDisplayNameRequiredConstraintValidator
 
   @Override
   public boolean isValid(SignupCompletionFields fields, ConstraintValidatorContext context) {
-    if (fields.getType() != UserType.DRIVER) {
+    if (fields == null || fields.getType() != UserType.DRIVER) {
       return true;
     }
     String displayName = fields.getDisplayName();

@@ -97,7 +97,7 @@ public class StudentFamilyFixtures {
   public DriverModel createDriver(String name, String email, String document) {
     DriverModel driver = new DriverModel();
     driver.setUser(createUser(UserType.DRIVER, name, email, document));
-    driver.setDisplayName(driver.getUser().getName());
+    driver.setDisplayName(name + " Vans");
     driver.setApprovalStatus(DriverApprovalStatus.APPROVED);
     return drivers.save(driver);
   }
