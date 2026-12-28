@@ -16,7 +16,7 @@
 - [x] 1.6 `UserLookupService`, `UserLookupMapper`, `UserController` (`/api/users`)
 - [x] 1.7 `make check-migrations`, `./mvnw spotless:check`, `./mvnw verify`, `make audit-n-plus-one`
 - [x] 1.8 QA da regra 55 (`scripts/qa/admin-user-lookup/qa.sh`, resultado em `qa.md`)
-- [ ] 1.9 Prints e vídeo da regra 56 em `pr-assets/van-27/`
+- [ ] 1.9 Prints e vídeo na descrição do PR, só se o autor achar necessário (regra 56)
 
 ## 2. Depois, fora desta PR
 
