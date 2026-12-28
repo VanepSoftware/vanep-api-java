@@ -113,6 +113,30 @@ class MobilePasswordGrantTest {
   }
 
   @Test
+  void accountStoredWithUppercaseEmailLogsInRegardlessOfCase() throws Exception {
+    String mixedCaseEmail = "Joao@Vanep.com";
+    loginAttempts.loginSucceeded(mixedCaseEmail);
+    UserModel user = new UserModel();
+    user.setType(UserType.CLIENT);
+    user.setName("Joao Mixed Case");
+    user.setEmail(mixedCaseEmail);
+    user.setDocument("11144477735");
+    userPasswordService.assignEncodedPassword(user, PASSWORD);
+    user.setVerified(true);
+    users.save(user);
+
+    JsonNode exact = grant(MOBILE_CLIENT_ID, mixedCaseEmail, PASSWORD, status().isOk());
+    JsonNode lower = grant(MOBILE_CLIENT_ID, "joao@vanep.com", PASSWORD, status().isOk());
+    JsonNode upperWithSpaces =
+        grant(MOBILE_CLIENT_ID, "  JOAO@VANEP.COM  ", PASSWORD, status().isOk());
+
+    assertThat(exact.hasNonNull("access_token")).isTrue();
+    assertThat(lower.hasNonNull("access_token")).isTrue();
+    assertThat(upperWithSpaces.hasNonNull("access_token")).isTrue();
+    assertThat(users.findByEmail(mixedCaseEmail).orElseThrow().getLastLoginAt()).isNotNull();
+  }
+
+  @Test
   void unknownEmailWrongPasswordAndGoogleOnlyAccountAreIndistinguishable() throws Exception {
     persistUser(true, true);
     persistGoogleOnlyUser();
