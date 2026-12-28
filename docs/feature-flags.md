@@ -25,7 +25,7 @@ O Togglz define o formato da tabela, inclusive o nome das colunas. O endpoint ac
 |---|---|
 | `feature_name` | O nome da constante no enum |
 | `feature_enabled` | Liga/desliga geral: `1` ou `0` |
-| `strategy_id` | **Para quem** a flag está ligada: a regra de liberação. Vazio vale para todos |
+| `strategy_id` | **Para quem** a flag está ligada: a regra de liberação. Só aceita `gradual`, `username` ou vazio (`null`), que vale para todos |
 | `strategy_params` | Os dados dessa regra, um `chave=valor` por linha |
 
 O que cada pedido do admin grava:
@@ -41,6 +41,8 @@ O que cada pedido do admin grava:
 - **`username`:** apesar do nome, a comparação é com o `uid` do usuário (o `token` público), não com nome ou e-mail.
 - **Desligada:** com `feature_enabled` em `0`, a estratégia é ignorada.
 - **Uma estratégia por flag:** percentual e lista juntos respondem 400 (`feature_flag.rollout.conflict`).
+- **Lista vazia ou campo desconhecido:** respondem 400, para um erro de digitação não ligar a flag para todos. Para liberar para todos, mande só `{"enabled":true}`.
+- **Valores fixos:** `gradual` e `username` são constantes do Togglz (`GradualActivationStrategy.ID` e `UsernameActivationStrategy.ID`), usadas no `FeatureFlagMapper`. Para adotar outra estratégia, atualize também o `CHECK` da coluna em uma nova migration.
 
 ## Limitação no worker
 

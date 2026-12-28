@@ -30,7 +30,7 @@ public class FeatureFlagMapper {
       state.setParameter(
           GradualActivationStrategy.PARAM_PERCENTAGE, request.percentage().toString());
     }
-    if (request.userTokens() != null && !request.userTokens().isEmpty()) {
+    if (request.userTokens() != null) {
       state.setStrategyId(UsernameActivationStrategy.ID);
       state.setParameter(
           UsernameActivationStrategy.PARAM_USERS, String.join(",", request.userTokens()));

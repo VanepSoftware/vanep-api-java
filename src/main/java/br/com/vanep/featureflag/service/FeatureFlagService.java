@@ -54,9 +54,7 @@ public class FeatureFlagService {
   public FeatureFlagSettingResponseDTO updateSetting(
       String name, FeatureFlagSettingRequestDTO request, String callerUid) {
     Feature flag = requireByName(name);
-    if (request.percentage() != null
-        && request.userTokens() != null
-        && !request.userTokens().isEmpty()) {
+    if (request.percentage() != null && request.userTokens() != null) {
       throw ApiProblemException.badRequest("feature_flag.rollout.conflict");
     }
     FeatureState state = mapper.toState(flag, request);

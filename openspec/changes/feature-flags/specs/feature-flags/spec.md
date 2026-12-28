@@ -25,7 +25,7 @@ A flag MUST be off until an administrator turns it on. A flag without stored sta
 
 ### Requirement: Administrators change the flags at runtime
 
-`GET /api/feature-flags/settings` MUST require `list_feature_flags`, and `PUT /api/feature-flags/settings/{name}` MUST require `update_feature_flag`. The body takes `enabled` and, optionally, either `percentage` (1 to 100) or `userTokens` (at most 100).
+`GET /api/feature-flags/settings` MUST require `list_feature_flags`, and `PUT /api/feature-flags/settings/{name}` MUST require `update_feature_flag`. The body takes `enabled` and, optionally, either `percentage` (1 to 100) or `userTokens` (1 to 100). An empty `userTokens` or an unknown field MUST be rejected, so a mistake never turns the flag on for everyone.
 
 #### Scenario: Unknown flag
 
@@ -36,6 +36,11 @@ A flag MUST be off until an administrator turns it on. A flag without stored sta
 
 - **WHEN** both `percentage` and `userTokens` are sent
 - **THEN** the response is `400` with `code` `feature_flag.rollout.conflict`
+
+#### Scenario: Misspelled rollout field
+
+- **WHEN** the body has a field that does not exist, such as `percentge`
+- **THEN** the response is `400` and the flag does not change
 
 ### Requirement: The API enforces a disabled feature
 

@@ -1,5 +1,7 @@
 package br.com.vanep.featureflag.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.hasSize;
@@ -20,7 +22,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.ActiveProfiles;
@@ -51,6 +55,7 @@ class FeatureFlagControllerTest {
   }
 
   @Autowired private WebApplicationContext context;
+  @Autowired private JdbcTemplate jdbcTemplate;
 
   private MockMvc mockMvc;
 
@@ -183,5 +188,35 @@ class FeatureFlagControllerTest {
         .andExpect(status().isBadRequest());
     update("NEW_CHECKLIST", "{\"enabled\":true,\"userTokens\":[\"a,b\"]}")
         .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void anEmptyUserListIsRejectedInsteadOfReachingEveryone() throws Exception {
+    update("NEW_CHECKLIST", "{\"enabled\":true,\"userTokens\":[]}")
+        .andExpect(status().isBadRequest());
+
+    readFlags("beta-uid").andExpect(jsonPath("$.flags.NEW_CHECKLIST").value(false));
+  }
+
+  @Test
+  void anUnknownFieldIsRejectedInsteadOfReachingEveryone() throws Exception {
+    update("NEW_CHECKLIST", "{\"enabled\":true,\"percentge\":10}")
+        .andExpect(status().isBadRequest());
+    update("NEW_CHECKLIST", "{\"strategyId\":\"gradual\",\"enabled\":true}")
+        .andExpect(status().isBadRequest());
+    update("NEW_CHECKLIST", "{\"enabled\":true,\"strategyId\":null}")
+        .andExpect(status().isBadRequest());
+
+    readFlags("beta-uid").andExpect(jsonPath("$.flags.NEW_CHECKLIST").value(false));
+  }
+
+  @Test
+  void theTableRejectsAStrategyThatDoesNotExist() {
+    String insert =
+        "insert into feature_flag (feature_name, feature_enabled, strategy_id) values (?, 1, ?)";
+
+    assertThatThrownBy(() -> jdbcTemplate.update(insert, "NEW_CHECKLIST", "gradul"))
+        .isInstanceOf(DataIntegrityViolationException.class);
+    assertThat(jdbcTemplate.update(insert, "NEW_CHECKLIST", "gradual")).isOne();
   }
 }
