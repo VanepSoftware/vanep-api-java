@@ -1,16 +1,20 @@
 package br.com.vanep.contract.repository;
 
 import br.com.vanep.contract.enums.ContractMeGroup;
+import br.com.vanep.contract.model.ContractItemModel;
 import br.com.vanep.contract.model.ContractModel;
 import br.com.vanep.contractdocument.model.ContractDocumentModel;
+import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.shared.text.AccentNormalizer;
 import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Expression;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.Order;
 import jakarta.persistence.criteria.Path;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -45,12 +49,12 @@ final class ContractMeCriteria {
     return new ContractMeCriteria(cb, ContractListingJoins.forCount(cb, contract), party);
   }
 
-  List<Predicate> matching(ContractMeFilter filter) {
+  List<Predicate> matching(ContractMeFilter filter, CriteriaQuery<?> query) {
     List<Predicate> predicates = new ArrayList<>();
     predicates.add(belongingToParty());
     predicates.add(contract.get("status").in(filter.group().statuses()));
     if (filter.text() != null) {
-      predicates.add(matchingText(filter.text()));
+      predicates.add(matchingText(filter.text(), query));
     }
     return predicates;
   }
@@ -89,12 +93,26 @@ final class ContractMeCriteria {
         cb.desc(contract.get(ID)));
   }
 
-  Predicate matchingText(String text) {
+  Predicate matchingText(String text, CriteriaQuery<?> query) {
     String foldedText = AccentNormalizer.normalize(text);
     return cb.or(
         joins.nameContains(joins.clientName(), foldedText),
         joins.nameContains(joins.driverDisplayName(), foldedText),
-        joins.nameContains(joins.driverName(), foldedText));
+        joins.nameContains(joins.driverName(), foldedText),
+        cb.exists(studentsNamed(foldedText, query)));
+  }
+
+  // A subquery and not a join, so a contract with two matching students is still one row.
+  Subquery<Long> studentsNamed(String foldedText, CriteriaQuery<?> query) {
+    Subquery<Long> students = query.subquery(Long.class);
+    Root<ContractItemModel> item = students.from(ContractItemModel.class);
+    Root<DependentModel> dependent = students.from(DependentModel.class);
+    return students
+        .select(dependent.get(ID))
+        .where(
+            cb.equal(item.get("contract"), contract),
+            cb.equal(dependent.get(ID), item.get("dependentId")),
+            joins.nameContains(dependent.get("name"), foldedText));
   }
 
   private Path<String> counterpartyName() {

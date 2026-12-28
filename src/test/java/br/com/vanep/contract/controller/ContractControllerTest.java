@@ -866,6 +866,22 @@ class ContractControllerTest {
   }
 
   @Test
+  void theSearchTextAlsoFiltersByTheNameOfAStudent() throws Exception {
+    String token = createContract();
+    saveContract(link, ContractStatus.SUSPENDED);
+
+    for (JwtRequestPostProcessor caller :
+        List.of(partyJwt(carlosUid, "DRIVER"), partyJwt(mariaUid, "CLIENT"))) {
+      mockMvc
+          .perform(
+              get("/api/contracts/me").param("group", "ACTIVE").param("q", "LUCAS").with(caller))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.totalElements").value(1))
+          .andExpect(jsonPath("$.content[0].token").value(token));
+    }
+  }
+
+  @Test
   void aSortInTheRequestDoesNotChangeTheFixedOrderOfTheGroup() throws Exception {
     ClientModel zelia = createClient("Zélia", "zelia@vanep.com", "98765432100");
     ClientModel agata = createClient("Ágata", "agata@vanep.com", "11122233396");

@@ -418,11 +418,24 @@ class NPlusOneRepositoryAuditTest {
           createMeContract(21);
           createMeContract(22);
         },
-        () -> touchMeContractPage(findPendingContractsOfDriver(), 3),
+        () -> touchMeContractPage(findPendingContractsOfDriver("me-client"), 3),
         () -> {
           createMeContract(23);
           createMeContract(24);
           createMeContract(25);
+        },
+        reporter);
+
+    recordHotspot(
+        counter,
+        hotspots,
+        "ContractMeService.findPage (searched by student, whole response) — one client and two matching students per row",
+        () -> createMeContract(26),
+        () -> touchMeContractPage(findPendingContractsOfDriver("me-student"), 1),
+        () -> {
+          createMeContract(27);
+          createMeContract(28);
+          createMeContract(29);
         },
         reporter);
 
@@ -777,8 +790,8 @@ class NPlusOneRepositoryAuditTest {
     meContract.setTotalAmount(new BigDecimal("4200.00"));
     meContract.setInstallments(12);
     meContract.setDueDay(5);
-    meContract.addItem(createContractItem("Lucas " + index));
-    meContract.addItem(createContractItem("Bia " + index));
+    meContract.addItem(createItemOfNewStudent(rowClient, "me-student-a" + index));
+    meContract.addItem(createItemOfNewStudent(rowClient, "me-student-b" + index));
     meContract = contracts.save(meContract);
 
     ContractTemplateModel template = PublishedContractTemplates.contractV1();
@@ -792,6 +805,15 @@ class NPlusOneRepositoryAuditTest {
     document.setSignatureSentAt(Instant.now().minusSeconds(3_600));
     document.setSignatureClientSignedAt(Instant.now().minusSeconds(1_800));
     contractDocuments.save(document);
+  }
+
+  private ContractItemModel createItemOfNewStudent(ClientModel client, String name) {
+    DependentModel student = new DependentModel();
+    student.setClientId(client.getId());
+    student.setName(name);
+    ContractItemModel item = createContractItem(name);
+    item.setDependentId(dependents.save(student).getId());
+    return item;
   }
 
   private ContractItemModel createContractItem(String dependentName) {
@@ -907,9 +929,9 @@ class NPlusOneRepositoryAuditTest {
     return contractService.findAll(filter, PageRequest.of(0, 2), true);
   }
 
-  private Page<ContractListItemDTO> findPendingContractsOfDriver() {
+  private Page<ContractListItemDTO> findPendingContractsOfDriver(String text) {
     return contractMeService.findPage(
-        driver.getUser().getToken(), ContractMeGroup.PENDING, "me-client", PageRequest.of(0, 50));
+        driver.getUser().getToken(), ContractMeGroup.PENDING, text, PageRequest.of(0, 50));
   }
 
   private static void touchMeContractPage(Page<ContractListItemDTO> page, int minimumRows) {

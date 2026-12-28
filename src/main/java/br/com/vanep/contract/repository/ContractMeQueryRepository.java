@@ -58,7 +58,7 @@ public class ContractMeQueryRepository {
     ContractMeCriteria criteria = ContractMeCriteria.forPage(cb, contract, filter.party());
     query
         .select(contract)
-        .where(criteria.matching(filter).toArray(Predicate[]::new))
+        .where(criteria.matching(filter, query).toArray(Predicate[]::new))
         .orderBy(criteria.ordered(filter.group()));
     TypedQuery<ContractModel> typed = entityManager.createQuery(query);
     if (pageable.isPaged()) {
@@ -73,7 +73,9 @@ public class ContractMeQueryRepository {
     CriteriaQuery<Long> query = cb.createQuery(Long.class);
     Root<ContractModel> contract = query.from(ContractModel.class);
     ContractMeCriteria criteria = ContractMeCriteria.forCount(cb, contract, filter.party());
-    query.select(cb.count(contract)).where(criteria.matching(filter).toArray(Predicate[]::new));
+    query
+        .select(cb.count(contract))
+        .where(criteria.matching(filter, query).toArray(Predicate[]::new));
     return entityManager.createQuery(query).getSingleResult();
   }
 }

@@ -5,7 +5,7 @@
 > ```
 
 > [!NOTE]
-> **Decisão fechada para `GET /api/contracts/me` (Caminho 1):** busca `q` por nome do responsável e do motorista, e ordenação de `ACTIVE` pelo nome da outra parte (A–Z), 100% em SQL — sem ler ou ordenar por `contract_item.snapshot` antes da paginação.
+> **Decisão fechada para `GET /api/contracts/me` (Caminho 1):** busca `q` por nome do responsável e do motorista, e ordenação de `ACTIVE` pelo nome da outra parte (A–Z), 100% em SQL — sem ler ou ordenar por `contract_item.snapshot` antes da paginação. **Substituído pela VAN-158:** a busca `q` passou a achar pelo nome do aluno com `exists`, ainda 100% em SQL (ver `proposals-contracts-redesign`, D3).
 
 ## Preparação
 

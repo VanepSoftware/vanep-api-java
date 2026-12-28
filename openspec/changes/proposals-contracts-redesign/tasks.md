@@ -3,7 +3,7 @@
 - [x] 1.1 `V98`: `decline_reason` enum and `decline_note` in `service_request` and `proposal`; `service_request.opened_at`
 - [x] 1.2 Decline reason and note, client and driver, with e-mails and seeders
 - [x] 1.3 `POST /{token}/open` and `openedAt`
-- [ ] 1.4 Contract search by student, with the N+1 probe and the `contract-listings` note updated
+- [x] 1.4 Contract search by student, with the N+1 probe and the `contract-listings` note updated
 - [ ] 1.5 Vehicle year, client phone and visibility by signature; proposal without the vehicle for the client
 - [ ] 1.6 Signed PDF of a cancelled contract
 - [ ] 1.7 `make lint`, `make test-coverage`, `make audit-n-plus-one`
