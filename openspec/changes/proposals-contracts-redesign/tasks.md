@@ -17,3 +17,4 @@
 - [x] 2.4 E-mail, messages and seeders
 - [x] 2.5 `make lint`, `make test-coverage`, `make audit-n-plus-one`
 - [x] 2.6 QA against the running API
+- [x] 2.7 Live signal `/user/queue/negotiation-changes` for an open app

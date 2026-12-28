@@ -50,6 +50,14 @@ class ConversationSubscriptionInterceptorTest {
   }
 
   @Test
+  void anyoneSubscribesToTheirOwnNegotiationChanges() {
+    Message<byte[]> subscribe = frame(StompCommand.SUBSCRIBE, "/user/queue/negotiation-changes");
+
+    assertThat(interceptor.preSend(subscribe, channel)).isSameAs(subscribe);
+    verifyNoInteractions(sec);
+  }
+
+  @Test
   void anOutsiderCannotSubscribe() {
     when(sec.isConversationParty(eq("abc123"), any())).thenReturn(false);
 
