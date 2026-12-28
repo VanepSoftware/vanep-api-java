@@ -19,6 +19,7 @@ import br.com.vanep.contract.dto.ContractResponseDTO;
 import br.com.vanep.contract.enums.ContractMeGroup;
 import br.com.vanep.contract.enums.ContractSituation;
 import br.com.vanep.contract.enums.ContractStatus;
+import br.com.vanep.contract.enums.ContractViewer;
 import br.com.vanep.contract.model.ContractItemModel;
 import br.com.vanep.contract.model.ContractModel;
 import br.com.vanep.contract.repository.ContractAdminFilter;
@@ -482,7 +483,8 @@ class NPlusOneRepositoryAuditTest {
         () -> createContractWithOwnSchoolCity(linkForContracts, 0),
         () ->
             touchLinkContracts(
-                contractService.findByClientDriverToken(linkForContracts.getToken())),
+                contractService.findByClientDriverToken(
+                    linkForContracts.getToken(), ContractViewer.DRIVER)),
         () -> {
           createContractWithOwnSchoolCity(linkForContracts, 1);
           createContractWithOwnSchoolCity(linkForContracts, 2);
@@ -926,7 +928,8 @@ class NPlusOneRepositoryAuditTest {
             null,
             null,
             ContractDocumentStatus.FAILED);
-    return contractService.findAll(filter, PageRequest.of(0, 2), true);
+    return contractService.findAll(
+        filter, PageRequest.of(0, 2), ContractViewer.ADMIN_WITH_DIAGNOSTICS);
   }
 
   private Page<ContractListItemDTO> findPendingContractsOfDriver(String text) {

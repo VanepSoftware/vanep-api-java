@@ -67,6 +67,8 @@ import java.util.List;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
@@ -105,6 +107,7 @@ class ContractControllerTest {
   @Autowired private StateRepository states;
   @Autowired private CountryRepository countries;
 
+  private static final String CLIENT_PHONE = "19999990000";
   private static final Instant T0 = Instant.parse("2030-06-15T12:00:00Z");
 
   private MockMvc mockMvc;
@@ -290,9 +293,63 @@ class ContractControllerTest {
         .andExpect(jsonPath("$[0].vehicleToken").value(van.getToken()))
         .andExpect(jsonPath("$[0].vehicle.plate").value("SDF4E21"))
         .andExpect(jsonPath("$[0].vehicle.model").value("Sprinter 415"))
+        .andExpect(jsonPath("$[0].vehicle.manufactureYear").value(2020))
         .andExpect(jsonPath("$[0].vehicle.color").value("Branca"))
         .andExpect(jsonPath("$[0].vehicle.photoFront").value(nullValue()))
         .andExpect(jsonPath("$[0].closedAt").value(nullValue()));
+  }
+
+  @ParameterizedTest
+  @EnumSource(
+      value = ContractStatus.class,
+      names = {"AWAITING_SIGNATURES", "CANCELLED"})
+  void withoutBothSignaturesTheVanAndThePhoneAreHiddenFromTheOtherParty(ContractStatus status)
+      throws Exception {
+    ContractModel contract = saveContractWithVanAndPhone(status);
+
+    for (String route : List.of("$[0]", "$")) {
+      MockHttpServletRequestBuilder request =
+          route.equals("$") ? get("/api/contracts/" + contract.getToken()) : linkContracts();
+      mockMvc
+          .perform(request.with(partyJwt(mariaUid, "CLIENT")))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath(route + ".vehicle").value(nullValue()))
+          .andExpect(jsonPath(route + ".vehicleToken").value(nullValue()))
+          .andExpect(jsonPath(route + ".clientPhone").value(nullValue()));
+      mockMvc
+          .perform(request.with(partyJwt(carlosUid, "DRIVER")))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath(route + ".vehicle.plate").value("SDF4E21"))
+          .andExpect(jsonPath(route + ".vehicleToken").isNotEmpty())
+          .andExpect(jsonPath(route + ".clientPhone").value(nullValue()));
+    }
+    mockMvc
+        .perform(get("/api/contracts/" + contract.getToken()).with(adminJwt()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.vehicle.plate").value("SDF4E21"))
+        .andExpect(jsonPath("$.clientPhone").value(CLIENT_PHONE));
+    mockMvc
+        .perform(get("/api/contracts").with(listOnlyAdminJwt()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.content[0].vehicle.plate").value("SDF4E21"))
+        .andExpect(jsonPath("$.content[0].clientPhone").value(CLIENT_PHONE));
+  }
+
+  @Test
+  void afterBothSignaturesTheClientSeesTheVanAndTheDriverSeesThePhone() throws Exception {
+    ContractModel contract = saveContractWithVanAndPhone(ContractStatus.SIGNED);
+
+    mockMvc
+        .perform(get("/api/contracts/" + contract.getToken()).with(partyJwt(mariaUid, "CLIENT")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.vehicle.plate").value("SDF4E21"))
+        .andExpect(jsonPath("$.vehicleToken").isNotEmpty())
+        .andExpect(jsonPath("$.clientPhone").value(nullValue()));
+    mockMvc
+        .perform(get("/api/contracts/" + contract.getToken()).with(partyJwt(carlosUid, "DRIVER")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.vehicle.plate").value("SDF4E21"))
+        .andExpect(jsonPath("$.clientPhone").value(CLIENT_PHONE));
   }
 
   @Test
@@ -1192,6 +1249,20 @@ class ContractControllerTest {
     user.setVerified(true);
     user.setTermsAcceptedAt(Instant.now());
     return users.save(user);
+  }
+
+  private ContractModel saveContractWithVanAndPhone(ContractStatus status) {
+    ContractModel contract = saveContract(link, status);
+    VehicleModel van = saveVehicle(link.getDriver());
+    jdbc.update("update contract set vehicle_id = ? where id = ?", van.getId(), contract.getId());
+    jdbc.update("update users set phone = ? where token = ?", CLIENT_PHONE, mariaUid);
+    return contract;
+  }
+
+  private JwtRequestPostProcessor listOnlyAdminJwt() {
+    return jwt()
+        .authorities(
+            new SimpleGrantedAuthority("ROLE_ADMIN"), new SimpleGrantedAuthority("list_contracts"));
   }
 
   private JwtRequestPostProcessor adminJwt() {

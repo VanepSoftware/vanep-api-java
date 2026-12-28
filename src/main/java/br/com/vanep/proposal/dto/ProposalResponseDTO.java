@@ -13,8 +13,10 @@ import java.time.LocalDate;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
-// pendingCredentials is null for the client, who only learns through awaitingCredentials that the
-// accept waits for the driver's credentials.
+// vehicle is null for the client, who sees it in the signed contract. pendingCredentials is null
+// for
+// the client, who only learns through awaitingCredentials that the accept waits for the driver's
+// credentials.
 public record ProposalResponseDTO(
     String token,
     String serviceRequestToken,
@@ -33,7 +35,7 @@ public record ProposalResponseDTO(
     BigDecimal enrollmentFee,
     AdjustmentPolicy adjustmentPolicy,
     CancellationPolicy cancellationPolicy,
-    Vehicle vehicle,
+    @Nullable Vehicle vehicle,
     @Nullable String message,
     @Nullable ProposalDeclineReason declineReason,
     @Nullable String declineNote,
@@ -61,7 +63,6 @@ public record ProposalResponseDTO(
       @Nullable AddressResponseDTO pickupAddress,
       List<ScheduleSlotResponseDTO> slots) {}
 
-  // token is null for the client, who has no use for the driver's vehicle.
   public record Vehicle(
       @Nullable String token,
       @Nullable String plate,

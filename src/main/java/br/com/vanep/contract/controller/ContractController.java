@@ -78,8 +78,7 @@ public class ContractController {
             driverToken,
             updatedFrom,
             documentStatus);
-    return service.findAll(
-        filter, pageable, SecurityHelper.hasAuthority(authentication, "show_contract"));
+    return service.findAll(filter, pageable, ContractViewerResolver.resolve(authentication));
   }
 
   @GetMapping("/me")
@@ -104,7 +103,7 @@ public class ContractController {
   @GetMapping("/{token}")
   @PreAuthorize("hasAuthority('show_contract') or @sec.isContractParty(#token, authentication)")
   public ContractResponseDTO get(@PathVariable String token, Authentication authentication) {
-    return service.findByToken(token, SecurityHelper.hasAuthority(authentication, "show_contract"));
+    return service.findByToken(token, ContractViewerResolver.resolve(authentication));
   }
 
   @PatchMapping("/{token}")
@@ -113,8 +112,7 @@ public class ContractController {
       @PathVariable String token,
       @Valid @RequestBody ContractUpdateRequestDTO request,
       Authentication authentication) {
-    return adminStatus.update(
-        token, request, SecurityHelper.hasAuthority(authentication, "show_contract"));
+    return adminStatus.update(token, request, ContractViewerResolver.resolve(authentication));
   }
 
   @DeleteMapping("/{token}")
@@ -127,6 +125,6 @@ public class ContractController {
   @PostMapping("/{token}/restore")
   @PreAuthorize("hasAuthority('restore_contract')")
   public ContractResponseDTO restore(@PathVariable String token, Authentication authentication) {
-    return service.restore(token, SecurityHelper.hasAuthority(authentication, "show_contract"));
+    return service.restore(token, ContractViewerResolver.resolve(authentication));
   }
 }

@@ -412,26 +412,24 @@ class ProposalServiceTest {
   }
 
   @Test
-  void bothPartiesSeeTheVehicleOfTheCopyAfterTheDriverEditsIt() {
+  void theDriverSeesTheVehicleOfTheCopyAfterEditingItAndTheClientDoesNotSeeIt() {
     van.setPlate("VAN9Z99");
     van.setColor("Prata");
 
     ProposalResponseDTO client = service.findForClient(ANA_UID, "sent");
     ProposalResponseDTO driver = service.findForDriver(CARLOS_UID, "sent");
 
-    assertThat(client.vehicle().plate()).isEqualTo("VAN1A23");
-    assertThat(client.vehicle().color()).isEqualTo("Branca");
+    assertThat(client.vehicle()).isNull();
     assertThat(driver.vehicle().plate()).isEqualTo("VAN1A23");
+    assertThat(driver.vehicle().color()).isEqualTo("Branca");
     assertThat(client.items())
         .extracting(item -> item.dependentName())
         .containsExactly("Lucas Souza", "Marina Souza");
   }
 
   @Test
-  void onlyTheDriverSeesTheTokenOfTheOfferedVehicle() {
+  void theDriverSeesTheTokenOfTheOfferedVehicle() {
     assertThat(service.findForDriver(CARLOS_UID, "sent").vehicle().token()).isEqualTo("van");
-    assertThat(service.findForClient(ANA_UID, "sent").vehicle().token()).isNull();
-    verify(vehicles, times(1)).findTokensByIdIn(any());
   }
 
   @Test
@@ -988,7 +986,7 @@ class ProposalServiceTest {
     van.setPlate("VAN9Z99");
 
     expectNothingAccepted(HttpStatus.CONFLICT, "proposal.accept.stale");
-    assertThat(service.findForClient(ANA_UID, "sent").vehicle().plate()).isEqualTo("VAN1A23");
+    assertThat(service.findForDriver(CARLOS_UID, "sent").vehicle().plate()).isEqualTo("VAN1A23");
   }
 
   @Test

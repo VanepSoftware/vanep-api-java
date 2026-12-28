@@ -4,6 +4,7 @@ import br.com.vanep.contract.dto.ContractResponseDTO;
 import br.com.vanep.contract.service.ContractService;
 import java.util.List;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -22,7 +23,7 @@ public class ClientDriverContractController {
   @GetMapping
   @PreAuthorize(
       "hasAuthority('list_contracts') or @sec.isClientDriverLinkParty(#token, authentication)")
-  public List<ContractResponseDTO> list(@PathVariable String token) {
-    return service.findByClientDriverToken(token);
+  public List<ContractResponseDTO> list(@PathVariable String token, Authentication authentication) {
+    return service.findByClientDriverToken(token, ContractViewerResolver.resolve(authentication));
   }
 }

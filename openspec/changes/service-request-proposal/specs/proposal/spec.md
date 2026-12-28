@@ -70,7 +70,7 @@ On success the system returns HTTP 201 with `status = SENT` and `validUntil` `va
 
 The slots MAY cover fewer `(weekday, leg)` pairs than the request asked for; the client decides.
 
-The proposal MUST store a copy of the offered vehicle (plate, brand, model, manufacture year, color and capacity), and both parties MUST see the vehicle from that copy, whatever the driver later does to the vehicle. The driver's view MUST also carry the vehicle's `token`, read from the vehicle register (a removed vehicle included), so a new version can start from the same vehicle; in the client's view it MUST be `null`.
+The proposal MUST store a copy of the offered vehicle (plate, brand, model, manufacture year, color and capacity), and the driver MUST see the vehicle from that copy, whatever the driver later does to the vehicle. The driver's view MUST also carry the vehicle's `token`, read from the vehicle register (a removed vehicle included), so a new version can start from the same vehicle; in the client's view it MUST be `null`.
 
 #### Scenario: The first proposal
 
@@ -98,7 +98,7 @@ The proposal MUST store a copy of the offered vehicle (plate, brand, model, manu
 
 - **WHEN** the driver reads a proposal
 - **THEN** its `vehicle` carries the `token` of the vehicle it was sent with
-- **AND** the client reading the same proposal gets the `vehicle` with `token` `null`
+- **AND** the client reading the same proposal gets `vehicle` `null` (changed by `proposals-contracts-redesign`: the client sees the van in the signed contract)
 
 #### Scenario: Proposal for an overdue request
 

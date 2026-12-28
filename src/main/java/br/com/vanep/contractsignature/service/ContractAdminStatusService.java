@@ -3,6 +3,7 @@ package br.com.vanep.contractsignature.service;
 import br.com.vanep.contract.dto.ContractResponseDTO;
 import br.com.vanep.contract.dto.ContractUpdateRequestDTO;
 import br.com.vanep.contract.enums.ContractStatus;
+import br.com.vanep.contract.enums.ContractViewer;
 import br.com.vanep.contract.model.ContractModel;
 import br.com.vanep.contract.repository.ContractRepository;
 import br.com.vanep.contract.service.ContractService;
@@ -47,7 +48,7 @@ public class ContractAdminStatusService {
   }
 
   public ContractResponseDTO update(
-      String contractToken, ContractUpdateRequestDTO request, boolean showAdminDetails) {
+      String contractToken, ContractUpdateRequestDTO request, ContractViewer viewer) {
     ContractStatus target = request.status().orElse(null);
     Optional<ContractDocumentModel> document = findSignatureDocument(contractToken);
     if (target == ContractStatus.SIGNED && document.isPresent()) {
@@ -55,9 +56,9 @@ public class ContractAdminStatusService {
     }
     if (target == ContractStatus.CANCELLED && document.isPresent()) {
       cancel(contractToken, document.get());
-      return contractService.findByToken(contractToken, showAdminDetails);
+      return contractService.findByToken(contractToken, viewer);
     }
-    return contractService.update(contractToken, request, showAdminDetails);
+    return contractService.update(contractToken, request, viewer);
   }
 
   // The lock waits for a sending in progress, which may be creating the provider document.

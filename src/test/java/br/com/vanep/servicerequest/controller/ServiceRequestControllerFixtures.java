@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import org.springframework.context.ApplicationContext;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 
@@ -80,7 +81,8 @@ public class ServiceRequestControllerFixtures {
 
   public static JwtRequestPostProcessor as(UserModel user) {
     return SecurityMockMvcRequestPostProcessors.jwt()
-        .jwt(token -> token.claim("uid", user.getToken()).subject(user.getEmail()));
+        .jwt(token -> token.claim("uid", user.getToken()).subject(user.getEmail()))
+        .authorities(new SimpleGrantedAuthority("ROLE_" + user.getType()));
   }
 
   public ClientModel createReadyClient(String name, String email, String document) {

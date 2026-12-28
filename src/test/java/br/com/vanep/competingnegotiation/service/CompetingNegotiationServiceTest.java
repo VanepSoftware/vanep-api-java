@@ -10,6 +10,7 @@ import br.com.vanep.clientdriver.repository.ClientDriverRepository;
 import br.com.vanep.competingnegotiation.handler.RetireCompetingNegotiationsJobHandler;
 import br.com.vanep.contract.dto.ContractUpdateRequestDTO;
 import br.com.vanep.contract.enums.ContractStatus;
+import br.com.vanep.contract.enums.ContractViewer;
 import br.com.vanep.contract.model.ContractItemModel;
 import br.com.vanep.contract.model.ContractModel;
 import br.com.vanep.contract.repository.ContractRepository;
@@ -262,7 +263,7 @@ class CompetingNegotiationServiceTest {
     contractService.update(
         joaoContract,
         new ContractUpdateRequestDTO(JsonNullable.of(ContractStatus.CANCELLED)),
-        false);
+        ContractViewer.ADMIN);
     service.retireFor(joaoContract);
     assertRequestStatus(carlosRequest, ServiceRequestStatus.ANSWERED, null);
 
@@ -275,7 +276,7 @@ class CompetingNegotiationServiceTest {
     contractService.update(
         alreadyCancelled,
         new ContractUpdateRequestDTO(JsonNullable.of(ContractStatus.CANCELLED)),
-        false);
+        ContractViewer.ADMIN);
 
     service.retireFor(carlosContract);
 
@@ -328,7 +329,7 @@ class CompetingNegotiationServiceTest {
           contractService.update(
               joaoContract,
               new ContractUpdateRequestDTO(JsonNullable.of(ContractStatus.SIGNED)),
-              false);
+              ContractViewer.ADMIN);
           status.setRollbackOnly();
         });
 
@@ -481,7 +482,9 @@ class CompetingNegotiationServiceTest {
   private String acceptAndSign(String proposalToken) {
     String contractToken = acceptAndRender(proposalToken);
     contractService.update(
-        contractToken, new ContractUpdateRequestDTO(JsonNullable.of(ContractStatus.SIGNED)), false);
+        contractToken,
+        new ContractUpdateRequestDTO(JsonNullable.of(ContractStatus.SIGNED)),
+        ContractViewer.ADMIN);
     return contractToken;
   }
 
