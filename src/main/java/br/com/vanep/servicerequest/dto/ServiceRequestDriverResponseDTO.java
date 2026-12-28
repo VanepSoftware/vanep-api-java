@@ -20,6 +20,7 @@ public record ServiceRequestDriverResponseDTO(
     @Nullable ServiceRequestDeclineReason declineReason,
     @Nullable String declineNote,
     @Nullable ServiceRequestWithdrawalReason withdrawalReason,
+    @Nullable Instant openedAt,
     Instant expiresAt,
     @Nullable ProposalSummaryResponseDTO currentProposal,
     List<ServiceRequestDriverItemResponseDTO> items,

@@ -105,6 +105,7 @@ public class ServiceRequestMapper {
         request.getDeclineReason(),
         request.getDeclineNote(),
         request.getWithdrawalReason(),
+        request.getOpenedAt(),
         request.getExpiresAt(),
         currentProposal,
         itemsInOrder(request).stream()

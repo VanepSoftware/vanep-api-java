@@ -79,6 +79,7 @@ class DriverServiceRequestControllerTest {
     mockMvc
         .perform(post(BASE + "/" + requestToken + "/decline"))
         .andExpect(status().isUnauthorized());
+    mockMvc.perform(post(BASE + "/" + requestToken + "/open")).andExpect(status().isUnauthorized());
   }
 
   @Test
@@ -242,6 +243,49 @@ class DriverServiceRequestControllerTest {
   }
 
   @Test
+  void recordsOnlyTheFirstTimeTheDriverOpensTheRequest() throws Exception {
+    String open = BASE + "/" + requestToken + "/open";
+    String updatedAt = readField("updatedAt");
+    mockMvc
+        .perform(get(BASE + "/" + requestToken).with(as(carlosUser)))
+        .andExpect(jsonPath("$.openedAt").value(nullValue()));
+
+    mockMvc.perform(post(open).with(as(carlosUser))).andExpect(status().isNoContent());
+    String openedAt = readField("openedAt");
+    mockMvc.perform(post(open).with(as(carlosUser))).andExpect(status().isNoContent());
+
+    assertThat(openedAt).isNotNull();
+    assertThat(readField("openedAt")).isEqualTo(openedAt);
+    assertThat(readField("updatedAt")).isEqualTo(updatedAt);
+    mockMvc
+        .perform(get(BASE).with(as(carlosUser)))
+        .andExpect(jsonPath("$.content[0].openedAt").value(openedAt));
+    mockMvc
+        .perform(get("/api/clients/me/service-requests/" + requestToken).with(as(ana.getUser())))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.openedAt").doesNotHaveJsonPath());
+  }
+
+  @Test
+  void onlyTheDriverOfTheRequestOpensIt() throws Exception {
+    UserModel joana =
+        fixtures.createAvailableDriver("Joana", "joana@vanep.com", "39053344705").getUser();
+    String open = BASE + "/" + requestToken + "/open";
+
+    mockMvc
+        .perform(post(open).with(as(joana)))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("service_request.not_found"));
+    mockMvc
+        .perform(post(open).with(as(ana.getUser())))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("user.type.forbidden"));
+    mockMvc
+        .perform(get(BASE + "/" + requestToken).with(as(carlosUser)))
+        .andExpect(jsonPath("$.openedAt").value(nullValue()));
+  }
+
+  @Test
   void declinesOnceWithAReasonThatBothPartiesSee() throws Exception {
     mockMvc
         .perform(
@@ -349,6 +393,17 @@ class DriverServiceRequestControllerTest {
         .perform(postJson(BASE + "/" + requestToken + "/decline", DECLINE).with(as(carlosUser)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.items[0].schoolAddress.street").value("Avenida Nova Escola"));
+  }
+
+  private String readField(String field) throws Exception {
+    String body =
+        mockMvc
+            .perform(get(BASE + "/" + requestToken).with(as(carlosUser)))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    return objectMapper.readTree(body).get(field).asText();
   }
 
   private String statusOf(String token) {

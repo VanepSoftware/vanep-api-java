@@ -66,6 +66,9 @@ public class ServiceRequestModel {
   @Column(name = "withdrawal_reason", length = 32)
   private @Nullable ServiceRequestWithdrawalReason withdrawalReason;
 
+  @Column(name = "opened_at")
+  private @Nullable Instant openedAt;
+
   @Column(name = "expires_at", nullable = false)
   private Instant expiresAt;
 

@@ -279,6 +279,12 @@ public class ServiceRequestService {
   }
 
   @Transactional
+  public void open(String callerUid, String token) {
+    ServiceRequestModel request = requireOfDriver(requireCallerDriver(callerUid), token);
+    requests.recordFirstOpening(request.getId(), Instant.now());
+  }
+
+  @Transactional
   public ServiceRequestClientResponseDTO withdraw(String callerUid, String token) {
     ClientModel client = requireCallerClient(callerUid);
     ServiceRequestModel request = requireOfClient(client, token);

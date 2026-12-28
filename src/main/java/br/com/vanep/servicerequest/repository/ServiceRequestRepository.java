@@ -210,6 +210,16 @@ public interface ServiceRequestRepository extends JpaRepository<ServiceRequestMo
       """)
   int updateStatus(Long id, Collection<ServiceRequestStatus> from, ServiceRequestStatus to);
 
+  // Opening is not part of the negotiation, so it leaves updatedAt alone.
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(
+      """
+      update ServiceRequestModel request
+      set request.openedAt = :now
+      where request.id = :id and request.openedAt is null
+      """)
+  int recordFirstOpening(Long id, Instant now);
+
   @Modifying(flushAutomatically = true, clearAutomatically = true)
   @Query(
       """
