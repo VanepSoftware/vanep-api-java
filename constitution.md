@@ -66,7 +66,7 @@ Rules that MUST be followed in this codebase. Stack: **Java 25, Spring Boot 4, M
 
     > Rule 50 is numbered out of sequence on purpose: it belongs to Testing, but inserting it as 26 would renumber rules 26–49 and invalidate every `regra N` reference already written across `openspec/`.
 
-56. **Every PR description includes screenshots and a video that prove what was done.** When an app (mobile or web) consumes the change, capture that app running for real against this branch's API — an Android emulator (e.g. the `Pixel_9a` AVD), an iOS simulator, a device or a browser — never mockups. For a backend-only change, capture the API running against this branch and the key requests and responses (terminal output and recording). Host the media on the repo's `pr-assets` branch under `van-<N>/` and link it from the description. A PR without this evidence is not ready for review. Numbered 56 for the same reason as rule 50.
+56. **Every PR description includes screenshots and a video that prove what was done.** When an app (mobile or web) consumes the change, capture that app running for real against this branch's API — an Android emulator (e.g. the `Pixel_9a` AVD), an iOS simulator, a device or a browser — never mockups. For a backend-only change, capture the API running against this branch and the key requests and responses (terminal output and recording). Attach the media directly to the PR description (drag the files into the GitHub editor, which hosts them); never commit them to the repo or to a branch. A PR without this evidence is not ready for review. Numbered 56 for the same reason as rule 50.
 
 ## Code quality (Clean Code)
 

@@ -17,7 +17,7 @@ Highlight the main changes and their purpose.
 <!--
 Required (constitution rule 56): screenshots AND a screen recording of the real run
 (emulator/simulator/device/browser, or key requests and responses for backend-only changes).
-Host the files on the `pr-assets` branch under `van-<N>/` and link them here.
+Drag the files into this description: GitHub hosts them. Do not commit them to the repo.
 -->
 
 | Screen / scenario | Screenshot |
