@@ -43,6 +43,7 @@ class VehicleRepositoryTest {
     user.setTermsAcceptedAt(Instant.now());
     driver = new DriverModel();
     driver.setUser(users.save(user));
+    driver.setDisplayName(driver.getUser().getName());
     driver = drivers.save(driver);
   }
 

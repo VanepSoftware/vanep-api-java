@@ -124,6 +124,7 @@ class RegistrationServiceTest {
         .thenReturn(Optional.of(roleTaggedAs(RoleName.DRIVER, 3L)));
     DriverSignupRequestDTO request = new DriverSignupRequestDTO();
     request.setName("Bruno");
+    request.setDisplayName("Trans Vans");
     request.setEmail("bruno@vanep.com");
     request.setPassword("secret1");
     request.setDocument("52998224725");
@@ -282,6 +283,7 @@ class RegistrationServiceTest {
     RegistrationService service = service();
     UserModel user = new UserModel();
     DriverSignupRequestDTO request = new DriverSignupRequestDTO();
+    request.setDisplayName("  Trans Vans ");
     request.setCnpj("12345678000199");
     request.setExperienceYears(3);
 
@@ -290,6 +292,7 @@ class RegistrationServiceTest {
     ArgumentCaptor<DriverModel> driver = ArgumentCaptor.forClass(DriverModel.class);
     verify(drivers).save(driver.capture());
     assertThat(driver.getValue().getUser()).isSameAs(user);
+    assertThat(driver.getValue().getDisplayName()).isEqualTo("Trans Vans");
     assertThat(driver.getValue().getCnpj()).isEqualTo("12345678000199");
     assertThat(driver.getValue().getExperienceYears()).isEqualTo(3);
     assertThat(driver.getValue().getApprovalStatus()).isEqualTo(DriverApprovalStatus.PENDING);

@@ -76,6 +76,7 @@ class NotificationDeliveryTest {
     user.setTermsAcceptedAt(Instant.now());
     DriverModel driver = new DriverModel();
     driver.setUser(users.save(user));
+    driver.setDisplayName(driver.getUser().getName());
     driver.setApprovalStatus(DriverApprovalStatus.APPROVED);
     carlos = drivers.save(driver);
   }

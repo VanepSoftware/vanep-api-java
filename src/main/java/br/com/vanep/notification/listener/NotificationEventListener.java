@@ -100,10 +100,10 @@ public class NotificationEventListener {
         .ifPresentOrElse(
             conversation -> {
               boolean fromClient = event.message().sender() == ConversationParticipant.CLIENT;
-              UserModel sender =
+              String senderName =
                   fromClient
-                      ? conversation.getClient().getUser()
-                      : conversation.getDriver().getUser();
+                      ? conversation.getClient().getUser().getName()
+                      : conversation.getDriver().getDisplayName();
               UserModel recipient =
                   fromClient
                       ? conversation.getDriver().getUser()
@@ -115,10 +115,10 @@ public class NotificationEventListener {
                       "conversationToken",
                       event.conversationToken(),
                       "counterpartName",
-                      sender.getName(),
+                      senderName,
                       Deeplinks.DATA_KEY,
                       deeplinks.conversation(event.conversationToken())),
-                  sender.getName());
+                  senderName);
             },
             () -> logSkipped("conversation", event.conversationToken()));
   }
@@ -215,10 +215,11 @@ public class NotificationEventListener {
       String studentNames = PersonNames.join(students);
       client = contract.getClientDriver().getClient().getUser();
       driver = contract.getClientDriver().getDriver().getUser();
+      String driverDisplayName = contract.getClientDriver().getDriver().getDisplayName();
       title = messages.getMessage(NotificationType.CONTRACT_STARTED.titleKey(), null, PT_BR);
       clientBody =
           messages.getMessage(
-              CONTRACT_STARTED_CLIENT_BODY, new Object[] {studentNames, driver.getName()}, PT_BR);
+              CONTRACT_STARTED_CLIENT_BODY, new Object[] {studentNames, driverDisplayName}, PT_BR);
       driverBody =
           messages.getMessage(
               CONTRACT_STARTED_DRIVER_BODY, new Object[] {studentNames, client.getName()}, PT_BR);

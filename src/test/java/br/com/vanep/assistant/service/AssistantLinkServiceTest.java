@@ -174,6 +174,7 @@ class AssistantLinkServiceTest {
     DriverModel driver = new DriverModel();
     driver.setId(id);
     driver.setUser(user);
+    driver.setDisplayName(driver.getUser().getName());
     return driver;
   }
 

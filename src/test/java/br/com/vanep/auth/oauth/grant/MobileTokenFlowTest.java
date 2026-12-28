@@ -546,6 +546,7 @@ class MobileTokenFlowTest {
 
     DriverModel driver = new DriverModel();
     driver.setUser(saved);
+    driver.setDisplayName(driver.getUser().getName());
     driver.setApprovalStatus(DriverApprovalStatus.PENDING);
     drivers.save(driver);
     return saved;

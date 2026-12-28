@@ -54,6 +54,7 @@ class JacksonConfigTest {
 
     DriverModel driver = new DriverModel();
     driver.setUser(users.findByToken(driverUid).orElseThrow());
+    driver.setDisplayName(driver.getUser().getName());
     driver.setApprovalStatus(DriverApprovalStatus.APPROVED);
     drivers.save(driver);
   }

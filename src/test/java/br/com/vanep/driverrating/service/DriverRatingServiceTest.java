@@ -84,6 +84,7 @@ class DriverRatingServiceTest {
     driver.setId(id);
     driver.setToken("driver-token");
     driver.setUser(user);
+    driver.setDisplayName(driver.getUser().getName());
     return driver;
   }
 

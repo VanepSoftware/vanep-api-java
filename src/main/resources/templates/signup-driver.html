@@ -52,6 +52,22 @@
           </div>
 
           <div class="field">
+            <label for="displayName">Nome de exibição</label>
+            <input
+              id="displayName"
+              type="text"
+              maxlength="255"
+              th:field="*{displayName}"
+              placeholder="Ex.: Tio Carlos, Trans Vans"
+            />
+            <div
+              class="form-error"
+              th:if="${#fields.hasErrors('displayName')}"
+              th:errors="*{displayName}"
+            ></div>
+          </div>
+
+          <div class="field">
             <label for="cnpj">CNPJ (próprio ou da empresa)</label>
             <input id="cnpj" type="text" th:field="*{cnpj}" placeholder="00.000.000/0000-00" />
           </div>

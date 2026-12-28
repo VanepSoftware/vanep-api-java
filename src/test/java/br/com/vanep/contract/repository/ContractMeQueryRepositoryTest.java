@@ -222,6 +222,35 @@ class ContractMeQueryRepositoryTest {
   }
 
   @Test
+  void textMatchesTheDriverDisplayNameAndStillTheLegalName() {
+    DriverModel driver = createDriver("José Conceição");
+    driver.setDisplayName("Trans Vans São João");
+    drivers.save(driver);
+    ContractModel contract = saveContract(link(maria, driver), ContractStatus.ACTIVE);
+    saveContract(link(maria, carlos), ContractStatus.ACTIVE);
+
+    assertThat(idsOf(findPage(asClient(maria), ContractMeGroup.ACTIVE, "trans vans sao")))
+        .containsExactly(contract.getId());
+    assertThat(idsOf(findPage(asClient(maria), ContractMeGroup.ACTIVE, "conceicao")))
+        .containsExactly(contract.getId());
+  }
+
+  @Test
+  void theClientsActiveContractsAreOrderedByTheDriverDisplayName() {
+    DriverModel first = createDriver("Zeca Souza");
+    first.setDisplayName("Alfa Vans");
+    drivers.save(first);
+    DriverModel last = createDriver("Ana Souza");
+    last.setDisplayName("Zeta Vans");
+    drivers.save(last);
+    ContractModel shownLast = saveContract(link(maria, last), ContractStatus.ACTIVE);
+    ContractModel shownFirst = saveContract(link(maria, first), ContractStatus.ACTIVE);
+
+    assertThat(idsOf(findPage(asClient(maria), ContractMeGroup.ACTIVE, null)))
+        .containsExactly(shownFirst.getId(), shownLast.getId());
+  }
+
+  @Test
   void textStaysInsideTheCallersOwnContractsAndTreatsLikeWildcardsLiterally() {
     ContractModel literal =
         saveContract(link(createClient("100% Fiel"), carlos), ContractStatus.ACTIVE);
@@ -696,6 +725,7 @@ class ContractMeQueryRepositoryTest {
   private DriverModel createDriver(String name) {
     DriverModel driver = new DriverModel();
     driver.setUser(saveUser(UserType.DRIVER, name));
+    driver.setDisplayName(driver.getUser().getName());
     return drivers.save(driver);
   }
 

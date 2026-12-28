@@ -53,6 +53,7 @@ class ServiceRequestMapperTest {
     driver.setRating(new BigDecimal("4.70"));
     driver.setToken("carlos");
     driver.setUser(carlos);
+    driver.setDisplayName("Trans Vans");
     ClientDriverModel link = new ClientDriverModel();
     link.setToken("link");
     link.setClient(client);
@@ -142,7 +143,7 @@ class ServiceRequestMapperTest {
 
     assertThat(view.driverToken()).isEqualTo("carlos");
     assertThat(view.conversationToken()).isEqualTo("conversation");
-    assertThat(view.driverName()).isEqualTo("Carlos Pereira");
+    assertThat(view.driverName()).isEqualTo("Trans Vans");
     assertThat(view.driverRating()).isEqualByComparingTo("4.70");
     assertThat(view.items())
         .extracting(

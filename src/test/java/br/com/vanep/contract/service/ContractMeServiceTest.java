@@ -80,6 +80,7 @@ class ContractMeServiceTest {
     client.setUser(clientUser);
     DriverModel driver = new DriverModel();
     driver.setUser(driverUser);
+    driver.setDisplayName("Trans Vans");
     link = new ClientDriverModel();
     link.setClient(client);
     link.setDriver(driver);
@@ -183,7 +184,7 @@ class ContractMeServiceTest {
             tuple("third", List.of()));
     ContractListItemDTO withDocument = page.getContent().getFirst();
     assertThat(withDocument.clientName()).isEqualTo("Maria Souza");
-    assertThat(withDocument.driverName()).isEqualTo("Carlos Lima");
+    assertThat(withDocument.driverName()).isEqualTo("Trans Vans");
     assertThat(withDocument.signature().status()).isEqualTo(SignatureStatus.AWAITING_CLIENT);
     assertThat(withDocument.signature().deadlineAt()).isEqualTo(SENT_AT.plus(Duration.ofHours(48)));
     assertThat(withDocument.signature().cancelReason()).isNull();

@@ -58,6 +58,7 @@ class DriverNotificationServiceTest {
     driver.setId(1L);
     driver.setToken("driver-token-123");
     driver.setUser(user);
+    driver.setDisplayName(driver.getUser().getName());
   }
 
   @Test

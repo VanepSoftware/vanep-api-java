@@ -81,6 +81,7 @@ class AssistantVansServiceTest {
     driver.setId(7L);
     driver.setToken("driver-carlos");
     driver.setUser(driverUser);
+    driver.setDisplayName("Trans Vans");
 
     assistant = new AssistantModel();
     assistant.setDriver(driver);
@@ -118,7 +119,7 @@ class AssistantVansServiceTest {
         .containsExactly(
             tuple(
                 "van-sprinter",
-                "Carlos Mendes",
+                "Trans Vans",
                 "SDF4E21",
                 OperationShift.MORNING,
                 LocalTime.of(6, 20),
@@ -126,7 +127,7 @@ class AssistantVansServiceTest {
                 true),
             tuple(
                 "van-sprinter",
-                "Carlos Mendes",
+                "Trans Vans",
                 "SDF4E21",
                 OperationShift.AFTERNOON,
                 null,

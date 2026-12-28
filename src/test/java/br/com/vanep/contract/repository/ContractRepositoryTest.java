@@ -1076,6 +1076,7 @@ class ContractRepositoryTest {
   private DriverModel createDriver(String email, String document) {
     DriverModel driver = new DriverModel();
     driver.setUser(createUser(UserType.DRIVER, email, document));
+    driver.setDisplayName(driver.getUser().getName());
     return drivers.save(driver);
   }
 

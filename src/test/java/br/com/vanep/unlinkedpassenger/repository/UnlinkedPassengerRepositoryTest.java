@@ -495,6 +495,7 @@ class UnlinkedPassengerRepositoryTest {
 
     DriverModel model = new DriverModel();
     model.setUser(user);
+    model.setDisplayName(model.getUser().getName());
     return drivers.save(model);
   }
 

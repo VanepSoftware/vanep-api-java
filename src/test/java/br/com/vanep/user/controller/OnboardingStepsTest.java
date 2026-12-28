@@ -111,6 +111,7 @@ class OnboardingStepsTest {
     UserModel user = saveUser(UserType.DRIVER, email, document);
     DriverModel driver = new DriverModel();
     driver.setUser(user);
+    driver.setDisplayName(driver.getUser().getName());
     driver.setApprovalStatus(DriverApprovalStatus.APPROVED);
     drivers.save(driver);
     return user;

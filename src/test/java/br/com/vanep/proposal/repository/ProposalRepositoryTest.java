@@ -639,6 +639,7 @@ class ProposalRepositoryTest {
   private DriverModel createDriver(String email, String document) {
     DriverModel model = new DriverModel();
     model.setUser(createUser(UserType.DRIVER, email, document));
+    model.setDisplayName(model.getUser().getName());
     return drivers.save(model);
   }
 

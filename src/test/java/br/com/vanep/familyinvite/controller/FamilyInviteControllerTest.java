@@ -138,7 +138,7 @@ class FamilyInviteControllerTest {
         mockMvc
             .perform(get("/api/family-invites/" + code))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.driverFirstName").value("Carlos"))
+            .andExpect(jsonPath("$.driverFirstName").value("Carlos Pereira Vans"))
             .andExpect(jsonPath("$.schoolName").value("Colégio Horizonte"))
             .andExpect(jsonPath("$.studentFirstName").value("Rafael"))
             .andReturn()
@@ -155,7 +155,7 @@ class FamilyInviteControllerTest {
     mockMvc
         .perform(get("/api/family-invites/" + code).header("Authorization", "Bearer not-a-jwt"))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.driverFirstName").value("Carlos"));
+        .andExpect(jsonPath("$.driverFirstName").value("Carlos Pereira Vans"));
   }
 
   @Test

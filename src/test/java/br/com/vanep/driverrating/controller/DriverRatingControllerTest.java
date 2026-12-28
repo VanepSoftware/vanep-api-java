@@ -90,6 +90,7 @@ class DriverRatingControllerTest {
 
     DriverModel driver = new DriverModel();
     driver.setUser(driverUser);
+    driver.setDisplayName("Trans Vans");
     driver.setApprovalStatus(DriverApprovalStatus.APPROVED);
     driver = drivers.save(driver);
     driverToken = driver.getToken();
@@ -481,7 +482,7 @@ class DriverRatingControllerTest {
         .perform(get("/api/driver-ratings/" + ratingToken).with(clientJwt()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.driverToken").value(driverToken))
-        .andExpect(jsonPath("$.driverName").value("Driver Name"))
+        .andExpect(jsonPath("$.driverName").value("Trans Vans"))
         .andExpect(jsonPath("$.clientToken").value(clientToken))
         .andExpect(jsonPath("$.clientName").value("Client Name"))
         .andExpect(jsonPath("$.id").doesNotExist())
@@ -506,6 +507,7 @@ class DriverRatingControllerTest {
 
     DriverModel driver = new DriverModel();
     driver.setUser(driverUser);
+    driver.setDisplayName(driver.getUser().getName());
     driver.setApprovalStatus(DriverApprovalStatus.APPROVED);
     driver = drivers.save(driver);
 
@@ -565,6 +567,7 @@ class DriverRatingControllerTest {
 
     DriverModel stranger = new DriverModel();
     stranger.setUser(strangerUser);
+    stranger.setDisplayName(stranger.getUser().getName());
     stranger.setApprovalStatus(DriverApprovalStatus.APPROVED);
     stranger = drivers.save(stranger);
 

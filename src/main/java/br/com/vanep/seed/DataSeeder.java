@@ -404,6 +404,7 @@ public class DataSeeder implements ApplicationRunner {
       users.save(user);
       DriverModel driver = new DriverModel();
       driver.setUser(user);
+      driver.setDisplayName(seed.name());
       driver.setCnpj(seed.cnpj());
       driver.setApprovalStatus(seed.status());
       if (seed.status() == DriverApprovalStatus.UNDER_REVIEW) {

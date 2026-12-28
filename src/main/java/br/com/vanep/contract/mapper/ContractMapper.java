@@ -56,6 +56,7 @@ public class ContractMapper {
         link.getClient().getUser().getName(),
         link.getDriver().getToken(),
         link.getDriver().getUser().getName(),
+        link.getDriver().getDisplayName(),
         link.getDriver().getWaitToleranceMinutes(),
         tokens.vehicleOf(contract.getVehicleId()),
         vehicle == null ? null : toVehicleResponse(vehicle),

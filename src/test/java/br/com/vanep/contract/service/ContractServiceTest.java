@@ -186,6 +186,7 @@ class ContractServiceTest {
     carlos.setId(2L);
     carlos.setToken("carlos");
     carlos.setUser(user("Carlos"));
+    carlos.setDisplayName(carlos.getUser().getName());
     carlos.setApprovalStatus(DriverApprovalStatus.APPROVED);
     link = new ClientDriverModel();
     link.setId(3L);

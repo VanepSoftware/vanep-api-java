@@ -42,6 +42,7 @@ class DriverDocumentRepositoryTest {
   void setUp() {
     driver = new DriverModel();
     driver.setUser(saveUser("carlos@vanep.com", "52998224725", UserType.DRIVER));
+    driver.setDisplayName(driver.getUser().getName());
     driver = drivers.save(driver);
   }
 

@@ -38,6 +38,8 @@ import org.jspecify.annotations.Nullable;
 @Getter
 @Setter
 public class DriverModel {
+  public static final int DISPLAY_NAME_MAX = 255;
+
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;
@@ -48,6 +50,9 @@ public class DriverModel {
   @OneToOne(fetch = FetchType.EAGER, optional = false)
   @JoinColumn(name = "user_id", nullable = false, unique = true)
   private UserModel user;
+
+  @Column(name = "display_name", nullable = false, length = DISPLAY_NAME_MAX)
+  private String displayName;
 
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "photo_media_id")

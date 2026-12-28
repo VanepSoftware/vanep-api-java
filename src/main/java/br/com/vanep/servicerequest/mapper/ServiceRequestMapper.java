@@ -70,7 +70,7 @@ public class ServiceRequestMapper {
         request.getClientDriver().getToken(),
         conversationToken,
         request.getClientDriver().getDriver().getToken(),
-        request.getClientDriver().getDriver().getUser().getName(),
+        request.getClientDriver().getDriver().getDisplayName(),
         request.getClientDriver().getDriver().getRating(),
         request.getStatus(),
         request.getDesiredStartDate(),

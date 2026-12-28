@@ -45,6 +45,7 @@ class DriverOccupancyControllerTest {
     UserModel user = saveUser(UserType.DRIVER, "driver@vanep.com", "66666666666");
     DriverModel driver = new DriverModel();
     driver.setUser(user);
+    driver.setDisplayName(driver.getUser().getName());
     driver.setApprovalStatus(DriverApprovalStatus.APPROVED);
     drivers.save(driver);
     driverUid = user.getToken();

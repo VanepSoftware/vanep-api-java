@@ -89,6 +89,8 @@ class ContractMapperTest {
     ContractResponseDTO withoutDoc =
         mapper.toResponse(contract, List.of(), emptyTokens(), null, Map.of(), TODAY, null, true);
     assertThat(withoutDoc.updatedAt()).isEqualTo(CONTRACT_UPDATED_AT);
+    assertThat(withoutDoc.driverName()).isEqualTo("Carlos Ribeiro");
+    assertThat(withoutDoc.driverDisplayName()).isEqualTo("Trans Vans");
     assertThat(withoutDoc.situation()).isEqualTo(ContractSituation.AWAITING_SIGNATURES);
     assertThat(withoutDoc.document()).isNull();
     assertThat(withoutDoc.signature()).isNull();
@@ -233,6 +235,7 @@ class ContractMapperTest {
     DriverModel driver = new DriverModel();
     driver.setToken("driver-token");
     driver.setUser(driverUser);
+    driver.setDisplayName("Trans Vans");
 
     ClientDriverModel link = new ClientDriverModel();
     link.setToken("link-token");
