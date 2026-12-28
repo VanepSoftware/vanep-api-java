@@ -13,6 +13,7 @@ public class ConversationMapper {
     return new ConversationResponseDTO(
         conversation.getToken(),
         conversation.getDriver().getToken(),
+        conversation.getClient().getToken(),
         conversation.getDriver().getDisplayName(),
         conversation.getClient().getUser().getName(),
         conversation.getLastMessageAt());

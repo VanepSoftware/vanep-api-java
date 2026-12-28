@@ -94,6 +94,7 @@ class ConversationControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.length()").value(2))
         .andExpect(jsonPath("$[0].clientName").value("Bruno"))
+        .andExpect(jsonPath("$[0].clientToken").value(bruno.getToken()))
         .andExpect(jsonPath("$[1].clientName").value("Maria"));
   }
 
@@ -112,6 +113,7 @@ class ConversationControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.length()").value(2))
         .andExpect(jsonPath("$[0].driverName").value("Van Helena"))
+        .andExpect(jsonPath("$[0].clientToken").value(maria.getToken()))
         .andExpect(jsonPath("$[1].driverName").value("Van Carlos"));
   }
 
