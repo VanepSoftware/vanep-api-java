@@ -113,7 +113,7 @@ class DriverProfileControllerTest {
         .perform(get("/api/drivers/" + driver.getToken() + "/profile").with(clientJwt()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.token").value(driver.getToken()))
-        .andExpect(jsonPath("$.name").value("Motorista carlos@vanep.com"))
+        .andExpect(jsonPath("$.name").value("Van Motorista carlos@vanep.com"))
         .andExpect(jsonPath("$.phone").value("61999990000"))
         .andExpect(jsonPath("$.bio").value("Levo criança há 8 anos."))
         .andExpect(jsonPath("$.experienceYears").value(8))
@@ -389,8 +389,8 @@ class DriverProfileControllerTest {
         .perform(get("/api/drivers/recommended").with(clientJwt()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.content.length()").value(2))
-        .andExpect(jsonPath("$.content[0].name").value("Motorista novo@vanep.com"))
-        .andExpect(jsonPath("$.content[1].name").value("Motorista antigo@vanep.com"))
+        .andExpect(jsonPath("$.content[0].name").value("Van Motorista novo@vanep.com"))
+        .andExpect(jsonPath("$.content[1].name").value("Van Motorista antigo@vanep.com"))
         .andExpect(jsonPath("$.content[0].email").doesNotExist())
         .andExpect(jsonPath("$.content[0].document").doesNotExist())
         .andExpect(jsonPath("$.content[0].phone").doesNotExist());
@@ -408,7 +408,7 @@ class DriverProfileControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.totalElements").value(1))
         .andExpect(jsonPath("$.content.length()").value(1))
-        .andExpect(jsonPath("$.content[0].name").value("Motorista aberto@vanep.com"));
+        .andExpect(jsonPath("$.content[0].name").value("Van Motorista aberto@vanep.com"));
   }
 
   @Test
@@ -461,7 +461,7 @@ class DriverProfileControllerTest {
     mockMvc
         .perform(get("/api/drivers/recommended").with(clientJwt()).param("sort", "createdAt,asc"))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.content[0].name").value("Motorista novo@vanep.com"));
+        .andExpect(jsonPath("$.content[0].name").value("Van Motorista novo@vanep.com"));
   }
 
   @Test
@@ -477,7 +477,7 @@ class DriverProfileControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.totalElements").value(2))
         .andExpect(jsonPath("$.content.length()").value(1))
-        .andExpect(jsonPath("$.content[0].name").value("Motorista antigo@vanep.com"))
+        .andExpect(jsonPath("$.content[0].name").value("Van Motorista antigo@vanep.com"))
         .andExpect(jsonPath("$.content[0].serviceAreas[0]").value("Ceilândia"));
   }
 
@@ -494,6 +494,7 @@ class DriverProfileControllerTest {
 
     DriverModel driver = new DriverModel();
     driver.setUser(user);
+    driver.setDisplayName("Van " + driver.getUser().getName());
     driver.setBio("Levo criança há 8 anos.");
     driver.setExperienceYears(8);
     driver.setRating(new BigDecimal("4.80"));

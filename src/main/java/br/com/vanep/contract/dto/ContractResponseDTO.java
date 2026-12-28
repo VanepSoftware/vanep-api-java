@@ -17,8 +17,10 @@ public record ContractResponseDTO(
     String clientName,
     String driverToken,
     String driverName,
+    String driverDisplayName,
     @Nullable Integer driverWaitToleranceMinutes,
     @Nullable String vehicleToken,
+    @Nullable ContractVehicleResponseDTO vehicle,
     ContractStatus status,
     ContractSituation situation,
     LocalDate startsOn,
@@ -31,5 +33,6 @@ public record ContractResponseDTO(
     List<ContractItemResponseDTO> items,
     @Nullable ContractDocumentResponseDTO document,
     @Nullable ContractSignatureResponseDTO signature,
+    @Nullable Instant closedAt,
     Instant createdAt,
     Instant updatedAt) {}

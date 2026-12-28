@@ -721,6 +721,7 @@ class ContractDocumentRepositoryTest {
 
     DriverModel driver = new DriverModel();
     driver.setUser(driverUser);
+    driver.setDisplayName(driver.getUser().getName());
     driver = drivers.save(driver);
 
     ClientDriverModel link = new ClientDriverModel();

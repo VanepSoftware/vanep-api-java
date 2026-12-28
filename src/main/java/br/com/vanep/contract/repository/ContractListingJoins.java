@@ -26,6 +26,7 @@ final class ContractListingJoins {
   private final Root<ContractModel> contract;
   private final Path<String> clientName;
   private final Path<String> driverName;
+  private final Path<String> driverDisplayName;
   private final Path<Long> clientUserId;
   private final Path<Long> driverUserId;
   private final Path<String> driverToken;
@@ -44,6 +45,7 @@ final class ContractListingJoins {
     }
     this.clientName = clientUser.get("name");
     this.driverName = driverUser.get("name");
+    this.driverDisplayName = driver.get("displayName");
     this.clientUserId = clientUser.get(ID);
     this.driverUserId = driverUser.get(ID);
     this.driverToken = driver.get("token");
@@ -85,6 +87,10 @@ final class ContractListingJoins {
 
   Path<String> driverName() {
     return driverName;
+  }
+
+  Path<String> driverDisplayName() {
+    return driverDisplayName;
   }
 
   Path<Long> clientUserId() {

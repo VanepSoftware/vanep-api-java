@@ -111,8 +111,8 @@ class ConversationControllerTest {
         .perform(get("/api/conversations/me").with(clientJwt(maria)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.length()").value(2))
-        .andExpect(jsonPath("$[0].driverName").value("Helena"))
-        .andExpect(jsonPath("$[1].driverName").value("Carlos"));
+        .andExpect(jsonPath("$[0].driverName").value("Van Helena"))
+        .andExpect(jsonPath("$[1].driverName").value("Van Carlos"));
   }
 
   @Test
@@ -355,6 +355,7 @@ class ConversationControllerTest {
   private DriverModel createDriver(String name, String email, String document) {
     DriverModel driver = new DriverModel();
     driver.setUser(createUser(UserType.DRIVER, name, email, document));
+    driver.setDisplayName("Van " + driver.getUser().getName());
     driver.setApprovalStatus(DriverApprovalStatus.APPROVED);
     return drivers.save(driver);
   }

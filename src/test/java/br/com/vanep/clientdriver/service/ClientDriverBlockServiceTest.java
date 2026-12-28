@@ -76,6 +76,7 @@ class ClientDriverBlockServiceTest {
     DriverModel carlos = new DriverModel();
     carlos.setToken("carlos");
     carlos.setUser(carlosUser);
+    carlos.setDisplayName(carlos.getUser().getName());
     link = new ClientDriverModel();
     link.setId(40L);
     link.setToken("link");

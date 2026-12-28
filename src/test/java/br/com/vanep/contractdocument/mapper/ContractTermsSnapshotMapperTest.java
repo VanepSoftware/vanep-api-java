@@ -157,6 +157,7 @@ class ContractTermsSnapshotMapperTest {
     driverUser.setDocument("11144477735");
     DriverModel driver = new DriverModel();
     driver.setUser(driverUser);
+    driver.setDisplayName(driver.getUser().getName());
     driver.setCnpj("12345678000190");
     AddressModel driverAddress = new AddressModel();
     driverAddress.setCity(brasilia);

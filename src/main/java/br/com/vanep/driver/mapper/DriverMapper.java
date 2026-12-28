@@ -12,6 +12,7 @@ import br.com.vanep.driverrating.dto.DriverRatingStarCountDTO;
 import br.com.vanep.driverrating.model.DriverRatingModel;
 import br.com.vanep.media.web.MediaUrl;
 import br.com.vanep.user.dto.UserMeResponseDTO;
+import br.com.vanep.vehicle.mapper.VehiclePhotoUrls;
 import br.com.vanep.vehicle.model.VehicleModel;
 import java.time.DayOfWeek;
 import java.util.Arrays;
@@ -29,6 +30,7 @@ public class DriverMapper {
     return new DriverResponseDTO(
         driver.getToken(),
         driver.getUser().getName(),
+        driver.getDisplayName(),
         driver.getUser().getEmail(),
         driver.getUser().getPhone(),
         driver.getUser().getDocument(),
@@ -52,6 +54,7 @@ public class DriverMapper {
       DriverModel driver, long ratingCount, UserMeResponseDTO user) {
     return new DriverMeSummaryResponseDTO(
         driver.getToken(),
+        driver.getDisplayName(),
         photoUrl(driver),
         driver.getRating(),
         ratingCount,
@@ -71,7 +74,7 @@ public class DriverMapper {
       List<DriverRatingModel> newestRatings) {
     return new DriverProfileResponseDTO(
         driver.getToken(),
-        driver.getUser().getName(),
+        driver.getDisplayName(),
         driver.getUser().getPhone(),
         photoUrl(driver),
         driver.getRating(),
@@ -141,8 +144,8 @@ public class DriverMapper {
         vehicle.getManufactureYear(),
         vehicle.getColor(),
         vehicle.getCapacity(),
-        MediaUrl.of("/api/vehicles", vehicle.getToken(), "photo-front", vehicle.getPhotoFront()),
-        MediaUrl.of("/api/vehicles", vehicle.getToken(), "photo-side", vehicle.getPhotoSide()));
+        VehiclePhotoUrls.frontOf(vehicle),
+        VehiclePhotoUrls.sideOf(vehicle));
   }
 
   private @Nullable String photoUrl(DriverModel driver) {

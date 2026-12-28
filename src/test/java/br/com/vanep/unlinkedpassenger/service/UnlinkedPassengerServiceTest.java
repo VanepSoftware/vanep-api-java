@@ -116,6 +116,7 @@ class UnlinkedPassengerServiceTest {
     carlos.setId(2L);
     carlos.setApprovalStatus(DriverApprovalStatus.APPROVED);
     carlos.setUser(new UserModel());
+    carlos.setDisplayName(carlos.getUser().getName());
     when(drivers.requireCallerDriver(CALLER)).thenReturn(carlos);
     when(vehicles.findByToken("van-a")).thenReturn(Optional.of(van(30L, carlos, true)));
     when(vehicles.lockById(30L)).thenReturn(Optional.of(van(30L, carlos, true)));

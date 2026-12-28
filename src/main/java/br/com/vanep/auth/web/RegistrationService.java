@@ -98,7 +98,9 @@ public class RegistrationService {
       case DRIVER -> {
         DriverModel driver = new DriverModel();
         driver.setUser(user);
+        driver.setDisplayName(user.getName());
         if (driverFields != null) {
+          driver.setDisplayName(driverFields.getDisplayName().trim());
           driver.setCnpj(driverFields.getCnpj());
           driver.setExperienceYears(driverFields.getExperienceYears());
         }

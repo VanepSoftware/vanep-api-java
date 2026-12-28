@@ -89,15 +89,19 @@ class SignupApiControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     """
-                    {"name":"Bruno","email":"bruno@vanep.com","password":"Secret@1",
-                     "document":"52998224725","acceptTerms":true}
+                    {"name":"Bruno","displayName":" Trans Vans ","email":"bruno@vanep.com",
+                     "password":"Secret@1","document":"52998224725","acceptTerms":true}
                     """))
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.emailVerified").value(false));
 
     UserModel created = users.findByEmail("bruno@vanep.com").orElseThrow();
-    assertThat(drivers.findByUserId(created.getId()).orElseThrow().getApprovalStatus())
-        .isEqualTo(DriverApprovalStatus.PENDING);
+    assertThat(drivers.findByUserId(created.getId()).orElseThrow())
+        .satisfies(
+            driver -> {
+              assertThat(driver.getApprovalStatus()).isEqualTo(DriverApprovalStatus.PENDING);
+              assertThat(driver.getDisplayName()).isEqualTo("Trans Vans");
+            });
   }
 
   @Test
@@ -188,12 +192,29 @@ class SignupApiControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     """
-                    {"name":"Bruno","email":"bruno@vanep.com","password":"Secret@1",
-                     "document":"52998224725","basePrice":120.00,"acceptTerms":true}
+                    {"name":"Bruno","displayName":"Trans Vans","email":"bruno@vanep.com",
+                     "password":"Secret@1","document":"52998224725","basePrice":120.00,"acceptTerms":true}
                     """))
         .andExpect(status().isCreated());
 
     assertThat(users.findByEmail("bruno@vanep.com")).isPresent();
+  }
+
+  @Test
+  void driverSignupRequiresADisplayName() throws Exception {
+    mockMvc
+        .perform(
+            post("/api/auth/signup/driver")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"name":"Bruno","displayName":"  ","email":"bruno@vanep.com",
+                     "password":"Secret@1","document":"52998224725","acceptTerms":true}
+                    """))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.errors[?(@.field == 'displayName')]").exists());
+
+    assertThat(users.findByEmail("bruno@vanep.com")).isEmpty();
   }
 
   @Test

@@ -118,6 +118,7 @@ class DriverOnboardingServiceTest {
     driver.setId(20L);
     driver.setToken("driver-token-20");
     driver.setUser(user);
+    driver.setDisplayName(driver.getUser().getName());
     driver.setApprovalStatus(DriverApprovalStatus.PENDING);
   }
 
@@ -953,6 +954,7 @@ class DriverOnboardingServiceTest {
         new DriverResponseDTO(
             "driver-token-20",
             "Driver",
+            "Driver",
             "d@v.com",
             null,
             null,
@@ -1082,6 +1084,7 @@ class DriverOnboardingServiceTest {
         new DriverResponseDTO(
             "driver-token-20",
             "Driver",
+            "Driver",
             "d@v.com",
             null,
             null,
@@ -1125,6 +1128,7 @@ class DriverOnboardingServiceTest {
     DriverResponseDTO responseDto =
         new DriverResponseDTO(
             "pending-token",
+            "Pending Driver",
             "Pending Driver",
             "p@v.com",
             null,

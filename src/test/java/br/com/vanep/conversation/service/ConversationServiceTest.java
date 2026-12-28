@@ -72,6 +72,7 @@ class ConversationServiceTest {
     carlos.setId(2L);
     carlos.setToken("carlos-token");
     carlos.setUser(user(20L, "carlos-uid", "Carlos"));
+    carlos.setDisplayName(carlos.getUser().getName());
     carlos.getUser().setType(UserType.DRIVER);
     conversation = new ConversationModel();
     conversation.setId(100L);

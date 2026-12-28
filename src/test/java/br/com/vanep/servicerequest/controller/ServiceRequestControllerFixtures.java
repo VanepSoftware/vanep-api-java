@@ -97,6 +97,7 @@ public class ServiceRequestControllerFixtures {
     user.setAddressId(createAddress("Rua do Motorista", "Centro").getId());
     DriverModel driver = new DriverModel();
     driver.setUser(users.save(user));
+    driver.setDisplayName(driver.getUser().getName());
     driver.setApprovalStatus(DriverApprovalStatus.APPROVED);
     driver.setAvailable(true);
     return drivers.save(driver);

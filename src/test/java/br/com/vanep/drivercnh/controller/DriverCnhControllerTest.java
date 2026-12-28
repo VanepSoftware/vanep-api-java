@@ -91,6 +91,7 @@ class DriverCnhControllerTest {
 
     DriverModel driver = new DriverModel();
     driver.setUser(user);
+    driver.setDisplayName(driver.getUser().getName());
     driver = drivers.save(driver);
 
     UserModel user2 = new UserModel();
@@ -106,6 +107,7 @@ class DriverCnhControllerTest {
 
     DriverModel driver2 = new DriverModel();
     driver2.setUser(user2);
+    driver2.setDisplayName(driver2.getUser().getName());
     driver2 = drivers.save(driver2);
     otherDriverToken = driver2.getToken();
 

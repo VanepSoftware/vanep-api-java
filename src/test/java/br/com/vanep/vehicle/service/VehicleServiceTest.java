@@ -59,6 +59,7 @@ class VehicleServiceTest {
     driver = new DriverModel();
     driver.setId(10L);
     driver.setUser(user);
+    driver.setDisplayName(driver.getUser().getName());
     driver.setToken("driver-token-123");
 
     request =

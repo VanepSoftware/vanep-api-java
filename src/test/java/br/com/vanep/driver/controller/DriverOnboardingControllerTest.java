@@ -96,6 +96,7 @@ class DriverOnboardingControllerTest {
 
     driver = new DriverModel();
     driver.setUser(driverUser);
+    driver.setDisplayName(driver.getUser().getName());
     driver.setApprovalStatus(DriverApprovalStatus.PENDING);
     driver = drivers.save(driver);
 
@@ -562,6 +563,7 @@ class DriverOnboardingControllerTest {
 
     DriverModel approvedDriver = new DriverModel();
     approvedDriver.setUser(otherUser);
+    approvedDriver.setDisplayName(approvedDriver.getUser().getName());
     approvedDriver.setApprovalStatus(DriverApprovalStatus.APPROVED);
     drivers.save(approvedDriver);
 

@@ -118,14 +118,43 @@ class GoogleLoginTest {
                 .with(csrf())
                 .locale(Locale.forLanguageTag("pt-BR"))
                 .param("type", "DRIVER")
+                .param("displayName", "Trans Vans")
                 .param("document", "52998224725")
                 .param("acceptTerms", "true"))
         .andExpect(status().is3xxRedirection());
 
     var created = users.findByEmail("driver@gmail.com");
     assertThat(created).isPresent();
-    assertThat(drivers.findByUserId(created.get().getId()).orElseThrow().getApprovalStatus())
-        .isEqualTo(DriverApprovalStatus.PENDING);
+    assertThat(drivers.findByUserId(created.get().getId()).orElseThrow())
+        .satisfies(
+            driver -> {
+              assertThat(driver.getApprovalStatus()).isEqualTo(DriverApprovalStatus.PENDING);
+              assertThat(driver.getDisplayName()).isEqualTo("Trans Vans");
+            });
+  }
+
+  @Test
+  void signupCompleteRejectsADriverWithoutADisplayName() throws Exception {
+    mockMvc
+        .perform(
+            post("/signup/complete")
+                .with(
+                    oidcLogin()
+                        .idToken(
+                            t ->
+                                t.subject("g-11")
+                                    .claim("email", "driver@gmail.com")
+                                    .claim("name", "Driver")))
+                .with(csrf())
+                .locale(Locale.forLanguageTag("pt-BR"))
+                .param("type", "DRIVER")
+                .param("document", "52998224725")
+                .param("acceptTerms", "true"))
+        .andExpect(status().isOk())
+        .andExpect(
+            content().string(org.hamcrest.Matchers.containsString("Informe o nome de exibição.")));
+
+    assertThat(users.findByEmail("driver@gmail.com")).isEmpty();
   }
 
   @Test

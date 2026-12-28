@@ -74,6 +74,7 @@ class ProposalAcceptancePolicyTest {
     carlos = new DriverModel();
     carlos.setId(20L);
     carlos.setUser(carlosUser);
+    carlos.setDisplayName(carlos.getUser().getName());
     carlos.setApprovalStatus(DriverApprovalStatus.APPROVED);
     van = new VehicleModel();
     van.setId(60L);

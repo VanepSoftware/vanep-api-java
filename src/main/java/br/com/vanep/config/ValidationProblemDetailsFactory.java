@@ -19,7 +19,8 @@ public class ValidationProblemDetailsFactory {
 
   public static final String CODE = "validation.failed";
 
-  private static final Set<String> REQUIRED_CONSTRAINTS = Set.of("NotBlank", "NotEmpty", "NotNull");
+  private static final Set<String> REQUIRED_CONSTRAINTS =
+      Set.of("NotBlank", "NotEmpty", "NotNull", "DriverDisplayNameRequired");
 
   private static final Comparator<ValidationError> VALIDATION_ERROR_ORDER =
       Comparator.comparingInt((ValidationError error) -> error.priority())

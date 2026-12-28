@@ -99,6 +99,7 @@ public class DriverService {
   }
 
   private void applyUpdate(DriverModel driver, DriverUpdateRequestDTO request) {
+    driver.setDisplayName(request.displayName().trim());
     driver.setBio(request.bio());
     driver.setCnpj(request.cnpj());
     driver.setExperienceYears(request.experienceYears());

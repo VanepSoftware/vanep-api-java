@@ -203,7 +203,7 @@ public class DriverSearchService {
       DriverModel driver, Map<Long, List<String>> areaNamesByDriver) {
     return new DriverSearchResponseDTO(
         driver.getToken(),
-        driver.getUser().getName(),
+        driver.getDisplayName(),
         MediaUrl.of("/api/drivers", driver.getToken(), "photo", driver.getPhoto()),
         driver.getRating(),
         driver.getExperienceYears(),

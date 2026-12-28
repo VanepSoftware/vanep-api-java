@@ -474,6 +474,7 @@ class UnlinkedPassengerControllerTest {
   private String createDriver(String email, String document, DriverApprovalStatus approval) {
     DriverModel driver = new DriverModel();
     driver.setUser(createUser(UserType.DRIVER, "Motorista", email, document));
+    driver.setDisplayName(driver.getUser().getName());
     driver.setApprovalStatus(approval);
     driver = drivers.save(driver);
     vanOf.put(driver.getUser().getToken(), createVan(driver, "VAN" + document.substring(0, 4)));

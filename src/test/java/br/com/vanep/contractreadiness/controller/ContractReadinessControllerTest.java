@@ -246,6 +246,7 @@ class ContractReadinessControllerTest {
   private ClientDriverModel createLink(UserModel driverUser) {
     DriverModel driver = new DriverModel();
     driver.setUser(driverUser);
+    driver.setDisplayName(driver.getUser().getName());
     ClientDriverModel link = new ClientDriverModel();
     link.setClient(anaClient);
     link.setDriver(drivers.save(driver));

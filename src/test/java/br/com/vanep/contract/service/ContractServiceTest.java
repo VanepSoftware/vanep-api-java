@@ -186,6 +186,7 @@ class ContractServiceTest {
     carlos.setId(2L);
     carlos.setToken("carlos");
     carlos.setUser(user("Carlos"));
+    carlos.setDisplayName(carlos.getUser().getName());
     carlos.setApprovalStatus(DriverApprovalStatus.APPROVED);
     link = new ClientDriverModel();
     link.setId(3L);
@@ -599,6 +600,32 @@ class ContractServiceTest {
     assertThat(contract.getStatus()).isEqualTo(ContractStatus.ENDED);
     assertThat(response.status()).isEqualTo(ContractStatus.ENDED);
     verify(links).updateStatusUnlessBlocked(3L, "INACTIVE");
+  }
+
+  @Test
+  void onlyAFinalStatusRecordsWhenTheContractClosed() {
+    for (ContractStatus target :
+        List.of(ContractStatus.SUSPENDED, ContractStatus.ENDED, ContractStatus.TERMINATED)) {
+      ContractModel contract = contract(ContractStatus.ACTIVE);
+
+      ContractResponseDTO response = service.update("contract", statusPatch(target), false);
+
+      Instant expected = target == ContractStatus.SUSPENDED ? null : CLOCK.instant();
+      assertThat(contract.getClosedAt()).as("closedAt of %s", target).isEqualTo(expected);
+      assertThat(response.closedAt()).isEqualTo(expected);
+    }
+  }
+
+  @Test
+  void aContractOfARemovedVanKeepsItsTokenWithoutTheVanDetails() {
+    ContractModel contract = contract(ContractStatus.ACTIVE);
+    contract.setVehicleId(44L);
+    when(vehicles.findByIdIn(List.of(44L))).thenReturn(List.of());
+
+    ContractResponseDTO response =
+        service.update("contract", statusPatch(ContractStatus.ENDED), false);
+
+    assertThat(response.vehicle()).isNull();
   }
 
   @Test

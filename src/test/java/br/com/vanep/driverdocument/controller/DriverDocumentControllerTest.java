@@ -90,6 +90,7 @@ class DriverDocumentControllerTest {
 
     DriverModel driver = new DriverModel();
     driver.setUser(user);
+    driver.setDisplayName(driver.getUser().getName());
     driver = drivers.save(driver);
     ownerDriver = driver;
 
@@ -106,6 +107,7 @@ class DriverDocumentControllerTest {
 
     DriverModel driver2 = new DriverModel();
     driver2.setUser(user2);
+    driver2.setDisplayName(driver2.getUser().getName());
     otherDriver = drivers.save(driver2);
 
     UserModel admin = new UserModel();

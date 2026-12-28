@@ -383,7 +383,7 @@ class AssistantControllerTest {
     mockMvc
         .perform(get("/api/assistants/me/invite").with(assistantJwt(assistant.getUser())))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.driver.name").value("Other Driver"));
+        .andExpect(jsonPath("$.driver.name").value("Other Driver Vans"));
   }
 
   @Test
@@ -491,7 +491,7 @@ class AssistantControllerTest {
         .perform(get("/api/assistants/me").with(assistantJwt(assistant.getUser())))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("PENDING"))
-        .andExpect(jsonPath("$.pendingInvite.driver.name").value("Main Driver"));
+        .andExpect(jsonPath("$.pendingInvite.driver.name").value("Main Driver Vans"));
   }
 
   @Test
@@ -524,7 +524,7 @@ class AssistantControllerTest {
         .andExpect(jsonPath("$[0].plate").value("ABC1D23"))
         .andExpect(jsonPath("$[0].model").value("Sprinter"))
         .andExpect(jsonPath("$[0].driverToken").value(driver.getToken()))
-        .andExpect(jsonPath("$[0].driverName").value("Main Driver"))
+        .andExpect(jsonPath("$[0].driverName").value("Main Driver Vans"))
         .andExpect(jsonPath("$[0].studentCount").value(0))
         .andExpect(jsonPath("$[0].hasRouteToday").value(false));
   }
@@ -609,7 +609,7 @@ class AssistantControllerTest {
     mockMvc
         .perform(get("/api/assistants/me/invite").with(assistantJwt(assistant.getUser())))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.driver.name").value("Main Driver"));
+        .andExpect(jsonPath("$.driver.name").value("Main Driver Vans"));
   }
 
   @Test
@@ -833,6 +833,7 @@ class AssistantControllerTest {
   private DriverModel createDriver(UserModel user) {
     DriverModel driverModel = new DriverModel();
     driverModel.setUser(user);
+    driverModel.setDisplayName(user.getName() + " Vans");
     return drivers.save(driverModel);
   }
 

@@ -55,6 +55,7 @@ class VehicleDocumentRepositoryTest {
     driverUser = saveUser("carlos@vanep.com", "52998224725", UserType.DRIVER);
     driver = new DriverModel();
     driver.setUser(driverUser);
+    driver.setDisplayName(driver.getUser().getName());
     driver = drivers.save(driver);
     van = saveVehicle("VAN1A23");
   }

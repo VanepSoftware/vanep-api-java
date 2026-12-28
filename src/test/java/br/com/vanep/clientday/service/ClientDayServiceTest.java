@@ -357,6 +357,7 @@ class ClientDayServiceTest {
     driver.setId(id);
     driver.setToken(token);
     driver.setUser(user);
+    driver.setDisplayName(driver.getUser().getName());
     return driver;
   }
 

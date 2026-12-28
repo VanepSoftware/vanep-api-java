@@ -211,6 +211,7 @@ class ServiceRequestServiceTest {
     carlos.setId(20L);
     carlos.setToken("carlos");
     carlos.setUser(carlosUser);
+    carlos.setDisplayName(carlos.getUser().getName());
     carlos.setAvailable(true);
     when(drivers.findSearchableByToken("carlos")).thenReturn(Optional.of(carlos));
     when(users.requireByTokenAndType(CARLOS_UID, UserType.DRIVER)).thenReturn(carlosUser);
