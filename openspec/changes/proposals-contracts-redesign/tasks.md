@@ -6,8 +6,8 @@
 - [x] 1.4 Contract search by student, with the N+1 probe and the `contract-listings` note updated
 - [x] 1.5 Vehicle year, client phone and visibility by signature; proposal without the vehicle for the client
 - [x] 1.6 Signed PDF of a cancelled contract
-- [ ] 1.7 `make lint`, `make test-coverage`, `make audit-n-plus-one`
-- [ ] 1.8 QA against the running API
+- [x] 1.7 `make lint`, `make test-coverage`, `make audit-n-plus-one`
+- [x] 1.8 QA against the running API
 
 ## Phase 2: adjustment (branch `feat/VAN-158-2-adjustment-suggestion`)
 
