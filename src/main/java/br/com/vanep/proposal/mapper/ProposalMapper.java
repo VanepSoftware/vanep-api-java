@@ -206,9 +206,7 @@ public class ProposalMapper {
             .sorted(Comparator.comparing(item -> item.getId()))
             .map(toItem)
             .toList(),
-        adjustments.stream()
-            .map(adjustment -> toAdjustmentResponse(adjustment, dependentTokens))
-            .toList(),
+        toAdjustmentResponses(adjustments, dependentTokens),
         proposal.getCreatedAt(),
         proposal.getUpdatedAt());
   }
@@ -226,20 +224,38 @@ public class ProposalMapper {
 
   public ProposalSummaryResponseDTO toClientSummaryResponse(
       ProposalRepository.CurrentProposalRow row,
-      List<PendingCredentialResponseDTO> pendingCredentials) {
-    return toSummaryResponse(row, !pendingCredentials.isEmpty(), null, contractOf(row));
+      List<PendingCredentialResponseDTO> pendingCredentials,
+      List<ProposalAdjustmentModel> pendingAdjustments,
+      Map<Long, String> dependentTokens) {
+    return toSummaryResponse(
+        row,
+        !pendingCredentials.isEmpty(),
+        null,
+        pendingAdjustments,
+        dependentTokens,
+        contractOf(row));
   }
 
   public ProposalSummaryResponseDTO toDriverSummaryResponse(
       ProposalRepository.CurrentProposalRow row,
-      List<PendingCredentialResponseDTO> pendingCredentials) {
-    return toSummaryResponse(row, !pendingCredentials.isEmpty(), pendingCredentials, null);
+      List<PendingCredentialResponseDTO> pendingCredentials,
+      List<ProposalAdjustmentModel> pendingAdjustments,
+      Map<Long, String> dependentTokens) {
+    return toSummaryResponse(
+        row,
+        !pendingCredentials.isEmpty(),
+        pendingCredentials,
+        pendingAdjustments,
+        dependentTokens,
+        null);
   }
 
   ProposalSummaryResponseDTO toSummaryResponse(
       ProposalRepository.CurrentProposalRow row,
       boolean awaitingCredentials,
       @Nullable List<PendingCredentialResponseDTO> pendingCredentials,
+      List<ProposalAdjustmentModel> pendingAdjustments,
+      Map<Long, String> dependentTokens,
       @Nullable ProposalContractResponseDTO contract) {
     return new ProposalSummaryResponseDTO(
         row.getToken(),
@@ -251,10 +267,12 @@ public class ProposalMapper {
         installmentMapper.lastAmountOf(row.getTotalAmount(), row.getInstallments()),
         row.getValidUntil(),
         row.getStartsOn(),
-        row.getHasAdjustments() && row.getStatus() == ProposalStatus.SENT,
+        toAdjustmentResponses(pendingAdjustments, dependentTokens),
         awaitingCredentials,
         pendingCredentials,
-        !row.getHasAdjustments() && row.getStatus() == ProposalStatus.SENT ? row.getKeptAt() : null,
+        pendingAdjustments.isEmpty() && row.getStatus() == ProposalStatus.SENT
+            ? row.getKeptAt()
+            : null,
         contract);
   }
 
@@ -355,6 +373,13 @@ public class ProposalMapper {
         vehicle.manufactureYear(),
         vehicle.color(),
         vehicle.capacity());
+  }
+
+  List<ProposalResponseDTO.Adjustment> toAdjustmentResponses(
+      List<ProposalAdjustmentModel> adjustments, Map<Long, String> dependentTokens) {
+    return adjustments.stream()
+        .map(adjustment -> toAdjustmentResponse(adjustment, dependentTokens))
+        .toList();
   }
 
   ProposalResponseDTO.Adjustment toAdjustmentResponse(

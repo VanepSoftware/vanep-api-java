@@ -65,15 +65,12 @@ public interface ProposalRepository extends JpaRepository<ProposalModel, Long> {
 
   @Query(
       """
-      select proposal.serviceRequest.id as serviceRequestId, proposal.token as token,
+      select proposal.id as id, proposal.serviceRequest.id as serviceRequestId,
+        proposal.token as token,
         proposal.clientDriver.driver.id as driverId, proposal.vehicleId as vehicleId,
         proposal.version as version, proposal.status as status,
         proposal.totalAmount as totalAmount, proposal.installments as installments,
         proposal.validUntil as validUntil, proposal.startsOn as startsOn,
-        case when exists (
-          select 1 from ProposalAdjustmentModel adjustment
-          where adjustment.proposalId = proposal.id and adjustment.answeredAt is null
-        ) then true else false end as hasAdjustments,
         (select max(answered.answeredAt) from ProposalAdjustmentModel answered
           where answered.proposalId = proposal.id) as keptAt,
         contract.token as contractToken, contract.status as contractStatus,
@@ -88,6 +85,8 @@ public interface ProposalRepository extends JpaRepository<ProposalModel, Long> {
   List<CurrentProposalRow> findCurrentByServiceRequestIdIn(Collection<Long> serviceRequestIds);
 
   interface CurrentProposalRow {
+    Long getId();
+
     Long getServiceRequestId();
 
     String getToken();
@@ -107,8 +106,6 @@ public interface ProposalRepository extends JpaRepository<ProposalModel, Long> {
     Instant getValidUntil();
 
     LocalDate getStartsOn();
-
-    boolean getHasAdjustments();
 
     @Nullable Instant getKeptAt();
 

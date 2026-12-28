@@ -271,9 +271,16 @@ class ProposalRepositoryTest {
             row -> row.getStatus(),
             row -> row.getTotalAmount().toPlainString(),
             row -> row.getInstallments(),
-            row -> row.getHasAdjustments())
+            row -> row.getId())
         .containsExactlyInAnyOrder(
-            tuple(answered.getId(), sent.getToken(), 2, ProposalStatus.SENT, "4200.00", 12, true),
+            tuple(
+                answered.getId(),
+                sent.getToken(),
+                2,
+                ProposalStatus.SENT,
+                "4200.00",
+                12,
+                sent.getId()),
             tuple(
                 converted.getId(),
                 accepted.getToken(),
@@ -281,7 +288,7 @@ class ProposalRepositoryTest {
                 ProposalStatus.ACCEPTED,
                 "4200.00",
                 12,
-                false));
+                accepted.getId()));
     assertThat(rows)
         .allMatch(row -> row.getValidUntil() != null && row.getStartsOn().equals(STARTS_ON));
   }
@@ -425,7 +432,7 @@ class ProposalRepositoryTest {
   }
 
   @Test
-  void answersThePendingAdjustmentsOnceAndTheSummaryStopsFlaggingThem() {
+  void answersThePendingAdjustmentsOnceAndFindsOnlyTheNewerOnes() {
     ServiceRequestModel request = saveRequest(link, ServiceRequestStatus.ANSWERED);
     ProposalModel sent =
         proposals.save(
@@ -442,13 +449,15 @@ class ProposalRepositoryTest {
         .extracting(adjustment -> adjustment.getAnsweredAt())
         .containsExactly(now);
     assertThat(proposals.findCurrentByServiceRequestIdIn(List.of(request.getId())))
-        .extracting(row -> row.getHasAdjustments(), row -> row.getKeptAt())
-        .containsExactly(tuple(false, now));
+        .extracting(row -> row.getKeptAt())
+        .containsExactly(now);
+    assertThat(findPending(sent)).isEmpty();
 
-    adjustments.save(newAdjustment(sent, ProposalAdjustmentField.PRICE, PRICE_320, null));
-    assertThat(proposals.findCurrentByServiceRequestIdIn(List.of(request.getId())))
-        .extracting(row -> row.getHasAdjustments())
-        .containsExactly(true);
+    ProposalAdjustmentModel second =
+        adjustments.save(newAdjustment(sent, ProposalAdjustmentField.PRICE, PRICE_320, null));
+    ProposalAdjustmentModel third =
+        adjustments.save(newAdjustment(sent, ProposalAdjustmentField.OTHER, null, "Tem vaga?"));
+    assertThat(findPending(sent)).containsExactly(second.getId(), third.getId());
   }
 
   @Test
@@ -609,6 +618,14 @@ class ProposalRepositoryTest {
     }
     item.setSchedule(schedule);
     return item;
+  }
+
+  private List<Long> findPending(ProposalModel proposal) {
+    return adjustments
+        .findByProposalIdInAndAnsweredAtIsNullOrderByCreatedAtAscIdAsc(List.of(proposal.getId()))
+        .stream()
+        .map(adjustment -> adjustment.getId())
+        .toList();
   }
 
   private ProposalAdjustmentModel newAdjustment(

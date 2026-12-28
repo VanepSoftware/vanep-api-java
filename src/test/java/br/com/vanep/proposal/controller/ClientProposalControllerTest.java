@@ -345,25 +345,31 @@ class ClientProposalControllerTest {
         .andExpect(
             jsonPath("$.content[0].currentProposal.startsOn")
                 .value(ProposalControllerFixtures.startsOn().toString()))
-        .andExpect(jsonPath("$.content[0].currentProposal.hasPendingAdjustment").value(false));
+        .andExpect(jsonPath("$.content[0].currentProposal.pendingAdjustments").isEmpty());
 
     mockMvc
         .perform(postJson(proposal() + "/adjustments", priceAdjustment()).with(as(anaUser)))
         .andExpect(status().isCreated());
     mockMvc
         .perform(get(REQUESTS).with(as(anaUser)))
-        .andExpect(jsonPath("$.content[0].currentProposal.hasPendingAdjustment").value(true));
+        .andExpect(
+            jsonPath(
+                    "$.content[0].currentProposal.pendingAdjustments[0].suggestion.installmentAmount")
+                .value(320.0));
     mockMvc
         .perform(get(DRIVER_REQUESTS).with(as(driver)))
         .andExpect(jsonPath("$.content[0].currentProposal.token").value(proposalToken))
-        .andExpect(jsonPath("$.content[0].currentProposal.hasPendingAdjustment").value(true));
+        .andExpect(
+            jsonPath(
+                    "$.content[0].currentProposal.pendingAdjustments[0].suggestion.installmentAmount")
+                .value(320.0));
 
     String second = proposalFixtures.sendProposal(carlos, requestToken, van, lucas);
     mockMvc
         .perform(get(DRIVER_REQUESTS + "/" + requestToken).with(as(driver)))
         .andExpect(jsonPath("$.currentProposal.token").value(second))
         .andExpect(jsonPath("$.currentProposal.version").value(2))
-        .andExpect(jsonPath("$.currentProposal.hasPendingAdjustment").value(false));
+        .andExpect(jsonPath("$.currentProposal.pendingAdjustments").isEmpty());
 
     mockMvc
         .perform(postJson(PROPOSALS + "/" + second + "/accept", CONSENT).with(as(anaUser)))

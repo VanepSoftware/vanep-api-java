@@ -12,7 +12,9 @@ import br.com.vanep.proposal.dto.PendingCredentialResponseDTO;
 import br.com.vanep.proposal.dto.ProposalContractResponseDTO;
 import br.com.vanep.proposal.dto.ProposalResponseDTO;
 import br.com.vanep.proposal.dto.ProposalSummaryResponseDTO;
+import br.com.vanep.proposal.enums.ProposalAdjustmentField;
 import br.com.vanep.proposal.enums.ProposalStatus;
+import br.com.vanep.proposal.model.ProposalAdjustmentModel;
 import br.com.vanep.proposal.model.ProposalItemModel;
 import br.com.vanep.proposal.model.ProposalModel;
 import br.com.vanep.proposal.repository.ProposalRepository;
@@ -45,7 +47,10 @@ class ProposalMapperTest {
   void theSummaryCarriesTheTermsTheListShows() {
     ProposalSummaryResponseDTO summary =
         mapper.toDriverSummaryResponse(
-            row(ProposalStatus.SENT, new BigDecimal("8000.00"), 10, false), List.of());
+            row(ProposalStatus.SENT, new BigDecimal("8000.00"), 10),
+            List.of(),
+            List.of(),
+            Map.of());
 
     assertThat(summary.token()).isEqualTo("proposal");
     assertThat(summary.version()).isEqualTo(2);
@@ -56,7 +61,7 @@ class ProposalMapperTest {
     assertThat(summary.lastInstallmentAmount()).isEqualByComparingTo("800.00");
     assertThat(summary.validUntil()).isEqualTo(VALID_UNTIL);
     assertThat(summary.startsOn()).isEqualTo(STARTS_ON);
-    assertThat(summary.hasPendingAdjustment()).isFalse();
+    assertThat(summary.pendingAdjustments()).isEmpty();
     assertThat(summary.awaitingCredentials()).isFalse();
     assertThat(summary.pendingCredentials()).isEmpty();
     assertThat(summary.contract()).isNull();
@@ -69,13 +74,14 @@ class ProposalMapperTest {
             ProposalStatus.ACCEPTED,
             BigDecimal.TEN,
             1,
-            false,
             "contract",
             ContractStatus.CANCELLED,
             ContractCancelReason.CONTRACTED_ELSEWHERE);
-    ProposalSummaryResponseDTO summary = mapper.toClientSummaryResponse(accepted, List.of());
+    ProposalSummaryResponseDTO summary =
+        mapper.toClientSummaryResponse(accepted, List.of(), List.of(), Map.of());
 
-    assertThat(mapper.toDriverSummaryResponse(accepted, List.of()).contract()).isNull();
+    assertThat(mapper.toDriverSummaryResponse(accepted, List.of(), List.of(), Map.of()).contract())
+        .isNull();
     assertThat(summary.contract())
         .isEqualTo(
             new ProposalContractResponseDTO(
@@ -86,31 +92,17 @@ class ProposalMapperTest {
   void onlyTheDriverLearnsWhichCredentialHoldsTheAcceptBack() {
     List<PendingCredentialResponseDTO> pending =
         List.of(new PendingCredentialResponseDTO(CredentialRequirement.CRIMINAL_RECORD, false));
-    ProposalRepository.CurrentProposalRow sent = row(ProposalStatus.SENT, BigDecimal.TEN, 1, false);
+    ProposalRepository.CurrentProposalRow sent = row(ProposalStatus.SENT, BigDecimal.TEN, 1);
 
-    ProposalSummaryResponseDTO driver = mapper.toDriverSummaryResponse(sent, pending);
-    ProposalSummaryResponseDTO client = mapper.toClientSummaryResponse(sent, pending);
+    ProposalSummaryResponseDTO driver =
+        mapper.toDriverSummaryResponse(sent, pending, List.of(), Map.of());
+    ProposalSummaryResponseDTO client =
+        mapper.toClientSummaryResponse(sent, pending, List.of(), Map.of());
 
     assertThat(driver.awaitingCredentials()).isTrue();
     assertThat(driver.pendingCredentials()).isEqualTo(pending);
     assertThat(client.awaitingCredentials()).isTrue();
     assertThat(client.pendingCredentials()).isNull();
-  }
-
-  @Test
-  void anAdjustmentIsPendingOnlyWhileTheProposalIsSent() {
-    assertThat(
-            mapper
-                .toDriverSummaryResponse(
-                    row(ProposalStatus.SENT, BigDecimal.TEN, 1, true), List.of())
-                .hasPendingAdjustment())
-        .isTrue();
-    assertThat(
-            mapper
-                .toDriverSummaryResponse(
-                    row(ProposalStatus.ACCEPTED, BigDecimal.TEN, 1, true), List.of())
-                .hasPendingAdjustment())
-        .isFalse();
   }
 
   @Test
@@ -289,27 +281,30 @@ class ProposalMapperTest {
 
   @Test
   void theKeptDateShowsOnlyWhileTheKeptProposalIsTheLatestAnswer() {
-    assertThat(keptAtOf(ProposalStatus.SENT, false)).isEqualTo(KEPT_AT);
-    assertThat(keptAtOf(ProposalStatus.SENT, true)).isNull();
-    assertThat(keptAtOf(ProposalStatus.ACCEPTED, false)).isNull();
+    ProposalAdjustmentModel pending = new ProposalAdjustmentModel();
+    pending.setField(ProposalAdjustmentField.OTHER);
+
+    assertThat(keptAtOf(ProposalStatus.SENT)).isEqualTo(KEPT_AT);
+    assertThat(keptAtOf(ProposalStatus.SENT, pending)).isNull();
+    assertThat(keptAtOf(ProposalStatus.ACCEPTED)).isNull();
   }
 
-  private Instant keptAtOf(ProposalStatus status, boolean hasAdjustments) {
+  private Instant keptAtOf(ProposalStatus status, ProposalAdjustmentModel... pending) {
     return mapper
-        .toDriverSummaryResponse(row(status, BigDecimal.TEN, 1, hasAdjustments), List.of())
+        .toDriverSummaryResponse(
+            row(status, BigDecimal.TEN, 1), List.of(), List.of(pending), Map.of())
         .keptAt();
   }
 
   private ProposalRepository.CurrentProposalRow row(
-      ProposalStatus status, BigDecimal totalAmount, int installments, boolean hasAdjustments) {
-    return row(status, totalAmount, installments, hasAdjustments, null, null, null);
+      ProposalStatus status, BigDecimal totalAmount, int installments) {
+    return row(status, totalAmount, installments, null, null, null);
   }
 
   private ProposalRepository.CurrentProposalRow row(
       ProposalStatus status,
       BigDecimal totalAmount,
       int installments,
-      boolean hasAdjustments,
       @Nullable String contractToken,
       @Nullable ContractStatus contractStatus,
       @Nullable ContractCancelReason contractCancelReason) {
@@ -365,8 +360,8 @@ class ProposalMapperTest {
       }
 
       @Override
-      public boolean getHasAdjustments() {
-        return hasAdjustments;
+      public Long getId() {
+        return 70L;
       }
 
       @Override

@@ -53,9 +53,12 @@ import br.com.vanep.media.enums.StorageProvider;
 import br.com.vanep.media.model.MediaFileModel;
 import br.com.vanep.media.repository.MediaFileRepository;
 import br.com.vanep.proposal.dto.ProposalResponseDTO;
+import br.com.vanep.proposal.enums.ProposalAdjustmentField;
 import br.com.vanep.proposal.enums.ProposalStatus;
+import br.com.vanep.proposal.model.ProposalAdjustmentModel;
 import br.com.vanep.proposal.model.ProposalItemModel;
 import br.com.vanep.proposal.model.ProposalModel;
+import br.com.vanep.proposal.repository.ProposalAdjustmentRepository;
 import br.com.vanep.proposal.repository.ProposalRepository;
 import br.com.vanep.proposal.service.ProposalService;
 import br.com.vanep.schedule.dto.ScheduleSlotRequestDTO;
@@ -136,6 +139,7 @@ class NPlusOneRepositoryAuditTest {
   @Autowired private ServiceRequestRepository serviceRequests;
   @Autowired private ServiceRequestService serviceRequestService;
   @Autowired private ProposalRepository proposals;
+  @Autowired private ProposalAdjustmentRepository adjustments;
   @Autowired private ProposalService proposalService;
   @Autowired private DriverRatingRepository ratings;
   @Autowired private PlatformTransactionManager transactionManager;
@@ -472,6 +476,20 @@ class NPlusOneRepositoryAuditTest {
           createDriverRequestWithOwnSchoolCity(1);
           createDriverRequestWithOwnSchoolCity(2);
           createDriverRequestWithOwnSchoolCity(3);
+        },
+        reporter);
+
+    VehicleModel answeredVan = createVehicleForDriver(driver, "ADJ1C33");
+    recordHotspot(
+        counter,
+        hotspots,
+        "ServiceRequestService.findPageForDriver — one proposal with a pending schedule adjustment per request",
+        () -> createDriverRequestWithPendingAdjustment(answeredVan, 4),
+        () -> touchPendingAdjustments(1),
+        () -> {
+          createDriverRequestWithPendingAdjustment(answeredVan, 5);
+          createDriverRequestWithPendingAdjustment(answeredVan, 6);
+          createDriverRequestWithPendingAdjustment(answeredVan, 7);
         },
         reporter);
 
@@ -1021,7 +1039,54 @@ class NPlusOneRepositoryAuditTest {
     return vehicles.save(vehicle);
   }
 
-  private void createDriverRequestWithOwnSchoolCity(int index) {
+  private void createDriverRequestWithPendingAdjustment(VehicleModel van, int index) {
+    ServiceRequestModel request = createDriverRequestWithOwnSchoolCity(index);
+    request.setStatus(ServiceRequestStatus.ANSWERED);
+    serviceRequests.save(request);
+    ProposalModel proposal = createProposalForRequest(request, van, 1, ProposalStatus.SENT);
+    ProposalAdjustmentModel adjustment = new ProposalAdjustmentModel();
+    adjustment.setProposalId(proposal.getId());
+    adjustment.setField(ProposalAdjustmentField.SCHEDULE);
+    adjustment.setSuggestion(
+        new ProposalAdjustmentModel.Suggestion.Schedule(
+            List.of(
+                new ProposalAdjustmentModel.Suggestion.Student(
+                    proposal.getItems().iterator().next().getDependentId(),
+                    List.of(
+                        new ProposalAdjustmentModel.Suggestion.Slot(
+                            DayOfWeek.MONDAY,
+                            RouteLeg.OUTBOUND,
+                            OperationShift.MORNING,
+                            LocalTime.of(6, 40)))))));
+    adjustments.save(adjustment);
+  }
+
+  private void touchPendingAdjustments(int minimumRows) {
+    List<ServiceRequestDriverResponseDTO> answered =
+        serviceRequestService
+            .findPageForDriver(
+                driver.getUser().getToken(),
+                Set.of(ServiceRequestStatus.ANSWERED),
+                null,
+                PageRequest.of(0, 50))
+            .getContent();
+    assertThat(answered).hasSizeGreaterThanOrEqualTo(minimumRows);
+    assertThat(answered)
+        .allSatisfy(
+            request ->
+                assertThat(
+                        request
+                            .currentProposal()
+                            .pendingAdjustments()
+                            .getFirst()
+                            .suggestion()
+                            .students()
+                            .getFirst()
+                            .dependentToken())
+                    .isEqualTo(request.items().getFirst().dependentToken()));
+  }
+
+  private ServiceRequestModel createDriverRequestWithOwnSchoolCity(int index) {
     ClientModel rowClient = new ClientModel();
     rowClient.setUser(
         saveUser("reqclient" + index + "@vanep.com", UserType.CLIENT, "req-client-" + index));
@@ -1031,7 +1096,7 @@ class NPlusOneRepositoryAuditTest {
     rowLink.setDriver(driver);
     rowLink.setOrigin(LinkOrigin.CLIENT_SEARCH);
     rowLink = links.save(rowLink);
-    createRequestWithItems(rowLink, 1, 400 + index);
+    return createRequestWithItems(rowLink, 1, 400 + index);
   }
 
   private ServiceRequestModel createRequestWithItems(
