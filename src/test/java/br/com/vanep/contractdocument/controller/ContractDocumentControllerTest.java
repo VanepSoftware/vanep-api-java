@@ -264,6 +264,21 @@ class ContractDocumentControllerTest {
   }
 
   @Test
+  void theSummaryHidesTheVanFromTheClientUntilBothSign() throws Exception {
+    mockMvc
+        .perform(get(summary()).with(as(anaUser)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.vehicle").value(nullValue()));
+
+    jdbc.update("update contract set status = 'SIGNED' where id = ?", contract.getId());
+
+    mockMvc
+        .perform(get(summary()).with(as(anaUser)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.vehicle.plate").value("VAN1A23"));
+  }
+
+  @Test
   void theSummaryRepeatsTheContractTermsAndHighlightsTheClauses() throws Exception {
     worker.runCycle();
     mockMvc

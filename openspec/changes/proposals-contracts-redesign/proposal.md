@@ -17,6 +17,7 @@ As telas de propostas, assinatura e contratos foram redesenhadas no canvas (VAN-
 
 - **BREAKING** `POST /api/clients/me/proposals/{token}/adjustments` recebe `suggestion`, um objeto por tipo de ajuste, no lugar do texto `suggestedValue`, que deixa de existir.
 - **BREAKING** O resumo da negociação troca `hasPendingAdjustment` por `pendingAdjustments`, a lista dos pedidos ainda sem resposta.
+- A conversa traz `clientToken` ao lado de `driverToken`, para o app achar a conversa de um contrato sem comparar nomes.
 
 Só existe staging: não há compatibilidade com versões antigas do app.
 

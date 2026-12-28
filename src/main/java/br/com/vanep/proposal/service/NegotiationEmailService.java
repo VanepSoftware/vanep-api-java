@@ -1,6 +1,7 @@
 package br.com.vanep.proposal.service;
 
 import br.com.vanep.auth.mail.MailService;
+import br.com.vanep.proposal.dto.ProposalAdjustmentSuggestionDTO;
 import br.com.vanep.proposal.dto.ProposalResponseDTO;
 import br.com.vanep.proposal.event.ProposalEvent;
 import br.com.vanep.servicerequest.dto.ServiceRequestClientResponseDTO;
@@ -15,10 +16,14 @@ import br.com.vanep.user.service.UserService;
 import java.text.NumberFormat;
 import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.MessageSource;
-import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -82,7 +87,8 @@ public class NegotiationEmailService {
         requests.findForClient(event.clientUid(), event.requestToken());
     Map<String, Object> variables = new HashMap<>();
     variables.put("driverName", request.driverName());
-    variables.put("reason", request.declineReason());
+    variables.put("reason", message("service_request.decline.reason." + request.declineReason()));
+    variables.put("note", request.declineNote());
     variables.put(Deeplinks.DATA_KEY, deeplinks.serviceRequest(event.requestToken()));
     send(
         event.clientUid(),
@@ -120,7 +126,7 @@ public class NegotiationEmailService {
     ProposalResponseDTO.Adjustment adjustment = proposal.adjustments().getLast();
     Map<String, Object> variables = driverVariables(event.driverUid(), proposal);
     variables.put("field", message("proposal.adjustment.field." + adjustment.field().name()));
-    variables.put("suggestedValue", adjustment.suggestedValue());
+    variables.put("suggestion", describeSuggestion(adjustment, proposal.items()));
     variables.put("note", adjustment.note());
     variables.put(Deeplinks.DATA_KEY, deeplinks.proposal(event.proposalToken()));
     send(
@@ -151,10 +157,42 @@ public class NegotiationEmailService {
     ProposalResponseDTO proposal =
         proposals.findForDriver(event.driverUid(), event.proposalToken());
     Map<String, Object> variables = driverVariables(event.driverUid(), proposal);
-    variables.put("reason", proposal.declineReason());
+    variables.put("reason", message("proposal.decline.reason." + proposal.declineReason()));
+    variables.put("note", proposal.declineNote());
     variables.put(Deeplinks.DATA_KEY, deeplinks.proposal(event.proposalToken()));
     send(
         event.driverUid(), "proposal.declined.email.subject", "email/proposal-declined", variables);
+  }
+
+  @Nullable String describeSuggestion(
+      ProposalResponseDTO.Adjustment adjustment, List<ProposalResponseDTO.Item> items) {
+    ProposalAdjustmentSuggestionDTO suggestion = adjustment.suggestion();
+    if (suggestion == null) {
+      return null;
+    }
+    String key = "proposal.adjustment.suggestion." + adjustment.field();
+    return switch (adjustment.field()) {
+      case PRICE ->
+          message(
+              key, NumberFormat.getCurrencyInstance(PT_BR).format(suggestion.installmentAmount()));
+      case INSTALLMENTS -> message(key, suggestion.installments());
+      case PERIOD ->
+          message(key, DATE.format(suggestion.startsOn()), DATE.format(suggestion.endsOn()));
+      case SCHEDULE -> message(key, PersonNames.join(firstNamesOf(suggestion, items)));
+      case OTHER -> null;
+    };
+  }
+
+  List<@Nullable String> firstNamesOf(
+      ProposalAdjustmentSuggestionDTO suggestion, List<ProposalResponseDTO.Item> items) {
+    Set<@Nullable String> changed =
+        Objects.requireNonNull(suggestion.students()).stream()
+            .map(student -> student.dependentToken())
+            .collect(Collectors.toSet());
+    return items.stream()
+        .filter(item -> changed.contains(item.dependentToken()))
+        .map(item -> item.dependentFirstName())
+        .toList();
   }
 
   Map<String, Object> driverVariables(String driverUid, ProposalResponseDTO proposal) {
@@ -173,7 +211,7 @@ public class NegotiationEmailService {
     mail.send(recipient.getEmail(), message(subjectKey), template, variables);
   }
 
-  String message(String key) {
-    return messages.getMessage(key, null, LocaleContextHolder.getLocale());
+  String message(String key, @Nullable Object... args) {
+    return messages.getMessage(key, args, PT_BR);
   }
 }

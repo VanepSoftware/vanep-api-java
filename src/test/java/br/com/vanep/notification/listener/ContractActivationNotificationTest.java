@@ -16,6 +16,7 @@ import br.com.vanep.clientdriver.service.ClientDriverBlockService;
 import br.com.vanep.competingnegotiation.service.CompetingNegotiationService;
 import br.com.vanep.contract.dto.ContractUpdateRequestDTO;
 import br.com.vanep.contract.enums.ContractStatus;
+import br.com.vanep.contract.enums.ContractViewer;
 import br.com.vanep.contract.event.ContractTermEvent;
 import br.com.vanep.contract.service.ContractService;
 import br.com.vanep.contract.service.ContractTermService;
@@ -37,6 +38,7 @@ import br.com.vanep.proposal.dto.ProposalAcceptRequestDTO;
 import br.com.vanep.proposal.dto.ProposalCreateRequestDTO;
 import br.com.vanep.proposal.dto.ProposalDeclineRequestDTO;
 import br.com.vanep.proposal.dto.ProposalItemRequestDTO;
+import br.com.vanep.proposal.enums.ProposalDeclineReason;
 import br.com.vanep.proposal.service.ProposalService;
 import br.com.vanep.schedule.dto.ScheduleSlotRequestDTO;
 import br.com.vanep.servicerequest.controller.ServiceRequestControllerFixtures;
@@ -171,7 +173,9 @@ class ContractActivationNotificationTest {
 
     requestService.withdraw(ana.getUser().getToken(), withdrawnByClient);
     proposalService.decline(
-        ana.getUser().getToken(), proposalToken, new ProposalDeclineRequestDTO("Outro horário"));
+        ana.getUser().getToken(),
+        proposalToken,
+        new ProposalDeclineRequestDTO(ProposalDeclineReason.SCHEDULE_MISMATCH, null));
     blockService.block(ana.getUser().getToken(), diegoLinkToken);
 
     ServiceRequestModel withdrawn = requests.findByToken(withdrawnByClient).orElseThrow();
@@ -346,7 +350,9 @@ class ContractActivationNotificationTest {
     clearNotificationsAndJobs();
 
     contractService.update(
-        adminContract, new ContractUpdateRequestDTO(JsonNullable.of(ContractStatus.ACTIVE)), false);
+        adminContract,
+        new ContractUpdateRequestDTO(JsonNullable.of(ContractStatus.ACTIVE)),
+        ContractViewer.ADMIN);
     assertThat(termService.activateDue(today.plusDays(3), 50)).isEqualTo(1);
 
     assertThat(notifications.findAll()).isEmpty();
@@ -362,7 +368,9 @@ class ContractActivationNotificationTest {
     transactions.executeWithoutResult(
         status -> pdfGenerator.perform(new GenerateContractPdfJobHandler.Payload(contractToken)));
     contractService.update(
-        contractToken, new ContractUpdateRequestDTO(JsonNullable.of(ContractStatus.SIGNED)), false);
+        contractToken,
+        new ContractUpdateRequestDTO(JsonNullable.of(ContractStatus.SIGNED)),
+        ContractViewer.ADMIN);
   }
 
   private String sendRequest(DriverModel driver, DependentModel dependent, LocalDate desiredStart) {

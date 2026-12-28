@@ -40,7 +40,7 @@ public class ScheduleService {
     return schedules.save(schedule);
   }
 
-  void ensureValid(List<ScheduleSlotRequestDTO> slots) {
+  public void ensureValid(List<ScheduleSlotRequestDTO> slots) {
     slotPolicy
         .validate(slots)
         .ifPresent(

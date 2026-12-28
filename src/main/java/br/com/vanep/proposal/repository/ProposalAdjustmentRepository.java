@@ -12,6 +12,9 @@ public interface ProposalAdjustmentRepository extends JpaRepository<ProposalAdju
   List<ProposalAdjustmentModel> findByProposalIdInOrderByCreatedAtAscIdAsc(
       Collection<Long> proposalIds);
 
+  List<ProposalAdjustmentModel> findByProposalIdInAndAnsweredAtIsNullOrderByCreatedAtAscIdAsc(
+      Collection<Long> proposalIds);
+
   @Modifying(flushAutomatically = true, clearAutomatically = true)
   @Query(
       """

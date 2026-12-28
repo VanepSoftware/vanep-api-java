@@ -23,13 +23,16 @@ public class ContractSummaryMapper {
   }
 
   // Only from the snapshot, so the summary and the PDF never disagree.
-  public ContractSummaryResponseDTO toResponse(ContractDocumentModel document) {
+  public ContractSummaryResponseDTO toResponse(
+      ContractDocumentModel document, boolean showVehicle) {
     TermsSnapshot snapshot = document.getTermsSnapshot();
     TermsSnapshot.Terms terms = snapshot.terms();
     return new ContractSummaryResponseDTO(
         snapshot.driver().name(),
-        new ContractSummaryResponseDTO.Vehicle(
-            snapshot.vehicle().plate(), snapshot.vehicle().model()),
+        showVehicle
+            ? new ContractSummaryResponseDTO.Vehicle(
+                snapshot.vehicle().plate(), snapshot.vehicle().model())
+            : null,
         snapshot.items().stream()
             .map(
                 item ->

@@ -6,7 +6,7 @@ The contract knows which van provides the service, so the driver's students can 
 
 ### Requirement: The generated contract keeps the proposal's vehicle
 
-A contract generated from a proposal MUST reference the proposal's vehicle. A contract created by an admin MUST have no vehicle. The contract response MUST include `vehicleToken` (`null` when there is none), resolved even when the vehicle was later removed.
+A contract generated from a proposal MUST reference the proposal's vehicle. A contract created by an admin MUST have no vehicle. The contract response MUST include `vehicleToken` (`null` when there is none, and for the client until both signatures, see `proposals-contracts-redesign`), resolved even when the vehicle was later removed.
 
 #### Scenario: The generated contract names the van
 

@@ -18,7 +18,7 @@ public record ProposalSummaryResponseDTO(
     BigDecimal lastInstallmentAmount,
     Instant validUntil,
     LocalDate startsOn,
-    boolean hasPendingAdjustment,
+    List<ProposalResponseDTO.Adjustment> pendingAdjustments,
     boolean awaitingCredentials,
     @Nullable List<PendingCredentialResponseDTO> pendingCredentials,
     @Nullable Instant keptAt,

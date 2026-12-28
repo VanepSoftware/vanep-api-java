@@ -9,7 +9,7 @@ import org.jspecify.annotations.Nullable;
 
 public record ContractSummaryResponseDTO(
     String driverName,
-    Vehicle vehicle,
+    @Nullable Vehicle vehicle,
     List<Item> items,
     LocalDate startsOn,
     LocalDate endsOn,

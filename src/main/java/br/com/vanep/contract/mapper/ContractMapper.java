@@ -7,6 +7,7 @@ import br.com.vanep.contract.dto.ContractResponseDTO;
 import br.com.vanep.contract.dto.ContractTokensDTO;
 import br.com.vanep.contract.dto.ContractVehicleResponseDTO;
 import br.com.vanep.contract.enums.ContractSituation;
+import br.com.vanep.contract.enums.ContractViewer;
 import br.com.vanep.contract.model.ContractItemModel;
 import br.com.vanep.contract.model.ContractModel;
 import br.com.vanep.contractdocument.mapper.ContractDocumentMapper;
@@ -47,19 +48,21 @@ public class ContractMapper {
       Map<Long, AddressResponseDTO> schoolAddresses,
       LocalDate today,
       @Nullable ContractDocumentModel document,
-      boolean showAdminDetails) {
+      ContractViewer viewer) {
     ClientDriverModel link = contract.getClientDriver();
+    boolean showVehicle = viewer.seesVehicle(contract.getStatus());
     return new ContractResponseDTO(
         contract.getToken(),
         link.getToken(),
         link.getClient().getToken(),
         link.getClient().getUser().getName(),
+        viewer.seesClientPhone(contract.getStatus()) ? link.getClient().getUser().getPhone() : null,
         link.getDriver().getToken(),
         link.getDriver().getUser().getName(),
         link.getDriver().getDisplayName(),
         link.getDriver().getWaitToleranceMinutes(),
-        tokens.vehicleOf(contract.getVehicleId()),
-        vehicle == null ? null : toVehicleResponse(vehicle),
+        showVehicle ? tokens.vehicleOf(contract.getVehicleId()) : null,
+        showVehicle && vehicle != null ? toVehicleResponse(vehicle) : null,
         contract.getStatus(),
         ContractSituation.deriveFrom(contract.getStatus(), document),
         contract.getStartsOn(),
@@ -72,10 +75,11 @@ public class ContractMapper {
         contractItems.stream()
             .map(item -> toItemResponse(item, tokens, schoolAddresses, today))
             .toList(),
-        document == null ? null : documentMapper.toResponse(document, showAdminDetails),
+        document == null ? null : documentMapper.toResponse(document, viewer.seesDiagnostics()),
         document == null
             ? null
-            : documentMapper.toSignatureResponse(document, contract.getStatus(), showAdminDetails),
+            : documentMapper.toSignatureResponse(
+                document, contract.getStatus(), viewer.seesDiagnostics()),
         contract.getClosedAt(),
         contract.getCreatedAt(),
         lastActivityAt(contract.getUpdatedAt(), document == null ? null : document.getUpdatedAt()));
@@ -86,6 +90,7 @@ public class ContractMapper {
         vehicle.getPlate(),
         vehicle.getBrand(),
         vehicle.getModel(),
+        vehicle.getManufactureYear(),
         vehicle.getColor(),
         VehiclePhotoUrls.frontOf(vehicle),
         VehiclePhotoUrls.sideOf(vehicle));
