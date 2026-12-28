@@ -102,6 +102,17 @@ class MobilePasswordGrantTest {
   }
 
   @Test
+  void emailWithSurroundingSpacesAndUppercaseLogsInNormally() throws Exception {
+    persistUser(true, true);
+
+    JsonNode tokens =
+        grant(MOBILE_CLIENT_ID, "  " + EMAIL.toUpperCase() + "  ", PASSWORD, status().isOk());
+
+    assertThat(tokens.hasNonNull("access_token")).isTrue();
+    assertThat(tokens.hasNonNull("refresh_token")).isTrue();
+  }
+
+  @Test
   void unknownEmailWrongPasswordAndGoogleOnlyAccountAreIndistinguishable() throws Exception {
     persistUser(true, true);
     persistGoogleOnlyUser();
