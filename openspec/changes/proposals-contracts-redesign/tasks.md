@@ -11,9 +11,10 @@
 
 ## Phase 2: adjustment (branch `feat/VAN-158-2-adjustment-suggestion`)
 
-- [ ] 2.1 `V99`: `suggestion jsonb`, new check, `suggested_value` removed
-- [ ] 2.2 Request, validation, storage and response by field
-- [ ] 2.3 `pendingAdjustments` in the summary, with the N+1 probe
-- [ ] 2.4 E-mail, messages and seeders
-- [ ] 2.5 `make lint`, `make test-coverage`, `make audit-n-plus-one`
-- [ ] 2.6 QA against the running API
+- [x] 2.1 `V99`: `suggestion jsonb`, new check, `suggested_value` removed
+- [x] 2.2 Request, validation, storage and response by field
+- [x] 2.3 `pendingAdjustments` in the summary, with the N+1 probe
+- [x] 2.4 E-mail, messages and seeders
+- [x] 2.5 `make lint`, `make test-coverage`, `make audit-n-plus-one`
+- [x] 2.6 QA against the running API
+- [x] 2.7 Live signal `/user/queue/negotiation-changes` for an open app

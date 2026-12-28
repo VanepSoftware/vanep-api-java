@@ -141,7 +141,7 @@ On a `SENT` proposal the client MUST be able to:
 
 - **accept**: only before `validUntil`, otherwise HTTP 409 `proposal.expired`, and only while what was asked and offered still holds (table below). The proposal becomes `ACCEPTED` with `acceptedAt`, and the request `CONVERTED`. No contract is created in this phase and the link status does not change
 - **decline**: the proposal becomes `DECLINED`, with the optional reason, and the request `WITHDRAWN`
-- **ask for an adjustment**: `field` (`ProposalAdjustmentField`: `PRICE`, `SCHEDULE`, `PERIOD`, `INSTALLMENTS`, `OTHER`), optional `suggestedValue` up to 100 characters and optional `note` up to 500 characters, at least one of the two, otherwise HTTP 422 `proposal.adjustment.empty`. The proposal stays `SENT` and the adjustment appears in the proposal for both parties
+- **ask for an adjustment**: `field` (`ProposalAdjustmentField`: `PRICE`, `SCHEDULE`, `PERIOD`, `INSTALLMENTS`, `OTHER`), `suggestion` in the shape of the field and optional `note` up to 500 characters; `OTHER` has no suggestion and requires the note (see `proposal-adjustment-suggestion` in `proposals-contracts-redesign`). The proposal stays `SENT` and the adjustment appears in the proposal for both parties
 
 Any of the three on a proposal that is not `SENT` MUST return HTTP 409 `proposal.not_current` and change nothing.
 
@@ -177,7 +177,7 @@ Correcting a dependent's name, phone or birth date MUST NOT block the accept.
 
 #### Scenario: The client asks to lower the price
 
-- **WHEN** the client asks for an adjustment with `field = PRICE` and `suggestedValue = "320,00"`
+- **WHEN** the client asks for an adjustment with `field = PRICE` and `suggestion.installmentAmount = 320.00`
 - **THEN** the system returns HTTP 201
 - **AND** the proposal stays `SENT` and lists the adjustment
 

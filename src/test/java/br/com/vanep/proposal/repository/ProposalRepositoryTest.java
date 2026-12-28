@@ -50,7 +50,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -68,6 +70,9 @@ class ProposalRepositoryTest {
   private static final LocalDate STARTS_ON = LocalDate.of(2027, 2, 1);
 
   @Autowired private ProposalRepository proposals;
+  private static final ProposalAdjustmentModel.Suggestion PRICE_320 =
+      new ProposalAdjustmentModel.Suggestion.Price(new BigDecimal("320.00"));
+
   @Autowired private ProposalAdjustmentRepository adjustments;
   @Autowired private ServiceRequestRepository requests;
   @Autowired private VehicleRepository vehicles;
@@ -115,10 +120,10 @@ class ProposalRepositoryTest {
                 newItem(lucas, RouteLeg.OUTBOUND, RouteLeg.RETURN),
                 newItem(ana, RouteLeg.OUTBOUND)));
     ProposalAdjustmentModel price =
-        adjustments.save(newAdjustment(saved, ProposalAdjustmentField.PRICE, "320,00", null));
-    ProposalAdjustmentModel schedule =
+        adjustments.save(newAdjustment(saved, ProposalAdjustmentField.PRICE, PRICE_320, null));
+    ProposalAdjustmentModel other =
         adjustments.save(
-            newAdjustment(saved, ProposalAdjustmentField.SCHEDULE, null, "Só ida às quartas"));
+            newAdjustment(saved, ProposalAdjustmentField.OTHER, null, "Só ida às quartas"));
 
     ProposalModel found =
         proposals.findByTokenAndClientId(saved.getToken(), client.getId()).orElseThrow();
@@ -134,7 +139,7 @@ class ProposalRepositoryTest {
         .extracting(adjustment -> adjustment.getId(), adjustment -> adjustment.getField())
         .containsExactly(
             tuple(price.getId(), ProposalAdjustmentField.PRICE),
-            tuple(schedule.getId(), ProposalAdjustmentField.SCHEDULE));
+            tuple(other.getId(), ProposalAdjustmentField.OTHER));
   }
 
   @Test
@@ -241,7 +246,7 @@ class ProposalRepositoryTest {
     ProposalModel sent =
         proposals.save(
             newProposal(answered, 2, ProposalStatus.SENT, newItem(lucas, RouteLeg.OUTBOUND)));
-    adjustments.save(newAdjustment(sent, ProposalAdjustmentField.PRICE, "320,00", null));
+    adjustments.save(newAdjustment(sent, ProposalAdjustmentField.PRICE, PRICE_320, null));
     ClientDriverModel convertedPair =
         createLink(client, createDriver("second@vanep.com", "52998224725"));
     ServiceRequestModel converted = saveRequest(convertedPair, ServiceRequestStatus.CONVERTED);
@@ -266,9 +271,16 @@ class ProposalRepositoryTest {
             row -> row.getStatus(),
             row -> row.getTotalAmount().toPlainString(),
             row -> row.getInstallments(),
-            row -> row.getHasAdjustments())
+            row -> row.getId())
         .containsExactlyInAnyOrder(
-            tuple(answered.getId(), sent.getToken(), 2, ProposalStatus.SENT, "4200.00", 12, true),
+            tuple(
+                answered.getId(),
+                sent.getToken(),
+                2,
+                ProposalStatus.SENT,
+                "4200.00",
+                12,
+                sent.getId()),
             tuple(
                 converted.getId(),
                 accepted.getToken(),
@@ -276,7 +288,7 @@ class ProposalRepositoryTest {
                 ProposalStatus.ACCEPTED,
                 "4200.00",
                 12,
-                false));
+                accepted.getId()));
     assertThat(rows)
         .allMatch(row -> row.getValidUntil() != null && row.getStartsOn().equals(STARTS_ON));
   }
@@ -374,11 +386,42 @@ class ProposalRepositoryTest {
   }
 
   @Test
+  void eachSuggestionIsReadBackAsItWasStored() {
+    ProposalModel sent = saveSentProposal(link);
+    Map<ProposalAdjustmentField, ProposalAdjustmentModel.Suggestion> stored = new LinkedHashMap<>();
+    stored.put(ProposalAdjustmentField.PRICE, PRICE_320);
+    stored.put(
+        ProposalAdjustmentField.INSTALLMENTS,
+        new ProposalAdjustmentModel.Suggestion.Installments(10));
+    stored.put(
+        ProposalAdjustmentField.PERIOD,
+        new ProposalAdjustmentModel.Suggestion.Period(STARTS_ON, STARTS_ON.plusMonths(9)));
+    stored.put(
+        ProposalAdjustmentField.SCHEDULE,
+        new ProposalAdjustmentModel.Suggestion.Schedule(
+            List.of(
+                new ProposalAdjustmentModel.Suggestion.Student(
+                    lucas.getId(),
+                    List.of(
+                        new ProposalAdjustmentModel.Suggestion.Slot(
+                            DayOfWeek.MONDAY,
+                            RouteLeg.OUTBOUND,
+                            OperationShift.MORNING,
+                            LocalTime.of(6, 40)))))));
+    stored.forEach(
+        (field, suggestion) -> adjustments.save(newAdjustment(sent, field, suggestion, null)));
+
+    assertThat(adjustments.findByProposalIdInOrderByCreatedAtAscIdAsc(List.of(sent.getId())))
+        .extracting(adjustment -> adjustment.getSuggestion())
+        .containsExactlyElementsOf(stored.values());
+  }
+
+  @Test
   void findsTheAdjustmentsOfSeveralProposalsInOneCall() {
     ProposalModel first = saveSentProposal(link);
     ProposalModel second =
         saveSentProposal(createLink(client, createDriver("second@vanep.com", "52998224725")));
-    adjustments.save(newAdjustment(first, ProposalAdjustmentField.PERIOD, "fevereiro", null));
+    adjustments.save(newAdjustment(first, ProposalAdjustmentField.PRICE, PRICE_320, null));
     adjustments.save(newAdjustment(second, ProposalAdjustmentField.OTHER, null, "Tem vaga?"));
 
     assertThat(
@@ -389,12 +432,12 @@ class ProposalRepositoryTest {
   }
 
   @Test
-  void answersThePendingAdjustmentsOnceAndTheSummaryStopsFlaggingThem() {
+  void answersThePendingAdjustmentsOnceAndFindsOnlyTheNewerOnes() {
     ServiceRequestModel request = saveRequest(link, ServiceRequestStatus.ANSWERED);
     ProposalModel sent =
         proposals.save(
             newProposal(request, 1, ProposalStatus.SENT, newItem(lucas, RouteLeg.OUTBOUND)));
-    adjustments.save(newAdjustment(sent, ProposalAdjustmentField.PRICE, "320,00", null));
+    adjustments.save(newAdjustment(sent, ProposalAdjustmentField.PRICE, PRICE_320, null));
     Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
 
     Integer first = transactions.execute(status -> adjustments.answerPending(sent.getId(), now));
@@ -406,13 +449,15 @@ class ProposalRepositoryTest {
         .extracting(adjustment -> adjustment.getAnsweredAt())
         .containsExactly(now);
     assertThat(proposals.findCurrentByServiceRequestIdIn(List.of(request.getId())))
-        .extracting(row -> row.getHasAdjustments(), row -> row.getKeptAt())
-        .containsExactly(tuple(false, now));
+        .extracting(row -> row.getKeptAt())
+        .containsExactly(now);
+    assertThat(findPending(sent)).isEmpty();
 
-    adjustments.save(newAdjustment(sent, ProposalAdjustmentField.PERIOD, "março", null));
-    assertThat(proposals.findCurrentByServiceRequestIdIn(List.of(request.getId())))
-        .extracting(row -> row.getHasAdjustments())
-        .containsExactly(true);
+    ProposalAdjustmentModel second =
+        adjustments.save(newAdjustment(sent, ProposalAdjustmentField.PRICE, PRICE_320, null));
+    ProposalAdjustmentModel third =
+        adjustments.save(newAdjustment(sent, ProposalAdjustmentField.OTHER, null, "Tem vaga?"));
+    assertThat(findPending(sent)).containsExactly(second.getId(), third.getId());
   }
 
   @Test
@@ -575,12 +620,23 @@ class ProposalRepositoryTest {
     return item;
   }
 
+  private List<Long> findPending(ProposalModel proposal) {
+    return adjustments
+        .findByProposalIdInAndAnsweredAtIsNullOrderByCreatedAtAscIdAsc(List.of(proposal.getId()))
+        .stream()
+        .map(adjustment -> adjustment.getId())
+        .toList();
+  }
+
   private ProposalAdjustmentModel newAdjustment(
-      ProposalModel proposal, ProposalAdjustmentField field, String suggestedValue, String note) {
+      ProposalModel proposal,
+      ProposalAdjustmentField field,
+      ProposalAdjustmentModel.Suggestion suggestion,
+      String note) {
     ProposalAdjustmentModel adjustment = new ProposalAdjustmentModel();
     adjustment.setProposalId(proposal.getId());
     adjustment.setField(field);
-    adjustment.setSuggestedValue(suggestedValue);
+    adjustment.setSuggestion(suggestion);
     adjustment.setNote(note);
     return adjustment;
   }

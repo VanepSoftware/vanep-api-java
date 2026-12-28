@@ -72,7 +72,7 @@ public record ProposalResponseDTO(
 
   public record Adjustment(
       ProposalAdjustmentField field,
-      @Nullable String suggestedValue,
+      @Nullable ProposalAdjustmentSuggestionDTO suggestion,
       @Nullable String note,
       Instant createdAt,
       @Nullable Instant answeredAt) {}

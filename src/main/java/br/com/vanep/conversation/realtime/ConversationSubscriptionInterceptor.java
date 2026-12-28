@@ -1,6 +1,7 @@
 package br.com.vanep.conversation.realtime;
 
 import br.com.vanep.auth.security.SecurityEvaluator;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.springframework.messaging.Message;
@@ -19,8 +20,10 @@ public class ConversationSubscriptionInterceptor implements ChannelInterceptor {
   private static final Pattern CONVERSATION_TOPIC =
       Pattern.compile("^/topic/conversations/([A-Za-z0-9]+)$");
 
-  private static final String OWN_EVENTS_QUEUE =
-      "/user" + ConversationMessagePublisher.EVENTS_QUEUE;
+  private static final Set<String> OWN_QUEUES =
+      Set.of(
+          "/user" + ConversationMessagePublisher.EVENTS_QUEUE,
+          "/user" + NegotiationChangePublisher.CHANGES_QUEUE);
 
   private final SecurityEvaluator sec;
 
@@ -48,7 +51,7 @@ public class ConversationSubscriptionInterceptor implements ChannelInterceptor {
   void authorizeSubscription(StompHeaderAccessor accessor) {
     String destination = accessor.getDestination() == null ? "" : accessor.getDestination();
     boolean allowed =
-        OWN_EVENTS_QUEUE.equals(destination) || isLegacyTopicOfAParty(destination, accessor);
+        OWN_QUEUES.contains(destination) || isLegacyTopicOfAParty(destination, accessor);
     if (!allowed) {
       throw new AccessDeniedException("Subscription not allowed");
     }

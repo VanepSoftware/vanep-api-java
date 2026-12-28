@@ -130,7 +130,7 @@ public class ProposalControllerFixtures {
             .toList());
   }
 
-  static LocalDate startsOn() {
+  public static LocalDate startsOn() {
     return LocalDate.now().plusDays(7);
   }
 
@@ -138,7 +138,7 @@ public class ProposalControllerFixtures {
     return startsOn().plusMonths(10).minusDays(1);
   }
 
-  static List<ScheduleSlotRequestDTO> roundTrips() {
+  public static List<ScheduleSlotRequestDTO> roundTrips() {
     return WEEKDAYS.stream()
         .flatMap(
             weekday ->

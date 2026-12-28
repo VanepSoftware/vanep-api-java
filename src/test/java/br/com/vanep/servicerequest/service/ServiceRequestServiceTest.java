@@ -42,10 +42,14 @@ import br.com.vanep.dependent.repository.DependentSchoolDayRepository;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.proposal.dto.PendingCredentialResponseDTO;
+import br.com.vanep.proposal.dto.ProposalAdjustmentSuggestionDTO;
 import br.com.vanep.proposal.dto.ProposalSummaryResponseDTO;
+import br.com.vanep.proposal.enums.ProposalAdjustmentField;
 import br.com.vanep.proposal.enums.ProposalStatus;
 import br.com.vanep.proposal.mapper.ProposalMapper;
+import br.com.vanep.proposal.model.ProposalAdjustmentModel;
 import br.com.vanep.proposal.model.ProposalModel;
+import br.com.vanep.proposal.repository.ProposalAdjustmentRepository;
 import br.com.vanep.proposal.repository.ProposalRepository;
 import br.com.vanep.schedule.mapper.ScheduleMapper;
 import br.com.vanep.school.model.SchoolModel;
@@ -134,6 +138,7 @@ class ServiceRequestServiceTest {
 
   @Mock private ServiceRequestRepository requests;
   @Mock private ProposalRepository proposals;
+  @Mock private ProposalAdjustmentRepository adjustments;
   @Mock private ClientDriverService linkService;
   @Mock private ConversationService conversationService;
   @Mock private ContractRepository contracts;
@@ -168,6 +173,7 @@ class ServiceRequestServiceTest {
         new ServiceRequestService(
             requests,
             proposals,
+            adjustments,
             linkService,
             conversationService,
             contracts,
@@ -754,11 +760,17 @@ class ServiceRequestServiceTest {
             20L, EnumSet.allOf(ServiceRequestStatus.class), pageable))
         .thenReturn(new PageImpl<>(List.of(open, answered), pageable, 2));
     when(requests.findWithItemsByIdIn(List.of(60L, 61L))).thenReturn(List.of(open, answered));
+    ProposalAdjustmentModel price = new ProposalAdjustmentModel();
+    price.setProposalId(71L);
+    price.setField(ProposalAdjustmentField.PRICE);
+    price.setSuggestion(new ProposalAdjustmentModel.Suggestion.Price(new BigDecimal("300.00")));
+    when(adjustments.findByProposalIdInAndAnsweredAtIsNullOrderByCreatedAtAscIdAsc(List.of(71L)))
+        .thenReturn(List.of(price));
     when(proposals.findCurrentByServiceRequestIdIn(List.of(61L)))
         .thenReturn(
             List.of(
                 new SummaryRow(
-                    61L, "proposal", 2, ProposalStatus.SENT, new BigDecimal("1000.00"), 3, true)));
+                    71L, 61L, "proposal", 2, ProposalStatus.SENT, new BigDecimal("1000.00"), 3)));
 
     Page<ServiceRequestDriverResponseDTO> page =
         service.findPageForDriver(CARLOS_UID, null, null, pageable);
@@ -771,7 +783,12 @@ class ServiceRequestServiceTest {
     assertThat(current.version()).isEqualTo(2);
     assertThat(current.installmentAmount()).isEqualByComparingTo("333.33");
     assertThat(current.startsOn()).isEqualTo(LocalDate.of(2027, 2, 1));
-    assertThat(current.hasPendingAdjustment()).isTrue();
+    assertThat(current.pendingAdjustments())
+        .extracting(adjustment -> adjustment.field(), adjustment -> adjustment.suggestion())
+        .containsExactly(
+            tuple(
+                ProposalAdjustmentField.PRICE,
+                ProposalAdjustmentSuggestionDTO.ofPrice(new BigDecimal("300.00"))));
   }
 
   @Test
@@ -794,10 +811,10 @@ class ServiceRequestServiceTest {
     when(proposals.findCurrentByServiceRequestIdIn(anyCollection()))
         .thenReturn(
             List.of(
-                new SummaryRow(61L, "a", 1, ProposalStatus.SENT, BigDecimal.TEN, 1, false),
-                new SummaryRow(62L, "b", 1, ProposalStatus.SENT, BigDecimal.TEN, 1, false),
-                new SummaryRow(63L, "c", 1, ProposalStatus.SENT, BigDecimal.TEN, 1, false),
-                new SummaryRow(64L, "d", 1, ProposalStatus.ACCEPTED, BigDecimal.TEN, 1, false)));
+                new SummaryRow(71L, 61L, "a", 1, ProposalStatus.SENT, BigDecimal.TEN, 1),
+                new SummaryRow(72L, 62L, "b", 1, ProposalStatus.SENT, BigDecimal.TEN, 1),
+                new SummaryRow(73L, 63L, "c", 1, ProposalStatus.SENT, BigDecimal.TEN, 1),
+                new SummaryRow(74L, 64L, "d", 1, ProposalStatus.ACCEPTED, BigDecimal.TEN, 1)));
     when(credentials.findCredentials(anyCollection(), any()))
         .thenReturn(Map.of(new DriverVehicleDTO(20L, 60L), recordRejected()));
 
@@ -828,7 +845,7 @@ class ServiceRequestServiceTest {
     when(requests.findWithItemsByIdIn(List.of(60L))).thenReturn(List.of(answered));
     when(proposals.findCurrentByServiceRequestIdIn(List.of(60L)))
         .thenReturn(
-            List.of(new SummaryRow(60L, "a", 1, ProposalStatus.SENT, BigDecimal.TEN, 1, false)));
+            List.of(new SummaryRow(70L, 60L, "a", 1, ProposalStatus.SENT, BigDecimal.TEN, 1)));
     when(credentials.findCredentials(anyCollection(), any()))
         .thenReturn(Map.of(new DriverVehicleDTO(20L, 60L), recordRejected()));
 
@@ -853,8 +870,7 @@ class ServiceRequestServiceTest {
     when(requests.findWithItemsByIdIn(List.of(60L))).thenReturn(List.of(converted));
     when(proposals.findCurrentByServiceRequestIdIn(List.of(60L)))
         .thenReturn(
-            List.of(
-                new SummaryRow(60L, "a", 1, ProposalStatus.ACCEPTED, BigDecimal.TEN, 1, false)));
+            List.of(new SummaryRow(70L, 60L, "a", 1, ProposalStatus.ACCEPTED, BigDecimal.TEN, 1)));
 
     service.findPageForDriver(CARLOS_UID, null, null, pageable);
 
@@ -1207,14 +1223,14 @@ class ServiceRequestServiceTest {
   }
 
   @Test
-  void aWithdrawnRequestIsNotPublished() {
+  void aWithdrawnRequestIsPublishedForTheDriver() {
     when(requests.findByTokenAndClientId("request", 10L))
         .thenReturn(Optional.of(storedRequest(ServiceRequestStatus.OPEN)));
     when(requests.updateStatus(any(), any(), any())).thenReturn(1);
 
     service.withdraw(ANA_UID, "request");
 
-    verifyNoInteractions(events);
+    verify(events).publishEvent(new ServiceRequestEvent.Withdrawn("request", CARLOS_UID));
   }
 
   @Test
@@ -1442,13 +1458,13 @@ class ServiceRequestServiceTest {
   }
 
   private record SummaryRow(
+      Long id,
       Long serviceRequestId,
       String token,
       Integer version,
       ProposalStatus status,
       BigDecimal totalAmount,
-      Integer installments,
-      boolean hasAdjustments)
+      Integer installments)
       implements ProposalRepository.CurrentProposalRow {
     @Override
     public Long getDriverId() {
@@ -1501,8 +1517,8 @@ class ServiceRequestServiceTest {
     }
 
     @Override
-    public boolean getHasAdjustments() {
-      return hasAdjustments;
+    public Long getId() {
+      return id;
     }
 
     @Override

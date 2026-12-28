@@ -133,7 +133,7 @@ request POST "$CLIENT_SR" "$ANA" "$(sr_body "$FABIO_D")"
 expect CV28 "a new request to Fabio keeps the same conversation" 201 ".conversationToken == \"$FABIO_CONV\""
 SECOND=$(jq -r .token <<<"$RESP_BODY")
 check CV29 "still one conversation for the pair" 1 "$(conversations_of "$FABIO_D")"
-request POST "$DRIVER_SR/$SECOND/decline" "$FABIO"
+request POST "$DRIVER_SR/$SECOND/decline" "$FABIO" '{"reason": "NO_SEATS"}'
 expect CV30 "Fabio declines it, with the conversation" 200 ".status == \"DECLINED\" and .conversationToken == \"$FABIO_CONV\""
 request POST "/api/conversations/$FABIO_CONV/messages" "$FABIO" "$(message "Se mudar o horário, me chama.")"
 expect CV31 "and still writes after declining" 201

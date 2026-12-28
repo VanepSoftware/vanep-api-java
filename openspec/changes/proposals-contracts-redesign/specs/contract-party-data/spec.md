@@ -28,3 +28,10 @@ The signed PDF SHALL stay available to the parties after the contract is cancell
 #### Scenario: Cancelled after signed
 - **WHEN** a party downloads the signed PDF of a cancelled contract that has one
 - **THEN** the API returns the file
+
+### Requirement: Conversation identifies the client
+The conversation response SHALL carry `clientToken` next to `driverToken`, so a party finds the conversation of a contract by token and never by name.
+
+#### Scenario: Conversation of a contract
+- **WHEN** a party lists their conversations
+- **THEN** each one carries the `clientToken` and the `driverToken` that the contract of that pair carries
