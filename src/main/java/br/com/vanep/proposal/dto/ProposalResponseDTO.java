@@ -13,10 +13,8 @@ import java.time.LocalDate;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
-// vehicle is null for the client, who sees it in the signed contract. pendingCredentials is null
-// for
-// the client, who only learns through awaitingCredentials that the accept waits for the driver's
-// credentials.
+// The client sees the vehicle only in the signed contract. pendingCredentials is the driver's own:
+// the client learns through awaitingCredentials that the accept waits for them.
 public record ProposalResponseDTO(
     String token,
     String serviceRequestToken,

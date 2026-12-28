@@ -2,6 +2,7 @@ package br.com.vanep.contract.controller;
 
 import br.com.vanep.contract.dto.ContractResponseDTO;
 import br.com.vanep.contract.service.ContractService;
+import br.com.vanep.contract.service.ContractViewerPolicy;
 import java.util.List;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -24,6 +25,6 @@ public class ClientDriverContractController {
   @PreAuthorize(
       "hasAuthority('list_contracts') or @sec.isClientDriverLinkParty(#token, authentication)")
   public List<ContractResponseDTO> list(@PathVariable String token, Authentication authentication) {
-    return service.findByClientDriverToken(token, ContractViewerResolver.resolve(authentication));
+    return service.findByClientDriverToken(token, ContractViewerPolicy.resolve(authentication));
   }
 }

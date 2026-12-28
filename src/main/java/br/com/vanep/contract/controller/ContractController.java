@@ -10,6 +10,7 @@ import br.com.vanep.contract.enums.ContractSituation;
 import br.com.vanep.contract.repository.ContractAdminFilter;
 import br.com.vanep.contract.service.ContractMeService;
 import br.com.vanep.contract.service.ContractService;
+import br.com.vanep.contract.service.ContractViewerPolicy;
 import br.com.vanep.contractdocument.enums.ContractDocumentStatus;
 import br.com.vanep.contractsignature.service.ContractAdminStatusService;
 import jakarta.validation.Valid;
@@ -78,7 +79,7 @@ public class ContractController {
             driverToken,
             updatedFrom,
             documentStatus);
-    return service.findAll(filter, pageable, ContractViewerResolver.resolve(authentication));
+    return service.findAll(filter, pageable, ContractViewerPolicy.resolve(authentication));
   }
 
   @GetMapping("/me")
@@ -103,7 +104,7 @@ public class ContractController {
   @GetMapping("/{token}")
   @PreAuthorize("hasAuthority('show_contract') or @sec.isContractParty(#token, authentication)")
   public ContractResponseDTO get(@PathVariable String token, Authentication authentication) {
-    return service.findByToken(token, ContractViewerResolver.resolve(authentication));
+    return service.findByToken(token, ContractViewerPolicy.resolve(authentication));
   }
 
   @PatchMapping("/{token}")
@@ -112,7 +113,7 @@ public class ContractController {
       @PathVariable String token,
       @Valid @RequestBody ContractUpdateRequestDTO request,
       Authentication authentication) {
-    return adminStatus.update(token, request, ContractViewerResolver.resolve(authentication));
+    return adminStatus.update(token, request, ContractViewerPolicy.resolve(authentication));
   }
 
   @DeleteMapping("/{token}")
@@ -125,6 +126,6 @@ public class ContractController {
   @PostMapping("/{token}/restore")
   @PreAuthorize("hasAuthority('restore_contract')")
   public ContractResponseDTO restore(@PathVariable String token, Authentication authentication) {
-    return service.restore(token, ContractViewerResolver.resolve(authentication));
+    return service.restore(token, ContractViewerPolicy.resolve(authentication));
   }
 }

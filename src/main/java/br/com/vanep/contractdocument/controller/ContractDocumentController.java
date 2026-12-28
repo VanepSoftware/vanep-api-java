@@ -1,6 +1,6 @@
 package br.com.vanep.contractdocument.controller;
 
-import br.com.vanep.contract.controller.ContractViewerResolver;
+import br.com.vanep.contract.service.ContractViewerPolicy;
 import br.com.vanep.contractdocument.dto.ContractDocumentResponseDTO;
 import br.com.vanep.contractdocument.dto.ContractPdfDTO;
 import br.com.vanep.contractdocument.dto.ContractSummaryResponseDTO;
@@ -52,7 +52,7 @@ public class ContractDocumentController {
   @PreAuthorize("hasAuthority('show_contract') or @sec.isContractParty(#token, authentication)")
   public ContractSummaryResponseDTO summary(
       @PathVariable String token, Authentication authentication) {
-    return service.findSummary(token, ContractViewerResolver.resolve(authentication));
+    return service.findSummary(token, ContractViewerPolicy.resolve(authentication));
   }
 
   @PostMapping("/document/retry")

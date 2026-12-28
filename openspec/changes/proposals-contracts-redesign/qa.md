@@ -4,7 +4,7 @@ Run date: 2026-12-28. Result: **51/51 passed**.
 
 ## How to run
 
-The API ran from `feat/VAN-158-1-decline-reasons-contract-data` on `:8081`, against `vanep_van158`, a copy of the local dev database in PostgreSQL. Flyway applied V98 on it at boot. Job worker on, e-mails read in the local Mailpit; seed, expiry sweep and signature provider off; its own Redis index and media folder. Tokens came from the mobile password grant on `/oauth2/token` for the seed clients (`ana.souza`, `fernanda.dias`) and drivers (`gustavo.santos`, `helena.costa`, `fabio.teixeira`). Requests used `curl` + `jq`; the helper script stays out of the repository (rule 55).
+The API ran from `feat/VAN-158-1-decline-reasons-contract-data` on `:8081`, against `vanep_van158`, a copy of the local dev database in PostgreSQL. Flyway applied V98 on it at boot. Job worker on, e-mails read in the local Mailpit; seed, expiry sweep and signature provider off; its own Redis index and media folder. Tokens came from the mobile password grant on `/oauth2/token` for the seed clients (`ana.souza`, `fernanda.dias`) and drivers (`gustavo.santos`, `helena.costa`, `fabio.teixeira`). Requests used `curl` + `jq`; the helper script stays out of the repository.
 
 Setup done through SQL on the copy only: one request and one proposal were reopened, two students were renamed to "Inês Prado" and "Davi Prado" and put in the same contract, and a contract with a signed PDF was set to `CANCELLED` for F2 to F4 and back to `ACTIVE` after them.
 
