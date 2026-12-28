@@ -10,7 +10,7 @@
       Pedido de ajuste.
     </p>
     <p th:text="'O que mudar: ' + ${field}">Campo.</p>
-    <p th:if="${suggestedValue}" th:text="'Valor sugerido: ' + ${suggestedValue}">Valor sugerido.</p>
+    <p th:if="${suggestion}" th:text="'Sugestão: ' + ${suggestion}">Sugestão.</p>
     <p th:if="${note}" th:text="'Observação: ' + ${note}">Observação.</p>
     <p>Acesse o aplicativo Vanep para enviar uma nova versão.</p>
     <th:block th:replace="~{email/fragments/app-link :: button(${deeplink})}"></th:block>

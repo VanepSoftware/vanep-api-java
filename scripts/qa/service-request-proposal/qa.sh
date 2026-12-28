@@ -792,8 +792,10 @@ insert_proposal_item() {
         from proposal where token = '$1'"
 }
 insert_adjustment() {
-  echo "insert into proposal_adjustment (proposal_id, field, suggested_value, note)
-        select id, 'PRICE', $2, $3 from proposal where token = '$1'"
+  local field=PRICE
+  if [[ $2 == null ]]; then field=OTHER; fi
+  echo "insert into proposal_adjustment (proposal_id, field, suggestion, note)
+        select id, '$field', $2, $3 from proposal where token = '$1'"
 }
 ANSWERED_REQUEST="$(insert_request qasr1 "$DIEGO_GUSTAVO" ANSWERED)"
 OTHER_REQUEST="$(insert_request qasr2 "$BRUNO_HELENA" CONVERTED)"
@@ -835,10 +837,11 @@ check_sql_rejected P20 "two items on the same schedule" proposal_item_schedule_i
   "$SENT_PROPOSAL; $(insert_proposal_item qap1);
    insert into proposal_item (proposal_id, dependent_id, schedule_id)
    select proposal_id, dependent_id, schedule_id from proposal_item where proposal_id = (select id from proposal where token = 'qap1')"
-check_sql_rejected P21 "an adjustment with neither value nor note" proposal_adjustment_content_check \
+check_sql_rejected P21 "an adjustment with neither suggestion nor note" proposal_adjustment_content_check \
   "$SENT_PROPOSAL; $(insert_adjustment qap1 null null)"
-check_sql_accepted P22 "an adjustment with only a value and one with only a note" \
-  "$SENT_PROPOSAL; $(insert_adjustment qap1 "'320,00'" null); $(insert_adjustment qap1 null "'Só ida às quartas'")"
+PRICE_SUGGESTION="'{\"type\": \"PRICE\", \"installmentAmount\": 320}'"
+check_sql_accepted P22 "a price with only its suggestion and another change with only a note" \
+  "$SENT_PROPOSAL; $(insert_adjustment qap1 "$PRICE_SUGGESTION" null); $(insert_adjustment qap1 null "'Só ida às quartas'")"
 # The empty table gives the planner no reason to prefer one SENT index over the other, so the
 # pair index is set aside inside a rolled-back transaction.
 check P23 "the overdue sweep can read the partial index on valid_until" yes \
@@ -854,7 +857,7 @@ check P24 "the tables, the status, the snapshot, both contract links and both me
                 where col_description('proposal'::regclass, (select attnum from pg_attribute
                   where attrelid = 'proposal'::regclass and attname = col)) is not null)
              + (select count(*) from pg_attribute where attrelid = 'proposal_adjustment'::regclass
-                  and attname = 'suggested_value' and col_description(attrelid, attnum) is not null)")"
+                  and attname = 'suggestion' and col_description(attrelid, attnum) is not null)")"
 check P25 "the checks above were rolled back" "$PROPOSALS_BEFORE" "$(count proposal)"
 check P26 "the proposal tables have no deleted_at" 0 \
   "$(sql "select count(*) from information_schema.columns where table_name like 'proposal%' and column_name = 'deleted_at'")"
@@ -923,7 +926,7 @@ SEED_PROPOSAL_TOKEN=$(sql "select token from proposal where id = $SEED_PROPOSAL"
 SEED_STARTS_ON=$(sql "select starts_on from proposal where id = $SEED_PROPOSAL")
 SEED_SUMMARY="(.token == \"$SEED_PROPOSAL_TOKEN\" and .version == 1 and .status == \"SENT\" and .totalAmount == 4200
                and .installments == 10 and .installmentAmount == 420 and .validUntil != null
-               and .startsOn == \"$SEED_STARTS_ON\" and .hasPendingAdjustment == false)"
+               and .startsOn == \"$SEED_STARTS_ON\" and .pendingAdjustments == [])"
 request GET "/api/clients/me/service-requests?status=ANSWERED" "$ANA"
 expect S13 "Ana's list carries the seeded proposal as the request's current one: ten installments of 420.00, no adjustment pending" 200 \
   ".totalElements == 1 and .content[0].token == \"$SEED_REQUEST\" and (.content[0].currentProposal | $SEED_SUMMARY)"
@@ -1033,6 +1036,7 @@ route_statuses() {
   for route in "${SR_ROUTES[@]}"; do
     body=""
     if [[ $route == "POST $CLIENT_SR" ]]; then body=$VALID_BODY; fi
+    if [[ $route == *"/decline" ]]; then body=$SR_DECLINE; fi
     request "${route%% *}" "${route#* }" "$token" "$body"
     codes+=("$RESP_STATUS")
   done
@@ -1059,6 +1063,7 @@ VALID_BODY=$(sr_body "$IGOR_D" "Portão azul" "$LUCAS_WEEK")
 SR_ROUTES=("POST $CLIENT_SR" "GET $CLIENT_SR" "GET $CLIENT_SR/$SEED_REQUEST" "POST $CLIENT_SR/$SEED_REQUEST/withdraw"
   "GET $DRIVER_SR" "GET $DRIVER_SR/$SEED_REQUEST" "POST $DRIVER_SR/$SEED_REQUEST/decline")
 NOT_OPEN='.detail == "Esta solicitação não está mais em aberto."'
+SR_DECLINE='{"reason": "NO_SEATS"}'
 NOT_READY='.detail == "Faltam dados que o contrato vai precisar. Complete o seu cadastro e o dos dependentes antes de pedir orçamento."'
 
 table "Service requests over HTTP — misuse"
@@ -1273,33 +1278,33 @@ check J3 "the response has no surname, birth date, street, zip code, document, p
   "$(grep -oE "$LEAKS" <<<"$RESP_BODY" | sort -u | paste -sd, - || true)"
 request GET "$DRIVER_SR/$FABIO_REQUEST" "$GUSTAVO"
 expect J4 "another driver's request" 404 '.detail == "Solicitação não encontrada."'
-request POST "$DRIVER_SR/$FABIO_REQUEST/decline" "$FABIO" "$(jq -nc '{reason: ("a" * 501)}')"
-expect J5 "a reason with 501 characters" 400
+request POST "$DRIVER_SR/$FABIO_REQUEST/decline" "$FABIO" "$(jq -nc '{reason: "OTHER", note: ("a" * 501)}')"
+expect J5 "a note with 501 characters" 400
 request POST "$DRIVER_SR/$FABIO_REQUEST/decline" "$FABIO" '{"reason": {"text": "x"}}'
 expect J6 "a reason that is not text" 400
 request POST "$DRIVER_SR/$FABIO_REQUEST/decline" "$FABIO" '{"reason": '
 expect J7 "malformed JSON" 400
 check J8 "the request is still OPEN" OPEN "$(request_status "$FABIO_REQUEST")"
-request POST "$DRIVER_SR/$FABIO_REQUEST/decline" "$FABIO" '{"reason": "  Sem vaga  "}'
-expect J9 "Fabio declines with a reason" 200 '.status == "DECLINED" and .declineReason == "Sem vaga"'
+request POST "$DRIVER_SR/$FABIO_REQUEST/decline" "$FABIO" '{"reason": "NO_SEATS", "note": "  Sem vaga  "}'
+expect J9 "Fabio declines with a reason" 200 '.status == "DECLINED" and .declineReason == "NO_SEATS" and .declineNote == "Sem vaga"'
 request GET "$CLIENT_SR/$FABIO_REQUEST" "$ANA"
-expect J10 "Ana reads it declined, with the reason" 200 '.status == "DECLINED" and .declineReason == "Sem vaga"'
-request POST "$DRIVER_SR/$FABIO_REQUEST/decline" "$FABIO"
+expect J10 "Ana reads it declined, with the reason" 200 '.status == "DECLINED" and .declineReason == "NO_SEATS" and .declineNote == "Sem vaga"'
+request POST "$DRIVER_SR/$FABIO_REQUEST/decline" "$FABIO" "$SR_DECLINE"
 expect J11 "declining it again" 409 "$NOT_OPEN"
-request POST "$DRIVER_SR/$SEED_REQUEST/decline" "$GUSTAVO" "$(jq -nc '{reason: ("a" * 500)}')"
-expect J12 "a reason with exactly 500 characters, on the seeded request" 200 '.status == "DECLINED" and (.declineReason | length) == 500'
+request POST "$DRIVER_SR/$SEED_REQUEST/decline" "$GUSTAVO" "$(jq -nc '{reason: "OTHER", note: ("a" * 500)}')"
+expect J12 "a note with exactly 500 characters, on the seeded request" 200 '.status == "DECLINED" and (.declineNote | length) == 500'
 check J13 "the seeded proposal is WITHDRAWN with it" WITHDRAWN "$(sql "select status from proposal where id = $SEED_PROPOSAL")"
 HELENA_REQUEST=$(send_request "$(sr_body "$HELENA_D" "" "$LUCAS_WEEK")")
-request POST "$DRIVER_SR/$HELENA_REQUEST/decline" "$HELENA"
-expect J14 "Helena declines without a body" 200 '.status == "DECLINED" and .declineReason == null'
+request POST "$DRIVER_SR/$HELENA_REQUEST/decline" "$HELENA" "$SR_DECLINE"
+expect J14 "Helena declines without a note" 200 '.status == "DECLINED" and .declineNote == null'
 HELENA_REQUEST=$(send_request "$(sr_body "$HELENA_D" "" "$LUCAS_WEEK")")
 sql "update service_request set status = 'ANSWERED' where token = '$HELENA_REQUEST'; $(insert_proposal qahttpp2 "$HELENA_REQUEST" SENT 1)" >/dev/null
-request POST "$DRIVER_SR/$HELENA_REQUEST/decline" "$HELENA"
+request POST "$DRIVER_SR/$HELENA_REQUEST/decline" "$HELENA" "$SR_DECLINE"
 expect J15 "Helena declines while her proposal is waiting" 200 '.status == "DECLINED"'
 check J16 "her proposal is WITHDRAWN" WITHDRAWN "$(sql "select status from proposal where token = 'qahttpp2'")"
 GUSTAVO_REQUEST=$(send_request "$(sr_body "$GUSTAVO_D" "" "$LUCAS_WEEK")")
 sql "update service_request set status = 'CONVERTED' where token = '$GUSTAVO_REQUEST'" >/dev/null
-request POST "$DRIVER_SR/$GUSTAVO_REQUEST/decline" "$GUSTAVO"
+request POST "$DRIVER_SR/$GUSTAVO_REQUEST/decline" "$GUSTAVO" "$SR_DECLINE"
 expect J17 "declining a CONVERTED request" 409 "$NOT_OPEN"
 check J18 "it stays CONVERTED" CONVERTED "$(request_status "$GUSTAVO_REQUEST")"
 p_item() {
@@ -1356,6 +1361,7 @@ proposal_route_statuses() {
     body=""
     if [[ $route == "POST $DRIVER_SR/"* ]]; then body=$P_BODY; fi
     if [[ $route == *"/adjustments" ]]; then body=$PRICE_ADJUSTMENT; fi
+    if [[ $route == "POST $CLIENT_P/"*"/decline" ]]; then body=$PROPOSAL_DECLINE; fi
     request "${route%% *}" "${route#* }" "$token" "$body"
     codes+=("$RESP_STATUS")
   done
@@ -1395,7 +1401,8 @@ STALE='.detail == "Algo na solicitação ou na proposta mudou desde o envio. Pe�
 VEHICLE_NOT_FOUND='.detail == "Veículo não encontrado."'
 NOT_REQUESTED='.detail == "A proposta só pode oferecer os dias e trechos que foram pedidos na solicitação."'
 MISMATCH='.detail == "A proposta precisa de um item para cada dependente da solicitação."'
-PRICE_ADJUSTMENT='{"field": "PRICE", "suggestedValue": "320,00"}'
+PRICE_ADJUSTMENT='{"field": "PRICE", "suggestion": {"installmentAmount": 320}}'
+PROPOSAL_DECLINE='{"reason": "PRICE_TOO_HIGH"}'
 GUSTAVO_VAN=$(sql "select token from vehicle where plate = 'VAN2B34'")
 FABIO_VAN=$(sql "select token from vehicle where plate = 'VAN1A23'")
 HELENA_VAN=$(sql "select token from vehicle where plate = 'VAN3C45'")
@@ -1599,39 +1606,42 @@ expect Y1 "Ana lists the four versions, oldest first, with Lucas's full name" 20
   "map(.version) == [1, 2, 3, 4] and map(.status) == [\"SUPERSEDED\", \"WITHDRAWN\", \"SUPERSEDED\", \"SENT\"]
    and all(.[]; .items[0].dependentName == \"Lucas Souza\" and .items[0].dependentFirstName == \"Lucas\")"
 request GET "$CLIENT_P/$G_P4" "$ANA"
-expect Y2 "Ana reads the current version, with the vehicle it was sent with and a null token" 200 \
-  ".token == \"$G_P4\" and .status == \"SENT\" and .vehicle.plate == \"VAN2B34\" and .vehicle.token == null and .items[0].dependentName == \"Lucas Souza\""
+expect Y2 "Ana reads the current version, without the vehicle" 200 \
+  ".token == \"$G_P4\" and .status == \"SENT\" and .vehicle == null and .items[0].dependentName == \"Lucas Souza\""
 request POST "$CLIENT_P/$G_P4/adjustments" "$ANA" "$PRICE_ADJUSTMENT"
 expect Y3 "Ana asks to lower the price" 201 \
   '.status == "SENT" and (.adjustments | length) == 1 and .adjustments[0].field == "PRICE"
-   and .adjustments[0].suggestedValue == "320,00" and .adjustments[0].note == null and .adjustments[0].createdAt != null'
-request POST "$CLIENT_P/$G_P4/adjustments" "$ANA" '{"field": "SCHEDULE", "note": "  Pode buscar às 6h50?  "}'
-expect Y4 "and for another time, with a note only" 201 \
-  '(.adjustments | map(.field)) == ["PRICE", "SCHEDULE"] and .adjustments[1].note == "Pode buscar às 6h50?" and .adjustments[1].suggestedValue == null'
+   and .adjustments[0].suggestion == {installmentAmount: 320} and .adjustments[0].note == null and .adjustments[0].createdAt != null'
+request POST "$CLIENT_P/$G_P4/adjustments" "$ANA" "$(jq -nc --arg d "$LUCAS" '{field: "SCHEDULE", note: "  Pode buscar às 6h50?  ",
+  suggestion: {students: [{dependentToken: $d, slots: [{weekday: "MONDAY", leg: "OUTBOUND", shift: "MORNING", pickupTime: "06:50"}]}]}}')"
+expect Y4 "and for another time, with a note" 201 \
+  "(.adjustments | map(.field)) == [\"PRICE\", \"SCHEDULE\"] and .adjustments[1].note == \"Pode buscar às 6h50?\"
+   and .adjustments[1].suggestion.students[0].dependentToken == \"$LUCAS\""
 request GET "$CLIENT_SR?status=ANSWERED" "$ANA"
 expect Y39 "Ana's list carries version 4 as the request's current proposal, with an adjustment pending" 200 \
   "any(.content[]; .token == \"$G_REQ\" and .currentProposal.token == \"$G_P4\" and .currentProposal.version == 4
-     and .currentProposal.hasPendingAdjustment == true)"
+     and (.currentProposal.pendingAdjustments | map(.field)) == [\"PRICE\", \"SCHEDULE\"])"
 request GET "$DRIVER_SR?status=ANSWERED" "$GUSTAVO"
 expect Y40 "and so does Gustavo's" 200 \
-  "any(.content[]; .token == \"$G_REQ\" and .currentProposal.token == \"$G_P4\" and .currentProposal.hasPendingAdjustment == true)"
-expect_bad_adjustment Y5 "without field" '{"suggestedValue": "320,00"}'
+  "any(.content[]; .token == \"$G_REQ\" and .currentProposal.token == \"$G_P4\" and (.currentProposal.pendingAdjustments | length) == 2)"
+expect_bad_adjustment Y5 "without field" '{"suggestion": {"installmentAmount": 320}}'
 expect_bad_adjustment Y6 "a field that does not exist" '{"field": "COLOR", "note": "Outra cor"}'
 expect_bad_adjustment Y7 "a field that is an object" '{"field": {"name": "PRICE"}, "note": "x"}'
-expect_bad_adjustment Y8 "a suggested value with 101 characters" "$(jq -nc '{field: "PRICE", suggestedValue: ("1" * 101)}')"
+expect_bad_adjustment Y8 "an installment amount with three decimals" '{"field": "PRICE", "suggestion": {"installmentAmount": 320.001}}'
 expect_bad_adjustment Y9 "a note with 501 characters" "$(jq -nc '{field: "OTHER", note: ("a" * 501)}')"
 expect_bad_adjustment Y10 "malformed JSON" '{"field": '
 request POST "$CLIENT_P/$G_P4/adjustments" "$ANA"
 expect Y11 "no body" 400
-EMPTY_ADJUSTMENT='.detail == "Diga o que você gostaria de mudar: um valor sugerido, uma observação ou os dois."'
-expect_bad_adjustment Y12 "neither a value nor a note" '{"field": "PRICE"}' 422 "$EMPTY_ADJUSTMENT"
-expect_bad_adjustment Y13 "a blank value and a blank note" '{"field": "PRICE", "suggestedValue": " ", "note": "  "}' 422 "$EMPTY_ADJUSTMENT"
+expect_bad_adjustment Y12 "a price without a suggestion" '{"field": "PRICE"}' 422 \
+  '.detail == "Diga o que você sugere no lugar do que está na proposta."'
+expect_bad_adjustment Y13 "another change with a blank note" '{"field": "OTHER", "note": "  "}' 422 \
+  '.detail == "Escreva o que você gostaria de mudar."'
 request POST "$CLIENT_P/$G_P4/adjustments" "$BRUNO" '{"field": "PRICE"}'
 expect Y48 "another client sends an empty adjustment: the proposal is not found before the content is checked" 404 \
   '.detail == "Proposta não encontrada."'
 check Y14 "the refusals saved no adjustment" 2 "$(adjustments_of "$G_P4")"
-request POST "$CLIENT_P/$G_P4/adjustments" "$ANA" "$(jq -nc '{field: "PRICE", suggestedValue: ("1" * 100)}')"
-expect Y15 "a suggested value with exactly 100 characters" 201 '(.adjustments[2].suggestedValue | length) == 100'
+request POST "$CLIENT_P/$G_P4/adjustments" "$ANA" '{"field": "PRICE", "suggestion": {"installmentAmount": 99999999.99}}'
+expect Y15 "an installment amount with exactly eight digits" 201 '.adjustments[2].suggestion.installmentAmount == 99999999.99'
 request POST "$CLIENT_P/$G_P4/adjustments" "$ANA" "$(jq -nc '{field: "OTHER", note: ("a" * 500)}')"
 expect Y16 "a note with exactly 500 characters" 201 '(.adjustments[3].note | length) == 500 and .status == "SENT"'
 request GET "$DRIVER_P/$G_P4" "$GUSTAVO"
@@ -1640,12 +1650,12 @@ expect Y17 "Gustavo sees the four adjustments, in order" 200 \
 DRIVER_SENT_VIEW=$RESP_BODY
 request POST "$CLIENT_P/$G_P1/accept" "$ANA" "$CONSENT"
 expect Y18 "accepting version 1, superseded" 409 "$NOT_CURRENT"
-request POST "$CLIENT_P/$G_P2/decline" "$ANA"
+request POST "$CLIENT_P/$G_P2/decline" "$ANA" "$PROPOSAL_DECLINE"
 expect Y19 "declining version 2, withdrawn" 409 "$NOT_CURRENT"
 request POST "$CLIENT_P/$G_P3/adjustments" "$ANA" "$PRICE_ADJUSTMENT"
 expect Y20 "asking to adjust version 3, superseded" 409 "$NOT_CURRENT"
-request POST "$CLIENT_P/$G_P4/decline" "$ANA" "$(jq -nc '{reason: ("a" * 501)}')"
-expect Y21 "a decline reason with 501 characters" 400
+request POST "$CLIENT_P/$G_P4/decline" "$ANA" "$(jq -nc '{reason: "OTHER", note: ("a" * 501)}')"
+expect Y21 "a decline note with 501 characters" 400
 request POST "$CLIENT_P/$G_P4/decline" "$ANA" '{"reason": {"text": "x"}}'
 expect Y22 "a decline reason that is not text" 400
 check Y23 "the old versions and the current one did not change" "SUPERSEDED,WITHDRAWN,SUPERSEDED,SENT ANSWERED 4" \
@@ -1661,7 +1671,7 @@ cancel_generated_contract "$G_P4"
 request GET "$CLIENT_SR/$G_REQ" "$ANA"
 expect Y41 "the CONVERTED request carries the accepted version, with nothing pending" 200 \
   ".status == \"CONVERTED\" and .currentProposal.token == \"$G_P4\" and .currentProposal.status == \"ACCEPTED\"
-   and .currentProposal.hasPendingAdjustment == false"
+   and .currentProposal.pendingAdjustments == []"
 UNCHANGED='del(.status, .acceptedAt, .contractToken, .updatedAt)'
 request GET "$CLIENT_P/$G_P4" "$ANA"
 check Y26 "Ana reads the accepted proposal exactly as it was sent" "$(jq -S "$UNCHANGED" <<<"$CLIENT_SENT_VIEW")" \
@@ -1674,6 +1684,7 @@ check Y28 "accept, decline, adjustment and withdrawal after the accept" "409 409
        read -r path token <<<"$route"
        if [[ $path == *"/adjustments" ]]; then request POST "$path" "$token" "$PRICE_ADJUSTMENT"
        elif [[ $path == *"/accept" ]]; then request POST "$path" "$token" "$CONSENT"
+       elif [[ $path == *"/decline" ]]; then request POST "$path" "$token" "$PROPOSAL_DECLINE"
        else request POST "$path" "$token"; fi
        printf '%s ' "$RESP_STATUS"
      done | sed 's/ $//')"
@@ -1685,13 +1696,13 @@ expect Y30 "Fabio's proposal for both siblings" 200 '(.items | map(.dependentNam
 request GET "$DRIVER_P/$F_P1" "$FABIO"
 expect Y31 "Fabio sees them by first name only" 200 \
   '(.items | map(.dependentFirstName)) == ["Lucas", "Nina"] and all(.items[]; .dependentName == null)'
-request POST "$CLIENT_P/$F_P1/decline" "$ANA" '{"reason": "  Caro demais  "}'
-expect Y32 "Ana declines it with a reason" 200 '.status == "DECLINED" and .declineReason == "Caro demais"'
+request POST "$CLIENT_P/$F_P1/decline" "$ANA" '{"reason": "PRICE_TOO_HIGH", "note": "  Caro demais  "}'
+expect Y32 "Ana declines it with a reason" 200 '.status == "DECLINED" and .declineReason == "PRICE_TOO_HIGH" and .declineNote == "Caro demais"'
 check Y33 "the request is WITHDRAWN" WITHDRAWN "$(request_status "$F_REQ")"
 request GET "$CLIENT_SR/$F_REQ" "$ANA"
 expect Y42 "and has no current proposal" 200 '.status == "WITHDRAWN" and .currentProposal == null'
 request GET "$DRIVER_P/$F_P1" "$FABIO"
-expect Y34 "Fabio reads it declined, with the reason" 200 '.status == "DECLINED" and .declineReason == "Caro demais"'
+expect Y34 "Fabio reads it declined, with the reason" 200 '.status == "DECLINED" and .declineReason == "PRICE_TOO_HIGH" and .declineNote == "Caro demais"'
 request POST "$DRIVER_SR/$F_REQ/proposals" "$FABIO" "$(p_body "$FABIO_VAN" "$LUCAS_ITEM" "$NINA_ITEM")"
 expect Y35 "a new version after the decline" 409 "$NOT_OPEN_FOR_PROPOSALS"
 H_P1=$(send_proposal "$HELENA" "$H_REQ" "$(p_body "$HELENA_VAN" "$LUCAS_ITEM")")
@@ -1729,12 +1740,12 @@ request PUT "/api/vehicles/$HELENA_VAN" "$HELENA" "$(jq -c '.plate = "VAN9Z99"' 
 expect Z1 "Helena changes the plate of the offered van" 200 '.plate == "VAN9Z99"'
 request POST "$CLIENT_P/$H_P2/accept" "$ANA" "$CONSENT"
 expect Z2 "Ana accepts after the plate changed" 409 "$STALE"
-request GET "$CLIENT_P/$H_P2" "$ANA"
+request GET "$DRIVER_P/$H_P2" "$HELENA"
 expect Z3 "the proposal is still SENT and shows the plate it was sent with" 200 '.status == "SENT" and .vehicle.plate == "VAN3C45"'
 request PUT "/api/vehicles/$HELENA_VAN" "$HELENA" "$HELENA_VAN_BODY"
 [[ $RESP_STATUS == 200 ]] || { echo "SETUP FAIL | restore Helena's plate | HTTP $RESP_STATUS $RESP_BODY" >&2; exit 1; }
-request POST "$CLIENT_P/$H_P2/decline" "$ANA" "$(jq -nc '{reason: ("a" * 500)}')"
-expect Z4 "Ana declines it with a reason of exactly 500 characters" 200 '.status == "DECLINED" and (.declineReason | length) == 500'
+request POST "$CLIENT_P/$H_P2/decline" "$ANA" "$(jq -nc '{reason: "OTHER", note: ("a" * 500)}')"
+expect Z4 "Ana declines it with a note of exactly 500 characters" 200 '.status == "DECLINED" and (.declineNote | length) == 500'
 F_REQ=$(send_request "$(sr_body "$FABIO_D" "" "$LUCAS_WEEK")")
 F_P2=$(send_proposal "$FABIO" "$F_REQ" "$(p_body "$FABIO_VAN" "$LUCAS_ITEM")")
 LUCAS_ADDRESS=$(sql "select json_build_object('cityToken', city.token, 'street', address.street, 'number', address.number,

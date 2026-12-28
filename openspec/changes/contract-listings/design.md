@@ -17,7 +17,7 @@ Estado atual relevante no repositório:
 - Entregar `GET /api/contracts/me` e `GET /api/contracts/me/counts` 100% em SQL (paginação, filtro `q`, ordenação por grupo e contagem `GROUP BY`), sem N+1 e sem carregar schedules/slots na listagem resumida.
 
 **Non-Goals:**
-- Busca ou ordenação por nome de aluno (`contract_item.snapshot`) em `GET /api/contracts/me` (**Caminho 1**, decidido com o usuário para não duplicar coluna em `contract_item` nem paginar em memória).
+- Busca ou ordenação por nome de aluno (`contract_item.snapshot`) em `GET /api/contracts/me` (**Caminho 1**, decidido com o usuário para não duplicar coluna em `contract_item` nem paginar em memória). **Substituído pela VAN-158:** a busca `q` passou a achar pelo nome do aluno com `exists`, ainda 100% em SQL (ver `proposals-contracts-redesign`, D3).
 - Colunas `closed_at` e `records_purged_at` (ficam para a VAN-90; até lá `CLOSED` usa a última atividade como `closedAt`).
 
 ## Decisions
@@ -100,7 +100,7 @@ Criar `br.com.vanep.contract.enums.ContractSituation` com os 15 valores exatos d
   - `ACTIVE` -> `ContractStatus.SIGNED, ACTIVE, SUSPENDED`
   - `CLOSED` -> `ContractStatus.ENDED, TERMINATED, CANCELLED`
   - `SUPERSEDED` e linhas com `deleted_at IS NOT NULL` ficam fora de todos os grupos e do `/counts`.
-- **Busca `q` (opcional):** `LOWER(TRANSLATE(clientUser.name, ...)) LIKE %qNorm% OR LOWER(TRANSLATE(driverUser.name, ...)) LIKE %qNorm%`. Não acessa `contract_item`.
+- **Busca `q` (opcional):** `LOWER(TRANSLATE(clientUser.name, ...)) LIKE %qNorm% OR LOWER(TRANSLATE(driverUser.name, ...)) LIKE %qNorm%`. Não acessa `contract_item`. **Substituído pela VAN-158:** a busca `q` passou a achar pelo nome do aluno com `exists`, ainda 100% em SQL (ver `proposals-contracts-redesign`, D3).
 - **Ordenação 100% SQL por grupo:**
   - **`PENDING`:**
     - Para `CLIENT`, vez do caller = `document.id IS NOT NULL AND document.status = 'READY' AND document.signatureSentAt IS NOT NULL AND document.signatureClientSignedAt IS NULL AND document.signatureDriverSignedAt IS NULL` (`CASE WHEN ... THEN 0 ELSE 1 END ASC`).
@@ -130,7 +130,7 @@ Adicionar `contract.me.not_party_role` em `src/main/resources/messages.propertie
 | **R2** | `TRANSLATE` ou `NULLS LAST` comportarem diferente entre H2 (`MODE=PostgreSQL`) e PostgreSQL real | Testar via MockMvc/Repository no H2 e validar obrigatoriamente no QA da regra 55 contra PostgreSQL real |
 | **R3** | Alguma escrita em `ContractDocumentRepository` ou listener esquecer de atualizar `updated_at` | Teste unitário/repositório em cada `@Modifying` e listener conferindo avanço de `updatedAt` (e não-avanço no `markReconciled`) |
 | **R4** | `ContractItemModel.schedule` (`EAGER`) disparar N+1 se `ContractItemModel` for carregado na lista `/me` | Query específica em `ContractItemRepository` retornando projeção `(contractId, snapshot)` sem tocar na entidade/associação `schedule`, provada com `SqlStatementCounter` |
-| **R5** | Busca em `GET /api/contracts/me` não encontrar contrato pelo nome da criança (Caminho 1) | Trade-off explicitamente aceito pelo usuário para manter `/me` 100% SQL sem coluna redundante em `contract_item`; se necessário no futuro, é evolução interna isolada |
+| **R5** | Busca em `GET /api/contracts/me` não encontrar contrato pelo nome da criança (Caminho 1) | Trade-off explicitamente aceito pelo usuário para manter `/me` 100% SQL sem coluna redundante em `contract_item`; resolvido na VAN-158 com `exists` sobre `dependent` (ver `proposals-contracts-redesign`, D3) |
 
 ## Migration Plan
 

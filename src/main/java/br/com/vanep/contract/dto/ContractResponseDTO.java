@@ -10,11 +10,13 @@ import java.time.LocalDate;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
+// ContractViewer decides who gets clientPhone, vehicleToken and vehicle.
 public record ContractResponseDTO(
     String token,
     String clientDriverToken,
     String clientToken,
     String clientName,
+    @Nullable String clientPhone,
     String driverToken,
     String driverName,
     String driverDisplayName,

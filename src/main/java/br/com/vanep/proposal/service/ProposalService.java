@@ -25,6 +25,7 @@ import br.com.vanep.proposal.dto.ProposalCreateRequestDTO;
 import br.com.vanep.proposal.dto.ProposalDeclineRequestDTO;
 import br.com.vanep.proposal.dto.ProposalItemRequestDTO;
 import br.com.vanep.proposal.dto.ProposalResponseDTO;
+import br.com.vanep.proposal.enums.ProposalAdjustmentViolation;
 import br.com.vanep.proposal.enums.ProposalStatus;
 import br.com.vanep.proposal.event.ProposalEvent;
 import br.com.vanep.proposal.mapper.ProposalMapper;
@@ -50,6 +51,7 @@ import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.service.UserService;
 import br.com.vanep.vehicle.model.VehicleModel;
 import br.com.vanep.vehicle.repository.VehicleRepository;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -104,6 +106,7 @@ public class ProposalService {
   private final ContractTermsPolicy termsPolicy;
   private final ProposalAcceptancePolicy acceptancePolicy;
   private final ProposalSlotsPolicy slotsPolicy;
+  private final ProposalAdjustmentPolicy adjustmentPolicy;
   private final ProposalMapper mapper;
   private final TransactionTemplate transactions;
   private final ApplicationEventPublisher events;
@@ -130,6 +133,7 @@ public class ProposalService {
       ContractTermsPolicy termsPolicy,
       ProposalAcceptancePolicy acceptancePolicy,
       ProposalSlotsPolicy slotsPolicy,
+      ProposalAdjustmentPolicy adjustmentPolicy,
       ProposalMapper mapper,
       TransactionTemplate transactions,
       ApplicationEventPublisher events,
@@ -154,6 +158,7 @@ public class ProposalService {
     this.termsPolicy = termsPolicy;
     this.acceptancePolicy = acceptancePolicy;
     this.slotsPolicy = slotsPolicy;
+    this.adjustmentPolicy = adjustmentPolicy;
     this.mapper = mapper;
     this.transactions = transactions;
     this.events = events;
@@ -167,7 +172,7 @@ public class ProposalService {
     DriverModel driver = requireCallerDriver(callerUid);
     ServiceRequestModel request = requireRequestOfDriver(driver, requestToken);
     ensureRequestTakesProposals(request, now);
-    ensureValidTerms(body);
+    ensureValidTerms(body.startsOn(), body.endsOn(), body.totalAmount(), body.installments());
     Map<String, Long> requestedIds = requireItemsCoveringTheRequest(request, body.items());
     ensureOnlyRequestedLegs(request, requestedIds, body.items());
     VehicleModel vehicle = requireOwnActiveVehicle(driver, body.vehicleToken());
@@ -303,7 +308,8 @@ public class ProposalService {
             Set.of(ServiceRequestStatus.ANSWERED),
             ServiceRequestStatus.WITHDRAWN),
         "proposal.not_current");
-    ensureChanged(proposals.decline(proposal.getId(), reasonOf(body)), "proposal.not_current");
+    ensureChanged(
+        proposals.decline(proposal.getId(), body.reason(), noteOf(body)), "proposal.not_current");
     events.publishEvent(new ProposalEvent.Declined(token, driverUidOf(proposal)));
     return toClientResponse(requireOfClient(client, token));
   }
@@ -313,14 +319,17 @@ public class ProposalService {
       String callerUid, String token, ProposalAdjustmentRequestDTO body) {
     ClientModel client = requireCallerClient(callerUid);
     ProposalModel proposal = requireOfClient(client, token);
-    if (!StringUtils.hasText(body.suggestedValue()) && !StringUtils.hasText(body.note())) {
-      throw ApiProblemException.unprocessable("proposal.adjustment.empty");
-    }
     ensureCurrent(proposal);
     ensureNotExpired(proposal, clock.instant());
+    ServiceRequestModel request = requireRequestWithItems(proposal);
+    Map<String, Long> requestedIds = dependentIdsByToken(request);
+    ensureValidAdjustment(body, request, requestedIds);
+    ProposalAdjustmentModel adjustment =
+        mapper.toAdjustmentModel(proposal.getId(), body, requestedIds);
+    ensureAcceptableTerms(proposal, adjustment.getSuggestion());
 
     ensureChanged(proposals.touchSent(proposal.getId()), "proposal.not_current");
-    adjustments.save(mapper.toAdjustmentModel(proposal.getId(), body));
+    adjustments.save(adjustment);
     events.publishEvent(new ProposalEvent.AdjustmentRequested(token, driverUidOf(proposal)));
     return toClientResponse(requireOfClient(client, token));
   }
@@ -350,6 +359,9 @@ public class ProposalService {
     ProposalModel proposal = requireOfDriver(driver, token);
     ensureCurrent(proposal);
     closeAndReopenRequest(proposal, ProposalStatus.WITHDRAWN, clock.instant());
+    events.publishEvent(
+        new ProposalEvent.Withdrawn(
+            token, proposal.getClientDriver().getClient().getUser().getToken()));
     return toDriverResponse(requireOfDriver(driver, token));
   }
 
@@ -424,9 +436,57 @@ public class ProposalService {
     }
   }
 
-  void ensureValidTerms(ProposalCreateRequestDTO body) {
+  void ensureValidAdjustment(
+      ProposalAdjustmentRequestDTO body,
+      ServiceRequestModel request,
+      Map<String, Long> requestedIds) {
+    adjustmentPolicy
+        .validate(body)
+        .ifPresent(
+            violation -> {
+              throw ApiProblemException.unprocessable(messageKey(violation));
+            });
+    if (body.suggestion() == null || body.suggestion().students() == null) {
+      return;
+    }
+    List<ProposalItemRequestDTO> students = body.suggestion().students();
+    if (!students.stream()
+        .allMatch(student -> requestedIds.containsKey(student.dependentToken()))) {
+      throw ApiProblemException.unprocessable("proposal.adjustment.student.not_in_proposal");
+    }
+    students.forEach(student -> schedules.ensureValid(student.slots()));
+    ensureOnlyRequestedLegs(request, requestedIds, students);
+  }
+
+  String messageKey(ProposalAdjustmentViolation violation) {
+    return switch (violation) {
+      case SUGGESTION_REQUIRED -> "proposal.adjustment.suggestion.required";
+      case SUGGESTION_MISMATCH -> "proposal.adjustment.suggestion.mismatch";
+      case NOTE_REQUIRED -> "proposal.adjustment.note.required";
+      case STUDENT_REPEATED -> "proposal.adjustment.student.repeated";
+    };
+  }
+
+  // The suggestion has to fit the other terms of the proposal, or the driver could not send it.
+  void ensureAcceptableTerms(
+      ProposalModel proposal, ProposalAdjustmentModel.@Nullable Suggestion suggestion) {
+    if (suggestion instanceof ProposalAdjustmentModel.Suggestion.Period period) {
+      ensureValidTerms(
+          period.startsOn(),
+          period.endsOn(),
+          proposal.getTotalAmount(),
+          proposal.getInstallments());
+    } else if (suggestion
+        instanceof ProposalAdjustmentModel.Suggestion.Installments(Integer installments)) {
+      ensureValidTerms(
+          proposal.getStartsOn(), proposal.getEndsOn(), proposal.getTotalAmount(), installments);
+    }
+  }
+
+  void ensureValidTerms(
+      LocalDate startsOn, LocalDate endsOn, BigDecimal totalAmount, Integer installments) {
     termsPolicy
-        .validate(body.startsOn(), body.endsOn(), body.totalAmount(), body.installments())
+        .validate(startsOn, endsOn, totalAmount, installments)
         .ifPresent(
             violation -> {
               throw ApiProblemException.unprocessable(messageKey(violation));
@@ -446,9 +506,7 @@ public class ProposalService {
       ServiceRequestModel request, List<ProposalItemRequestDTO> items) {
     List<Long> requestedIds =
         request.getItems().stream().map(item -> item.getDependentId()).toList();
-    Map<String, Long> idsByToken =
-        dependents.findTokensByIdIn(requestedIds).stream()
-            .collect(Collectors.toMap(row -> row.getToken(), row -> row.getId()));
+    Map<String, Long> idsByToken = dependentIdsByToken(request);
     List<String> offered = items.stream().map(item -> item.dependentToken()).toList();
     boolean sameDependents =
         offered.size() == idsByToken.size() && Set.copyOf(offered).equals(idsByToken.keySet());
@@ -459,6 +517,13 @@ public class ProposalService {
       throw ApiProblemException.unprocessable("proposal.item.dependent_unavailable");
     }
     return idsByToken;
+  }
+
+  Map<String, Long> dependentIdsByToken(ServiceRequestModel request) {
+    return dependents
+        .findTokensByIdIn(request.getItems().stream().map(item -> item.getDependentId()).toList())
+        .stream()
+        .collect(Collectors.toMap(row -> row.getToken(), row -> row.getId()));
   }
 
   void ensureOnlyRequestedLegs(
@@ -637,8 +702,9 @@ public class ProposalService {
     return proposal.getClientDriver().getDriver().getUser().getToken();
   }
 
-  @Nullable String reasonOf(ProposalDeclineRequestDTO body) {
-    return body == null || !StringUtils.hasText(body.reason()) ? null : body.reason().strip();
+  @Nullable String noteOf(ProposalDeclineRequestDTO body) {
+    String note = body.note();
+    return StringUtils.hasText(note) ? note.strip() : null;
   }
 
   ProposalResponseDTO toClientResponse(ProposalModel proposal) {

@@ -42,10 +42,14 @@ import br.com.vanep.dependent.repository.DependentSchoolDayRepository;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.proposal.dto.PendingCredentialResponseDTO;
+import br.com.vanep.proposal.dto.ProposalAdjustmentSuggestionDTO;
 import br.com.vanep.proposal.dto.ProposalSummaryResponseDTO;
+import br.com.vanep.proposal.enums.ProposalAdjustmentField;
 import br.com.vanep.proposal.enums.ProposalStatus;
 import br.com.vanep.proposal.mapper.ProposalMapper;
+import br.com.vanep.proposal.model.ProposalAdjustmentModel;
 import br.com.vanep.proposal.model.ProposalModel;
+import br.com.vanep.proposal.repository.ProposalAdjustmentRepository;
 import br.com.vanep.proposal.repository.ProposalRepository;
 import br.com.vanep.schedule.mapper.ScheduleMapper;
 import br.com.vanep.school.model.SchoolModel;
@@ -62,6 +66,7 @@ import br.com.vanep.servicerequest.dto.ServiceRequestDeclineRequestDTO;
 import br.com.vanep.servicerequest.dto.ServiceRequestDriverResponseDTO;
 import br.com.vanep.servicerequest.dto.ServiceRequestItemRequestDTO;
 import br.com.vanep.servicerequest.dto.TakenSlotResponseDTO;
+import br.com.vanep.servicerequest.enums.ServiceRequestDeclineReason;
 import br.com.vanep.servicerequest.enums.ServiceRequestStatus;
 import br.com.vanep.servicerequest.enums.ServiceRequestWithdrawalReason;
 import br.com.vanep.servicerequest.event.ServiceRequestEvent;
@@ -133,6 +138,7 @@ class ServiceRequestServiceTest {
 
   @Mock private ServiceRequestRepository requests;
   @Mock private ProposalRepository proposals;
+  @Mock private ProposalAdjustmentRepository adjustments;
   @Mock private ClientDriverService linkService;
   @Mock private ConversationService conversationService;
   @Mock private ContractRepository contracts;
@@ -167,6 +173,7 @@ class ServiceRequestServiceTest {
         new ServiceRequestService(
             requests,
             proposals,
+            adjustments,
             linkService,
             conversationService,
             contracts,
@@ -753,11 +760,17 @@ class ServiceRequestServiceTest {
             20L, EnumSet.allOf(ServiceRequestStatus.class), pageable))
         .thenReturn(new PageImpl<>(List.of(open, answered), pageable, 2));
     when(requests.findWithItemsByIdIn(List.of(60L, 61L))).thenReturn(List.of(open, answered));
+    ProposalAdjustmentModel price = new ProposalAdjustmentModel();
+    price.setProposalId(71L);
+    price.setField(ProposalAdjustmentField.PRICE);
+    price.setSuggestion(new ProposalAdjustmentModel.Suggestion.Price(new BigDecimal("300.00")));
+    when(adjustments.findByProposalIdInAndAnsweredAtIsNullOrderByCreatedAtAscIdAsc(List.of(71L)))
+        .thenReturn(List.of(price));
     when(proposals.findCurrentByServiceRequestIdIn(List.of(61L)))
         .thenReturn(
             List.of(
                 new SummaryRow(
-                    61L, "proposal", 2, ProposalStatus.SENT, new BigDecimal("1000.00"), 3, true)));
+                    71L, 61L, "proposal", 2, ProposalStatus.SENT, new BigDecimal("1000.00"), 3)));
 
     Page<ServiceRequestDriverResponseDTO> page =
         service.findPageForDriver(CARLOS_UID, null, null, pageable);
@@ -770,7 +783,12 @@ class ServiceRequestServiceTest {
     assertThat(current.version()).isEqualTo(2);
     assertThat(current.installmentAmount()).isEqualByComparingTo("333.33");
     assertThat(current.startsOn()).isEqualTo(LocalDate.of(2027, 2, 1));
-    assertThat(current.hasPendingAdjustment()).isTrue();
+    assertThat(current.pendingAdjustments())
+        .extracting(adjustment -> adjustment.field(), adjustment -> adjustment.suggestion())
+        .containsExactly(
+            tuple(
+                ProposalAdjustmentField.PRICE,
+                ProposalAdjustmentSuggestionDTO.ofPrice(new BigDecimal("300.00"))));
   }
 
   @Test
@@ -793,10 +811,10 @@ class ServiceRequestServiceTest {
     when(proposals.findCurrentByServiceRequestIdIn(anyCollection()))
         .thenReturn(
             List.of(
-                new SummaryRow(61L, "a", 1, ProposalStatus.SENT, BigDecimal.TEN, 1, false),
-                new SummaryRow(62L, "b", 1, ProposalStatus.SENT, BigDecimal.TEN, 1, false),
-                new SummaryRow(63L, "c", 1, ProposalStatus.SENT, BigDecimal.TEN, 1, false),
-                new SummaryRow(64L, "d", 1, ProposalStatus.ACCEPTED, BigDecimal.TEN, 1, false)));
+                new SummaryRow(71L, 61L, "a", 1, ProposalStatus.SENT, BigDecimal.TEN, 1),
+                new SummaryRow(72L, 62L, "b", 1, ProposalStatus.SENT, BigDecimal.TEN, 1),
+                new SummaryRow(73L, 63L, "c", 1, ProposalStatus.SENT, BigDecimal.TEN, 1),
+                new SummaryRow(74L, 64L, "d", 1, ProposalStatus.ACCEPTED, BigDecimal.TEN, 1)));
     when(credentials.findCredentials(anyCollection(), any()))
         .thenReturn(Map.of(new DriverVehicleDTO(20L, 60L), recordRejected()));
 
@@ -827,7 +845,7 @@ class ServiceRequestServiceTest {
     when(requests.findWithItemsByIdIn(List.of(60L))).thenReturn(List.of(answered));
     when(proposals.findCurrentByServiceRequestIdIn(List.of(60L)))
         .thenReturn(
-            List.of(new SummaryRow(60L, "a", 1, ProposalStatus.SENT, BigDecimal.TEN, 1, false)));
+            List.of(new SummaryRow(70L, 60L, "a", 1, ProposalStatus.SENT, BigDecimal.TEN, 1)));
     when(credentials.findCredentials(anyCollection(), any()))
         .thenReturn(Map.of(new DriverVehicleDTO(20L, 60L), recordRejected()));
 
@@ -852,8 +870,7 @@ class ServiceRequestServiceTest {
     when(requests.findWithItemsByIdIn(List.of(60L))).thenReturn(List.of(converted));
     when(proposals.findCurrentByServiceRequestIdIn(List.of(60L)))
         .thenReturn(
-            List.of(
-                new SummaryRow(60L, "a", 1, ProposalStatus.ACCEPTED, BigDecimal.TEN, 1, false)));
+            List.of(new SummaryRow(70L, 60L, "a", 1, ProposalStatus.ACCEPTED, BigDecimal.TEN, 1)));
 
     service.findPageForDriver(CARLOS_UID, null, null, pageable);
 
@@ -1023,30 +1040,41 @@ class ServiceRequestServiceTest {
     ServiceRequestModel answered = storedRequest(ServiceRequestStatus.ANSWERED);
     when(requests.findByTokenAndDriverId("request", 20L)).thenReturn(Optional.of(answered));
     when(requests.updateStatusWithDeclineReason(
-            60L, Set.of(ServiceRequestStatus.ANSWERED), ServiceRequestStatus.DECLINED, "Sem vaga"))
+            60L,
+            Set.of(ServiceRequestStatus.ANSWERED),
+            ServiceRequestStatus.DECLINED,
+            ServiceRequestDeclineReason.NO_SEATS,
+            "Só à tarde"))
         .thenReturn(1);
     ProposalModel sent = new ProposalModel();
     sent.setId(70L);
     when(proposals.findByClientDriverIdAndStatus(40L, ProposalStatus.SENT))
         .thenReturn(Optional.of(sent));
 
-    service.decline(CARLOS_UID, "request", new ServiceRequestDeclineRequestDTO("  Sem vaga "));
+    service.decline(
+        CARLOS_UID,
+        "request",
+        new ServiceRequestDeclineRequestDTO(ServiceRequestDeclineReason.NO_SEATS, "  Só à tarde "));
 
     verify(proposals).updateStatus(70L, ProposalStatus.SENT, ProposalStatus.WITHDRAWN);
   }
 
   @Test
-  void aDeclineWithoutReasonStoresNone() {
+  void aDeclineWithoutAMessageStoresNone() {
     ServiceRequestModel open = storedRequest(ServiceRequestStatus.OPEN);
     when(requests.findByTokenAndDriverId("request", 20L)).thenReturn(Optional.of(open));
-    when(requests.updateStatusWithDeclineReason(any(), any(), any(), any())).thenReturn(1);
+    when(requests.updateStatusWithDeclineReason(any(), any(), any(), any(), any())).thenReturn(1);
 
-    service.decline(CARLOS_UID, "request", null);
-    service.decline(CARLOS_UID, "request", new ServiceRequestDeclineRequestDTO("   "));
+    service.decline(CARLOS_UID, "request", declineWith(null));
+    service.decline(CARLOS_UID, "request", declineWith("   "));
 
     verify(requests, times(2))
         .updateStatusWithDeclineReason(
-            60L, Set.of(ServiceRequestStatus.OPEN), ServiceRequestStatus.DECLINED, null);
+            60L,
+            Set.of(ServiceRequestStatus.OPEN),
+            ServiceRequestStatus.DECLINED,
+            ServiceRequestDeclineReason.OTHER,
+            null);
   }
 
   @Test
@@ -1062,12 +1090,12 @@ class ServiceRequestServiceTest {
           HttpStatus.CONFLICT,
           "service_request.not_open");
       assertRefused(
-          () -> service.decline(CARLOS_UID, "request", null),
+          () -> service.decline(CARLOS_UID, "request", declineWith(null)),
           HttpStatus.CONFLICT,
           "service_request.not_open");
     }
     verify(requests, never()).updateStatus(any(), any(), any());
-    verify(requests, never()).updateStatusWithDeclineReason(any(), any(), any(), any());
+    verify(requests, never()).updateStatusWithDeclineReason(any(), any(), any(), any(), any());
   }
 
   @Test
@@ -1187,22 +1215,22 @@ class ServiceRequestServiceTest {
   void aDeclinedRequestIsPublishedForTheClient() {
     when(requests.findByTokenAndDriverId("request", 20L))
         .thenReturn(Optional.of(storedRequest(ServiceRequestStatus.OPEN)));
-    when(requests.updateStatusWithDeclineReason(any(), any(), any(), any())).thenReturn(1);
+    when(requests.updateStatusWithDeclineReason(any(), any(), any(), any(), any())).thenReturn(1);
 
-    service.decline(CARLOS_UID, "request", null);
+    service.decline(CARLOS_UID, "request", declineWith(null));
 
     verify(events).publishEvent(new ServiceRequestEvent.Declined("request", ANA_UID));
   }
 
   @Test
-  void aWithdrawnRequestIsNotPublished() {
+  void aWithdrawnRequestIsPublishedForTheDriver() {
     when(requests.findByTokenAndClientId("request", 10L))
         .thenReturn(Optional.of(storedRequest(ServiceRequestStatus.OPEN)));
     when(requests.updateStatus(any(), any(), any())).thenReturn(1);
 
     service.withdraw(ANA_UID, "request");
 
-    verifyNoInteractions(events);
+    verify(events).publishEvent(new ServiceRequestEvent.Withdrawn("request", CARLOS_UID));
   }
 
   @Test
@@ -1358,6 +1386,7 @@ class ServiceRequestServiceTest {
             eq(60L),
             eq(Set.of(ServiceRequestStatus.OPEN)),
             eq(ServiceRequestStatus.DECLINED),
+            any(),
             any()))
         .thenReturn(1);
 
@@ -1372,8 +1401,12 @@ class ServiceRequestServiceTest {
     verify(schoolService).findAddressesBySchoolIds(List.of(7L, 8L));
 
     ServiceRequestDriverResponseDTO declined =
-        service.decline(CARLOS_UID, "request", new ServiceRequestDeclineRequestDTO("Sem vaga"));
+        service.decline(CARLOS_UID, "request", declineWith("Sem vaga"));
     assertThat(declined.items().getFirst().schoolAddress()).isEqualTo(schoolSevenAddress);
+  }
+
+  private ServiceRequestDeclineRequestDTO declineWith(String note) {
+    return new ServiceRequestDeclineRequestDTO(ServiceRequestDeclineReason.OTHER, note);
   }
 
   private UserModel user(Long id, String name, UserType type) {
@@ -1425,13 +1458,13 @@ class ServiceRequestServiceTest {
   }
 
   private record SummaryRow(
+      Long id,
       Long serviceRequestId,
       String token,
       Integer version,
       ProposalStatus status,
       BigDecimal totalAmount,
-      Integer installments,
-      boolean hasAdjustments)
+      Integer installments)
       implements ProposalRepository.CurrentProposalRow {
     @Override
     public Long getDriverId() {
@@ -1484,8 +1517,8 @@ class ServiceRequestServiceTest {
     }
 
     @Override
-    public boolean getHasAdjustments() {
-      return hasAdjustments;
+    public Long getId() {
+      return id;
     }
 
     @Override

@@ -7,6 +7,7 @@ public record ContractVehicleResponseDTO(
     String plate,
     String brand,
     String model,
+    @Nullable Integer manufactureYear,
     String color,
     @Nullable String photoFront,
     @Nullable String photoSide) {}

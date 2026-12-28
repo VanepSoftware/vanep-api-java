@@ -17,16 +17,23 @@ import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.proposal.controller.ProposalControllerFixtures;
 import br.com.vanep.proposal.dto.ProposalAcceptRequestDTO;
 import br.com.vanep.proposal.dto.ProposalAdjustmentRequestDTO;
+import br.com.vanep.proposal.dto.ProposalAdjustmentSuggestionDTO;
 import br.com.vanep.proposal.dto.ProposalDeclineRequestDTO;
+import br.com.vanep.proposal.dto.ProposalItemRequestDTO;
 import br.com.vanep.proposal.enums.ProposalAdjustmentField;
+import br.com.vanep.proposal.enums.ProposalDeclineReason;
 import br.com.vanep.servicerequest.controller.ServiceRequestControllerFixtures;
 import br.com.vanep.servicerequest.dto.ServiceRequestDeclineRequestDTO;
+import br.com.vanep.servicerequest.enums.ServiceRequestDeclineReason;
 import br.com.vanep.servicerequest.service.ServiceRequestService;
 import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.vehicle.model.VehicleModel;
+import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -38,7 +45,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.MessageSource;
-import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -50,6 +56,8 @@ import org.thymeleaf.spring6.SpringTemplateEngine;
 @ActiveProfiles("test")
 @Sql(scripts = "/db/clean.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 class NegotiationEmailServiceTest {
+
+  private static final Locale PT_BR = Locale.forLanguageTag("pt-BR");
 
   @Autowired private ApplicationContext context;
   @Autowired private ServiceRequestService requestService;
@@ -98,13 +106,20 @@ class NegotiationEmailServiceTest {
     clearInvocations(mail);
 
     requestService.decline(
-        carlosUid(), request, new ServiceRequestDeclineRequestDTO("Sem vaga à tarde"));
+        carlosUid(),
+        request,
+        new ServiceRequestDeclineRequestDTO(
+            ServiceRequestDeclineReason.CANNOT_MEET_PRICE, "Só com 3 alunos"));
 
     Email email = onlyEmail();
     assertThat(email.to()).isEqualTo("ana@vanep.com");
     assertThat(email.template()).isEqualTo("email/service-request-declined");
     assertThat(email.html())
-        .contains("Ana", "Carlos Lima", "Sem vaga à tarde")
+        .contains(
+            "Ana",
+            "Carlos Lima",
+            "Motivo: " + message("service_request.decline.reason.CANNOT_MEET_PRICE"),
+            "Mensagem: Só com 3 alunos")
         .contains("http://localhost:3000/deeplink/solicitacoes/" + request);
   }
 
@@ -131,15 +146,62 @@ class NegotiationEmailServiceTest {
     proposalService.requestAdjustment(
         anaUid(),
         proposal,
-        new ProposalAdjustmentRequestDTO(ProposalAdjustmentField.PRICE, "320,00", "Cabe?"));
+        new ProposalAdjustmentRequestDTO(
+            ProposalAdjustmentField.PRICE,
+            ProposalAdjustmentSuggestionDTO.ofPrice(new BigDecimal("320")),
+            "Cabe?"));
 
     Email email = onlyEmail();
     assertThat(email.to()).isEqualTo("carlos@vanep.com");
     assertThat(email.template()).isEqualTo("email/proposal-adjustment-requested");
     assertThat(email.html())
-        .contains("Ana", message("proposal.adjustment.field.PRICE"), "320,00", "Cabe?")
+        .contains("Ana", message("proposal.adjustment.field.PRICE"), "Cabe?")
+        .containsPattern("Sugestão: R\\$.320,00 por mês")
         .contains("http://localhost:3000/deeplink/propostas/" + proposal)
         .doesNotContain("Souza");
+  }
+
+  @Test
+  void theAdjustmentEmailDescribesEachSuggestion() {
+    String proposal = sentProposal();
+    LocalDate startsOn = ProposalControllerFixtures.startsOn();
+    LocalDate endsOn = startsOn.plusMonths(9);
+    DateTimeFormatter date = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    ProposalItemRequestDTO week =
+        new ProposalItemRequestDTO(lucas.getToken(), ProposalControllerFixtures.roundTrips());
+
+    askFor(
+        proposal,
+        ProposalAdjustmentField.INSTALLMENTS,
+        ProposalAdjustmentSuggestionDTO.ofInstallments(8));
+    askFor(
+        proposal,
+        ProposalAdjustmentField.INSTALLMENTS,
+        ProposalAdjustmentSuggestionDTO.ofInstallments(1));
+    askFor(
+        proposal,
+        ProposalAdjustmentField.PERIOD,
+        ProposalAdjustmentSuggestionDTO.ofPeriod(startsOn, endsOn));
+    askFor(
+        proposal,
+        ProposalAdjustmentField.SCHEDULE,
+        ProposalAdjustmentSuggestionDTO.ofSchedule(List.of(week)));
+    askFor(proposal, ProposalAdjustmentField.OTHER, null);
+
+    assertThat(emails(5))
+        .extracting(email -> email.variables().get("suggestion"))
+        .containsExactly(
+            "8 parcelas",
+            "1 parcela",
+            "de " + date.format(startsOn) + " a " + date.format(endsOn),
+            "novos horários para Lucas",
+            null);
+  }
+
+  private void askFor(
+      String proposal, ProposalAdjustmentField field, ProposalAdjustmentSuggestionDTO suggestion) {
+    proposalService.requestAdjustment(
+        anaUid(), proposal, new ProposalAdjustmentRequestDTO(field, suggestion, "Cabe?"));
   }
 
   @Test
@@ -157,17 +219,59 @@ class NegotiationEmailServiceTest {
   }
 
   @Test
-  void aDeclinedProposalEmailsTheDriverWithTheReason() {
+  void aDeclinedProposalEmailsTheDriverWithTheReasonAndTheMessage() {
     String proposal = sentProposal();
 
-    proposalService.decline(anaUid(), proposal, new ProposalDeclineRequestDTO("Muito caro"));
+    proposalService.decline(
+        anaUid(),
+        proposal,
+        new ProposalDeclineRequestDTO(ProposalDeclineReason.PRICE_TOO_HIGH, "Até 300 cabe"));
 
     Email email = onlyEmail();
     assertThat(email.to()).isEqualTo("carlos@vanep.com");
     assertThat(email.template()).isEqualTo("email/proposal-declined");
     assertThat(email.html())
-        .contains("Ana", "Muito caro", "http://localhost:3000/deeplink/propostas/" + proposal)
+        .contains(
+            "Ana",
+            "Motivo: " + message("proposal.decline.reason.PRICE_TOO_HIGH"),
+            "Mensagem: Até 300 cabe",
+            "http://localhost:3000/deeplink/propostas/" + proposal)
         .doesNotContain("Souza");
+  }
+
+  @Test
+  void aDeclineWithoutAMessageEmailsOnlyTheReason() {
+    String proposal = sentProposal();
+
+    proposalService.decline(
+        anaUid(), proposal, new ProposalDeclineRequestDTO(ProposalDeclineReason.OTHER, " "));
+
+    assertThat(onlyEmail().html())
+        .contains("Motivo: " + message("proposal.decline.reason.OTHER"))
+        .doesNotContain("Mensagem");
+  }
+
+  // The template is rendered when the job runs, so a job queued before the reason list may have
+  // none.
+  @Test
+  void aQueuedDeclineWithoutAReasonShowsNoReasonLine() {
+    Map<String, Object> variables = new HashMap<>();
+    variables.put("reason", null);
+    variables.put("deeplink", "http://localhost:3000/deeplink");
+
+    for (String template : List.of("email/proposal-declined", "email/service-request-declined")) {
+      assertThat(render(template, variables)).doesNotContain("Motivo");
+    }
+  }
+
+  @Test
+  void everyDeclineReasonHasALabel() {
+    for (ProposalDeclineReason reason : ProposalDeclineReason.values()) {
+      assertThat(message("proposal.decline.reason." + reason)).isNotBlank();
+    }
+    for (ServiceRequestDeclineReason reason : ServiceRequestDeclineReason.values()) {
+      assertThat(message("service_request.decline.reason." + reason)).isNotBlank();
+    }
   }
 
   @Test
@@ -264,11 +368,11 @@ class NegotiationEmailServiceTest {
   }
 
   private String message(String key) {
-    return messages.getMessage(key, null, LocaleContextHolder.getLocale());
+    return messages.getMessage(key, null, PT_BR);
   }
 
   private String render(String template, Map<String, Object> variables) {
-    Context context = new Context(Locale.forLanguageTag("pt-BR"));
+    Context context = new Context(PT_BR);
     context.setVariables(variables);
     return templateEngine.process(template, context);
   }

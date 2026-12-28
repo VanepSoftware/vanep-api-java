@@ -141,19 +141,19 @@ The `status` filter of both lists MUST accept one or more statuses, comma-separa
 
 Every request in both views, in the lists and in the detail, MUST carry `currentProposal`: the `SENT` proposal while the request is `ANSWERED`, and the `ACCEPTED` one once it is `CONVERTED`. For any other status it MUST be `null`, including an `OPEN` request that a withdrawn or expired proposal reopened.
 
-The summary MUST hold the proposal `token`, `version`, `status`, `totalAmount`, `installments`, `installmentAmount` (as the proposal computes it), `validUntil`, `startsOn` (the start the driver proposed, which may differ from the request's `desiredStartDate`) and `hasPendingAdjustment`, which is `true` when the `SENT` proposal has at least one adjustment request: a new version answers them, and an accepted proposal has none pending. It MUST carry no dependent data, so the driver's view keeps its limits. A page of requests MUST read the summaries of all its requests at once, not one query per request.
+The summary MUST hold the proposal `token`, `version`, `status`, `totalAmount`, `installments`, `installmentAmount` (as the proposal computes it), `validUntil`, `startsOn` (the start the driver proposed, which may differ from the request's `desiredStartDate`) and `pendingAdjustments`, the unanswered adjustment requests of the `SENT` proposal: keeping the proposal or sending a new version answers them, and an accepted proposal has none pending. Of the dependents it MUST carry only the token, in a schedule suggestion, so the driver's view keeps its limits. A page of requests MUST read the summaries of all its requests at once, not one query per request.
 
 #### Scenario: The client's list shows the proposal waiting for her
 
 - **WHEN** a client lists her requests and one of them is `ANSWERED` by version 2, worth 8,000.00 in 10 installments
-- **THEN** that request carries `currentProposal` with `version = 2`, `installmentAmount = 800.00` and `hasPendingAdjustment = false`
+- **THEN** that request carries `currentProposal` with `version = 2`, `installmentAmount = 800.00` and no `pendingAdjustments`
 - **AND** her `OPEN` requests carry `currentProposal = null`
 
 #### Scenario: The client asked for an adjustment
 
 - **WHEN** the client asks to adjust the `SENT` proposal
-- **THEN** both parties' lists show `hasPendingAdjustment = true` for that request
-- **AND** after the driver sends a new version, the summary is the new version with `hasPendingAdjustment = false`
+- **THEN** both parties' lists show that adjustment in `pendingAdjustments` for that request
+- **AND** after the driver sends a new version, the summary is the new version with no `pendingAdjustments`
 
 #### Scenario: A converted request
 
