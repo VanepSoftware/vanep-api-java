@@ -10,5 +10,4 @@
 
 ## 2. Depois, fora deste PR
 
-- [ ] 2.1 Primeira flag real, com a task de remoção
-- [ ] 2.2 Tela de administração no front
+- [ ] 2.1 Tela de administração no front
