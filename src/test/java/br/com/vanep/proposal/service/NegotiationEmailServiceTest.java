@@ -17,7 +17,9 @@ import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.proposal.controller.ProposalControllerFixtures;
 import br.com.vanep.proposal.dto.ProposalAcceptRequestDTO;
 import br.com.vanep.proposal.dto.ProposalAdjustmentRequestDTO;
+import br.com.vanep.proposal.dto.ProposalAdjustmentSuggestionDTO;
 import br.com.vanep.proposal.dto.ProposalDeclineRequestDTO;
+import br.com.vanep.proposal.dto.ProposalItemRequestDTO;
 import br.com.vanep.proposal.enums.ProposalAdjustmentField;
 import br.com.vanep.proposal.enums.ProposalDeclineReason;
 import br.com.vanep.servicerequest.controller.ServiceRequestControllerFixtures;
@@ -26,9 +28,11 @@ import br.com.vanep.servicerequest.enums.ServiceRequestDeclineReason;
 import br.com.vanep.servicerequest.service.ServiceRequestService;
 import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.vehicle.model.VehicleModel;
+import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -141,15 +145,62 @@ class NegotiationEmailServiceTest {
     proposalService.requestAdjustment(
         anaUid(),
         proposal,
-        new ProposalAdjustmentRequestDTO(ProposalAdjustmentField.PRICE, "320,00", "Cabe?"));
+        new ProposalAdjustmentRequestDTO(
+            ProposalAdjustmentField.PRICE,
+            ProposalAdjustmentSuggestionDTO.ofPrice(new BigDecimal("320")),
+            "Cabe?"));
 
     Email email = onlyEmail();
     assertThat(email.to()).isEqualTo("carlos@vanep.com");
     assertThat(email.template()).isEqualTo("email/proposal-adjustment-requested");
     assertThat(email.html())
-        .contains("Ana", message("proposal.adjustment.field.PRICE"), "320,00", "Cabe?")
+        .contains("Ana", message("proposal.adjustment.field.PRICE"), "Cabe?")
+        .containsPattern("Sugestão: R\\$.320,00 por mês")
         .contains("http://localhost:3000/deeplink/propostas/" + proposal)
         .doesNotContain("Souza");
+  }
+
+  @Test
+  void theAdjustmentEmailDescribesEachSuggestion() {
+    String proposal = sentProposal();
+    LocalDate startsOn = ProposalControllerFixtures.startsOn();
+    LocalDate endsOn = startsOn.plusMonths(9);
+    DateTimeFormatter date = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    ProposalItemRequestDTO week =
+        new ProposalItemRequestDTO(lucas.getToken(), ProposalControllerFixtures.roundTrips());
+
+    askFor(
+        proposal,
+        ProposalAdjustmentField.INSTALLMENTS,
+        ProposalAdjustmentSuggestionDTO.ofInstallments(8));
+    askFor(
+        proposal,
+        ProposalAdjustmentField.INSTALLMENTS,
+        ProposalAdjustmentSuggestionDTO.ofInstallments(1));
+    askFor(
+        proposal,
+        ProposalAdjustmentField.PERIOD,
+        ProposalAdjustmentSuggestionDTO.ofPeriod(startsOn, endsOn));
+    askFor(
+        proposal,
+        ProposalAdjustmentField.SCHEDULE,
+        ProposalAdjustmentSuggestionDTO.ofSchedule(List.of(week)));
+    askFor(proposal, ProposalAdjustmentField.OTHER, null);
+
+    assertThat(emails(5))
+        .extracting(email -> email.variables().get("suggestion"))
+        .containsExactly(
+            "8 parcelas",
+            "1 parcela",
+            "de " + date.format(startsOn) + " a " + date.format(endsOn),
+            "novos horários para Lucas",
+            null);
+  }
+
+  private void askFor(
+      String proposal, ProposalAdjustmentField field, ProposalAdjustmentSuggestionDTO suggestion) {
+    proposalService.requestAdjustment(
+        anaUid(), proposal, new ProposalAdjustmentRequestDTO(field, suggestion, "Cabe?"));
   }
 
   @Test

@@ -43,6 +43,7 @@ import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.proposal.dto.PendingCredentialResponseDTO;
 import br.com.vanep.proposal.dto.ProposalAcceptRequestDTO;
 import br.com.vanep.proposal.dto.ProposalAdjustmentRequestDTO;
+import br.com.vanep.proposal.dto.ProposalAdjustmentSuggestionDTO;
 import br.com.vanep.proposal.dto.ProposalCreateRequestDTO;
 import br.com.vanep.proposal.dto.ProposalDeclineRequestDTO;
 import br.com.vanep.proposal.dto.ProposalItemRequestDTO;
@@ -126,6 +127,11 @@ class ProposalServiceTest {
 
   private static final String ANA_UID = "ana-uid";
   private static final String CARLOS_UID = "carlos-uid";
+  private static final ScheduleSlotRequestDTO MONDAY_OUTBOUND =
+      new ScheduleSlotRequestDTO(
+          DayOfWeek.MONDAY, RouteLeg.OUTBOUND, OperationShift.MORNING, LocalTime.of(6, 40));
+  private static final ProposalAdjustmentSuggestionDTO PRICE_320 =
+      ProposalAdjustmentSuggestionDTO.ofPrice(new BigDecimal("320.00"));
   private static final LocalDate STARTS_ON = LocalDate.now().plusMonths(1).withDayOfMonth(1);
 
   @Mock private ProposalRepository proposals;
@@ -189,6 +195,7 @@ class ProposalServiceTest {
             new ContractTermsPolicy(),
             new ProposalAcceptancePolicy(),
             new ProposalSlotsPolicy(),
+            new ProposalAdjustmentPolicy(),
             new ProposalMapper(new ScheduleMapper(), new InstallmentMapper()),
             transactions,
             events,
@@ -778,7 +785,7 @@ class ProposalServiceTest {
     ProposalAdjustmentModel price = new ProposalAdjustmentModel();
     price.setProposalId(80L);
     price.setField(ProposalAdjustmentField.PRICE);
-    price.setSuggestedValue("320,00");
+    price.setSuggestion(new ProposalAdjustmentModel.Suggestion.Price(new BigDecimal("320.00")));
     when(proposals.findChainByServiceRequestId(50L)).thenReturn(List.of(first, sent));
     when(adjustments.findByProposalIdInOrderByCreatedAtAscIdAsc(List.of(80L, 71L)))
         .thenReturn(List.of(price));
@@ -787,8 +794,8 @@ class ProposalServiceTest {
 
     assertThat(chain).extracting(proposal -> proposal.version()).containsExactly(1, 2);
     assertThat(chain.getFirst().adjustments())
-        .extracting(adjustment -> adjustment.suggestedValue())
-        .containsExactly("320,00");
+        .extracting(adjustment -> adjustment.suggestion())
+        .containsExactly(PRICE_320);
     assertThat(chain.getLast().adjustments()).isEmpty();
     assertThat(service.findChainForDriver(CARLOS_UID, "request").getLast().items())
         .extracting(item -> item.dependentName())
@@ -1088,7 +1095,7 @@ class ProposalServiceTest {
     ProposalAdjustmentModel stored = new ProposalAdjustmentModel();
     stored.setProposalId(71L);
     stored.setField(ProposalAdjustmentField.PRICE);
-    stored.setSuggestedValue("320,00");
+    stored.setSuggestion(new ProposalAdjustmentModel.Suggestion.Price(new BigDecimal("320.00")));
     when(adjustments.findByProposalIdInOrderByCreatedAtAscIdAsc(List.of(71L)))
         .thenReturn(List.of(stored));
 
@@ -1096,29 +1103,121 @@ class ProposalServiceTest {
         service.requestAdjustment(
             ANA_UID,
             "sent",
-            new ProposalAdjustmentRequestDTO(ProposalAdjustmentField.PRICE, " 320,00 ", "  "));
+            new ProposalAdjustmentRequestDTO(ProposalAdjustmentField.PRICE, PRICE_320, "  "));
 
     verify(proposals).touchSent(71L);
     verify(adjustments).save(savedAdjustment.capture());
     assertThat(savedAdjustment.getValue().getProposalId()).isEqualTo(71L);
-    assertThat(savedAdjustment.getValue().getSuggestedValue()).isEqualTo("320,00");
+    assertThat(savedAdjustment.getValue().getSuggestion())
+        .isEqualTo(new ProposalAdjustmentModel.Suggestion.Price(new BigDecimal("320.00")));
     assertThat(savedAdjustment.getValue().getNote()).isNull();
     assertThat(response.status()).isEqualTo(ProposalStatus.SENT);
     assertThat(response.adjustments())
-        .extracting(adjustment -> adjustment.field(), adjustment -> adjustment.suggestedValue())
-        .containsExactly(tuple(ProposalAdjustmentField.PRICE, "320,00"));
+        .extracting(adjustment -> adjustment.field(), adjustment -> adjustment.suggestion())
+        .containsExactly(tuple(ProposalAdjustmentField.PRICE, PRICE_320));
   }
 
   @Test
-  void anAdjustmentWithNeitherValueNorNoteIsRefused() {
+  void anAdjustmentThatDoesNotFitItsFieldIsRefused() {
+    expectAdjustmentRefused(
+        ProposalAdjustmentField.OTHER, null, "proposal.adjustment.note.required");
+    expectAdjustmentRefused(
+        ProposalAdjustmentField.PRICE, null, "proposal.adjustment.suggestion.required");
+    expectAdjustmentRefused(
+        ProposalAdjustmentField.PERIOD, PRICE_320, "proposal.adjustment.suggestion.mismatch");
+  }
+
+  @Test
+  void theClientSuggestsTheNewWeekOfOneStudentByToken() {
+    service.requestAdjustment(
+        ANA_UID,
+        "sent",
+        new ProposalAdjustmentRequestDTO(
+            ProposalAdjustmentField.SCHEDULE, scheduleOf(MONDAY_OUTBOUND), null));
+
+    verify(adjustments).save(savedAdjustment.capture());
+    assertThat(savedAdjustment.getValue().getSuggestion())
+        .isEqualTo(
+            new ProposalAdjustmentModel.Suggestion.Schedule(
+                List.of(
+                    new ProposalAdjustmentModel.Suggestion.Student(
+                        21L,
+                        List.of(
+                            new ProposalAdjustmentModel.Suggestion.Slot(
+                                DayOfWeek.MONDAY,
+                                RouteLeg.OUTBOUND,
+                                OperationShift.MORNING,
+                                LocalTime.of(6, 40)))))));
+  }
+
+  @Test
+  void aScheduleTheDriverCouldNotOfferIsRefused() {
+    ScheduleSlotRequestDTO sunday =
+        new ScheduleSlotRequestDTO(
+            DayOfWeek.SUNDAY, RouteLeg.OUTBOUND, OperationShift.MORNING, LocalTime.of(6, 40));
+    ProposalItemRequestDTO lucasMonday =
+        new ProposalItemRequestDTO("lucas", List.of(MONDAY_OUTBOUND));
+
+    expectAdjustmentRefused(
+        ProposalAdjustmentField.SCHEDULE,
+        ProposalAdjustmentSuggestionDTO.ofSchedule(
+            List.of(new ProposalItemRequestDTO("stranger", List.of(MONDAY_OUTBOUND)))),
+        "proposal.adjustment.student.not_in_proposal");
+    expectAdjustmentRefused(
+        ProposalAdjustmentField.SCHEDULE,
+        ProposalAdjustmentSuggestionDTO.ofSchedule(List.of(lucasMonday, lucasMonday)),
+        "proposal.adjustment.student.repeated");
+    expectAdjustmentRefused(
+        ProposalAdjustmentField.SCHEDULE, scheduleOf(sunday), "proposal.slots.not_requested");
     expectRefusal(
         () ->
             service.requestAdjustment(
                 ANA_UID,
                 "sent",
-                new ProposalAdjustmentRequestDTO(ProposalAdjustmentField.OTHER, " ", null)),
+                new ProposalAdjustmentRequestDTO(
+                    ProposalAdjustmentField.SCHEDULE,
+                    scheduleOf(MONDAY_OUTBOUND, MONDAY_OUTBOUND),
+                    null)),
+        HttpStatus.BAD_REQUEST,
+        "schedule.slot.duplicate");
+    verify(adjustments, never()).save(any());
+  }
+
+  @Test
+  void aPeriodTheContractCouldNotHaveIsRefused() {
+    expectAdjustmentRefused(
+        ProposalAdjustmentField.PERIOD,
+        ProposalAdjustmentSuggestionDTO.ofPeriod(STARTS_ON, STARTS_ON),
+        "proposal.period.invalid");
+    expectAdjustmentRefused(
+        ProposalAdjustmentField.PERIOD,
+        ProposalAdjustmentSuggestionDTO.ofPeriod(STARTS_ON, STARTS_ON.plusMonths(12).plusDays(1)),
+        "proposal.period.too_long");
+  }
+
+  @Test
+  void installmentsTheTotalCannotCoverAreRefused() {
+    sent.setTotalAmount(new BigDecimal("0.05"));
+
+    expectAdjustmentRefused(
+        ProposalAdjustmentField.INSTALLMENTS,
+        ProposalAdjustmentSuggestionDTO.ofInstallments(6),
+        "proposal.installments.below_one_cent");
+  }
+
+  private ProposalAdjustmentSuggestionDTO scheduleOf(ScheduleSlotRequestDTO... slots) {
+    return ProposalAdjustmentSuggestionDTO.ofSchedule(
+        List.of(new ProposalItemRequestDTO("lucas", List.of(slots))));
+  }
+
+  private void expectAdjustmentRefused(
+      ProposalAdjustmentField field, ProposalAdjustmentSuggestionDTO suggestion, String code) {
+    expectRefusal(
+        () ->
+            service.requestAdjustment(
+                ANA_UID, "sent", new ProposalAdjustmentRequestDTO(field, suggestion, null)),
         HttpStatus.UNPROCESSABLE_CONTENT,
-        "proposal.adjustment.empty");
+        code);
     verify(adjustments, never()).save(any());
   }
 
@@ -1158,7 +1257,7 @@ class ProposalServiceTest {
             service.requestAdjustment(
                 ANA_UID,
                 "sent",
-                new ProposalAdjustmentRequestDTO(ProposalAdjustmentField.SCHEDULE, null, "Só ida")),
+                new ProposalAdjustmentRequestDTO(ProposalAdjustmentField.OTHER, null, "Só ida")),
         HttpStatus.CONFLICT,
         "proposal.not_current");
     verify(adjustments, never()).save(any());
@@ -1228,7 +1327,7 @@ class ProposalServiceTest {
             service.requestAdjustment(
                 ANA_UID,
                 "sent",
-                new ProposalAdjustmentRequestDTO(ProposalAdjustmentField.SCHEDULE, null, "Só ida")),
+                new ProposalAdjustmentRequestDTO(ProposalAdjustmentField.OTHER, null, "Só ida")),
         HttpStatus.CONFLICT,
         "proposal.expired");
     verify(adjustments, never()).save(any());
@@ -1344,7 +1443,7 @@ class ProposalServiceTest {
     service.requestAdjustment(
         ANA_UID,
         "sent",
-        new ProposalAdjustmentRequestDTO(ProposalAdjustmentField.PRICE, "320,00", null));
+        new ProposalAdjustmentRequestDTO(ProposalAdjustmentField.PRICE, PRICE_320, null));
 
     verify(events).publishEvent(new ProposalEvent.AdjustmentRequested("sent", CARLOS_UID));
   }
