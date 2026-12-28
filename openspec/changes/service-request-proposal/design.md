@@ -139,9 +139,9 @@ Como o contrato tem no máximo 12 meses, não existe reajuste dentro do período
 
 ### D7 — O pedido de ajuste é uma tabela
 
-O spike descreve o "pedir ajuste" como um cartão estruturado no chat, mas o chat só mostra o que existe fora dele (D1 do spike). Esta change cria `proposal_adjustment` (`proposal_id`, `field`, `suggested_value`, `note`, `created_at`):
+O spike descreve o "pedir ajuste" como um cartão estruturado no chat, mas o chat só mostra o que existe fora dele (D1 do spike). Esta change cria `proposal_adjustment` (`proposal_id`, `field`, `suggestion`, `note`, `created_at`):
 
-- `field` é `ProposalAdjustmentField` (`PRICE`, `SCHEDULE`, `PERIOD`, `INSTALLMENTS`, `OTHER`); `suggested_value` é texto curto ("320,00", "só ida às quartas"), porque a sugestão de cada campo tem um formato diferente e o motorista só a lê
+- `field` é `ProposalAdjustmentField` (`PRICE`, `SCHEDULE`, `PERIOD`, `INSTALLMENTS`, `OTHER`); `suggestion` é um objeto com o formato de cada campo (D5 de `proposals-contracts-redesign`), e `OTHER` leva só a mensagem
 - a proposta continua `SENT`; o motorista responde mandando a próxima versão
 - sem soft delete e sem edição: é registro do que foi pedido. A fase 6 desenha o cartão a partir dela
 
@@ -340,7 +340,7 @@ Rejeitado: backfill por script de todas as escolas. Gastaria uma chamada paga po
 
 Pedido do app: os cards das listas (Propostas do cliente, aba do motorista, Início) mostram o valor, a validade e se há ajuste pedido. Sem isso na lista, o app faz uma chamada por card para ler a cadeia de propostas (N+1).
 
-- **Cada solicitação traz `currentProposal`**, nas listas e no detalhe, nas duas visões: a proposta `SENT` da `ANSWERED` e a `ACCEPTED` da `CONVERTED`; nos outros status, `null`. O resumo leva token, versão, status, total, parcelas, `installmentAmount`, `lastInstallmentAmount`, `validUntil`, `startsOn` (o início proposto pode não ser o pedido) e `hasPendingAdjustment` (a `SENT` tem pedido de ajuste; a versão nova responde os pedidos). Não leva dado do dependente, então serve igual à visão do motorista
+- **Cada solicitação traz `currentProposal`**, nas listas e no detalhe, nas duas visões: a proposta `SENT` da `ANSWERED` e a `ACCEPTED` da `CONVERTED`; nos outros status, `null`. O resumo leva token, versão, status, total, parcelas, `installmentAmount`, `lastInstallmentAmount`, `validUntil`, `startsOn` (o início proposto pode não ser o pedido) e `pendingAdjustments` (os pedidos de ajuste da `SENT` ainda sem resposta; manter a proposta ou mandar a versão nova responde os pedidos). Do dependente leva só o token, na sugestão de horário, então serve igual à visão do motorista
 - **Uma consulta por página**: projeção (`ProposalRepository.CurrentProposalRow`) com o `exists` do ajuste no mesmo `select`, só para as solicitações `ANSWERED` e `CONVERTED` da página. A projeção evita carregar `ProposalModel`, cujo vínculo é EAGER
 - **`installmentAmount` = `totalAmount / installments`, centavos truncados, e `lastInstallmentAmount` com o resto**, na resposta da proposta e no resumo, para as parcelas fecharem o total na tela. A conta é do `shared.mapper.InstallmentMapper`, que o contrato também usa (D24). O item não tem preço: o valor combinado é o total e as parcelas, da família toda. O desconto de irmão, a taxa abatida e o parcelamento diferente do número de meses cabem no total, e o motorista explica na mensagem quando quiser. O app não faz conta de dinheiro
 - **A visão do cliente traz `driverRating`**, a média que as avaliações já mantêm em `driver.rating`, lida junto com o motorista que a consulta da lista já busca
@@ -438,7 +438,7 @@ Nenhuma migration aplicada é editada (regra 2): a `V67` e a `V68` mudam tabelas
 | `service_request_day` | `service_request_item_id`, `weekday varchar(16)`, `school_shift varchar(16)`, `needs_outbound boolean`, `needs_return boolean` | `needs_outbound or needs_return` |
 | `proposal` | `token`, `client_driver_id`, `service_request_id`, `version smallint`, `parent_proposal_id`, `status varchar(16)`, `valid_until`, `starts_on`, `ends_on`, `total_amount numeric(12,2)`, `installments`, `due_day`, `enrollment_fee numeric(12,2)`, `adjustment_policy`, `cancellation_policy`, `vehicle_id`, `message varchar(1000)`, `decline_reason varchar(500)`, `accepted_at`, `source_contract_id`, `resulting_contract_id`, `snapshot jsonb` | `snapshot ?& array['version', 'vehicle']`; `version >= 1`; `ends_on > starts_on`; `total_amount > 0`; `installments between 1 and 12`; `due_day between 1 and 28`; `enrollment_fee >= 0`; `(status = 'ACCEPTED') = (accepted_at is not null)`; `resulting_contract_id` só com `ACCEPTED` |
 | `proposal_item` | `proposal_id`, `dependent_id`, `schedule_id` | — |
-| `proposal_adjustment` | `proposal_id`, `field`, `suggested_value varchar(100)`, `note varchar(500)`, `created_at` | `suggested_value is not null or note is not null` |
+| `proposal_adjustment` | `proposal_id`, `field`, `suggestion jsonb`, `note varchar(500)`, `created_at` | `OTHER` só com `note`; os outros com `suggestion` do próprio `field` |
 
 **Índices** — cada um vem de uma consulta ou regra:
 
