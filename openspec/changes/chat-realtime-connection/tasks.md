@@ -53,5 +53,5 @@
 ## 6. Fechamento
 
 - [x] 6.1 `make lint` e `./mvnw verify` (regras 44 e 52)
-- [ ] 6.2 Evidência na descrição do PR (regra 56): saída e gravação do QA, mais o app do branch do mobile rodando no emulador contra esta API
+- [ ] 6.2 Evidência na descrição do PR, só se o autor achar necessário (regra 56): saída e gravação do QA, mais o app do branch do mobile rodando no emulador contra esta API
 - [ ] 6.3 PR em pt-BR, título com `VAN-108`, link para o `qa.md` com a contagem de cenários aprovados, status de testes e lint (regra 47)
