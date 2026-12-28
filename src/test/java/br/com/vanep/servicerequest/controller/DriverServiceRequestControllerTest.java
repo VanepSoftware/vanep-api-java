@@ -19,6 +19,7 @@ import br.com.vanep.trip.service.TripService;
 import br.com.vanep.user.model.UserModel;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -40,6 +41,7 @@ import org.springframework.web.context.WebApplicationContext;
 class DriverServiceRequestControllerTest {
 
   private static final String BASE = "/api/drivers/me/service-requests";
+  private static final Map<String, Object> DECLINE = Map.of("reason", "OUT_OF_ROUTE");
 
   private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -91,7 +93,7 @@ class DriverServiceRequestControllerTest {
         .perform(get(BASE + "/" + requestToken).with(as(client)))
         .andExpect(status().isForbidden());
     mockMvc
-        .perform(post(BASE + "/" + requestToken + "/decline").with(as(client)))
+        .perform(postJson(BASE + "/" + requestToken + "/decline", DECLINE).with(as(client)))
         .andExpect(status().isForbidden());
     assertThat(statusOf(requestToken)).isEqualTo("OPEN");
   }
@@ -171,7 +173,7 @@ class DriverServiceRequestControllerTest {
         joana,
         fixtures.createDependentGoingEveryWeekday(ana, "Marina", LocalDate.of(2018, 9, 1)));
     mockMvc
-        .perform(post(BASE + "/" + fromBruno + "/decline").with(as(carlosUser)))
+        .perform(postJson(BASE + "/" + fromBruno + "/decline", DECLINE).with(as(carlosUser)))
         .andExpect(status().isOk());
 
     mockMvc
@@ -233,56 +235,69 @@ class DriverServiceRequestControllerTest {
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.detail").value(message("service_request.not_found")));
     mockMvc
-        .perform(post(BASE + "/" + requestToken + "/decline").with(as(joana)))
+        .perform(postJson(BASE + "/" + requestToken + "/decline", DECLINE).with(as(joana)))
         .andExpect(status().isNotFound());
     mockMvc.perform(get(BASE + "/unknown").with(as(carlosUser))).andExpect(status().isNotFound());
     assertThat(statusOf(requestToken)).isEqualTo("OPEN");
   }
 
   @Test
-  void declinesWithAReasonOnce() throws Exception {
+  void declinesOnceWithAReasonThatBothPartiesSee() throws Exception {
     mockMvc
         .perform(
-            postJson(BASE + "/" + requestToken + "/decline", Map.of("reason", " Sem vaga "))
+            postJson(
+                    BASE + "/" + requestToken + "/decline",
+                    Map.of("reason", "NO_SEATS", "note", " Só à tarde "))
                 .with(as(carlosUser)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("DECLINED"))
-        .andExpect(jsonPath("$.declineReason").value("Sem vaga"));
+        .andExpect(jsonPath("$.declineReason").value("NO_SEATS"))
+        .andExpect(jsonPath("$.declineNote").value("Só à tarde"));
     mockMvc
-        .perform(post(BASE + "/" + requestToken + "/decline").with(as(carlosUser)))
+        .perform(get("/api/clients/me/service-requests/" + requestToken).with(as(ana.getUser())))
+        .andExpect(jsonPath("$.declineReason").value("NO_SEATS"))
+        .andExpect(jsonPath("$.declineNote").value("Só à tarde"));
+    mockMvc
+        .perform(postJson(BASE + "/" + requestToken + "/decline", DECLINE).with(as(carlosUser)))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.detail").value(message("service_request.not_open")));
   }
 
   @Test
-  void declinesWithoutABody() throws Exception {
+  void declinesWithoutAMessage() throws Exception {
     mockMvc
-        .perform(post(BASE + "/" + requestToken + "/decline").with(as(carlosUser)))
+        .perform(postJson(BASE + "/" + requestToken + "/decline", DECLINE).with(as(carlosUser)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("DECLINED"))
-        .andExpect(jsonPath("$.declineReason").doesNotExist());
+        .andExpect(jsonPath("$.declineReason").value("OUT_OF_ROUTE"))
+        .andExpect(jsonPath("$.declineNote").value(nullValue()));
   }
 
   @Test
-  void acceptsAReasonOfExactlyFiveHundredCharacters() throws Exception {
+  void acceptsAMessageOfExactlyFiveHundredCharacters() throws Exception {
     mockMvc
         .perform(
-            postJson(BASE + "/" + requestToken + "/decline", Map.of("reason", "a".repeat(500)))
+            postJson(
+                    BASE + "/" + requestToken + "/decline",
+                    Map.of("reason", "OTHER", "note", "a".repeat(500)))
                 .with(as(carlosUser)))
         .andExpect(status().isOk());
   }
 
   @Test
   void rejectsAnInvalidDeclineBodyWithoutChangingTheRequest() throws Exception {
+    for (Map<String, ?> invalid :
+        List.of(
+            Map.of("note", "Sem motivo"),
+            Map.of("reason", "PRICE_TOO_HIGH"),
+            Map.of("reason", Map.of("text", "x")),
+            Map.of("reason", "OTHER", "note", "a".repeat(501)))) {
+      mockMvc
+          .perform(postJson(BASE + "/" + requestToken + "/decline", invalid).with(as(carlosUser)))
+          .andExpect(status().isBadRequest());
+    }
     mockMvc
-        .perform(
-            postJson(BASE + "/" + requestToken + "/decline", Map.of("reason", "a".repeat(501)))
-                .with(as(carlosUser)))
-        .andExpect(status().isBadRequest());
-    mockMvc
-        .perform(
-            postJson(BASE + "/" + requestToken + "/decline", Map.of("reason", Map.of("text", "x")))
-                .with(as(carlosUser)))
+        .perform(post(BASE + "/" + requestToken + "/decline").with(as(carlosUser)))
         .andExpect(status().isBadRequest());
     mockMvc
         .perform(
@@ -331,7 +346,7 @@ class DriverServiceRequestControllerTest {
             jsonPath("$.content[0].items[0].schoolAddress.street").value("Avenida Nova Escola"));
 
     mockMvc
-        .perform(post(BASE + "/" + requestToken + "/decline").with(as(carlosUser)))
+        .perform(postJson(BASE + "/" + requestToken + "/decline", DECLINE).with(as(carlosUser)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.items[0].schoolAddress.street").value("Avenida Nova Escola"));
   }

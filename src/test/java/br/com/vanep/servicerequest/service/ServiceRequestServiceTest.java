@@ -62,6 +62,7 @@ import br.com.vanep.servicerequest.dto.ServiceRequestDeclineRequestDTO;
 import br.com.vanep.servicerequest.dto.ServiceRequestDriverResponseDTO;
 import br.com.vanep.servicerequest.dto.ServiceRequestItemRequestDTO;
 import br.com.vanep.servicerequest.dto.TakenSlotResponseDTO;
+import br.com.vanep.servicerequest.enums.ServiceRequestDeclineReason;
 import br.com.vanep.servicerequest.enums.ServiceRequestStatus;
 import br.com.vanep.servicerequest.enums.ServiceRequestWithdrawalReason;
 import br.com.vanep.servicerequest.event.ServiceRequestEvent;
@@ -1023,30 +1024,41 @@ class ServiceRequestServiceTest {
     ServiceRequestModel answered = storedRequest(ServiceRequestStatus.ANSWERED);
     when(requests.findByTokenAndDriverId("request", 20L)).thenReturn(Optional.of(answered));
     when(requests.updateStatusWithDeclineReason(
-            60L, Set.of(ServiceRequestStatus.ANSWERED), ServiceRequestStatus.DECLINED, "Sem vaga"))
+            60L,
+            Set.of(ServiceRequestStatus.ANSWERED),
+            ServiceRequestStatus.DECLINED,
+            ServiceRequestDeclineReason.NO_SEATS,
+            "Só à tarde"))
         .thenReturn(1);
     ProposalModel sent = new ProposalModel();
     sent.setId(70L);
     when(proposals.findByClientDriverIdAndStatus(40L, ProposalStatus.SENT))
         .thenReturn(Optional.of(sent));
 
-    service.decline(CARLOS_UID, "request", new ServiceRequestDeclineRequestDTO("  Sem vaga "));
+    service.decline(
+        CARLOS_UID,
+        "request",
+        new ServiceRequestDeclineRequestDTO(ServiceRequestDeclineReason.NO_SEATS, "  Só à tarde "));
 
     verify(proposals).updateStatus(70L, ProposalStatus.SENT, ProposalStatus.WITHDRAWN);
   }
 
   @Test
-  void aDeclineWithoutReasonStoresNone() {
+  void aDeclineWithoutAMessageStoresNone() {
     ServiceRequestModel open = storedRequest(ServiceRequestStatus.OPEN);
     when(requests.findByTokenAndDriverId("request", 20L)).thenReturn(Optional.of(open));
-    when(requests.updateStatusWithDeclineReason(any(), any(), any(), any())).thenReturn(1);
+    when(requests.updateStatusWithDeclineReason(any(), any(), any(), any(), any())).thenReturn(1);
 
-    service.decline(CARLOS_UID, "request", null);
-    service.decline(CARLOS_UID, "request", new ServiceRequestDeclineRequestDTO("   "));
+    service.decline(CARLOS_UID, "request", declineWith(null));
+    service.decline(CARLOS_UID, "request", declineWith("   "));
 
     verify(requests, times(2))
         .updateStatusWithDeclineReason(
-            60L, Set.of(ServiceRequestStatus.OPEN), ServiceRequestStatus.DECLINED, null);
+            60L,
+            Set.of(ServiceRequestStatus.OPEN),
+            ServiceRequestStatus.DECLINED,
+            ServiceRequestDeclineReason.OTHER,
+            null);
   }
 
   @Test
@@ -1062,12 +1074,12 @@ class ServiceRequestServiceTest {
           HttpStatus.CONFLICT,
           "service_request.not_open");
       assertRefused(
-          () -> service.decline(CARLOS_UID, "request", null),
+          () -> service.decline(CARLOS_UID, "request", declineWith(null)),
           HttpStatus.CONFLICT,
           "service_request.not_open");
     }
     verify(requests, never()).updateStatus(any(), any(), any());
-    verify(requests, never()).updateStatusWithDeclineReason(any(), any(), any(), any());
+    verify(requests, never()).updateStatusWithDeclineReason(any(), any(), any(), any(), any());
   }
 
   @Test
@@ -1187,9 +1199,9 @@ class ServiceRequestServiceTest {
   void aDeclinedRequestIsPublishedForTheClient() {
     when(requests.findByTokenAndDriverId("request", 20L))
         .thenReturn(Optional.of(storedRequest(ServiceRequestStatus.OPEN)));
-    when(requests.updateStatusWithDeclineReason(any(), any(), any(), any())).thenReturn(1);
+    when(requests.updateStatusWithDeclineReason(any(), any(), any(), any(), any())).thenReturn(1);
 
-    service.decline(CARLOS_UID, "request", null);
+    service.decline(CARLOS_UID, "request", declineWith(null));
 
     verify(events).publishEvent(new ServiceRequestEvent.Declined("request", ANA_UID));
   }
@@ -1358,6 +1370,7 @@ class ServiceRequestServiceTest {
             eq(60L),
             eq(Set.of(ServiceRequestStatus.OPEN)),
             eq(ServiceRequestStatus.DECLINED),
+            any(),
             any()))
         .thenReturn(1);
 
@@ -1372,8 +1385,12 @@ class ServiceRequestServiceTest {
     verify(schoolService).findAddressesBySchoolIds(List.of(7L, 8L));
 
     ServiceRequestDriverResponseDTO declined =
-        service.decline(CARLOS_UID, "request", new ServiceRequestDeclineRequestDTO("Sem vaga"));
+        service.decline(CARLOS_UID, "request", declineWith("Sem vaga"));
     assertThat(declined.items().getFirst().schoolAddress()).isEqualTo(schoolSevenAddress);
+  }
+
+  private ServiceRequestDeclineRequestDTO declineWith(String note) {
+    return new ServiceRequestDeclineRequestDTO(ServiceRequestDeclineReason.OTHER, note);
   }
 
   private UserModel user(Long id, String name, UserType type) {

@@ -2,6 +2,7 @@ package br.com.vanep.proposal.repository;
 
 import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contractdocument.enums.ContractCancelReason;
+import br.com.vanep.proposal.enums.ProposalDeclineReason;
 import br.com.vanep.proposal.enums.ProposalStatus;
 import br.com.vanep.proposal.model.ProposalModel;
 import java.math.BigDecimal;
@@ -171,11 +172,12 @@ public interface ProposalRepository extends JpaRepository<ProposalModel, Long> {
       """
       update ProposalModel proposal
       set proposal.status = br.com.vanep.proposal.enums.ProposalStatus.DECLINED,
-        proposal.declineReason = :declineReason, proposal.updatedAt = instant
+        proposal.declineReason = :declineReason, proposal.declineNote = :declineNote,
+        proposal.updatedAt = instant
       where proposal.id = :id
         and proposal.status = br.com.vanep.proposal.enums.ProposalStatus.SENT
       """)
-  int decline(Long id, @Nullable String declineReason);
+  int decline(Long id, ProposalDeclineReason declineReason, @Nullable String declineNote);
 
   // Holds the row until commit, so a new version and an adjustment of the same proposal queue up.
   @Modifying(flushAutomatically = true, clearAutomatically = true)

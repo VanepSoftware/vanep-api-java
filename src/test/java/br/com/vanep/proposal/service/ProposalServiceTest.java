@@ -48,6 +48,7 @@ import br.com.vanep.proposal.dto.ProposalDeclineRequestDTO;
 import br.com.vanep.proposal.dto.ProposalItemRequestDTO;
 import br.com.vanep.proposal.dto.ProposalResponseDTO;
 import br.com.vanep.proposal.enums.ProposalAdjustmentField;
+import br.com.vanep.proposal.enums.ProposalDeclineReason;
 import br.com.vanep.proposal.enums.ProposalStatus;
 import br.com.vanep.proposal.event.ProposalEvent;
 import br.com.vanep.proposal.mapper.ProposalMapper;
@@ -311,11 +312,12 @@ class ProposalServiceTest {
               sent.setAcceptedAt(call.getArgument(1));
               return 1;
             });
-    when(proposals.decline(eq(71L), any()))
+    when(proposals.decline(eq(71L), any(), any()))
         .thenAnswer(
             call -> {
               sent.setStatus(ProposalStatus.DECLINED);
               sent.setDeclineReason(call.getArgument(1));
+              sent.setDeclineNote(call.getArgument(2));
               return 1;
             });
     when(proposals.updateStatus(eq(71L), eq(ProposalStatus.SENT), any()))
@@ -1054,21 +1056,21 @@ class ProposalServiceTest {
 
   @Test
   void theClientDeclinesAndTheRequestIsWithdrawn() {
-    ProposalResponseDTO response =
-        service.decline(ANA_UID, "sent", new ProposalDeclineRequestDTO("  Caro demais  "));
+    ProposalResponseDTO response = service.decline(ANA_UID, "sent", declineWith("  Caro demais  "));
 
     verify(requests)
         .updateStatus(50L, Set.of(ServiceRequestStatus.ANSWERED), ServiceRequestStatus.WITHDRAWN);
-    verify(proposals).decline(71L, "Caro demais");
+    verify(proposals).decline(71L, ProposalDeclineReason.PRICE_TOO_HIGH, "Caro demais");
     assertThat(response.status()).isEqualTo(ProposalStatus.DECLINED);
-    assertThat(response.declineReason()).isEqualTo("Caro demais");
+    assertThat(response.declineReason()).isEqualTo(ProposalDeclineReason.PRICE_TOO_HIGH);
+    assertThat(response.declineNote()).isEqualTo("Caro demais");
   }
 
   @Test
-  void declinesWithoutAReason() {
-    service.decline(ANA_UID, "sent", null);
+  void declinesWithoutAMessage() {
+    service.decline(ANA_UID, "sent", declineWith(null));
 
-    verify(proposals).decline(71L, null);
+    verify(proposals).decline(71L, ProposalDeclineReason.PRICE_TOO_HIGH, null);
   }
 
   @Test
@@ -1076,9 +1078,11 @@ class ProposalServiceTest {
     sent.setStatus(ProposalStatus.EXPIRED);
 
     expectRefusal(
-        () -> service.decline(ANA_UID, "sent", null), HttpStatus.CONFLICT, "proposal.not_current");
+        () -> service.decline(ANA_UID, "sent", declineWith(null)),
+        HttpStatus.CONFLICT,
+        "proposal.not_current");
     verify(requests, never()).updateStatus(anyLong(), any(), any());
-    verify(proposals, never()).decline(anyLong(), any());
+    verify(proposals, never()).decline(anyLong(), any(), any());
   }
 
   @Test
@@ -1332,7 +1336,7 @@ class ProposalServiceTest {
 
   @Test
   void aDeclinedProposalIsPublishedForTheDriver() {
-    service.decline(ANA_UID, "sent", null);
+    service.decline(ANA_UID, "sent", declineWith(null));
 
     verify(events).publishEvent(new ProposalEvent.Declined("sent", CARLOS_UID));
   }
@@ -1601,4 +1605,8 @@ class ProposalServiceTest {
 
   private record VehicleIdAndToken(Long getId, String getToken)
       implements VehicleRepository.IdAndToken {}
+
+  private ProposalDeclineRequestDTO declineWith(String note) {
+    return new ProposalDeclineRequestDTO(ProposalDeclineReason.PRICE_TOO_HIGH, note);
+  }
 }

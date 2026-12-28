@@ -2,6 +2,7 @@ package br.com.vanep.proposal.dto;
 
 import br.com.vanep.address.dto.AddressResponseDTO;
 import br.com.vanep.proposal.enums.ProposalAdjustmentField;
+import br.com.vanep.proposal.enums.ProposalDeclineReason;
 import br.com.vanep.proposal.enums.ProposalStatus;
 import br.com.vanep.schedule.dto.ScheduleSlotResponseDTO;
 import br.com.vanep.shared.enums.AdjustmentPolicy;
@@ -34,7 +35,8 @@ public record ProposalResponseDTO(
     CancellationPolicy cancellationPolicy,
     Vehicle vehicle,
     @Nullable String message,
-    String declineReason,
+    @Nullable ProposalDeclineReason declineReason,
+    @Nullable String declineNote,
     Instant acceptedAt,
     @Nullable String contractToken,
     boolean awaitingCredentials,

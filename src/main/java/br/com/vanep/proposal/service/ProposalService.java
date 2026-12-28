@@ -303,7 +303,8 @@ public class ProposalService {
             Set.of(ServiceRequestStatus.ANSWERED),
             ServiceRequestStatus.WITHDRAWN),
         "proposal.not_current");
-    ensureChanged(proposals.decline(proposal.getId(), reasonOf(body)), "proposal.not_current");
+    ensureChanged(
+        proposals.decline(proposal.getId(), body.reason(), noteOf(body)), "proposal.not_current");
     events.publishEvent(new ProposalEvent.Declined(token, driverUidOf(proposal)));
     return toClientResponse(requireOfClient(client, token));
   }
@@ -637,8 +638,9 @@ public class ProposalService {
     return proposal.getClientDriver().getDriver().getUser().getToken();
   }
 
-  @Nullable String reasonOf(ProposalDeclineRequestDTO body) {
-    return body == null || !StringUtils.hasText(body.reason()) ? null : body.reason().strip();
+  @Nullable String noteOf(ProposalDeclineRequestDTO body) {
+    String note = body.note();
+    return StringUtils.hasText(note) ? note.strip() : null;
   }
 
   ProposalResponseDTO toClientResponse(ProposalModel proposal) {

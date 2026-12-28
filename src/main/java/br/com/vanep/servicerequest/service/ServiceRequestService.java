@@ -297,7 +297,11 @@ public class ServiceRequestService {
     ServiceRequestStatus from = requireOpenFor(request, ServiceRequestStatus.DECLINED);
     ensureChanged(
         requests.updateStatusWithDeclineReason(
-            request.getId(), Set.of(from), ServiceRequestStatus.DECLINED, reasonOf(body)));
+            request.getId(),
+            Set.of(from),
+            ServiceRequestStatus.DECLINED,
+            body.reason(),
+            noteOf(body)));
     closeSentProposalIfAnswered(from, request, ProposalStatus.WITHDRAWN);
     events.publishEvent(
         new ServiceRequestEvent.Declined(
@@ -548,8 +552,9 @@ public class ServiceRequestService {
             proposal -> proposals.updateStatus(proposal.getId(), ProposalStatus.SENT, closedAs));
   }
 
-  @Nullable String reasonOf(ServiceRequestDeclineRequestDTO body) {
-    return body == null || !StringUtils.hasText(body.reason()) ? null : body.reason().strip();
+  @Nullable String noteOf(ServiceRequestDeclineRequestDTO body) {
+    String note = body.note();
+    return StringUtils.hasText(note) ? note.strip() : null;
   }
 
   Set<ServiceRequestStatus> statusesMatching(Set<ServiceRequestStatus> statuses) {

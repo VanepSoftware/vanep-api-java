@@ -1,7 +1,7 @@
 ## Phase 1: reasons, data and search (branch `feat/VAN-158-1-decline-reasons-contract-data`)
 
-- [ ] 1.1 `V98`: `decline_reason` enum and `decline_note` in `service_request` and `proposal`; `service_request.opened_at`
-- [ ] 1.2 Decline reason and note, client and driver, with e-mails and seeders
+- [x] 1.1 `V98`: `decline_reason` enum and `decline_note` in `service_request` and `proposal`; `service_request.opened_at`
+- [x] 1.2 Decline reason and note, client and driver, with e-mails and seeders
 - [ ] 1.3 `POST /{token}/open` and `openedAt`
 - [ ] 1.4 Contract search by student, with the N+1 probe and the `contract-listings` note updated
 - [ ] 1.5 Vehicle year, client phone and visibility by signature; proposal without the vehicle for the client

@@ -19,8 +19,10 @@ import br.com.vanep.proposal.dto.ProposalAcceptRequestDTO;
 import br.com.vanep.proposal.dto.ProposalAdjustmentRequestDTO;
 import br.com.vanep.proposal.dto.ProposalDeclineRequestDTO;
 import br.com.vanep.proposal.enums.ProposalAdjustmentField;
+import br.com.vanep.proposal.enums.ProposalDeclineReason;
 import br.com.vanep.servicerequest.controller.ServiceRequestControllerFixtures;
 import br.com.vanep.servicerequest.dto.ServiceRequestDeclineRequestDTO;
+import br.com.vanep.servicerequest.enums.ServiceRequestDeclineReason;
 import br.com.vanep.servicerequest.service.ServiceRequestService;
 import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.vehicle.model.VehicleModel;
@@ -98,13 +100,20 @@ class NegotiationEmailServiceTest {
     clearInvocations(mail);
 
     requestService.decline(
-        carlosUid(), request, new ServiceRequestDeclineRequestDTO("Sem vaga à tarde"));
+        carlosUid(),
+        request,
+        new ServiceRequestDeclineRequestDTO(
+            ServiceRequestDeclineReason.CANNOT_MEET_PRICE, "Só com 3 alunos"));
 
     Email email = onlyEmail();
     assertThat(email.to()).isEqualTo("ana@vanep.com");
     assertThat(email.template()).isEqualTo("email/service-request-declined");
     assertThat(email.html())
-        .contains("Ana", "Carlos Lima", "Sem vaga à tarde")
+        .contains(
+            "Ana",
+            "Carlos Lima",
+            "Motivo: " + message("service_request.decline.reason.CANNOT_MEET_PRICE"),
+            "Mensagem: Só com 3 alunos")
         .contains("http://localhost:3000/deeplink/solicitacoes/" + request);
   }
 
@@ -157,17 +166,46 @@ class NegotiationEmailServiceTest {
   }
 
   @Test
-  void aDeclinedProposalEmailsTheDriverWithTheReason() {
+  void aDeclinedProposalEmailsTheDriverWithTheReasonAndTheMessage() {
     String proposal = sentProposal();
 
-    proposalService.decline(anaUid(), proposal, new ProposalDeclineRequestDTO("Muito caro"));
+    proposalService.decline(
+        anaUid(),
+        proposal,
+        new ProposalDeclineRequestDTO(ProposalDeclineReason.PRICE_TOO_HIGH, "Até 300 cabe"));
 
     Email email = onlyEmail();
     assertThat(email.to()).isEqualTo("carlos@vanep.com");
     assertThat(email.template()).isEqualTo("email/proposal-declined");
     assertThat(email.html())
-        .contains("Ana", "Muito caro", "http://localhost:3000/deeplink/propostas/" + proposal)
+        .contains(
+            "Ana",
+            "Motivo: " + message("proposal.decline.reason.PRICE_TOO_HIGH"),
+            "Mensagem: Até 300 cabe",
+            "http://localhost:3000/deeplink/propostas/" + proposal)
         .doesNotContain("Souza");
+  }
+
+  @Test
+  void aDeclineWithoutAMessageEmailsOnlyTheReason() {
+    String proposal = sentProposal();
+
+    proposalService.decline(
+        anaUid(), proposal, new ProposalDeclineRequestDTO(ProposalDeclineReason.OTHER, " "));
+
+    assertThat(onlyEmail().html())
+        .contains("Motivo: " + message("proposal.decline.reason.OTHER"))
+        .doesNotContain("Mensagem");
+  }
+
+  @Test
+  void everyDeclineReasonHasALabel() {
+    for (ProposalDeclineReason reason : ProposalDeclineReason.values()) {
+      assertThat(message("proposal.decline.reason." + reason)).isNotBlank();
+    }
+    for (ServiceRequestDeclineReason reason : ServiceRequestDeclineReason.values()) {
+      assertThat(message("service_request.decline.reason." + reason)).isNotBlank();
+    }
   }
 
   @Test

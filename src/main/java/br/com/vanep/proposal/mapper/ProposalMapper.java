@@ -147,6 +147,7 @@ public class ProposalMapper {
         toVehicleResponse(vehicleToken, proposal.getSnapshot().vehicle()),
         proposal.getMessage(),
         proposal.getDeclineReason(),
+        proposal.getDeclineNote(),
         proposal.getAcceptedAt(),
         contractToken,
         awaitingCredentials,

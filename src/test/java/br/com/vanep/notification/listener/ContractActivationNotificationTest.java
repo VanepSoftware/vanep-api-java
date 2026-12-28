@@ -37,6 +37,7 @@ import br.com.vanep.proposal.dto.ProposalAcceptRequestDTO;
 import br.com.vanep.proposal.dto.ProposalCreateRequestDTO;
 import br.com.vanep.proposal.dto.ProposalDeclineRequestDTO;
 import br.com.vanep.proposal.dto.ProposalItemRequestDTO;
+import br.com.vanep.proposal.enums.ProposalDeclineReason;
 import br.com.vanep.proposal.service.ProposalService;
 import br.com.vanep.schedule.dto.ScheduleSlotRequestDTO;
 import br.com.vanep.servicerequest.controller.ServiceRequestControllerFixtures;
@@ -171,7 +172,9 @@ class ContractActivationNotificationTest {
 
     requestService.withdraw(ana.getUser().getToken(), withdrawnByClient);
     proposalService.decline(
-        ana.getUser().getToken(), proposalToken, new ProposalDeclineRequestDTO("Outro horário"));
+        ana.getUser().getToken(),
+        proposalToken,
+        new ProposalDeclineRequestDTO(ProposalDeclineReason.SCHEDULE_MISMATCH, null));
     blockService.block(ana.getUser().getToken(), diegoLinkToken);
 
     ServiceRequestModel withdrawn = requests.findByToken(withdrawnByClient).orElseThrow();

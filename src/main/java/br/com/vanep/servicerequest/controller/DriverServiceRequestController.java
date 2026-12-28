@@ -53,7 +53,7 @@ public class DriverServiceRequestController {
   public ServiceRequestDriverResponseDTO decline(
       Authentication authentication,
       @PathVariable String token,
-      @Valid @RequestBody(required = false) ServiceRequestDeclineRequestDTO request) {
+      @Valid @RequestBody ServiceRequestDeclineRequestDTO request) {
     return service.decline(SecurityHelper.requireCallerUid(authentication), token, request);
   }
 }

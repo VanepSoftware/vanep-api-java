@@ -56,6 +56,7 @@ import org.springframework.web.context.WebApplicationContext;
 class ClientProposalControllerTest {
 
   private static final Map<String, Object> CONSENT = Map.of("childDataConsent", true);
+  private static final Map<String, Object> DECLINE = Map.of("reason", "PRICE_TOO_HIGH");
 
   private static final String REQUESTS = "/api/clients/me/service-requests";
   private static final String PROPOSALS = "/api/clients/me/proposals";
@@ -253,7 +254,7 @@ class ClientProposalControllerTest {
         .perform(postJson(proposal() + "/accept", CONSENT).with(as(driver)))
         .andExpect(status().isForbidden());
     mockMvc
-        .perform(post(proposal() + "/decline").with(as(driver)))
+        .perform(postJson(proposal() + "/decline", DECLINE).with(as(driver)))
         .andExpect(status().isForbidden());
     mockMvc
         .perform(postJson(proposal() + "/adjustments", priceAdjustment()).with(as(driver)))
@@ -278,7 +279,9 @@ class ClientProposalControllerTest {
     mockMvc
         .perform(postJson(proposal() + "/accept", CONSENT).with(as(bruno)))
         .andExpect(status().isNotFound());
-    mockMvc.perform(post(proposal() + "/decline").with(as(bruno))).andExpect(status().isNotFound());
+    mockMvc
+        .perform(postJson(proposal() + "/decline", DECLINE).with(as(bruno)))
+        .andExpect(status().isNotFound());
     mockMvc
         .perform(postJson(proposal() + "/adjustments", priceAdjustment()).with(as(bruno)))
         .andExpect(status().isNotFound());
@@ -505,30 +508,48 @@ class ClientProposalControllerTest {
   }
 
   @Test
-  void declinesWithAReason() throws Exception {
+  void declinesWithAReasonAndAMessageThatBothPartiesSee() throws Exception {
     mockMvc
         .perform(
-            postJson(proposal() + "/decline", Map.of("reason", " Muito caro ")).with(as(anaUser)))
+            postJson(
+                    proposal() + "/decline",
+                    Map.of("reason", "PRICE_TOO_HIGH", "note", " Até 300 cabe "))
+                .with(as(anaUser)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("DECLINED"))
-        .andExpect(jsonPath("$.declineReason").value("Muito caro"));
+        .andExpect(jsonPath("$.declineReason").value("PRICE_TOO_HIGH"))
+        .andExpect(jsonPath("$.declineNote").value("Até 300 cabe"));
     assertThat(requestStatus()).isEqualTo("WITHDRAWN");
+    mockMvc
+        .perform(get("/api/drivers/me/proposals/" + proposalToken).with(as(carlos.getUser())))
+        .andExpect(jsonPath("$.declineReason").value("PRICE_TOO_HIGH"))
+        .andExpect(jsonPath("$.declineNote").value("Até 300 cabe"));
   }
 
   @Test
-  void declinesWithoutABody() throws Exception {
+  void declinesWithoutAMessage() throws Exception {
     mockMvc
-        .perform(post(proposal() + "/decline").with(as(anaUser)))
+        .perform(
+            postJson(proposal() + "/decline", Map.of("reason", "OTHER", "note", " "))
+                .with(as(anaUser)))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.status").value("DECLINED"))
-        .andExpect(jsonPath("$.declineReason").doesNotExist());
+        .andExpect(jsonPath("$.declineReason").value("OTHER"))
+        .andExpect(jsonPath("$.declineNote").value(nullValue()));
   }
 
   @Test
   void rejectsAnInvalidDeclineBodyWithoutChangingTheProposal() throws Exception {
+    for (Map<String, ?> invalid :
+        List.of(
+            Map.of("note", "Sem motivo"),
+            Map.of("reason", "NO_SEATS"),
+            Map.of("reason", "OTHER", "note", "a".repeat(501)))) {
+      mockMvc
+          .perform(postJson(proposal() + "/decline", invalid).with(as(anaUser)))
+          .andExpect(status().isBadRequest());
+    }
     mockMvc
-        .perform(
-            postJson(proposal() + "/decline", Map.of("reason", "a".repeat(501))).with(as(anaUser)))
+        .perform(post(proposal() + "/decline").with(as(anaUser)))
         .andExpect(status().isBadRequest());
     mockMvc
         .perform(
@@ -584,14 +605,16 @@ class ClientProposalControllerTest {
 
   @Test
   void anAnsweredProposalTakesNoOtherAnswer() throws Exception {
-    mockMvc.perform(post(proposal() + "/decline").with(as(anaUser))).andExpect(status().isOk());
+    mockMvc
+        .perform(postJson(proposal() + "/decline", DECLINE).with(as(anaUser)))
+        .andExpect(status().isOk());
 
     mockMvc
         .perform(postJson(proposal() + "/accept", CONSENT).with(as(anaUser)))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.detail").value(message("proposal.not_current")));
     mockMvc
-        .perform(post(proposal() + "/decline").with(as(anaUser)))
+        .perform(postJson(proposal() + "/decline", DECLINE).with(as(anaUser)))
         .andExpect(status().isConflict());
     mockMvc
         .perform(postJson(proposal() + "/adjustments", priceAdjustment()).with(as(anaUser)))
@@ -685,7 +708,7 @@ class ClientProposalControllerTest {
         .andExpect(jsonPath("$.items[0].pickupStateUf").value("SP"));
 
     mockMvc
-        .perform(post(proposal() + "/decline").with(as(anaUser)))
+        .perform(postJson(proposal() + "/decline", DECLINE).with(as(anaUser)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.driverWaitToleranceMinutes").value(5))
         .andExpect(jsonPath("$.items[0].pickupAddress").value(nullValue()))

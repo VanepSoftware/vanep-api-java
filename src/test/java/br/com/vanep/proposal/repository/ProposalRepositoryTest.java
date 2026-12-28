@@ -17,6 +17,7 @@ import br.com.vanep.dependent.repository.DependentRepository;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.proposal.enums.ProposalAdjustmentField;
+import br.com.vanep.proposal.enums.ProposalDeclineReason;
 import br.com.vanep.proposal.enums.ProposalStatus;
 import br.com.vanep.proposal.model.ProposalAdjustmentModel;
 import br.com.vanep.proposal.model.ProposalItemModel;
@@ -178,7 +179,8 @@ class ProposalRepositoryTest {
             ProposalModel.Snapshot.CURRENT_VERSION,
             new ProposalModel.Snapshot.Vehicle("XYZ9W87", "Fiat", "Ducato", 2010, "Black", 8)));
     changed.setStatus(ProposalStatus.DECLINED);
-    changed.setDeclineReason("Muito caro");
+    changed.setDeclineReason(ProposalDeclineReason.PRICE_TOO_HIGH);
+    changed.setDeclineNote("Muito caro");
     proposals.save(changed);
 
     ProposalModel reread = proposals.findById(saved.getId()).orElseThrow();
@@ -187,7 +189,8 @@ class ProposalRepositoryTest {
     assertThat(reread.getMessage()).isEqualTo("Saio da garagem às 6h");
     assertThat(reread.getSnapshot()).isEqualTo(offered);
     assertThat(reread.getStatus()).isEqualTo(ProposalStatus.DECLINED);
-    assertThat(reread.getDeclineReason()).isEqualTo("Muito caro");
+    assertThat(reread.getDeclineReason()).isEqualTo(ProposalDeclineReason.PRICE_TOO_HIGH);
+    assertThat(reread.getDeclineNote()).isEqualTo("Muito caro");
   }
 
   @Test
@@ -462,15 +465,21 @@ class ProposalRepositoryTest {
     ProposalModel saved = saveSentProposal(link);
 
     Integer declined =
-        transactions.execute(status -> proposals.decline(saved.getId(), "Caro demais"));
-    Integer again = transactions.execute(status -> proposals.decline(saved.getId(), "De novo"));
+        transactions.execute(
+            status ->
+                proposals.decline(
+                    saved.getId(), ProposalDeclineReason.PRICE_TOO_HIGH, "Caro demais"));
+    Integer again =
+        transactions.execute(
+            status -> proposals.decline(saved.getId(), ProposalDeclineReason.OTHER, "De novo"));
     ProposalModel reread =
         proposals.findByTokenAndClientId(saved.getToken(), client.getId()).orElseThrow();
 
     assertThat(declined).isEqualTo(1);
     assertThat(again).isZero();
     assertThat(reread.getStatus()).isEqualTo(ProposalStatus.DECLINED);
-    assertThat(reread.getDeclineReason()).isEqualTo("Caro demais");
+    assertThat(reread.getDeclineReason()).isEqualTo(ProposalDeclineReason.PRICE_TOO_HIGH);
+    assertThat(reread.getDeclineNote()).isEqualTo("Caro demais");
   }
 
   @Test

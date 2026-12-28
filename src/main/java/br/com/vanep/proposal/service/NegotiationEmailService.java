@@ -82,7 +82,8 @@ public class NegotiationEmailService {
         requests.findForClient(event.clientUid(), event.requestToken());
     Map<String, Object> variables = new HashMap<>();
     variables.put("driverName", request.driverName());
-    variables.put("reason", request.declineReason());
+    variables.put("reason", message("service_request.decline.reason." + request.declineReason()));
+    variables.put("note", request.declineNote());
     variables.put(Deeplinks.DATA_KEY, deeplinks.serviceRequest(event.requestToken()));
     send(
         event.clientUid(),
@@ -151,7 +152,8 @@ public class NegotiationEmailService {
     ProposalResponseDTO proposal =
         proposals.findForDriver(event.driverUid(), event.proposalToken());
     Map<String, Object> variables = driverVariables(event.driverUid(), proposal);
-    variables.put("reason", proposal.declineReason());
+    variables.put("reason", message("proposal.decline.reason." + proposal.declineReason()));
+    variables.put("note", proposal.declineNote());
     variables.put(Deeplinks.DATA_KEY, deeplinks.proposal(event.proposalToken()));
     send(
         event.driverUid(), "proposal.declined.email.subject", "email/proposal-declined", variables);

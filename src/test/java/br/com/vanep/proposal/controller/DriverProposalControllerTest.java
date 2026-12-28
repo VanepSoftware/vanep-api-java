@@ -445,7 +445,9 @@ class DriverProposalControllerTest {
   @Test
   void refusesAProposalForADeclinedRequest() throws Exception {
     mockMvc
-        .perform(post(REQUESTS + "/" + requestToken + "/decline").with(as(carlosUser)))
+        .perform(
+            postJson(REQUESTS + "/" + requestToken + "/decline", Map.of("reason", "NO_SEATS"))
+                .with(as(carlosUser)))
         .andExpect(status().isOk());
 
     mockMvc
