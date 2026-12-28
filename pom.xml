@@ -27,6 +27,7 @@
 		<nullaway.version>0.14.4</nullaway.version>
 		<firebase-admin.version>9.12.0</firebase-admin.version>
 		<openhtmltopdf.version>1.2.6</openhtmltopdf.version>
+		<togglz.version>4.6.5</togglz.version>
 	</properties>
 
 	<dependencies>
@@ -106,6 +107,11 @@
 			<groupId>io.github.openhtmltopdf</groupId>
 			<artifactId>openhtmltopdf-pdfbox</artifactId>
 			<version>${openhtmltopdf.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>org.togglz</groupId>
+			<artifactId>togglz-core-spring-boot-starter</artifactId>
+			<version>${togglz.version}</version>
 		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>

@@ -1,0 +1,187 @@
+package br.com.vanep.featureflag.controller;
+
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import br.com.vanep.featureflag.enums.SampleFeatureFlag;
+import java.util.Arrays;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.jdbc.Sql;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+import org.togglz.core.manager.EnumBasedFeatureProvider;
+import org.togglz.core.spi.FeatureProvider;
+
+@SpringBootTest
+@ActiveProfiles("test")
+@TestPropertySource(properties = "togglz.cache.enabled=false")
+@Sql(
+    statements = "delete from feature_flag",
+    executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
+class FeatureFlagControllerTest {
+
+  @TestConfiguration
+  static class SampleFlags {
+    @Bean
+    @Primary
+    FeatureProvider sampleFeatureProvider() {
+      return new EnumBasedFeatureProvider().addFeatureEnum(SampleFeatureFlag.class);
+    }
+  }
+
+  @Autowired private WebApplicationContext context;
+
+  private MockMvc mockMvc;
+
+  @BeforeEach
+  void setUp() {
+    mockMvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+  }
+
+  private JwtRequestPostProcessor caller(String uid, String... authorities) {
+    return jwt()
+        .jwt(token -> token.claim("uid", uid))
+        .authorities(
+            Arrays.stream(authorities)
+                .map(SimpleGrantedAuthority::new)
+                .toArray(SimpleGrantedAuthority[]::new));
+  }
+
+  private ResultActions update(String name, String body) throws Exception {
+    return mockMvc.perform(
+        put("/api/feature-flags/settings/{name}", name)
+            .with(caller("admin-uid", "update_feature_flag"))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(body));
+  }
+
+  private ResultActions readFlags(String uid) throws Exception {
+    return mockMvc.perform(get("/api/feature-flags").with(caller(uid))).andExpect(status().isOk());
+  }
+
+  @Test
+  void everyFlagStartsOff() throws Exception {
+    readFlags("client-uid")
+        .andExpect(jsonPath("$.flags.NEW_CHECKLIST").value(false))
+        .andExpect(jsonPath("$.flags.SHARED_ROUTE").value(false));
+  }
+
+  @Test
+  void readingTheFlagsRequiresAuthentication() throws Exception {
+    mockMvc.perform(get("/api/feature-flags")).andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void anEnabledFlagIsOnForEveryoneAndLeavesTheOthersOff() throws Exception {
+    update("NEW_CHECKLIST", "{\"enabled\":true}")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.name").value("NEW_CHECKLIST"))
+        .andExpect(jsonPath("$.enabled").value(true))
+        .andExpect(jsonPath("$.percentage").value(nullValue()))
+        .andExpect(jsonPath("$.userTokens").value(empty()));
+
+    readFlags("client-uid")
+        .andExpect(jsonPath("$.flags.NEW_CHECKLIST").value(true))
+        .andExpect(jsonPath("$.flags.SHARED_ROUTE").value(false));
+  }
+
+  @Test
+  void aFlagCanBeTurnedOffAgain() throws Exception {
+    update("NEW_CHECKLIST", "{\"enabled\":true}").andExpect(status().isOk());
+    update("NEW_CHECKLIST", "{\"enabled\":false}").andExpect(status().isOk());
+
+    readFlags("client-uid").andExpect(jsonPath("$.flags.NEW_CHECKLIST").value(false));
+  }
+
+  @Test
+  void aUserListTurnsTheFlagOnOnlyForThoseUsers() throws Exception {
+    update("NEW_CHECKLIST", "{\"enabled\":true,\"userTokens\":[\"beta-uid\",\"other-uid\"]}")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.userTokens").value(contains("beta-uid", "other-uid")));
+
+    readFlags("beta-uid").andExpect(jsonPath("$.flags.NEW_CHECKLIST").value(true));
+    readFlags("client-uid").andExpect(jsonPath("$.flags.NEW_CHECKLIST").value(false));
+  }
+
+  @Test
+  void aPercentageIsStoredAndListed() throws Exception {
+    update("SHARED_ROUTE", "{\"enabled\":true,\"percentage\":25}").andExpect(status().isOk());
+
+    mockMvc
+        .perform(get("/api/feature-flags/settings").with(caller("admin-uid", "list_feature_flags")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").value(hasSize(2)))
+        .andExpect(jsonPath("$[0].enabled").value(false))
+        .andExpect(jsonPath("$[1].name").value("SHARED_ROUTE"))
+        .andExpect(jsonPath("$[1].enabled").value(true))
+        .andExpect(jsonPath("$[1].percentage").value(25));
+  }
+
+  @Test
+  void fullPercentageReachesEveryCaller() throws Exception {
+    update("SHARED_ROUTE", "{\"enabled\":true,\"percentage\":100}").andExpect(status().isOk());
+
+    readFlags("client-uid").andExpect(jsonPath("$.flags.SHARED_ROUTE").value(true));
+  }
+
+  @Test
+  void settingsRequireTheirOwnPermissions() throws Exception {
+    mockMvc
+        .perform(
+            get("/api/feature-flags/settings").with(caller("client-uid", "update_feature_flag")))
+        .andExpect(status().isForbidden());
+    mockMvc
+        .perform(
+            put("/api/feature-flags/settings/NEW_CHECKLIST")
+                .with(caller("client-uid", "list_feature_flags"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"enabled\":true}"))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void anUnknownFlagIsNotFound() throws Exception {
+    update("MISSING", "{\"enabled\":true}")
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("feature_flag.not_found"));
+  }
+
+  @Test
+  void percentageAndUsersTogetherAreRejected() throws Exception {
+    update("NEW_CHECKLIST", "{\"enabled\":true,\"percentage\":10,\"userTokens\":[\"beta-uid\"]}")
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("feature_flag.rollout.conflict"));
+  }
+
+  @Test
+  void invalidValuesAreRejected() throws Exception {
+    update("NEW_CHECKLIST", "{}").andExpect(status().isBadRequest());
+    update("NEW_CHECKLIST", "{\"enabled\":true,\"percentage\":0}")
+        .andExpect(status().isBadRequest());
+    update("NEW_CHECKLIST", "{\"enabled\":true,\"percentage\":101}")
+        .andExpect(status().isBadRequest());
+    update("NEW_CHECKLIST", "{\"enabled\":true,\"userTokens\":[\"a,b\"]}")
+        .andExpect(status().isBadRequest());
+  }
+}
