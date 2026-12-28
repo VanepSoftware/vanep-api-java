@@ -24,7 +24,6 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.MessageSource;
-import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -213,6 +212,6 @@ public class NegotiationEmailService {
   }
 
   String message(String key, @Nullable Object... args) {
-    return messages.getMessage(key, args, LocaleContextHolder.getLocale());
+    return messages.getMessage(key, args, PT_BR);
   }
 }

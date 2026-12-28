@@ -45,7 +45,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.MessageSource;
-import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -57,6 +56,8 @@ import org.thymeleaf.spring6.SpringTemplateEngine;
 @ActiveProfiles("test")
 @Sql(scripts = "/db/clean.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 class NegotiationEmailServiceTest {
+
+  private static final Locale PT_BR = Locale.forLanguageTag("pt-BR");
 
   @Autowired private ApplicationContext context;
   @Autowired private ServiceRequestService requestService;
@@ -367,11 +368,11 @@ class NegotiationEmailServiceTest {
   }
 
   private String message(String key) {
-    return messages.getMessage(key, null, LocaleContextHolder.getLocale());
+    return messages.getMessage(key, null, PT_BR);
   }
 
   private String render(String template, Map<String, Object> variables) {
-    Context context = new Context(Locale.forLanguageTag("pt-BR"));
+    Context context = new Context(PT_BR);
     context.setVariables(variables);
     return templateEngine.process(template, context);
   }
