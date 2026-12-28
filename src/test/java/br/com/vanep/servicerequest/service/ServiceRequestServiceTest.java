@@ -1223,14 +1223,14 @@ class ServiceRequestServiceTest {
   }
 
   @Test
-  void aWithdrawnRequestIsNotPublished() {
+  void aWithdrawnRequestIsPublishedForTheDriver() {
     when(requests.findByTokenAndClientId("request", 10L))
         .thenReturn(Optional.of(storedRequest(ServiceRequestStatus.OPEN)));
     when(requests.updateStatus(any(), any(), any())).thenReturn(1);
 
     service.withdraw(ANA_UID, "request");
 
-    verifyNoInteractions(events);
+    verify(events).publishEvent(new ServiceRequestEvent.Withdrawn("request", CARLOS_UID));
   }
 
   @Test

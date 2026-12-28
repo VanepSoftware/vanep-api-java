@@ -33,6 +33,7 @@ public class NegotiationChangePublisher {
         switch (event) {
           case ServiceRequestEvent.Sent sent -> sent.driverUid();
           case ServiceRequestEvent.Declined declined -> declined.clientUid();
+          case ServiceRequestEvent.Withdrawn withdrawn -> withdrawn.driverUid();
           case ServiceRequestEvent.RetiredForCompetingContract retired -> retired.driverUid();
         });
   }
@@ -45,6 +46,7 @@ public class NegotiationChangePublisher {
           case ProposalEvent.AdjustmentRequested requested -> requested.driverUid();
           case ProposalEvent.Accepted accepted -> accepted.driverUid();
           case ProposalEvent.Declined declined -> declined.driverUid();
+          case ProposalEvent.Withdrawn withdrawn -> withdrawn.clientUid();
           case ProposalEvent.KeptCurrent kept -> kept.clientUid();
         });
   }

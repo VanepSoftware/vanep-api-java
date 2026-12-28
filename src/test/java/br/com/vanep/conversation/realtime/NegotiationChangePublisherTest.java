@@ -43,6 +43,7 @@ class NegotiationChangePublisherTest {
     return Stream.of(
         Arguments.of(new ServiceRequestEvent.Sent("r", "driver-uid"), "driver-uid"),
         Arguments.of(new ServiceRequestEvent.Declined("r", "client-uid"), "client-uid"),
+        Arguments.of(new ServiceRequestEvent.Withdrawn("r", "driver-uid"), "driver-uid"),
         Arguments.of(
             new ServiceRequestEvent.RetiredForCompetingContract("r", "driver-uid"), "driver-uid"));
   }
@@ -50,6 +51,7 @@ class NegotiationChangePublisherTest {
   static Stream<Arguments> proposalEvents() {
     return Stream.of(
         Arguments.of(new ProposalEvent.Sent("p", "client-uid"), "client-uid"),
+        Arguments.of(new ProposalEvent.Withdrawn("p", "client-uid"), "client-uid"),
         Arguments.of(new ProposalEvent.KeptCurrent("p", "client-uid"), "client-uid"),
         Arguments.of(new ProposalEvent.AdjustmentRequested("p", "driver-uid"), "driver-uid"),
         Arguments.of(new ProposalEvent.Accepted("p", "driver-uid", "c"), "driver-uid"),

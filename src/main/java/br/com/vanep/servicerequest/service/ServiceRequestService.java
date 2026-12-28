@@ -296,6 +296,9 @@ public class ServiceRequestService {
     ensureChanged(
         requests.updateStatus(request.getId(), Set.of(from), ServiceRequestStatus.WITHDRAWN));
     closeSentProposalIfAnswered(from, request, ProposalStatus.DECLINED);
+    events.publishEvent(
+        new ServiceRequestEvent.Withdrawn(
+            token, request.getClientDriver().getDriver().getUser().getToken()));
     return toClientResponse(requireOfClient(client, token));
   }
 

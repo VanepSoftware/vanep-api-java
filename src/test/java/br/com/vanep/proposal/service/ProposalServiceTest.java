@@ -1449,11 +1449,17 @@ class ProposalServiceTest {
   }
 
   @Test
-  void withdrawalsExpirationsAndRefusalsAreNotPublished() {
+  void aWithdrawalIsPublishedForTheFamily() {
+    service.withdraw(CARLOS_UID, "sent");
+
+    verify(events).publishEvent(new ProposalEvent.Withdrawn("sent", ANA_UID));
+  }
+
+  @Test
+  void expirationsAndRefusalsAreNotPublished() {
     sent.setValidUntil(Instant.now().minusSeconds(60));
     expectRefusal(
         () -> service.accept(ANA_UID, "sent", CONSENT), HttpStatus.CONFLICT, "proposal.expired");
-    service.withdraw(CARLOS_UID, "sent");
     when(proposals.findOverdueSentIds(any(), any())).thenReturn(List.of(71L));
     when(proposals.findById(71L)).thenReturn(Optional.of(sent));
     service.expireOverdue(Instant.now(), 10);

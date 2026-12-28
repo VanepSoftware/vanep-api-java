@@ -359,6 +359,9 @@ public class ProposalService {
     ProposalModel proposal = requireOfDriver(driver, token);
     ensureCurrent(proposal);
     closeAndReopenRequest(proposal, ProposalStatus.WITHDRAWN, clock.instant());
+    events.publishEvent(
+        new ProposalEvent.Withdrawn(
+            token, proposal.getClientDriver().getClient().getUser().getToken()));
     return toDriverResponse(requireOfDriver(driver, token));
   }
 
