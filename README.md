@@ -34,6 +34,8 @@ br.com.vanep.client            (feature: client)
 
 Detalhes e regras completas: [docs/project-overview.md](docs/project-overview.md) e [CONSTITUTION.md](CONSTITUTION.md).
 
+Como criar, ligar e consultar feature flags: [docs/feature-flags.md](docs/feature-flags.md).
+
 ---
 
 ## Versões principais
