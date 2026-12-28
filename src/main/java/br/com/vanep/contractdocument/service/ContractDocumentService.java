@@ -4,7 +4,6 @@ import br.com.vanep.address.model.AddressModel;
 import br.com.vanep.address.repository.AddressRepository;
 import br.com.vanep.clientdriver.model.ClientDriverModel;
 import br.com.vanep.contract.dto.ContractGenerationRequestDTO;
-import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contract.model.ContractModel;
 import br.com.vanep.contract.repository.ContractRepository;
 import br.com.vanep.contractdocument.dto.ContractDocumentResponseDTO;
@@ -131,8 +130,7 @@ public class ContractDocumentService {
         documents
             .findByContractId(contract.getId())
             .orElseThrow(() -> ApiProblemException.notFound("contract.document.not_found"));
-    if (contract.getStatus() == ContractStatus.CANCELLED
-        || document.getSignedPdfMediaId() == null) {
+    if (document.getSignedPdfMediaId() == null) {
       throw ApiProblemException.conflict("contract.signature.not_signed");
     }
     return new ContractPdfDTO(
