@@ -1,5 +1,6 @@
 package br.com.vanep.contractdocument.controller;
 
+import br.com.vanep.contract.service.ContractViewerPolicy;
 import br.com.vanep.contractdocument.dto.ContractDocumentResponseDTO;
 import br.com.vanep.contractdocument.dto.ContractPdfDTO;
 import br.com.vanep.contractdocument.dto.ContractSummaryResponseDTO;
@@ -9,6 +10,7 @@ import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -48,8 +50,9 @@ public class ContractDocumentController {
 
   @GetMapping("/summary")
   @PreAuthorize("hasAuthority('show_contract') or @sec.isContractParty(#token, authentication)")
-  public ContractSummaryResponseDTO summary(@PathVariable String token) {
-    return service.findSummary(token);
+  public ContractSummaryResponseDTO summary(
+      @PathVariable String token, Authentication authentication) {
+    return service.findSummary(token, ContractViewerPolicy.resolve(authentication));
   }
 
   @PostMapping("/document/retry")

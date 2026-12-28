@@ -20,7 +20,7 @@ Esta change entrega as duas listagens a partir da `main` atualizada (já com a `
 
 **Fora de escopo:**
 
-- Busca ou ordenação por nome de aluno (`contract_item.snapshot`) em `GET /api/contracts/me`: decisão fechada pelo **Caminho 1 (100% SQL)** para evitar duplicação de coluna em `contract_item` ou consulta em memória.
+- Busca ou ordenação por nome de aluno (`contract_item.snapshot`) em `GET /api/contracts/me`: decisão fechada pelo **Caminho 1 (100% SQL)** para evitar duplicação de coluna em `contract_item` ou consulta em memória. **Substituído pela VAN-158:** a busca `q` passou a achar pelo nome do aluno com `exists`, ainda 100% em SQL (ver `proposals-contracts-redesign`, D3).
 - Colunas `closed_at` e `records_purged_at` (VAN-90): até a VAN-90 entrar, `CLOSED` ordena e preenche `closedAt` pela última atividade (`max(contract.updated_at, document.updated_at)`), e contratos `CANCELLED` continuam incluídos normalmente.
 - Mudanças no `vanep-frontend` (já implementadas) e telas do `vanep-mobile` (change própria no `vanep-mobile`).
 

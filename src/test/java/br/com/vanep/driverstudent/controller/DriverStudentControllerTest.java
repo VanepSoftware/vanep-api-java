@@ -17,6 +17,7 @@ import br.com.vanep.clientdriver.model.ClientDriverModel;
 import br.com.vanep.clientdriver.repository.ClientDriverRepository;
 import br.com.vanep.contract.dto.ContractUpdateRequestDTO;
 import br.com.vanep.contract.enums.ContractStatus;
+import br.com.vanep.contract.enums.ContractViewer;
 import br.com.vanep.contract.model.ContractItemModel;
 import br.com.vanep.contract.model.ContractModel;
 import br.com.vanep.contract.repository.ContractRepository;
@@ -300,7 +301,7 @@ class DriverStudentControllerTest {
     contractService.update(
         signedToken,
         new ContractUpdateRequestDTO(JsonNullable.of(ContractStatus.CANCELLED)),
-        false);
+        ContractViewer.ADMIN);
     mockMvc
         .perform(get(STUDENTS).with(as(carlosUid)))
         .andExpect(status().isOk())
@@ -355,7 +356,9 @@ class DriverStudentControllerTest {
     String contractToken =
         createSignedContract(dependent, today.minusMonths(1), today.plusMonths(6), null);
     contractService.update(
-        contractToken, new ContractUpdateRequestDTO(JsonNullable.of(ContractStatus.ACTIVE)), false);
+        contractToken,
+        new ContractUpdateRequestDTO(JsonNullable.of(ContractStatus.ACTIVE)),
+        ContractViewer.ADMIN);
   }
 
   private String createSignedContract(

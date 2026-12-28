@@ -252,7 +252,7 @@ Um download que falha não desfaz nada: as assinaturas já foram gravadas na pri
 
 **Quem abre o contrato assinado** (decidido em 04/12/2026): `GET /api/contracts/{token}/document/signed`, com a mesma regra do PDF de hoje (`show_contract` ou `@sec.isContractParty`), serve o `CONTRACT_SIGNED_PDF` pelo `MediaResponder`. É o arquivo que o app mostra em "Contrato assinado (PDF)", com as duas assinaturas e o registro de autenticidade.
 - **Versão:** o bloco `signature` traz `signedPdfSha256`, nulo enquanto não há arquivo assinado. O app o manda em `?v=` e o usa como chave do cache, como faz com o `pdfSha256`.
-- **Sem arquivo assinado ou contrato cancelado:** 409 `contract.signature.not_signed` (incluindo `CANCELLED` por `SLOT_TAKEN`, cujos arquivos assinados ficam guardados apenas como registro interno).
+- **Sem arquivo assinado:** 409 `contract.signature.not_signed`. Um contrato cancelado que tem o arquivo assinado continua servindo o PDF, inclusive em `SLOT_TAKEN` (mudou na VAN-158, ver `proposals-contracts-redesign`).
 - **O contrato original** continua em `GET /api/contracts/{token}/document`, sem mudança.
 - **O `PADES` não tem rota:** fica guardado como prova técnica, para a Vanep usar numa disputa.
 

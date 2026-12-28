@@ -2,6 +2,7 @@ package br.com.vanep.contractsignature.service;
 
 import br.com.vanep.contract.dto.ContractResponseDTO;
 import br.com.vanep.contract.enums.ContractStatus;
+import br.com.vanep.contract.enums.ContractViewer;
 import br.com.vanep.contract.model.ContractModel;
 import br.com.vanep.contract.repository.ContractRepository;
 import br.com.vanep.contract.service.ContractService;
@@ -65,7 +66,8 @@ public class ContractRefusalService {
     reconcile(contractToken, document);
 
     transactions.executeWithoutResult(status -> refuse(contractToken, role, request));
-    return contractService.findByToken(contractToken, false);
+    return contractService.findByToken(
+        contractToken, role == UserType.CLIENT ? ContractViewer.CLIENT : ContractViewer.DRIVER);
   }
 
   void refuse(String contractToken, UserType role, ContractRefusalRequestDTO request) {

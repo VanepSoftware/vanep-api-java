@@ -57,7 +57,7 @@ public class ClientProposalController {
   public ProposalResponseDTO decline(
       Authentication authentication,
       @PathVariable String token,
-      @Valid @RequestBody(required = false) ProposalDeclineRequestDTO request) {
+      @Valid @RequestBody ProposalDeclineRequestDTO request) {
     return service.decline(SecurityHelper.requireCallerUid(authentication), token, request);
   }
 

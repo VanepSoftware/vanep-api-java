@@ -2,6 +2,7 @@ package br.com.vanep.proposal.controller;
 
 import static br.com.vanep.servicerequest.controller.ServiceRequestControllerFixtures.as;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -34,6 +35,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -56,6 +58,7 @@ import org.springframework.web.context.WebApplicationContext;
 class ClientProposalControllerTest {
 
   private static final Map<String, Object> CONSENT = Map.of("childDataConsent", true);
+  private static final Map<String, Object> DECLINE = Map.of("reason", "PRICE_TOO_HIGH");
 
   private static final String REQUESTS = "/api/clients/me/service-requests";
   private static final String PROPOSALS = "/api/clients/me/proposals";
@@ -253,7 +256,7 @@ class ClientProposalControllerTest {
         .perform(postJson(proposal() + "/accept", CONSENT).with(as(driver)))
         .andExpect(status().isForbidden());
     mockMvc
-        .perform(post(proposal() + "/decline").with(as(driver)))
+        .perform(postJson(proposal() + "/decline", DECLINE).with(as(driver)))
         .andExpect(status().isForbidden());
     mockMvc
         .perform(postJson(proposal() + "/adjustments", priceAdjustment()).with(as(driver)))
@@ -278,7 +281,9 @@ class ClientProposalControllerTest {
     mockMvc
         .perform(postJson(proposal() + "/accept", CONSENT).with(as(bruno)))
         .andExpect(status().isNotFound());
-    mockMvc.perform(post(proposal() + "/decline").with(as(bruno))).andExpect(status().isNotFound());
+    mockMvc
+        .perform(postJson(proposal() + "/decline", DECLINE).with(as(bruno)))
+        .andExpect(status().isNotFound());
     mockMvc
         .perform(postJson(proposal() + "/adjustments", priceAdjustment()).with(as(bruno)))
         .andExpect(status().isNotFound());
@@ -294,8 +299,7 @@ class ClientProposalControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.token").value(proposalToken))
         .andExpect(jsonPath("$.status").value("SENT"))
-        .andExpect(jsonPath("$.vehicle.plate").value("VAN1A23"))
-        .andExpect(jsonPath("$.vehicle.token").doesNotExist())
+        .andExpect(jsonPath("$.vehicle").value(nullValue()))
         .andExpect(jsonPath("$.totalAmount").value(4200.0))
         .andExpect(jsonPath("$.installments").value(10))
         .andExpect(jsonPath("$.installmentAmount").value(420.0))
@@ -341,25 +345,31 @@ class ClientProposalControllerTest {
         .andExpect(
             jsonPath("$.content[0].currentProposal.startsOn")
                 .value(ProposalControllerFixtures.startsOn().toString()))
-        .andExpect(jsonPath("$.content[0].currentProposal.hasPendingAdjustment").value(false));
+        .andExpect(jsonPath("$.content[0].currentProposal.pendingAdjustments").isEmpty());
 
     mockMvc
         .perform(postJson(proposal() + "/adjustments", priceAdjustment()).with(as(anaUser)))
         .andExpect(status().isCreated());
     mockMvc
         .perform(get(REQUESTS).with(as(anaUser)))
-        .andExpect(jsonPath("$.content[0].currentProposal.hasPendingAdjustment").value(true));
+        .andExpect(
+            jsonPath(
+                    "$.content[0].currentProposal.pendingAdjustments[0].suggestion.installmentAmount")
+                .value(320.0));
     mockMvc
         .perform(get(DRIVER_REQUESTS).with(as(driver)))
         .andExpect(jsonPath("$.content[0].currentProposal.token").value(proposalToken))
-        .andExpect(jsonPath("$.content[0].currentProposal.hasPendingAdjustment").value(true));
+        .andExpect(
+            jsonPath(
+                    "$.content[0].currentProposal.pendingAdjustments[0].suggestion.installmentAmount")
+                .value(320.0));
 
     String second = proposalFixtures.sendProposal(carlos, requestToken, van, lucas);
     mockMvc
         .perform(get(DRIVER_REQUESTS + "/" + requestToken).with(as(driver)))
         .andExpect(jsonPath("$.currentProposal.token").value(second))
         .andExpect(jsonPath("$.currentProposal.version").value(2))
-        .andExpect(jsonPath("$.currentProposal.hasPendingAdjustment").value(false));
+        .andExpect(jsonPath("$.currentProposal.pendingAdjustments").isEmpty());
 
     mockMvc
         .perform(postJson(PROPOSALS + "/" + second + "/accept", CONSENT).with(as(anaUser)))
@@ -505,30 +515,48 @@ class ClientProposalControllerTest {
   }
 
   @Test
-  void declinesWithAReason() throws Exception {
+  void declinesWithAReasonAndAMessageThatBothPartiesSee() throws Exception {
     mockMvc
         .perform(
-            postJson(proposal() + "/decline", Map.of("reason", " Muito caro ")).with(as(anaUser)))
+            postJson(
+                    proposal() + "/decline",
+                    Map.of("reason", "PRICE_TOO_HIGH", "note", " Até 300 cabe "))
+                .with(as(anaUser)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("DECLINED"))
-        .andExpect(jsonPath("$.declineReason").value("Muito caro"));
+        .andExpect(jsonPath("$.declineReason").value("PRICE_TOO_HIGH"))
+        .andExpect(jsonPath("$.declineNote").value("Até 300 cabe"));
     assertThat(requestStatus()).isEqualTo("WITHDRAWN");
+    mockMvc
+        .perform(get("/api/drivers/me/proposals/" + proposalToken).with(as(carlos.getUser())))
+        .andExpect(jsonPath("$.declineReason").value("PRICE_TOO_HIGH"))
+        .andExpect(jsonPath("$.declineNote").value("Até 300 cabe"));
   }
 
   @Test
-  void declinesWithoutABody() throws Exception {
+  void declinesWithoutAMessage() throws Exception {
     mockMvc
-        .perform(post(proposal() + "/decline").with(as(anaUser)))
+        .perform(
+            postJson(proposal() + "/decline", Map.of("reason", "OTHER", "note", " "))
+                .with(as(anaUser)))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.status").value("DECLINED"))
-        .andExpect(jsonPath("$.declineReason").doesNotExist());
+        .andExpect(jsonPath("$.declineReason").value("OTHER"))
+        .andExpect(jsonPath("$.declineNote").value(nullValue()));
   }
 
   @Test
   void rejectsAnInvalidDeclineBodyWithoutChangingTheProposal() throws Exception {
+    for (Map<String, ?> invalid :
+        List.of(
+            Map.of("note", "Sem motivo"),
+            Map.of("reason", "NO_SEATS"),
+            Map.of("reason", "OTHER", "note", "a".repeat(501)))) {
+      mockMvc
+          .perform(postJson(proposal() + "/decline", invalid).with(as(anaUser)))
+          .andExpect(status().isBadRequest());
+    }
     mockMvc
-        .perform(
-            postJson(proposal() + "/decline", Map.of("reason", "a".repeat(501))).with(as(anaUser)))
+        .perform(post(proposal() + "/decline").with(as(anaUser)))
         .andExpect(status().isBadRequest());
     mockMvc
         .perform(
@@ -549,11 +577,67 @@ class ClientProposalControllerTest {
         .andExpect(jsonPath("$.status").value("SENT"))
         .andExpect(jsonPath("$.adjustments.length()").value(1))
         .andExpect(jsonPath("$.adjustments[0].field").value("PRICE"))
-        .andExpect(jsonPath("$.adjustments[0].suggestedValue").value("320,00"));
+        .andExpect(jsonPath("$.adjustments[0].suggestion.length()").value(1))
+        .andExpect(jsonPath("$.adjustments[0].suggestion.installmentAmount").value(320.0));
     mockMvc
         .perform(get("/api/drivers/me/proposals/" + proposalToken).with(as(carlos.getUser())))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.adjustments[0].field").value("PRICE"));
+        .andExpect(jsonPath("$.adjustments[0].field").value("PRICE"))
+        .andExpect(jsonPath("$.adjustments[0].suggestion.installmentAmount").value(320.0));
+  }
+
+  @Test
+  void bothPartiesReadBackEverySuggestionInTheShapeItWasSent() throws Exception {
+    String startsOn = ProposalControllerFixtures.startsOn().plusMonths(1).toString();
+    String endsOn = ProposalControllerFixtures.endsOn().toString();
+    Map<String, Object> week =
+        Map.of(
+            "students",
+            List.of(
+                Map.of(
+                    "dependentToken",
+                    lucas.getToken(),
+                    "slots",
+                    List.of(
+                        Map.of(
+                            "weekday", "MONDAY",
+                            "leg", "OUTBOUND",
+                            "shift", "MORNING",
+                            "pickupTime", "06:40:00")))));
+    Map<String, Map<String, Object>> suggestions = new LinkedHashMap<>();
+    suggestions.put("INSTALLMENTS", Map.of("installments", 8));
+    suggestions.put("PERIOD", Map.of("startsOn", startsOn, "endsOn", endsOn));
+    suggestions.put("SCHEDULE", week);
+
+    for (Map.Entry<String, Map<String, Object>> suggestion : suggestions.entrySet()) {
+      mockMvc
+          .perform(
+              postJson(
+                      proposal() + "/adjustments",
+                      Map.of("field", suggestion.getKey(), "suggestion", suggestion.getValue()))
+                  .with(as(anaUser)))
+          .andExpect(status().isCreated());
+    }
+    mockMvc
+        .perform(
+            postJson(proposal() + "/adjustments", Map.of("field", "OTHER", "note", "Tem vaga?"))
+                .with(as(anaUser)))
+        .andExpect(status().isCreated());
+
+    for (MockHttpServletRequestBuilder read :
+        List.of(
+            get(proposal()).with(as(anaUser)),
+            get("/api/drivers/me/proposals/" + proposalToken).with(as(carlos.getUser())))) {
+      mockMvc
+          .perform(read)
+          .andExpect(status().isOk())
+          .andExpect(
+              jsonPath("$.adjustments[0].suggestion", equalTo(suggestions.get("INSTALLMENTS"))))
+          .andExpect(jsonPath("$.adjustments[1].suggestion", equalTo(suggestions.get("PERIOD"))))
+          .andExpect(jsonPath("$.adjustments[2].suggestion", equalTo(week)))
+          .andExpect(jsonPath("$.adjustments[3].suggestion").value(nullValue()))
+          .andExpect(jsonPath("$.adjustments[3].note").value("Tem vaga?"));
+    }
   }
 
   @Test
@@ -564,8 +648,21 @@ class ClientProposalControllerTest {
         List.of(
             withoutField,
             Map.of("field", "COLOR", "note", "Outra cor"),
-            Map.of("field", "PRICE", "suggestedValue", "1".repeat(101)),
-            Map.of("field", "PRICE", "note", "a".repeat(501)))) {
+            suggesting("PRICE", Map.of("installmentAmount", 0)),
+            suggesting("PRICE", Map.of("installmentAmount", 320.005)),
+            suggesting("PRICE", Map.of("installmentAmount", 123456789)),
+            suggesting("PRICE", Map.of("installmentAmount", "caro")),
+            suggesting("PRICE", "320,00"),
+            suggesting("PRICE", List.of(320)),
+            suggesting("INSTALLMENTS", Map.of("installments", 0)),
+            suggesting("INSTALLMENTS", Map.of("installments", 13)),
+            suggesting("PERIOD", Map.of("startsOn", "2020-02-01", "endsOn", "2020-11-30")),
+            suggesting("PERIOD", Map.of("startsOn", "01/02/2027", "endsOn", "30/11/2027")),
+            suggesting("SCHEDULE", Map.of("students", List.of())),
+            suggesting(
+                "SCHEDULE",
+                Map.of("students", List.of(Map.of("dependentToken", "x", "slots", List.of())))),
+            Map.of("field", "OTHER", "note", "a".repeat(501)))) {
       mockMvc
           .perform(postJson(proposal() + "/adjustments", invalid).with(as(anaUser)))
           .andExpect(status().isBadRequest());
@@ -578,20 +675,28 @@ class ClientProposalControllerTest {
             postJson(proposal() + "/adjustments", Map.of("field", "PRICE", "note", " "))
                 .with(as(anaUser)))
         .andExpect(status().isUnprocessableContent())
-        .andExpect(jsonPath("$.detail").value(message("proposal.adjustment.empty")));
+        .andExpect(jsonPath("$.detail").value(message("proposal.adjustment.suggestion.required")));
+    mockMvc
+        .perform(
+            postJson(proposal() + "/adjustments", suggesting("PRICE", Map.of("installments", 10)))
+                .with(as(anaUser)))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.detail").value(message("proposal.adjustment.suggestion.mismatch")));
     assertThat(adjustmentCount()).isZero();
   }
 
   @Test
   void anAnsweredProposalTakesNoOtherAnswer() throws Exception {
-    mockMvc.perform(post(proposal() + "/decline").with(as(anaUser))).andExpect(status().isOk());
+    mockMvc
+        .perform(postJson(proposal() + "/decline", DECLINE).with(as(anaUser)))
+        .andExpect(status().isOk());
 
     mockMvc
         .perform(postJson(proposal() + "/accept", CONSENT).with(as(anaUser)))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.detail").value(message("proposal.not_current")));
     mockMvc
-        .perform(post(proposal() + "/decline").with(as(anaUser)))
+        .perform(postJson(proposal() + "/decline", DECLINE).with(as(anaUser)))
         .andExpect(status().isConflict());
     mockMvc
         .perform(postJson(proposal() + "/adjustments", priceAdjustment()).with(as(anaUser)))
@@ -685,7 +790,7 @@ class ClientProposalControllerTest {
         .andExpect(jsonPath("$.items[0].pickupStateUf").value("SP"));
 
     mockMvc
-        .perform(post(proposal() + "/decline").with(as(anaUser)))
+        .perform(postJson(proposal() + "/decline", DECLINE).with(as(anaUser)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.driverWaitToleranceMinutes").value(5))
         .andExpect(jsonPath("$.items[0].pickupAddress").value(nullValue()))
@@ -729,7 +834,11 @@ class ClientProposalControllerTest {
   }
 
   private Map<String, Object> priceAdjustment() {
-    return Map.of("field", "PRICE", "suggestedValue", "320,00");
+    return Map.of("field", "PRICE", "suggestion", Map.of("installmentAmount", 320.0));
+  }
+
+  private Map<String, Object> suggesting(String field, Object suggestion) {
+    return Map.of("field", field, "suggestion", suggestion);
   }
 
   private Map<String, Object> termsOf(String json) throws Exception {

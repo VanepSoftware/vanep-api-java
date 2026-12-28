@@ -15,6 +15,7 @@ import br.com.vanep.contract.dto.ContractTokensDTO;
 import br.com.vanep.contract.dto.ContractUpdateRequestDTO;
 import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contract.enums.ContractTermsViolation;
+import br.com.vanep.contract.enums.ContractViewer;
 import br.com.vanep.contract.enums.SignatureOutcome;
 import br.com.vanep.contract.mapper.ContractMapper;
 import br.com.vanep.contract.model.ContractItemModel;
@@ -127,21 +128,21 @@ public class ContractService {
   }
 
   @Transactional(readOnly = true)
-  public ContractResponseDTO findByToken(String token, boolean showAdminDetails) {
+  public ContractResponseDTO findByToken(String token, ContractViewer viewer) {
     ContractModel contract = requireContract(token);
-    return toResponse(
-        contract, items.findByContractIdIn(List.of(contract.getId())), showAdminDetails);
+    return toResponse(contract, items.findByContractIdIn(List.of(contract.getId())), viewer);
   }
 
   @Transactional(readOnly = true)
-  public List<ContractResponseDTO> findByClientDriverToken(String clientDriverToken) {
+  public List<ContractResponseDTO> findByClientDriverToken(
+      String clientDriverToken, ContractViewer viewer) {
     ClientDriverModel link = requireLink(clientDriverToken);
-    return toResponses(contracts.findByClientDriverId(link.getId()));
+    return toResponses(contracts.findByClientDriverId(link.getId()), viewer);
   }
 
   @Transactional(readOnly = true)
   public Page<ContractResponseDTO> findAll(
-      ContractAdminFilter filter, Pageable pageable, boolean showAdminDetails) {
+      ContractAdminFilter filter, Pageable pageable, ContractViewer viewer) {
     Page<ContractModel> page =
         adminQueries.findPage(filter, findActivityDirection(pageable.getSort()), pageable);
     Map<Long, List<ContractItemModel>> itemsByContract = findItemsByContract(page.getContent());
@@ -160,7 +161,7 @@ public class ContractService {
                 schoolAddresses,
                 today,
                 documentsByContract,
-                showAdminDetails));
+                viewer));
   }
 
   Sort.Direction findActivityDirection(Sort sort) {
@@ -176,7 +177,7 @@ public class ContractService {
 
   @Transactional
   public ContractResponseDTO update(
-      String token, ContractUpdateRequestDTO request, boolean showAdminDetails) {
+      String token, ContractUpdateRequestDTO request, ContractViewer viewer) {
     if (request.status().isPresent()) {
       // Lock the link before loading the contract so concurrent term transitions or manual updates
       // finish first and Hibernate reads fresh post-lock contract state.
@@ -188,8 +189,7 @@ public class ContractService {
     if (request.status().isPresent()) {
       changeStatus(contract, request.status().get());
     }
-    return toResponse(
-        contract, items.findByContractIdIn(List.of(contract.getId())), showAdminDetails);
+    return toResponse(contract, items.findByContractIdIn(List.of(contract.getId())), viewer);
   }
 
   @Transactional
@@ -200,7 +200,7 @@ public class ContractService {
   }
 
   @Transactional
-  public ContractResponseDTO restore(String token, boolean showAdminDetails) {
+  public ContractResponseDTO restore(String token, ContractViewer viewer) {
     if (!contracts.existsDeletedByToken(token)) {
       throw ApiProblemException.notFound("contract.not_found");
     }
@@ -224,7 +224,7 @@ public class ContractService {
         || contract.getStatus() == ContractStatus.ACTIVE) {
       enqueueCompetingRetirement(contract.getToken());
     }
-    return toResponse(contract, restoredItems, showAdminDetails);
+    return toResponse(contract, restoredItems, viewer);
   }
 
   // No route calls it: only both signatures at the provider make a contract signed this way.
@@ -450,9 +450,7 @@ public class ContractService {
   }
 
   ContractResponseDTO toResponse(
-      ContractModel contract,
-      Collection<ContractItemModel> contractItems,
-      boolean showAdminDetails) {
+      ContractModel contract, Collection<ContractItemModel> contractItems, ContractViewer viewer) {
     List<ContractItemModel> itemList = List.copyOf(contractItems);
     return mapper.toResponse(
         contract,
@@ -462,10 +460,10 @@ public class ContractService {
         findSchoolAddresses(itemList),
         today(),
         findDocuments(List.of(contract)).get(contract.getId()),
-        showAdminDetails);
+        viewer);
   }
 
-  List<ContractResponseDTO> toResponses(List<ContractModel> contractList) {
+  List<ContractResponseDTO> toResponses(List<ContractModel> contractList, ContractViewer viewer) {
     Map<Long, List<ContractItemModel>> itemsByContract = findItemsByContract(contractList);
     ContractTokensDTO tokens = findTokens(contractList, itemsByContract);
     Map<Long, VehicleModel> vehiclesById = findVehicles(contractList);
@@ -483,7 +481,7 @@ public class ContractService {
                     schoolAddresses,
                     today,
                     documentsByContract,
-                    false))
+                    viewer))
         .toList();
   }
 
@@ -495,7 +493,7 @@ public class ContractService {
       Map<Long, AddressResponseDTO> schoolAddresses,
       LocalDate today,
       Map<Long, ContractDocumentModel> documentsByContract,
-      boolean showAdminDetails) {
+      ContractViewer viewer) {
     return mapper.toResponse(
         contract,
         itemsByContract.getOrDefault(contract.getId(), List.of()),
@@ -504,7 +502,7 @@ public class ContractService {
         schoolAddresses,
         today,
         documentsByContract.get(contract.getId()),
-        showAdminDetails);
+        viewer);
   }
 
   Map<Long, AddressResponseDTO> findSchoolAddresses(

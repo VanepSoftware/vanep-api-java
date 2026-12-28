@@ -18,6 +18,7 @@ import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.school.model.SchoolModel;
 import br.com.vanep.school.repository.SchoolRepository;
+import br.com.vanep.servicerequest.enums.ServiceRequestDeclineReason;
 import br.com.vanep.servicerequest.enums.ServiceRequestStatus;
 import br.com.vanep.servicerequest.model.ServiceRequestDayModel;
 import br.com.vanep.servicerequest.model.ServiceRequestItemModel;
@@ -518,7 +519,8 @@ class ServiceRequestRepositoryTest {
                     saved.getId(),
                     Set.of(ServiceRequestStatus.ANSWERED),
                     ServiceRequestStatus.DECLINED,
-                    "Sem vaga"));
+                    ServiceRequestDeclineReason.NO_SEATS,
+                    "Só à tarde"));
     ServiceRequestModel reread =
         transactions.execute(
             status -> {
@@ -526,7 +528,8 @@ class ServiceRequestRepositoryTest {
                   saved.getId(),
                   Set.of(ServiceRequestStatus.OPEN),
                   ServiceRequestStatus.DECLINED,
-                  "Sem vaga");
+                  ServiceRequestDeclineReason.NO_SEATS,
+                  "Só à tarde");
               return requests
                   .findByTokenAndClientId(saved.getToken(), client.getId())
                   .orElseThrow();
@@ -534,7 +537,8 @@ class ServiceRequestRepositoryTest {
 
     assertThat(fromAnswered).isZero();
     assertThat(reread.getStatus()).isEqualTo(ServiceRequestStatus.DECLINED);
-    assertThat(reread.getDeclineReason()).isEqualTo("Sem vaga");
+    assertThat(reread.getDeclineReason()).isEqualTo(ServiceRequestDeclineReason.NO_SEATS);
+    assertThat(reread.getDeclineNote()).isEqualTo("Só à tarde");
   }
 
   @Test
