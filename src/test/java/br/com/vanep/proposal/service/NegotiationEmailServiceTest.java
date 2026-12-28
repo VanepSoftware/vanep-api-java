@@ -29,6 +29,7 @@ import br.com.vanep.vehicle.model.VehicleModel;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -196,6 +197,19 @@ class NegotiationEmailServiceTest {
     assertThat(onlyEmail().html())
         .contains("Motivo: " + message("proposal.decline.reason.OTHER"))
         .doesNotContain("Mensagem");
+  }
+
+  // The template is rendered when the job runs, so a job queued before the reason list may have
+  // none.
+  @Test
+  void aQueuedDeclineWithoutAReasonShowsNoReasonLine() {
+    Map<String, Object> variables = new HashMap<>();
+    variables.put("reason", null);
+    variables.put("deeplink", "http://localhost:3000/deeplink");
+
+    for (String template : List.of("email/proposal-declined", "email/service-request-declined")) {
+      assertThat(render(template, variables)).doesNotContain("Motivo");
+    }
   }
 
   @Test
