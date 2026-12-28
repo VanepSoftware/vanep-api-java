@@ -1,6 +1,8 @@
 package br.com.vanep.auth.oauth.grant;
 
+import br.com.vanep.auth.web.RegistrationService;
 import jakarta.servlet.http.HttpServletRequest;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -33,6 +35,7 @@ public final class MobilePasswordGrantAuthenticationConverter implements Authent
     }
     Authentication clientPrincipal = SecurityContextHolder.getContext().getAuthentication();
     Assert.notNull(clientPrincipal, "clientPrincipal cannot be null");
-    return new MobilePasswordGrantAuthenticationToken(clientPrincipal, username, password);
+    String normalizedEmail = Objects.requireNonNull(RegistrationService.normalizeEmail(username));
+    return new MobilePasswordGrantAuthenticationToken(clientPrincipal, normalizedEmail, password);
   }
 }
