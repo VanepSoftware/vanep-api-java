@@ -3,6 +3,7 @@ package br.com.vanep.featureflag.mapper;
 import br.com.vanep.featureflag.dto.FeatureFlagSettingRequestDTO;
 import br.com.vanep.featureflag.dto.FeatureFlagSettingResponseDTO;
 import java.util.List;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 import org.togglz.core.Feature;
 import org.togglz.core.activation.GradualActivationStrategy;
@@ -33,7 +34,8 @@ public class FeatureFlagMapper {
     if (request.userTokens() != null) {
       state.setStrategyId(UsernameActivationStrategy.ID);
       state.setParameter(
-          UsernameActivationStrategy.PARAM_USERS, String.join(",", request.userTokens()));
+          UsernameActivationStrategy.PARAM_USERS,
+          request.userTokens().stream().distinct().collect(Collectors.joining(",")));
     }
     return state;
   }

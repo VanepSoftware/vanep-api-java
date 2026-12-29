@@ -2,7 +2,7 @@
 
 > As três fases do plano vão em um PR só, a pedido do time.
 
-- [x] 1.1 Dependência, migration `V98`, enum `FeatureFlag`, provedor de usuário e cache
+- [x] 1.1 Dependência, migration `V100`, enum `FeatureFlag`, provedor de usuário e cache
 - [x] 1.2 `GET /api/feature-flags`
 - [x] 1.3 Permissões e endpoints de administração
 - [x] 1.4 Constituição: regra 58 e ajuste da regra 3

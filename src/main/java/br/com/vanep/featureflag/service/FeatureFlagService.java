@@ -3,6 +3,7 @@ package br.com.vanep.featureflag.service;
 import br.com.vanep.featureflag.dto.FeatureFlagSettingRequestDTO;
 import br.com.vanep.featureflag.dto.FeatureFlagSettingResponseDTO;
 import br.com.vanep.featureflag.dto.FeatureFlagsResponseDTO;
+import br.com.vanep.featureflag.enums.FeatureFlag;
 import br.com.vanep.featureflag.mapper.FeatureFlagMapper;
 import br.com.vanep.shared.error.ApiProblemException;
 import java.util.List;
@@ -11,6 +12,8 @@ import java.util.TreeMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.togglz.core.Feature;
 import org.togglz.core.manager.FeatureManager;
 import org.togglz.core.repository.FeatureState;
@@ -28,11 +31,23 @@ public class FeatureFlagService {
     this.mapper = mapper;
   }
 
-  public boolean isEnabled(Feature flag) {
+  // Reading a flag may take a second connection while holding the cache lock: inside a transaction,
+  // concurrent callers can exhaust the pool.
+  @Transactional(propagation = Propagation.NEVER)
+  public boolean isEnabled(FeatureFlag flag) {
+    return isEnabled((Feature) flag);
+  }
+
+  @Transactional(propagation = Propagation.NEVER)
+  public void requireEnabled(FeatureFlag flag) {
+    requireEnabled((Feature) flag);
+  }
+
+  boolean isEnabled(Feature flag) {
     return manager.isActive(flag);
   }
 
-  public void requireEnabled(Feature flag) {
+  void requireEnabled(Feature flag) {
     if (!isEnabled(flag)) {
       throw ApiProblemException.notFound("feature_flag.disabled");
     }
@@ -59,13 +74,16 @@ public class FeatureFlagService {
     }
     FeatureState state = mapper.toState(flag, request);
     manager.setFeatureState(state);
+    FeatureFlagSettingResponseDTO saved = mapper.toResponse(state);
     log.info(
-        "Feature flag {} set to enabled={} strategy={} by {}.",
-        flag.name(),
-        state.isEnabled(),
+        "Feature flag {} set to enabled={} strategy={} percentage={} users={} by {}.",
+        saved.name(),
+        saved.enabled(),
         state.getStrategyId(),
+        saved.percentage(),
+        saved.userTokens().size(),
         callerUid);
-    return mapper.toResponse(state);
+    return saved;
   }
 
   Feature requireByName(String name) {

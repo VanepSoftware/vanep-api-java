@@ -1,4 +1,4 @@
--- Tests run without Flyway and no JPA model owns this table, so it mirrors V98 and V99 here. Every Spring
+-- Tests run without Flyway and no JPA model owns this table, so it mirrors V100 here. Every Spring
 -- test needs it: the Togglz test listener reads all the flags before each test method.
 create table if not exists feature_flag (
     feature_name varchar(100) primary key,

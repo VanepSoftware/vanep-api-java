@@ -14,7 +14,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import br.com.vanep.featureflag.enums.SampleFeatureFlag;
+import br.com.vanep.featureflag.service.FeatureFlagService;
 import java.util.Arrays;
+import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,13 +37,16 @@ import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.IllegalTransactionStateException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.WebApplicationContext;
 import org.togglz.core.manager.EnumBasedFeatureProvider;
 import org.togglz.core.spi.FeatureProvider;
 
 @SpringBootTest
 @ActiveProfiles("test")
-@TestPropertySource(properties = "togglz.cache.enabled=false")
+@TestPropertySource(properties = "management.endpoints.web.exposure.include=*")
 @Sql(
     statements = "delete from feature_flag",
     executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
@@ -56,6 +63,8 @@ class FeatureFlagControllerTest {
 
   @Autowired private WebApplicationContext context;
   @Autowired private JdbcTemplate jdbcTemplate;
+  @Autowired private FeatureFlagService service;
+  @Autowired private PlatformTransactionManager transactionManager;
 
   private MockMvc mockMvc;
 
@@ -120,6 +129,31 @@ class FeatureFlagControllerTest {
   }
 
   @Test
+  void turningAFlagOffKeepsItsRolloutRule() throws Exception {
+    update("NEW_CHECKLIST", "{\"enabled\":false,\"userTokens\":[\"beta-uid\"]}")
+        .andExpect(status().isOk());
+    update("SHARED_ROUTE", "{\"enabled\":false,\"percentage\":100}").andExpect(status().isOk());
+
+    mockMvc
+        .perform(get("/api/feature-flags/settings").with(caller("admin-uid", "list_feature_flags")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].enabled").value(false))
+        .andExpect(jsonPath("$[0].userTokens").value(contains("beta-uid")))
+        .andExpect(jsonPath("$[1].enabled").value(false))
+        .andExpect(jsonPath("$[1].percentage").value(100));
+    readFlags("beta-uid")
+        .andExpect(jsonPath("$.flags.NEW_CHECKLIST").value(false))
+        .andExpect(jsonPath("$.flags.SHARED_ROUTE").value(false));
+  }
+
+  @Test
+  void aRepeatedUserIsStoredOnce() throws Exception {
+    update("NEW_CHECKLIST", "{\"enabled\":true,\"userTokens\":[\"b-uid\",\"a-uid\",\"b-uid\"]}")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.userTokens").value(contains("b-uid", "a-uid")));
+  }
+
+  @Test
   void aUserListTurnsTheFlagOnOnlyForThoseUsers() throws Exception {
     update("NEW_CHECKLIST", "{\"enabled\":true,\"userTokens\":[\"beta-uid\",\"other-uid\"]}")
         .andExpect(status().isOk())
@@ -166,6 +200,17 @@ class FeatureFlagControllerTest {
   }
 
   @Test
+  void settingsRequireAuthentication() throws Exception {
+    mockMvc.perform(get("/api/feature-flags/settings")).andExpect(status().isUnauthorized());
+    mockMvc
+        .perform(
+            put("/api/feature-flags/settings/NEW_CHECKLIST")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"enabled\":true}"))
+        .andExpect(status().isUnauthorized());
+  }
+
+  @Test
   void anUnknownFlagIsNotFound() throws Exception {
     update("MISSING", "{\"enabled\":true}")
         .andExpect(status().isNotFound())
@@ -179,35 +224,74 @@ class FeatureFlagControllerTest {
         .andExpect(jsonPath("$.code").value("feature_flag.rollout.conflict"));
   }
 
+  private void expectInvalid(String body, String code) throws Exception {
+    update("NEW_CHECKLIST", body)
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("validation.failed"))
+        .andExpect(jsonPath("$.errors[0].code").value(code));
+  }
+
   @Test
   void invalidValuesAreRejected() throws Exception {
-    update("NEW_CHECKLIST", "{}").andExpect(status().isBadRequest());
-    update("NEW_CHECKLIST", "{\"enabled\":true,\"percentage\":0}")
-        .andExpect(status().isBadRequest());
-    update("NEW_CHECKLIST", "{\"enabled\":true,\"percentage\":101}")
-        .andExpect(status().isBadRequest());
-    update("NEW_CHECKLIST", "{\"enabled\":true,\"userTokens\":[\"a,b\"]}")
-        .andExpect(status().isBadRequest());
+    expectInvalid("{}", "feature_flag.enabled.required");
+    expectInvalid("{\"enabled\":true,\"percentage\":0}", "feature_flag.percentage.invalid");
+    expectInvalid("{\"enabled\":true,\"percentage\":101}", "feature_flag.percentage.invalid");
+    expectInvalid(
+        "{\"enabled\":true,\"userTokens\":[\"a,b\"]}", "feature_flag.user_tokens.invalid");
+    expectInvalid("{\"enabled\":true,\"userTokens\":[null]}", "feature_flag.user_tokens.invalid");
+  }
+
+  @Test
+  void moreThanAHundredUsersAreRejected() throws Exception {
+    String tokens =
+        IntStream.rangeClosed(1, 101)
+            .mapToObj(index -> "\"uid-" + index + "\"")
+            .collect(Collectors.joining(","));
+
+    expectInvalid(
+        "{\"enabled\":true,\"userTokens\":[" + tokens + "]}", "feature_flag.user_tokens.too_many");
   }
 
   @Test
   void anEmptyUserListIsRejectedInsteadOfReachingEveryone() throws Exception {
-    update("NEW_CHECKLIST", "{\"enabled\":true,\"userTokens\":[]}")
-        .andExpect(status().isBadRequest());
+    expectInvalid("{\"enabled\":true,\"userTokens\":[]}", "feature_flag.user_tokens.empty");
 
     readFlags("beta-uid").andExpect(jsonPath("$.flags.NEW_CHECKLIST").value(false));
   }
 
   @Test
   void anUnknownFieldIsRejectedInsteadOfReachingEveryone() throws Exception {
-    update("NEW_CHECKLIST", "{\"enabled\":true,\"percentge\":10}")
-        .andExpect(status().isBadRequest());
-    update("NEW_CHECKLIST", "{\"strategyId\":\"gradual\",\"enabled\":true}")
-        .andExpect(status().isBadRequest());
-    update("NEW_CHECKLIST", "{\"enabled\":true,\"strategyId\":null}")
-        .andExpect(status().isBadRequest());
+    for (String body :
+        List.of(
+            "{\"enabled\":true,\"percentge\":10}",
+            "{\"strategyId\":\"gradual\",\"enabled\":true}",
+            "{\"enabled\":true,\"strategyId\":null}")) {
+      update("NEW_CHECKLIST", body)
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.code").value("request.body_unreadable"));
+    }
 
     readFlags("beta-uid").andExpect(jsonPath("$.flags.NEW_CHECKLIST").value(false));
+  }
+
+  @Test
+  void theTogglzActuatorEndpointIsOffEvenWhenEveryEndpointIsExposed() throws Exception {
+    mockMvc
+        .perform(get("/actuator/metrics").with(caller("admin-uid", "ROLE_ADMIN")))
+        .andExpect(status().isOk());
+    mockMvc
+        .perform(get("/actuator/togglz").with(caller("admin-uid", "ROLE_ADMIN")))
+        .andExpect(status().isNotFound());
+  }
+
+  @Test
+  void aFlagCannotBeReadInsideATransaction() {
+    TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+
+    assertThatThrownBy(() -> transaction.executeWithoutResult(tx -> service.isEnabled(null)))
+        .isInstanceOf(IllegalTransactionStateException.class);
+    assertThatThrownBy(() -> transaction.executeWithoutResult(tx -> service.requireEnabled(null)))
+        .isInstanceOf(IllegalTransactionStateException.class);
   }
 
   @Test
