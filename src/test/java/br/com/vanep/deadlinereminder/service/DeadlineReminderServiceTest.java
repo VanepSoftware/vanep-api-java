@@ -220,9 +220,9 @@ class DeadlineReminderServiceTest {
     when(serviceRequests.findByToken("reopened")).thenReturn(Optional.of(reopened));
     service.remind(DeadlineKind.SERVICE_REQUEST, "reopened", deadline);
 
-    ServiceRequestModel overdue = openRequest("overdue", NOW.minusSeconds(1));
+    ServiceRequestModel overdue = openRequest("overdue", NOW);
     when(serviceRequests.findByToken("overdue")).thenReturn(Optional.of(overdue));
-    service.remind(DeadlineKind.SERVICE_REQUEST, "overdue", NOW.minusSeconds(1));
+    service.remind(DeadlineKind.SERVICE_REQUEST, "overdue", NOW);
 
     when(serviceRequests.findByToken("missing-req")).thenReturn(Optional.empty());
     service.remind(DeadlineKind.SERVICE_REQUEST, "missing-req", deadline);
@@ -232,6 +232,14 @@ class DeadlineReminderServiceTest {
     when(proposals.findByToken("accepted")).thenReturn(Optional.of(accepted));
     service.remind(DeadlineKind.PROPOSAL, "accepted", deadline);
 
+    ProposalModel extended = sentProposal(12L, "extended", deadline.plus(Duration.ofHours(24)));
+    when(proposals.findByToken("extended")).thenReturn(Optional.of(extended));
+    service.remind(DeadlineKind.PROPOSAL, "extended", deadline);
+
+    ProposalModel overdueProposal = sentProposal(13L, "overdue-prop", NOW.minusSeconds(1));
+    when(proposals.findByToken("overdue-prop")).thenReturn(Optional.of(overdueProposal));
+    service.remind(DeadlineKind.PROPOSAL, "overdue-prop", NOW.minusSeconds(1));
+
     when(proposals.findByToken("missing-prop")).thenReturn(Optional.empty());
     service.remind(DeadlineKind.PROPOSAL, "missing-prop", deadline);
 
@@ -239,6 +247,28 @@ class DeadlineReminderServiceTest {
     stubContract("signed-turn", ContractStatus.AWAITING_SIGNATURES, sentAt, NOW, null);
     service.remind(
         DeadlineKind.CONTRACT_SIGNATURE, "signed-turn", sentAt.plus(Duration.ofHours(48)));
+
+    stubContract("not-sent", ContractStatus.AWAITING_SIGNATURES, null, null, null);
+    service.remind(DeadlineKind.CONTRACT_SIGNATURE, "not-sent", deadline);
+
+    stubContract("finishing", ContractStatus.AWAITING_SIGNATURES, sentAt, sentAt, NOW);
+    service.remind(DeadlineKind.CONTRACT_SIGNATURE, "finishing", deadline);
+
+    Instant overdueSentAt = NOW.minus(Duration.ofHours(49));
+    stubContract("overdue-contract", ContractStatus.AWAITING_SIGNATURES, overdueSentAt, null, null);
+    service.remind(
+        DeadlineKind.CONTRACT_SIGNATURE,
+        "overdue-contract",
+        overdueSentAt.plus(Duration.ofHours(48)));
+
+    ContractModel withoutDocument = new ContractModel();
+    withoutDocument.setId(100L);
+    withoutDocument.setToken("without-doc");
+    withoutDocument.setStatus(ContractStatus.AWAITING_SIGNATURES);
+    withoutDocument.setClientDriver(link);
+    when(contracts.findByToken("without-doc")).thenReturn(Optional.of(withoutDocument));
+    when(contractDocuments.findByContractId(100L)).thenReturn(Optional.empty());
+    service.remind(DeadlineKind.CONTRACT_SIGNATURE, "without-doc", deadline);
 
     stubContract("cancelled", ContractStatus.CANCELLED, sentAt, null, null);
     service.remind(DeadlineKind.CONTRACT_SIGNATURE, "cancelled", sentAt.plus(Duration.ofHours(48)));
