@@ -61,6 +61,7 @@ class ContractSignatureFlagTest extends SignatureFlowTestBase {
     String token = acceptThroughTheApi(createBruno());
     sendContract();
 
+    assertThat(isSignedDigitally(token)).isTrue();
     assertThat(findDocument(token).isSent()).isTrue();
   }
 

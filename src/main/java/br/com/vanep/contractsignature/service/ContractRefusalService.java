@@ -54,7 +54,7 @@ public class ContractRefusalService {
         documents
             .findByContractId(contract.getId())
             .orElseThrow(() -> ApiProblemException.notFound("contract.document.not_found"));
-    if (!contract.isDigitalSignature() && !document.isSent()) {
+    if (!contract.isDigitalSignature()) {
       throw ApiProblemException.conflict("contract.signature.disabled");
     }
     ensureNotSigned(document, role);

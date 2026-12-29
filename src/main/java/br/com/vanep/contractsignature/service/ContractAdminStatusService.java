@@ -103,12 +103,7 @@ public class ContractAdminStatusService {
   Optional<ContractDocumentModel> findSignatureDocument(String contractToken) {
     return contracts
         .findByToken(contractToken)
-        .flatMap(
-            contract ->
-                documents
-                    .findByContractId(contract.getId())
-                    .filter(
-                        document ->
-                            contract.isDigitalSignature() || document.isSendingRequested()));
+        .filter(contract -> contract.isDigitalSignature())
+        .flatMap(contract -> documents.findByContractId(contract.getId()));
   }
 }
