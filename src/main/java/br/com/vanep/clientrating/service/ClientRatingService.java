@@ -126,12 +126,13 @@ public class ClientRatingService {
         .orElseThrow(() -> ApiProblemException.notFound("client_rating.not_found"));
   }
 
-  private void recalculateClientAverage(ClientModel client) {
+  @Transactional
+  public void recalculateClientAverage(ClientModel client) {
     BigDecimal avg =
         clientRatingRepository
             .calculateAverageRatingForClient(client.getId())
             .map(val -> BigDecimal.valueOf(val.doubleValue()).setScale(2, RoundingMode.HALF_UP))
-            .orElse(BigDecimal.valueOf(5.00));
+            .orElse(null);
     client.setRating(avg);
     clientRepository.save(client);
   }

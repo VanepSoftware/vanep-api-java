@@ -104,6 +104,7 @@ class ClientRatingControllerTest {
 
     ClientModel client = new ClientModel();
     client.setUser(clientUser);
+    client.setRating(BigDecimal.valueOf(5.00));
     client = clients.save(client);
     clientToken = client.getToken();
 
@@ -257,6 +258,7 @@ class ClientRatingControllerTest {
         .andExpect(status().isNoContent());
 
     assertThat(clientRatings.count()).isZero();
+    assertThat(clients.findByToken(clientToken).orElseThrow().getRating()).isNull();
   }
 
   @Test
