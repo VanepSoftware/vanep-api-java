@@ -1,5 +1,6 @@
 package br.com.vanep.user.service;
 
+import br.com.vanep.auth.security.UserTypePermissions;
 import br.com.vanep.auth.verification.EmailVerificationTokenRepository;
 import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.user.dto.UserMeResponseDTO;
@@ -58,6 +59,7 @@ public class UserService {
         user.getBirthDate(),
         user.getGender(),
         user.getType().name(),
+        UserTypePermissions.findValuesByType(user.getType()).stream().sorted().toList(),
         resolvePendingEmailForMe(user, now).orElse(null),
         profileChangePolicy.retryAfter(user.getLastNameChangeAt(), now).orElse(null),
         profileChangePolicy.retryAfter(user.getLastPhoneChangeAt(), now).orElse(null),

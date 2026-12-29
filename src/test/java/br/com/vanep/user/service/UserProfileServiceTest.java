@@ -22,6 +22,7 @@ import br.com.vanep.user.repository.UserRepository;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -60,6 +61,7 @@ class UserProfileServiceTest {
                   u.getBirthDate(),
                   u.getGender(),
                   u.getType().name(),
+                  List.of(),
                   null,
                   null,
                   null,

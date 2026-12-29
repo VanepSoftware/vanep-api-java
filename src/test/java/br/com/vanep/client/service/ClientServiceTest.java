@@ -100,6 +100,7 @@ class ClientServiceTest {
         null,
         null,
         "CLIENT",
+        List.of(),
         null,
         null,
         null,

@@ -54,7 +54,7 @@ Rules that MUST be followed in this codebase. Stack: **Java 25, Spring Boot 4, M
 ## Security
 
 20. **Protect routes through Spring Security / the OAuth2 Authorization Server.** New endpoints must declare their authorization rules in `SecurityConfig` (or method security); do not ship a publicly reachable endpoint by omission.
-21. **When adding a client-facing resource, define its authorization rule explicitly** alongside the endpoint — authorization is part of the feature, not a follow-up.
+21. **When adding a client-facing resource, define its authorization rule explicitly** alongside the endpoint — authorization is part of the feature, not a follow-up. What each user type may do lives in code, in `UserTypePermissions` (`br.com.vanep.auth.security`), never in the database: a new permission is a `PermissionEnum` constant, which `ADMIN` receives automatically, plus an entry for each other user type that needs it. No migration or seeder grants permissions.
 22. **Centralize ownership (resource-owner) authorization in the global `SecurityEvaluator` bean (`@sec`), never in per-feature security services.** When an endpoint must also allow the resource's owner (e.g. `@PreAuthorize("hasAuthority('update_vehicle') or @sec.isVehicleOwner(#token, authentication)")`), add an `is<Entity>Owner(String token, Authentication authentication)` method to `SecurityEvaluator` (`br.com.vanep.auth.security`) that resolves the caller with `SecurityHelper.getCallerUid(authentication)` and compares it to the resource owner's user token. Do **not** create a `*SecurityService` per feature (e.g. `ClientSecurityService`, `VehicleSecurityService`) — that duplicates the same pattern across packages; those were consolidated into `@sec` in the ownership refactor.
 
 ## Testing

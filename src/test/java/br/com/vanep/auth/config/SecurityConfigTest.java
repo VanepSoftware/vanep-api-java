@@ -2,6 +2,9 @@ package br.com.vanep.auth.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import br.com.vanep.auth.security.PermissionRegistry;
+import br.com.vanep.auth.security.UserTypePermissions;
+import br.com.vanep.user.enums.UserType;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -23,32 +26,48 @@ class SecurityConfigTest {
         .build();
   }
 
-  @Test
-  void permissionsClaimBecomesAuthoritiesWithoutPrefix() {
-    Jwt jwt =
-        jwtWithClaims(
-            Map.of("sub", "user@vanep.com", "permissions", List.of("list_roles", "delete_role")));
-
-    var authorities = converter.convert(jwt).getAuthorities();
-
-    assertThat(authorities.stream().map(authority -> authority.getAuthority()))
-        .contains("list_roles", "delete_role")
-        .noneMatch(
-            authority -> authority.startsWith("ROLE_list") || authority.startsWith("ROLE_delete"));
+  private List<String> authoritiesOf(Map<String, Object> claims) {
+    return converter.convert(jwtWithClaims(claims)).getAuthorities().stream()
+        .map(authority -> authority.getAuthority())
+        .toList();
   }
 
   @Test
-  void rolesAndPermissionsClaimsBothBecomeAuthorities() {
-    Jwt jwt =
-        jwtWithClaims(
-            Map.of(
-                "sub", "user@vanep.com",
-                "roles", List.of("ROLE_ADMIN"),
-                "permissions", List.of("list_roles")));
+  void userTypeClaimGrantsThePermissionsDefinedInCode() {
+    assertThat(authoritiesOf(Map.of("sub", "user@vanep.com", "user_type", "CLIENT")))
+        .containsAll(UserTypePermissions.findValuesByType(UserType.CLIENT))
+        .doesNotContain("approve_driver", "start_trip");
+  }
 
-    var authorities = converter.convert(jwt).getAuthorities();
+  @Test
+  void rolesClaimAndUserTypeBothBecomeAuthorities() {
+    assertThat(
+            authoritiesOf(
+                Map.of(
+                    "sub", "user@vanep.com",
+                    "roles", List.of("ROLE_ADMIN"),
+                    "user_type", "ADMIN")))
+        .contains("ROLE_ADMIN")
+        .containsAll(PermissionRegistry.all());
+  }
 
-    assertThat(authorities.stream().map(authority -> authority.getAuthority()))
-        .contains("ROLE_ADMIN", "list_roles");
+  @Test
+  void permissionsClaimOfAnOlderTokenIsIgnored() {
+    assertThat(
+            authoritiesOf(
+                Map.of(
+                    "sub", "user@vanep.com",
+                    "user_type", "CLIENT",
+                    "permissions", List.of("approve_driver"))))
+        .contains("show_dependent")
+        .doesNotContain("approve_driver");
+  }
+
+  @Test
+  void missingOrUnknownUserTypeGrantsNoPermission() {
+    assertThat(authoritiesOf(Map.of("sub", "user@vanep.com")))
+        .doesNotContainAnyElementsOf(PermissionRegistry.all());
+    assertThat(authoritiesOf(Map.of("sub", "user@vanep.com", "user_type", "MANAGER")))
+        .doesNotContainAnyElementsOf(PermissionRegistry.all());
   }
 }

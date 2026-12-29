@@ -104,6 +104,15 @@ class UserServiceTest {
   }
 
   @Test
+  void getMeListsThePermissionsOfTheUserTypeInOrder() {
+    UserModel user = userWithToken("uid-1", UserType.ASSISTANT);
+    when(users.findByToken("uid-1")).thenReturn(Optional.of(user));
+
+    assertThat(service.getMe("uid-1").permissions())
+        .containsExactly("revoke_assistant", "show_assistant", "update_assistant");
+  }
+
+  @Test
   void getMeAllowsNullBirthDateAndGender() {
     UserModel user = userWithToken("uid-1", UserType.CLIENT);
     when(users.findByToken("uid-1")).thenReturn(Optional.of(user));

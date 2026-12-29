@@ -19,10 +19,14 @@ import br.com.vanep.auth.security.LoginAttemptService;
 import br.com.vanep.auth.security.UserBoundPasswordAuthenticationProvider;
 import br.com.vanep.auth.security.UserPasswordEncoder;
 import br.com.vanep.auth.security.UserPasswordRehashService;
+import br.com.vanep.auth.security.UserTypePermissions;
 import br.com.vanep.auth.security.VanepUserDetailsService;
 import br.com.vanep.auth.signup.SignupTicketService;
+import br.com.vanep.user.enums.UserType;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
+import java.util.Optional;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.MessageSource;
@@ -39,6 +43,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
 import org.springframework.security.oauth2.server.authorization.settings.AuthorizationServerSettings;
@@ -72,14 +77,17 @@ public class SecurityConfig {
           if (roles instanceof Collection<?> values) {
             values.forEach(role -> authorities.add(new SimpleGrantedAuthority(role.toString())));
           }
-          Object permissions = jwt.getClaim("permissions");
-          if (permissions instanceof Collection<?> values) {
-            values.forEach(
-                permission -> authorities.add(new SimpleGrantedAuthority(permission.toString())));
-          }
+          findUserType(jwt).stream()
+              .flatMap(type -> UserTypePermissions.findValuesByType(type).stream())
+              .forEach(permission -> authorities.add(new SimpleGrantedAuthority(permission)));
           return authorities;
         });
     return converter;
+  }
+
+  static Optional<UserType> findUserType(Jwt jwt) {
+    String claim = jwt.getClaimAsString("user_type");
+    return Arrays.stream(UserType.values()).filter(type -> type.name().equals(claim)).findFirst();
   }
 
   @Bean

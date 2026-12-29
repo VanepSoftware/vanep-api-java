@@ -29,7 +29,7 @@ public class DriverOnboardingController {
   }
 
   @GetMapping("/pending")
-  @PreAuthorize("hasRole('ADMIN') or hasAuthority('approve_driver')")
+  @PreAuthorize("hasAuthority('approve_driver')")
   public Page<DriverResponseDTO> listPendingDrivers(@PageableDefault(size = 20) Pageable pageable) {
     return onboardingService.findPendingDrivers(pageable);
   }
@@ -47,14 +47,14 @@ public class DriverOnboardingController {
   }
 
   @PostMapping("/{token}/approve")
-  @PreAuthorize("hasRole('ADMIN') or hasAuthority('approve_driver')")
+  @PreAuthorize("hasAuthority('approve_driver')")
   public DriverResponseDTO approveDriver(
       @PathVariable String token, Authentication authentication) {
     return onboardingService.approve(token, SecurityHelper.requireCallerUid(authentication));
   }
 
   @PostMapping("/{token}/reject")
-  @PreAuthorize("hasRole('ADMIN') or hasAuthority('approve_driver')")
+  @PreAuthorize("hasAuthority('approve_driver')")
   public DriverResponseDTO rejectDriver(
       @PathVariable String token,
       @Valid @RequestBody DriverRejectionRequestDTO request,

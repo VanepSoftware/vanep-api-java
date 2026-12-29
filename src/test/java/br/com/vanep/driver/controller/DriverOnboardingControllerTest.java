@@ -371,23 +371,6 @@ class DriverOnboardingControllerTest {
   }
 
   @Test
-  void approveDriverSuccessForAdminWithRoleAdminOnly() throws Exception {
-    completeAllRequirements();
-    approveEveryDocument();
-    driver.setApprovalStatus(DriverApprovalStatus.UNDER_REVIEW);
-    driver.setActive(false);
-    driver = drivers.save(driver);
-
-    mockMvc
-        .perform(
-            post("/api/drivers/" + driver.getToken() + "/approve")
-                .with(adminRoleOnlyJwt(adminUserUid)))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.approvalStatus").value("APPROVED"))
-        .andExpect(jsonPath("$.active").value(true));
-  }
-
-  @Test
   void approvingWithThePendingInspectionOfTheOnlyVanIsRefused() throws Exception {
     completeAllRequirements();
     approveEveryDocument();
@@ -498,21 +481,6 @@ class DriverOnboardingControllerTest {
   }
 
   @Test
-  void rejectDriverSuccessForAdminWithRoleAdminOnly() throws Exception {
-    driver.setApprovalStatus(DriverApprovalStatus.UNDER_REVIEW);
-    driver = drivers.save(driver);
-
-    mockMvc
-        .perform(
-            post("/api/drivers/" + driver.getToken() + "/reject")
-                .with(adminRoleOnlyJwt(adminUserUid))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"reasonCode\": \"OTHER\", \"reason\": \"Foto da CNH ilegível\"}"))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.approvalStatus").value("REJECTED"));
-  }
-
-  @Test
   void rejectDriverWhenNotUnderReviewReturns400() throws Exception {
     driver.setApprovalStatus(DriverApprovalStatus.APPROVED);
     driver = drivers.save(driver);
@@ -577,15 +545,22 @@ class DriverOnboardingControllerTest {
   }
 
   @Test
-  void listPendingDriversAllowedForAdminRoleOnly() throws Exception {
-    driver.setApprovalStatus(DriverApprovalStatus.UNDER_REVIEW);
-    driver = drivers.save(driver);
-
+  void adminRoleWithoutTheApproveDriverPermissionIsForbidden() throws Exception {
     mockMvc
         .perform(get("/api/drivers/pending").with(adminRoleOnlyJwt(adminUserUid)))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.totalElements").value(1))
-        .andExpect(jsonPath("$.content[0].token").value(driver.getToken()));
+        .andExpect(status().isForbidden());
+    mockMvc
+        .perform(
+            post("/api/drivers/" + driver.getToken() + "/approve")
+                .with(adminRoleOnlyJwt(adminUserUid)))
+        .andExpect(status().isForbidden());
+    mockMvc
+        .perform(
+            post("/api/drivers/" + driver.getToken() + "/reject")
+                .with(adminRoleOnlyJwt(adminUserUid))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reasonCode\": \"OTHER\", \"reason\": \"Foto da CNH ilegível\"}"))
+        .andExpect(status().isForbidden());
   }
 
   @Test
