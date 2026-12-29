@@ -8,7 +8,7 @@
 > **As decisões S1 a S26 estão no Spike — Assinatura de Contratos**, seção "Integração com a Autentique (fase 4)", fechadas em 03/12/2026. **O PR 2 começa pelo experimento E3 (D13)** e para se uma resposta mudar uma decisão.
 
 > [!WARNING]
-> **Produção sobe com `VANEP_SIGNATURE_ENABLED=false`** até ter a conta da Autentique, o Profissional Anual e a VAN-98 (D3). O PDF assinado fica no volume local da VPS até a VAN-98 (R5).
+> **Produção sobe com a flag `CONTRACT_SIGNATURE` desligada** (ela substituiu o `VANEP_SIGNATURE_ENABLED` na VAN-169) até ter a conta da Autentique, o Profissional Anual e a VAN-98 (D3). O PDF assinado fica no volume local da VPS até a VAN-98 (R5).
 
 > [!NOTE]
 > **Nenhum teste chama a Autentique (regra 50).** Os testes usam o `FakeContractSignatureGateway` ou o `MockRestServiceServer`; o QA da regra 55 usa o sandbox real com a chave do `.env`.
@@ -19,7 +19,7 @@
 - [ ] Revisar `proposal.md`, `design.md` e os sete specs (`contract-signature-gateway`, `contract-signature-request`, `contract-signature-webhook`, `contract-signature-reconciliation`, `contract-refusal`, `contract-signature-deadline`, `contract-signature-notifications`)
 - [ ] Atualizar a `main` local (`git pull`): ela precisa da VAN-89 (#358) e da `contract-generation` (#369)
 - [ ] **Confirmar o número de Flyway** na `main` e nas branches remotas (`git ls-tree`) e com `make check-migrations`. Esta change usa `V90` e `V91`, com a `main` em `V89`. **Reconfirmar antes do merge do PR 1** (R10)
-- [ ] Pôr no `.env` local `AUTENTIQUE_API_TOKEN` (a chave de sandbox de 03/12), `AUTENTIQUE_WEBHOOK_SECRETS` (os segredos dos dois endpoints, separados por vírgula), `AUTENTIQUE_SANDBOX=true`, `VANEP_SIGNATURE_ENABLED=true` e `VANEP_SIGNATURE_RECONCILE_AFTER=PT1M`; nunca no Git (regra 4)
+- [ ] Pôr no `.env` local `AUTENTIQUE_API_TOKEN` (a chave de sandbox de 03/12), `AUTENTIQUE_WEBHOOK_SECRETS` (os segredos dos dois endpoints, separados por vírgula), `AUTENTIQUE_SANDBOX=true` e `VANEP_SIGNATURE_RECONCILE_AFTER=PT1M`; nunca no Git (regra 4). Depois, ligar a flag `CONTRACT_SIGNATURE` no admin
 - [ ] Atualizar a descrição da VAN-32 no Genwork com o escopo desta change, o liga-desliga e as decisões S1 a S26
 - [ ] Branch `VAN-32/spec-contract-signature` a partir da `main`, só com `openspec/changes/contract-signature/`. É a base da pilha
 
@@ -210,4 +210,4 @@
 
 - [ ] Arquivar `contract-generation` e esta change no `openspec/specs` quando as duas estiverem na `main`
 - [ ] Atualizar o spike de Propostas e Contratos (Andamento: fase 4 entregue) e o spike de assinatura (respostas do experimento)
-- [ ] Antes do primeiro contrato real: conta de produção da Autentique e Profissional Anual (S8, S25), VAN-98 (S26), revisão jurídica, chave nova em produção (S9) e `VANEP_SIGNATURE_ENABLED=true` em produção
+- [ ] Antes do primeiro contrato real: conta de produção da Autentique e Profissional Anual (S8, S25), VAN-98 (S26), revisão jurídica, chave nova em produção (S9) e a flag `CONTRACT_SIGNATURE` ligada em produção

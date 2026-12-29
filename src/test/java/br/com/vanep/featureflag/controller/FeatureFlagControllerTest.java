@@ -290,6 +290,9 @@ class FeatureFlagControllerTest {
 
     assertThatThrownBy(() -> transaction.executeWithoutResult(tx -> service.isEnabled(null)))
         .isInstanceOf(IllegalTransactionStateException.class);
+    assertThatThrownBy(
+            () -> transaction.executeWithoutResult(tx -> service.isEnabledFor(null, "driver-uid")))
+        .isInstanceOf(IllegalTransactionStateException.class);
     assertThatThrownBy(() -> transaction.executeWithoutResult(tx -> service.requireEnabled(null)))
         .isInstanceOf(IllegalTransactionStateException.class);
   }

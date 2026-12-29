@@ -13,7 +13,7 @@ Uma feature flag libera uma funcionalidade em tempo de execução, sem deploy. U
 
 ### Cheque a flag antes de abrir a transação
 
-`isEnabled` e `requireEnabled` dão erro se forem chamados dentro de um `@Transactional`. Quando o cache expira, o Togglz pega outra conexão para ler a flag, e sob carga isso esgotaria o pool. Cheque em um `@Service` sem `@Transactional`, que depois chama o transacional:
+`isEnabled`, `isEnabledFor` e `requireEnabled` dão erro se forem chamados dentro de um `@Transactional`. Quando o cache expira, o Togglz pega outra conexão para ler a flag, e sob carga isso esgotaria o pool. Cheque em um `@Service` sem `@Transactional`, que depois chama o transacional:
 
 ```java
 public ProposalResponseDTO accept(...) {
@@ -31,7 +31,20 @@ A flag é resolvida para quem está logado. Com percentual ou lista, o motorista
 3. **Os dois apps e o worker seguem o valor gravado**, e não `GET /api/feature-flags`.
 4. **Mudar a flag só afeta registros novos.** Quem começou em um fluxo termina nele.
 
-Só ligue a flag quando os dois lados já tiverem a versão do app com a tela nova. O método que resolve a flag pelo `uid` do motorista entra com a primeira flag desse tipo.
+Só ligue a flag quando os dois lados já tiverem a versão do app com a tela nova. Para resolver a flag pelo motorista, use `featureFlags.isEnabledFor(FeatureFlag.MINHA_FLAG, uidDoMotorista)`, também fora de transação.
+
+### Exemplo: `CONTRACT_SIGNATURE`
+
+Libera a assinatura digital do contrato (Autentique). O `ProposalAcceptanceService` resolve a flag pelo motorista quando a família aceita a proposta, e o resultado fica em `contract.digital_signature`. Daí em diante a API e o worker leem essa coluna. A flag só é consultada de novo no reenvio do admin:
+
+- **Contrato aceito com a flag desligada fica aguardando o envio.** Ligar a flag não envia nenhum sozinha: o admin escolhe cada um, pelo `POST /api/contracts/{token}/signature/retry`. Se a flag estiver ligada para o motorista, a coluna passa a `true` e o contrato é enviado; senão, responde 409 (`contract.signature.disabled`).
+- **Só as duas partes assinam.** O `PATCH` do admin para `SIGNED` responde sempre 409 (`contract.signature.required`), com a flag ligada ou não.
+- **O app descobre pelo link de assinatura.** O status `NOT_SENT` é o mesmo nos dois casos; `GET /api/contracts/{token}/signature-link` responde 409 `contract.signature.disabled` quando o contrato não tem assinatura digital.
+- **Desligar a flag não para os contratos em andamento.** Para parar um deles, o admin cancela o contrato.
+
+### Flag que depende de configuração
+
+Se a funcionalidade precisa de algo no `.env`, implemente `FeatureFlagActivationGuard`. O `PUT` que liga a flag chama o guard, que recusa enquanto faltar a configuração; desligar é sempre aceito. A `CONTRACT_SIGNATURE` responde 409 (`contract.signature.not_configured`) sem o `AUTENTIQUE_API_TOKEN` ou, em produção, sem o `AUTENTIQUE_WEBHOOK_SECRETS`. A API e o worker também chamam o guard ao subir: com a flag ligada e sem a configuração, eles não sobem.
 
 ## Ligar e desligar
 

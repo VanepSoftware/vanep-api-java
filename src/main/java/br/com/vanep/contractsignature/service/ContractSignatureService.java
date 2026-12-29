@@ -58,7 +58,6 @@ public class ContractSignatureService {
   private final FailedJobService failedJobs;
   private final MessageSource messages;
   private final Clock clock;
-  private final boolean enabled;
   private final boolean sandbox;
 
   public ContractSignatureService(
@@ -71,7 +70,6 @@ public class ContractSignatureService {
       FailedJobService failedJobs,
       MessageSource messages,
       Clock clock,
-      @Value("${vanep.signature.enabled}") boolean enabled,
       @Value("${vanep.signature.autentique.sandbox}") boolean sandbox) {
     this.contracts = contracts;
     this.documents = documents;
@@ -82,18 +80,15 @@ public class ContractSignatureService {
     this.failedJobs = failedJobs;
     this.messages = messages;
     this.clock = clock;
-    this.enabled = enabled;
     this.sandbox = sandbox;
   }
 
   // Runs inside the transaction that made the document ready, so neither commits alone.
   @Transactional(propagation = Propagation.MANDATORY)
   public void requestSending(String contractToken) {
-    if (!enabled) {
-      return;
-    }
     contracts
         .findByToken(contractToken)
+        .filter(contract -> contract.isDigitalSignature())
         .filter(contract -> contract.getStatus() == ContractStatus.AWAITING_SIGNATURES)
         .flatMap(contract -> documents.findByContractId(contract.getId()))
         .filter(
@@ -108,19 +103,22 @@ public class ContractSignatureService {
   }
 
   @Transactional
-  public void retrySending(String contractToken) {
-    if (!enabled) {
-      throw ApiProblemException.conflict("contract.signature.disabled");
-    }
+  public void retrySending(String contractToken, boolean signingOnForDriver) {
     ContractModel contract =
         contracts
             .findByToken(contractToken)
             .orElseThrow(() -> ApiProblemException.notFound("contract.not_found"));
+    if (!contract.isDigitalSignature() && !signingOnForDriver) {
+      throw ApiProblemException.conflict("contract.signature.disabled");
+    }
     ContractDocumentModel document =
         documents
             .lockByContractToken(contractToken)
             .orElseThrow(() -> ApiProblemException.notFound("contract.document.not_found"));
     ensureCanBeSent(contract, document);
+    if (!contract.isDigitalSignature()) {
+      contracts.markDigitalSignature(contract.getId());
+    }
 
     JobModel queued = replayOrEnqueue(document.getSignatureSendJobToken(), contractToken);
     // The failed attempt may have created a document the provider does not list yet.
@@ -140,11 +138,12 @@ public class ContractSignatureService {
                 () ->
                     new PermanentJobFailureException(
                         "Contract document not found for contract " + contractToken));
-    if (!enabled || document.isSent() || document.getStatus() != ContractDocumentStatus.READY) {
+    if (document.isSent() || document.getStatus() != ContractDocumentStatus.READY) {
       return;
     }
     contracts
         .findByToken(contractToken)
+        .filter(contract -> contract.isDigitalSignature())
         .filter(contract -> contract.getStatus() == ContractStatus.AWAITING_SIGNATURES)
         .ifPresent(contract -> send(contract, document));
   }

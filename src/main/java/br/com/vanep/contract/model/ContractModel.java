@@ -72,6 +72,9 @@ public class ContractModel {
   @Column(name = "vehicle_id", updatable = false)
   private @Nullable Long vehicleId;
 
+  @Column(name = "digital_signature", nullable = false, updatable = false)
+  private boolean digitalSignature;
+
   @Column(name = "closed_at")
   private @Nullable Instant closedAt;
 

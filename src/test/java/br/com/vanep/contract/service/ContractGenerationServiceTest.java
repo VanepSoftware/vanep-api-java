@@ -95,6 +95,7 @@ class ContractGenerationServiceTest {
     assertThat(contract.getStatus()).isEqualTo(ContractStatus.AWAITING_SIGNATURES);
     assertThat(contract.getClientDriver()).isSameAs(link);
     assertThat(contract.getVehicleId()).isEqualTo(60L);
+    assertThat(contract.isDigitalSignature()).isTrue();
     assertThat(contract.getTotalAmount()).isEqualByComparingTo("4200.00");
     assertThat(contract.getItems())
         .extracting(item -> item.getDependentId())
@@ -173,7 +174,8 @@ class ContractGenerationServiceTest {
             new ContractGenerationRequestDTO.Item(22L, SLOTS)),
         List.of(),
         new ContractGenerationRequestDTO.Proposal("proposal", 2, acceptedAt),
-        acceptedAt);
+        acceptedAt,
+        true);
   }
 
   private DependentModel dependent(Long id) {

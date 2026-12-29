@@ -119,7 +119,8 @@ class GenerateContractPdfJobHandlerTest {
     String proposalToken = proposalFixtures.sendProposal(carlos, requestToken, van, lucas);
     contractToken =
         proposals
-            .accept(ana.getUser().getToken(), proposalToken, new ProposalAcceptRequestDTO(true))
+            .accept(
+                ana.getUser().getToken(), proposalToken, new ProposalAcceptRequestDTO(true), false)
             .contractToken();
   }
 

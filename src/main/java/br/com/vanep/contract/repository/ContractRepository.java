@@ -58,6 +58,19 @@ public interface ContractRepository extends JpaRepository<ContractModel, Long> {
   Optional<String> findClientDriverTokenByToken(String token);
 
   @Query(
+      """
+      select contract.clientDriver.driver.user.token from ContractModel contract
+      where contract.token = :token
+      """)
+  Optional<String> findDriverUidByToken(String token);
+
+  // The entity never writes this column, so saving a stale contract cannot undo it.
+  @Modifying
+  @Query(
+      "update ContractModel contract set contract.digitalSignature = true where contract.id = :id")
+  int markDigitalSignature(Long id);
+
+  @Query(
       value = "SELECT count(*) > 0 FROM contract WHERE token = :token AND deleted_at IS NOT NULL",
       nativeQuery = true)
   boolean existsDeletedByToken(@Param("token") String token);

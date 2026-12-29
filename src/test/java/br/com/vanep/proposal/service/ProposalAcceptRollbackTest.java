@@ -83,7 +83,10 @@ class ProposalAcceptRollbackTest {
     assertThatThrownBy(
             () ->
                 proposals.accept(
-                    ana.getUser().getToken(), proposalToken, new ProposalAcceptRequestDTO(true)))
+                    ana.getUser().getToken(),
+                    proposalToken,
+                    new ProposalAcceptRequestDTO(true),
+                    false))
         .isInstanceOf(ContractTemplateChangedException.class);
 
     assertNothingPersisted();
@@ -96,7 +99,10 @@ class ProposalAcceptRollbackTest {
     assertThatThrownBy(
             () ->
                 proposals.accept(
-                    ana.getUser().getToken(), proposalToken, new ProposalAcceptRequestDTO(true)))
+                    ana.getUser().getToken(),
+                    proposalToken,
+                    new ProposalAcceptRequestDTO(true),
+                    false))
         .isInstanceOf(IllegalStateException.class);
 
     assertNothingPersisted();
@@ -109,7 +115,7 @@ class ProposalAcceptRollbackTest {
 
     ProposalResponseDTO accepted =
         proposals.accept(
-            ana.getUser().getToken(), proposalToken, new ProposalAcceptRequestDTO(true));
+            ana.getUser().getToken(), proposalToken, new ProposalAcceptRequestDTO(true), false);
 
     assertThat(accepted.contractToken()).isNotBlank();
     assertThat(jdbc.queryForObject("select status from contract_document", String.class))
@@ -137,7 +143,8 @@ class ProposalAcceptRollbackTest {
     String proposal2 = proposalFixtures.sendProposal(fabio, request2, van2, clara);
 
     ProposalResponseDTO secondAccepted =
-        proposals.accept(bruno.getUser().getToken(), proposal2, new ProposalAcceptRequestDTO(true));
+        proposals.accept(
+            bruno.getUser().getToken(), proposal2, new ProposalAcceptRequestDTO(true), false);
     assertThat(secondAccepted.contractToken()).isNotBlank();
     assertThat(
             jdbc.queryForObject(
@@ -160,7 +167,8 @@ class ProposalAcceptRollbackTest {
 
     String firstContract =
         proposals
-            .accept(ana.getUser().getToken(), proposalToken, new ProposalAcceptRequestDTO(true))
+            .accept(
+                ana.getUser().getToken(), proposalToken, new ProposalAcceptRequestDTO(true), false)
             .contractToken();
     LocalDate firstStart = LocalDate.now().plusDays(1);
     LocalDate firstEnd = firstStart.plusMonths(6);
@@ -184,7 +192,8 @@ class ProposalAcceptRollbackTest {
                 proposals.accept(
                     ana.getUser().getToken(),
                     overlappingProposal,
-                    new ProposalAcceptRequestDTO(true)))
+                    new ProposalAcceptRequestDTO(true),
+                    false))
         .isInstanceOfSatisfying(
             ApiProblemException.class,
             error -> {
@@ -207,7 +216,7 @@ class ProposalAcceptRollbackTest {
             RouteLeg.OUTBOUND);
     ProposalResponseDTO acceptedNextYear =
         proposals.accept(
-            ana.getUser().getToken(), nextYearProposal, new ProposalAcceptRequestDTO(true));
+            ana.getUser().getToken(), nextYearProposal, new ProposalAcceptRequestDTO(true), false);
     assertThat(acceptedNextYear.contractToken()).isNotBlank();
 
     jdbc.update("delete from schedule_slot where leg = 'RETURN'");
@@ -216,7 +225,7 @@ class ProposalAcceptRollbackTest {
             diego, requestDiego, vanDiego, firstStart, firstEnd, RouteLeg.RETURN);
     ProposalResponseDTO acceptedOtherLeg =
         proposals.accept(
-            ana.getUser().getToken(), otherLegProposal, new ProposalAcceptRequestDTO(true));
+            ana.getUser().getToken(), otherLegProposal, new ProposalAcceptRequestDTO(true), false);
     assertThat(acceptedOtherLeg.contractToken()).isNotBlank();
   }
 

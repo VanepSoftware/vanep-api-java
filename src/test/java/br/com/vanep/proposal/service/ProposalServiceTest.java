@@ -813,7 +813,7 @@ class ProposalServiceTest {
   @Test
   void anotherClientsProposalIsNotFound() {
     expectRefusal(
-        () -> service.accept(ANA_UID, "other", CONSENT),
+        () -> service.accept(ANA_UID, "other", CONSENT, false),
         HttpStatus.NOT_FOUND,
         "proposal.not_found");
   }
@@ -824,14 +824,14 @@ class ProposalServiceTest {
         .thenThrow(ApiProblemException.forbidden("user.type.forbidden"));
 
     expectRefusal(
-        () -> service.accept(CARLOS_UID, "sent", null),
+        () -> service.accept(CARLOS_UID, "sent", null, false),
         HttpStatus.FORBIDDEN,
         "user.type.forbidden");
   }
 
   @Test
   void acceptingWithoutABodyIsRefusedBeforeAnyWrite() {
-    assertThatThrownBy(() -> service.accept(ANA_UID, "sent", null))
+    assertThatThrownBy(() -> service.accept(ANA_UID, "sent", null, false))
         .isInstanceOfSatisfying(
             ApiProblemException.class,
             error -> {
@@ -847,7 +847,7 @@ class ProposalServiceTest {
     ArgumentCaptor<ContractGenerationRequestDTO> generation =
         ArgumentCaptor.forClass(ContractGenerationRequestDTO.class);
 
-    ProposalResponseDTO response = service.accept(ANA_UID, "sent", CONSENT);
+    ProposalResponseDTO response = service.accept(ANA_UID, "sent", CONSENT, false);
 
     verify(contractGeneration).generate(generation.capture());
     ContractGenerationRequestDTO requested = generation.getValue();
@@ -863,8 +863,20 @@ class ProposalServiceTest {
   }
 
   @Test
+  void theContractFollowsTheSigningDecidedBeforeTheAcceptance() {
+    ArgumentCaptor<ContractGenerationRequestDTO> generation =
+        ArgumentCaptor.forClass(ContractGenerationRequestDTO.class);
+
+    service.accept(ANA_UID, "sent", CONSENT, true);
+
+    verify(contractGeneration).generate(generation.capture());
+    assertThat(generation.getValue().digitalSignature()).isTrue();
+  }
+
+  @Test
   void aConsentThatIsNotTrueIsRefusedEvenWithoutTheControllerValidation() {
-    assertThatThrownBy(() -> service.accept(ANA_UID, "sent", new ProposalAcceptRequestDTO(false)))
+    assertThatThrownBy(
+            () -> service.accept(ANA_UID, "sent", new ProposalAcceptRequestDTO(false), false))
         .isInstanceOf(ApiProblemException.class);
     verify(contractGeneration, never()).generate(any());
   }
@@ -873,7 +885,7 @@ class ProposalServiceTest {
   void aClientWithoutPersonalAddressAcceptsNothing() {
     link.getClient().getUser().setAddressId(null);
 
-    assertThatThrownBy(() -> service.accept(ANA_UID, "sent", CONSENT))
+    assertThatThrownBy(() -> service.accept(ANA_UID, "sent", CONSENT, false))
         .isInstanceOfSatisfying(
             ApiProblemException.class,
             error -> {
@@ -887,7 +899,7 @@ class ProposalServiceTest {
 
   @Test
   void theLinkIsLockedBeforeTheDependents() {
-    service.accept(ANA_UID, "sent", CONSENT);
+    service.accept(ANA_UID, "sent", CONSENT, false);
 
     InOrder order = inOrder(links, dependents);
     order.verify(links).lockByToken(link.getToken());
@@ -899,7 +911,7 @@ class ProposalServiceTest {
     when(contractGeneration.generate(any()))
         .thenThrow(ApiProblemException.conflict("proposal.accept.slot_taken"));
 
-    assertThatThrownBy(() -> service.accept(ANA_UID, "sent", CONSENT))
+    assertThatThrownBy(() -> service.accept(ANA_UID, "sent", CONSENT, false))
         .isInstanceOf(ApiProblemException.class);
     verify(proposals, never()).recordResultingContract(anyLong(), anyLong());
     verifyNoInteractions(events);
@@ -907,7 +919,7 @@ class ProposalServiceTest {
 
   @Test
   void theClientAcceptsAndTheRequestIsConverted() {
-    ProposalResponseDTO response = service.accept(ANA_UID, "sent", CONSENT);
+    ProposalResponseDTO response = service.accept(ANA_UID, "sent", CONSENT, false);
 
     verify(requests)
         .updateStatus(50L, Set.of(ServiceRequestStatus.ANSWERED), ServiceRequestStatus.CONVERTED);
@@ -918,7 +930,7 @@ class ProposalServiceTest {
 
   @Test
   void theDependentsAndTheVehicleAreLockedBeforeTheAccept() {
-    service.accept(ANA_UID, "sent", CONSENT);
+    service.accept(ANA_UID, "sent", CONSENT, false);
 
     verify(dependents).lockByIdIn(List.of(21L, 22L));
     verify(vehicles).lockById(60L);
@@ -944,7 +956,7 @@ class ProposalServiceTest {
         .thenReturn(0);
 
     expectRefusal(
-        () -> service.accept(ANA_UID, "sent", CONSENT),
+        () -> service.accept(ANA_UID, "sent", CONSENT, false),
         HttpStatus.CONFLICT,
         "proposal.not_current");
     verify(proposals, never()).accept(anyLong(), any());
@@ -954,7 +966,7 @@ class ProposalServiceTest {
   void acceptingAProposalReplacedMeanwhileIsRefused() {
     when(proposals.accept(eq(71L), any())).thenReturn(0);
 
-    assertThatThrownBy(() -> service.accept(ANA_UID, "sent", CONSENT))
+    assertThatThrownBy(() -> service.accept(ANA_UID, "sent", CONSENT, false))
         .isInstanceOfSatisfying(
             ApiProblemException.class,
             error -> assertThat(error.getCode()).isEqualTo("proposal.not_current"));
@@ -1017,7 +1029,7 @@ class ProposalServiceTest {
             new SchoolTransportCredentialsDTO(
                 List.of(), EnumSet.of(CredentialRequirement.VEHICLE_INSPECTION), Set.of()));
 
-    assertThatThrownBy(() -> service.accept(ANA_UID, "sent", CONSENT))
+    assertThatThrownBy(() -> service.accept(ANA_UID, "sent", CONSENT, false))
         .isInstanceOfSatisfying(
             ApiProblemException.class,
             error -> {
@@ -1055,7 +1067,7 @@ class ProposalServiceTest {
     lucas.setName("Lucas de Souza");
     lucas.setBirthDate(LocalDate.of(2016, 4, 3));
 
-    assertThat(service.accept(ANA_UID, "sent", CONSENT).status())
+    assertThat(service.accept(ANA_UID, "sent", CONSENT, false).status())
         .isEqualTo(ProposalStatus.ACCEPTED);
   }
 
@@ -1425,7 +1437,7 @@ class ProposalServiceTest {
 
   @Test
   void anAcceptedProposalIsPublishedForTheDriver() {
-    service.accept(ANA_UID, "sent", CONSENT);
+    service.accept(ANA_UID, "sent", CONSENT, false);
 
     verify(events)
         .publishEvent(new ProposalEvent.Accepted("sent", CARLOS_UID, "generated-contract"));
@@ -1459,7 +1471,9 @@ class ProposalServiceTest {
   void expirationsAndRefusalsAreNotPublished() {
     sent.setValidUntil(Instant.now().minusSeconds(60));
     expectRefusal(
-        () -> service.accept(ANA_UID, "sent", CONSENT), HttpStatus.CONFLICT, "proposal.expired");
+        () -> service.accept(ANA_UID, "sent", CONSENT, false),
+        HttpStatus.CONFLICT,
+        "proposal.expired");
     when(proposals.findOverdueSentIds(any(), any())).thenReturn(List.of(71L));
     when(proposals.findById(71L)).thenReturn(Optional.of(sent));
     service.expireOverdue(Instant.now(), 10);
@@ -1475,7 +1489,7 @@ class ProposalServiceTest {
   }
 
   private void expectNothingAccepted(HttpStatus status, String key) {
-    expectRefusal(() -> service.accept(ANA_UID, "sent", CONSENT), status, key);
+    expectRefusal(() -> service.accept(ANA_UID, "sent", CONSENT, false), status, key);
     verify(proposals, never()).accept(anyLong(), any());
     verify(requests, never()).updateStatus(anyLong(), any(), any());
   }

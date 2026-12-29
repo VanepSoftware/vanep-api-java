@@ -108,7 +108,8 @@ public class ContractSeeder {
     String contractToken =
         Objects.requireNonNull(
             proposalService
-                .accept(context.clientUid(), proposalToken, new ProposalAcceptRequestDTO(true))
+                .accept(
+                    context.clientUid(), proposalToken, new ProposalAcceptRequestDTO(true), false)
                 .contractToken());
 
     transactions.executeWithoutResult(

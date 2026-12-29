@@ -53,13 +53,13 @@ When a sent contract is cancelled for any reason, the system MUST block the pend
 - **WHEN** a sent contract is cancelled by deadline
 - **THEN** a provider cancellation job is enqueued for its document
 
-### Requirement: The admin does not sign generated contracts
+### Requirement: The admin never signs a contract
 
-With signing on, or for a contract whose sending was already requested, `PATCH /api/contracts/{token}` to `SIGNED` MUST answer 409 with code `contract.signature.required` for a contract that has a document. Legacy contracts without a document MUST keep today's transitions.
+`PATCH /api/contracts/{token}` to `SIGNED` MUST always answer 409 with code `contract.signature.required`, whether signing is on or off and with or without a document. A contract becomes `SIGNED` only when both parties sign.
 
 #### Scenario: Admin tries to sign
 
-- **WHEN** an admin moves a generated contract to `SIGNED`
+- **WHEN** an admin moves a contract to `SIGNED`
 - **THEN** the response is 409 with code `contract.signature.required` and the contract stays `AWAITING_SIGNATURES`
 
 ### Requirement: The admin cancels a generated contract

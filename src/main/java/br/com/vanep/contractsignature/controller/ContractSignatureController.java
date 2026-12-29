@@ -5,7 +5,7 @@ import br.com.vanep.contract.dto.ContractResponseDTO;
 import br.com.vanep.contractsignature.dto.ContractRefusalRequestDTO;
 import br.com.vanep.contractsignature.dto.SignatureLinkResponseDTO;
 import br.com.vanep.contractsignature.service.ContractRefusalService;
-import br.com.vanep.contractsignature.service.ContractSignatureService;
+import br.com.vanep.contractsignature.service.ContractSendingRetryService;
 import br.com.vanep.contractsignature.service.SignatureLinkService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -24,15 +24,15 @@ import org.springframework.web.bind.annotation.RestController;
 public class ContractSignatureController {
 
   private final SignatureLinkService links;
-  private final ContractSignatureService signatures;
+  private final ContractSendingRetryService retries;
   private final ContractRefusalService refusals;
 
   public ContractSignatureController(
       SignatureLinkService links,
-      ContractSignatureService signatures,
+      ContractSendingRetryService retries,
       ContractRefusalService refusals) {
     this.links = links;
-    this.signatures = signatures;
+    this.retries = retries;
     this.refusals = refusals;
   }
 
@@ -58,6 +58,6 @@ public class ContractSignatureController {
   @ResponseStatus(HttpStatus.ACCEPTED)
   @PreAuthorize("hasAuthority('update_contract')")
   public void retrySending(@PathVariable String token) {
-    signatures.retrySending(token);
+    retries.retrySending(token);
   }
 }
