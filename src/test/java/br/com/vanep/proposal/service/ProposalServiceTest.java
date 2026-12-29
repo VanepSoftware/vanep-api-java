@@ -33,6 +33,8 @@ import br.com.vanep.contract.model.ContractModel;
 import br.com.vanep.contract.repository.ContractRepository;
 import br.com.vanep.contract.service.ContractGenerationService;
 import br.com.vanep.contract.service.ContractTermsPolicy;
+import br.com.vanep.deadlinereminder.enums.DeadlineKind;
+import br.com.vanep.deadlinereminder.service.DeadlineReminderService;
 import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.dependent.model.DependentSchoolDayModel;
 import br.com.vanep.dependent.repository.DependentRepository;
@@ -149,6 +151,7 @@ class ProposalServiceTest {
   @Mock private ScheduleRepository scheduleRepository;
   @Mock private TransactionTemplate transactions;
   @Mock private ApplicationEventPublisher events;
+  @Mock private DeadlineReminderService deadlineReminders;
   @Mock private SchoolTransportCredentialService credentials;
   @Mock private ContractGenerationService contractGeneration;
   @Mock private ContractRepository contracts;
@@ -199,6 +202,7 @@ class ProposalServiceTest {
             new ProposalMapper(new ScheduleMapper(), new InstallmentMapper()),
             transactions,
             events,
+            deadlineReminders,
             Clock.fixed(now, ZoneOffset.UTC));
     ContractModel generated = new ContractModel();
     generated.setId(900L);
@@ -361,6 +365,7 @@ class ProposalServiceTest {
     assertThat(response.status()).isEqualTo(ProposalStatus.SENT);
     assertThat(response.serviceRequestToken()).isEqualTo("request");
     assertThat(response.vehicle().plate()).isEqualTo("VAN1A23");
+    verify(deadlineReminders).schedule(DeadlineKind.PROPOSAL, "proposal", saved.getValidUntil());
   }
 
   @Test
@@ -1286,6 +1291,8 @@ class ProposalServiceTest {
     assertThat(expiresAt.getValue())
         .isCloseTo(before.plus(Duration.ofHours(72)), within(5, ChronoUnit.SECONDS));
     verify(proposals).updateStatus(71L, ProposalStatus.SENT, ProposalStatus.WITHDRAWN);
+    verify(deadlineReminders)
+        .schedule(DeadlineKind.SERVICE_REQUEST, "request", expiresAt.getValue());
     assertThat(response.status()).isEqualTo(ProposalStatus.WITHDRAWN);
   }
 
@@ -1317,6 +1324,7 @@ class ProposalServiceTest {
     verify(adjustments).answerPending(eq(71L), any());
     verify(events).publishEvent(new ProposalEvent.KeptCurrent("sent", ANA_UID));
     verify(proposals).extendValidUntil(71L, now.plus(Duration.ofHours(24)));
+    verifyNoInteractions(deadlineReminders);
     assertThat(response.status()).isEqualTo(ProposalStatus.SENT);
   }
 
@@ -1385,6 +1393,9 @@ class ProposalServiceTest {
     assertThat(expired).isEqualTo(1);
     verify(requests).reopen(50L, now.plus(ServiceRequestService.ANSWER_WINDOW));
     verify(proposals).updateStatus(71L, ProposalStatus.SENT, ProposalStatus.EXPIRED);
+    verify(deadlineReminders)
+        .schedule(
+            DeadlineKind.SERVICE_REQUEST, "request", now.plus(ServiceRequestService.ANSWER_WINDOW));
   }
 
   @Test

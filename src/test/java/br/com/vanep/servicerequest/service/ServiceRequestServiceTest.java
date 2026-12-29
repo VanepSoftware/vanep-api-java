@@ -35,6 +35,8 @@ import br.com.vanep.contractdocument.enums.ContractCancelReason;
 import br.com.vanep.contractreadiness.service.ContractReadinessService;
 import br.com.vanep.conversation.model.ConversationModel;
 import br.com.vanep.conversation.service.ConversationService;
+import br.com.vanep.deadlinereminder.enums.DeadlineKind;
+import br.com.vanep.deadlinereminder.service.DeadlineReminderService;
 import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.dependent.model.DependentSchoolDayModel;
 import br.com.vanep.dependent.repository.DependentRepository;
@@ -84,6 +86,7 @@ import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.service.UserService;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
@@ -154,6 +157,7 @@ class ServiceRequestServiceTest {
   @Mock private AddressRepository addresses;
   @Mock private TransactionTemplate transactions;
   @Mock private ApplicationEventPublisher events;
+  @Mock private DeadlineReminderService deadlineReminders;
   @Mock private SchoolTransportCredentialService credentials;
 
   @Captor private ArgumentCaptor<ServiceRequestModel> savedRequest;
@@ -194,7 +198,9 @@ class ServiceRequestServiceTest {
             new ProposalMapper(new ScheduleMapper(), new InstallmentMapper()),
             credentials,
             transactions,
-            events);
+            events,
+            deadlineReminders,
+            Clock.systemUTC());
     when(credentials.findCredentials(anyCollection(), any()))
         .thenAnswer(
             call ->
@@ -309,6 +315,11 @@ class ServiceRequestServiceTest {
     assertThat(savedRequest.getValue().getClientDriver()).isSameAs(link);
     assertThat(savedRequest.getValue().getDesiredStartDate()).isEqualTo(DESIRED_START);
     assertThat(savedRequest.getValue().getNotes()).isEqualTo("Portão azul");
+    verify(deadlineReminders)
+        .schedule(
+            DeadlineKind.SERVICE_REQUEST,
+            savedRequest.getValue().getToken(),
+            savedRequest.getValue().getExpiresAt());
   }
 
   @Test

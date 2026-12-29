@@ -1,6 +1,7 @@
 package br.com.vanep.notification.service;
 
 import br.com.vanep.clientdriver.model.ClientDriverModel;
+import br.com.vanep.deadlinereminder.event.DeadlineApproachingEvent;
 import br.com.vanep.notification.enums.NotificationType;
 import br.com.vanep.proposal.event.ProposalEvent;
 import br.com.vanep.proposal.model.ProposalAdjustmentModel;
@@ -12,7 +13,9 @@ import br.com.vanep.servicerequest.model.ServiceRequestModel;
 import br.com.vanep.servicerequest.repository.ServiceRequestRepository;
 import br.com.vanep.shared.deeplink.Deeplinks;
 import br.com.vanep.shared.text.PersonNames;
+import br.com.vanep.trip.service.TripService;
 import br.com.vanep.user.model.UserModel;
+import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -26,7 +29,7 @@ import org.springframework.stereotype.Service;
 public class NegotiationNoticeService {
 
   public record Notice(
-      UserModel recipient,
+      Long recipientUserId,
       NotificationType type,
       String title,
       String body,
@@ -34,6 +37,8 @@ public class NegotiationNoticeService {
 
   private static final Logger log = LoggerFactory.getLogger(NegotiationNoticeService.class);
   private static final Locale PT_BR = Locale.forLanguageTag("pt-BR");
+  private static final DateTimeFormatter DAY =
+      DateTimeFormatter.ofPattern("dd/MM").withZone(TripService.SERVICE_ZONE);
 
   private final ProposalRepository proposals;
   private final ProposalAdjustmentRepository adjustments;
@@ -181,6 +186,24 @@ public class NegotiationNoticeService {
                     serviceRequestData(event.requestToken())));
   }
 
+  public Optional<Notice> writeDeadlineApproaching(DeadlineApproachingEvent event) {
+    Map<String, String> data =
+        switch (event.type()) {
+          case SERVICE_REQUEST_EXPIRING -> serviceRequestData(event.itemToken());
+          case PROPOSAL_EXPIRING, PROPOSAL_ADJUSTMENT_EXPIRING -> proposalData(event.itemToken());
+          case CONTRACT_SIGNATURE_EXPIRING -> contractData(event.itemToken());
+          default ->
+              throw new IllegalArgumentException("Unsupported deadline type " + event.type());
+        };
+    return Optional.of(
+        notice(
+            event.recipientUserId(),
+            event.type(),
+            data,
+            event.counterpartName(),
+            DAY.format(event.deadline())));
+  }
+
   Optional<Notice> writeToClient(
       ClientDriverModel link,
       String expectedClientUid,
@@ -221,18 +244,20 @@ public class NegotiationNoticeService {
     return found;
   }
 
-  Optional<UserModel> resolveRecipient(UserModel candidate, String expectedUid) {
-    if (candidate == null || !Objects.equals(expectedUid, candidate.getToken())) {
+  Optional<Long> resolveRecipient(UserModel candidate, String expectedUid) {
+    if (candidate == null
+        || candidate.getId() == null
+        || !Objects.equals(expectedUid, candidate.getToken())) {
       logSkipped("user", expectedUid);
       return Optional.empty();
     }
-    return Optional.of(candidate);
+    return Optional.of(candidate.getId());
   }
 
   Notice notice(
-      UserModel recipient, NotificationType type, Map<String, String> data, Object... bodyArgs) {
+      Long recipientUserId, NotificationType type, Map<String, String> data, Object... bodyArgs) {
     return new Notice(
-        recipient,
+        recipientUserId,
         type,
         messages.getMessage(type.titleKey(), null, PT_BR),
         messages.getMessage(type.bodyKey(), bodyArgs, PT_BR),
@@ -250,6 +275,11 @@ public class NegotiationNoticeService {
         requestToken,
         Deeplinks.DATA_KEY,
         deeplinks.serviceRequest(requestToken));
+  }
+
+  Map<String, String> contractData(String contractToken) {
+    return Map.of(
+        "contractToken", contractToken, Deeplinks.DATA_KEY, deeplinks.contract(contractToken));
   }
 
   static void logSkipped(String entity, String token) {

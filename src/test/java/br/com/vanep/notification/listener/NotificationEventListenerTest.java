@@ -29,6 +29,7 @@ import br.com.vanep.conversation.enums.ConversationParticipant;
 import br.com.vanep.conversation.event.ConversationMessageSentEvent;
 import br.com.vanep.conversation.model.ConversationModel;
 import br.com.vanep.conversation.repository.ConversationRepository;
+import br.com.vanep.deadlinereminder.event.DeadlineApproachingEvent;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.event.DriverReviewEvent;
 import br.com.vanep.driver.model.DriverModel;
@@ -469,6 +470,25 @@ class NotificationEventListenerTest {
                 "deeplink",
                 "https://www.vanep.com.br/deeplink/solicitacoes/req-1"));
     verify(notifications, never()).notifyUser(eq(1L), any(), any(), any(), any());
+  }
+
+  @Test
+  void aDeadlineApproachingEventNotifiesTheRecipientWithFormattedDate() {
+    listener.notifyDeadlineApproaching(
+        new DeadlineApproachingEvent(
+            NotificationType.CONTRACT_SIGNATURE_EXPIRING,
+            "contract-1",
+            1L,
+            "Carlos Souza",
+            Instant.parse("2026-12-28T01:00:00Z")));
+
+    verify(notifications)
+        .notifyUser(
+            1L,
+            NotificationType.CONTRACT_SIGNATURE_EXPIRING,
+            "Assinatura quase vencendo",
+            "Carlos Souza · até 27/12",
+            contractData());
   }
 
   @Test

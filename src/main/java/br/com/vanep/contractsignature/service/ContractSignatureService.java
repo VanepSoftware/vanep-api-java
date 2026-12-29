@@ -13,6 +13,8 @@ import br.com.vanep.contractdocument.repository.ContractDocumentRepository;
 import br.com.vanep.contractdocument.service.SignatureDeadlinePolicy;
 import br.com.vanep.contractsignature.handler.ReconcileContractSignatureJobHandler;
 import br.com.vanep.contractsignature.handler.SendContractForSignatureJobHandler;
+import br.com.vanep.deadlinereminder.enums.DeadlineKind;
+import br.com.vanep.deadlinereminder.service.DeadlineReminderService;
 import br.com.vanep.job.enums.JobType;
 import br.com.vanep.job.handler.PermanentJobFailureException;
 import br.com.vanep.job.model.JobModel;
@@ -56,6 +58,7 @@ public class ContractSignatureService {
   private final SignatureDeadlinePolicy deadlines;
   private final JobService jobs;
   private final FailedJobService failedJobs;
+  private final DeadlineReminderService deadlineReminders;
   private final MessageSource messages;
   private final Clock clock;
   private final boolean sandbox;
@@ -68,6 +71,7 @@ public class ContractSignatureService {
       SignatureDeadlinePolicy deadlines,
       JobService jobs,
       FailedJobService failedJobs,
+      DeadlineReminderService deadlineReminders,
       MessageSource messages,
       Clock clock,
       @Value("${vanep.signature.autentique.sandbox}") boolean sandbox) {
@@ -78,6 +82,7 @@ public class ContractSignatureService {
     this.deadlines = deadlines;
     this.jobs = jobs;
     this.failedJobs = failedJobs;
+    this.deadlineReminders = deadlineReminders;
     this.messages = messages;
     this.clock = clock;
     this.sandbox = sandbox;
@@ -153,6 +158,7 @@ public class ContractSignatureService {
     SignatureEnvelope envelope = findOrCreate(request, document.getRenderedAt());
     SignerLink client = envelope.signersInOrder().getFirst();
     SignerLink driver = envelope.signersInOrder().getLast();
+    Instant sentAt = clock.instant();
     int updated =
         documents.markSent(
             document.getId(),
@@ -163,11 +169,13 @@ public class ContractSignatureService {
             driver.signatureId(),
             findOrCreateUrl(envelope, client),
             findOrCreateUrl(envelope, driver),
-            clock.instant());
+            sentAt);
     if (updated == 0) {
       throw new IllegalStateException(
           "Could not record sending for contract document " + document.getId());
     }
+    deadlineReminders.schedule(
+        DeadlineKind.CONTRACT_SIGNATURE, contract.getToken(), deadlines.findDeadlineFrom(sentAt));
   }
 
   // An earlier attempt may have created the document without Vanep knowing. The family already

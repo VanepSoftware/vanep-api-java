@@ -14,6 +14,8 @@ import br.com.vanep.contractsignature.enums.ReconciliationResult;
 import br.com.vanep.contractsignature.event.ContractSignatureEvent;
 import br.com.vanep.contractsignature.handler.ReconcileContractSignatureJobHandler;
 import br.com.vanep.contractsignature.repository.SignatureWebhookEventRepository;
+import br.com.vanep.deadlinereminder.enums.DeadlineKind;
+import br.com.vanep.deadlinereminder.service.DeadlineReminderService;
 import br.com.vanep.job.enums.JobType;
 import br.com.vanep.job.service.JobService;
 import br.com.vanep.media.enums.MediaSlot;
@@ -68,6 +70,7 @@ public class ContractSignatureReconciler {
   private final ContractSignatureGateway gateway;
   private final MediaFileService mediaFiles;
   private final JobService jobs;
+  private final DeadlineReminderService deadlineReminders;
   private final ApplicationEventPublisher events;
   private final TransactionTemplate ownTransaction;
   private final Clock clock;
@@ -82,6 +85,7 @@ public class ContractSignatureReconciler {
       ContractSignatureGateway gateway,
       MediaFileService mediaFiles,
       JobService jobs,
+      DeadlineReminderService deadlineReminders,
       ApplicationEventPublisher events,
       PlatformTransactionManager transactionManager,
       Clock clock) {
@@ -94,6 +98,7 @@ public class ContractSignatureReconciler {
     this.gateway = gateway;
     this.mediaFiles = mediaFiles;
     this.jobs = jobs;
+    this.deadlineReminders = deadlineReminders;
     this.events = events;
     // The job worker already holds a transaction around each job: the document is locked only in
     // these short transactions of its own, never while the provider is asked.
@@ -258,6 +263,12 @@ public class ContractSignatureReconciler {
         && documents.markClientSigned(document.getId(), client.signedAt()) > 0
         && driver.signedAt() == null) {
       events.publishEvent(new ContractSignatureEvent.ClientSigned(contractToken));
+      if (driver.rejectedAt() == null) {
+        deadlineReminders.schedule(
+            DeadlineKind.CONTRACT_SIGNATURE,
+            contractToken,
+            deadlines.findDeadlineFrom(client.signedAt()));
+      }
     }
     if (driver.signedAt() != null) {
       documents.markDriverSigned(document.getId(), driver.signedAt());
