@@ -103,12 +103,12 @@ public class ContractSignatureService {
   }
 
   @Transactional
-  public void retrySending(String contractToken) {
+  public void retrySending(String contractToken, boolean signingOnForDriver) {
     ContractModel contract =
         contracts
             .findByToken(contractToken)
             .orElseThrow(() -> ApiProblemException.notFound("contract.not_found"));
-    if (!contract.isDigitalSignature()) {
+    if (!contract.isDigitalSignature() && !signingOnForDriver) {
       throw ApiProblemException.conflict("contract.signature.disabled");
     }
     ContractDocumentModel document =
@@ -116,6 +116,9 @@ public class ContractSignatureService {
             .lockByContractToken(contractToken)
             .orElseThrow(() -> ApiProblemException.notFound("contract.document.not_found"));
     ensureCanBeSent(contract, document);
+    if (!contract.isDigitalSignature()) {
+      contracts.markDigitalSignature(contract.getId());
+    }
 
     JobModel queued = replayOrEnqueue(document.getSignatureSendJobToken(), contractToken);
     // The failed attempt may have created a document the provider does not list yet.

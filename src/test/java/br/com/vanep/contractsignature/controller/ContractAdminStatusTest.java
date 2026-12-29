@@ -24,6 +24,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -63,17 +65,19 @@ class ContractAdminStatusTest extends SignatureFlowTestBase {
   }
 
   @Test
-  void aContractWithoutDocumentKeepsItsTransitions() throws Exception {
+  void aContractWithoutDocumentIsOnlyCancelled() throws Exception {
     jdbc.update("delete from contract_document");
 
-    changeTo("SIGNED").andExpect(status().isOk()).andExpect(jsonPath("$.status").value("SIGNED"));
+    expectProblem(changeTo("SIGNED"), 409, "contract.signature.required");
     changeTo("CANCELLED").andExpect(status().isOk());
 
     assertThat(applicationEvents.stream(ContractSignatureEvent.class)).isEmpty();
-    mockMvc
-        .perform(patchStatus("unknown", "CANCELLED"))
-        .andExpect(status().isNotFound())
-        .andExpect(jsonPath("$.code").value("contract.not_found"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"SIGNED", "CANCELLED"})
+  void anUnknownContractIsNotFound(String status) throws Exception {
+    expectProblem(mockMvc.perform(patchStatus("unknown", status)), 404, "contract.not_found");
   }
 
   @Test

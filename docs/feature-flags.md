@@ -35,9 +35,10 @@ Só ligue a flag quando os dois lados já tiverem a versão do app com a tela no
 
 ### Exemplo: `CONTRACT_SIGNATURE`
 
-Libera a assinatura digital do contrato (Autentique). O `ProposalAcceptanceService` resolve a flag pelo motorista quando a família aceita a proposta, e o resultado fica em `contract.digital_signature`. Daí em diante a API e o worker só leem essa coluna:
+Libera a assinatura digital do contrato (Autentique). O `ProposalAcceptanceService` resolve a flag pelo motorista quando a família aceita a proposta, e o resultado fica em `contract.digital_signature`. Daí em diante a API e o worker leem essa coluna. A flag só é consultada de novo no reenvio do admin:
 
-- **Ligar a flag não alcança contratos já criados.** Os que nasceram com ela desligada continuam no caminho manual: o admin muda o status, e o reenvio para assinatura responde 409 (`contract.signature.disabled`).
+- **Contrato aceito com a flag desligada fica aguardando o envio.** Ligar a flag não envia nenhum sozinha: o admin escolhe cada um, pelo `POST /api/contracts/{token}/signature/retry`. Se a flag estiver ligada para o motorista, a coluna passa a `true` e o contrato é enviado; senão, responde 409 (`contract.signature.disabled`).
+- **Só as duas partes assinam.** O `PATCH` do admin para `SIGNED` responde sempre 409 (`contract.signature.required`), com a flag ligada ou não.
 - **O app descobre pelo link de assinatura.** O status `NOT_SENT` é o mesmo nos dois casos; `GET /api/contracts/{token}/signature-link` responde 409 `contract.signature.disabled` quando o contrato não tem assinatura digital.
 - **Desligar a flag não para os contratos em andamento.** Para parar um deles, o admin cancela o contrato.
 

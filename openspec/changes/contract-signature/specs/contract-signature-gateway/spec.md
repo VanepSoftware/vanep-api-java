@@ -60,9 +60,9 @@ Every document MUST be created with `sandbox` set from `AUTENTIQUE_SANDBOX`, and
 
 ### Requirement: Signing can be switched off
 
-Signing MUST follow the `CONTRACT_SIGNATURE` feature flag, off by default. It MUST be resolved for the driver when the proposal is accepted, even though the family is the one signed in, and stored in the contract. The API and the worker MUST follow the stored value: changing the flag MUST NOT change an existing contract. Below, "signing is on" or "off" refers to that stored value.
+Signing MUST follow the `CONTRACT_SIGNATURE` feature flag, off by default. It MUST be resolved for the driver when the proposal is accepted, even though the family is the one signed in, and stored in the contract. The API and the worker MUST follow the stored value: changing the flag MUST NOT change an existing contract by itself. Only the admin's request to send a contract accepted with the flag off resolves it again. Below, "signing is on" or "off" refers to that stored value.
 
-With signing off, the contract MUST NOT be sent for signature and MUST behave as in phase 3: its link and its refusal answer 409 `contract.signature.disabled`, the admin can move it to `SIGNED`, and cancelling it notifies nobody. The flag MUST NOT be turned on without the API token, and with the `prod` profile also without the webhook secret. The API and the worker MUST refuse to start with the flag on and any of them missing.
+With signing off, the contract MUST NOT be sent for signature and waits: its link and its refusal answer 409 `contract.signature.disabled`, the admin cannot move it to `SIGNED`, and cancelling it notifies nobody. The flag MUST NOT be turned on without the API token, and with the `prod` profile also without the webhook secret. The API and the worker MUST refuse to start with the flag on and any of them missing.
 
 #### Scenario: The driver decides for the family
 
@@ -71,11 +71,11 @@ With signing off, the contract MUST NOT be sent for signature and MUST behave as
 - **WHEN** the flag is on only for the family
 - **THEN** the contract is not sent for signature
 
-#### Scenario: Disabled signing keeps the admin path
+#### Scenario: Disabled signing leaves the contract waiting
 
 - **WHEN** signing is off and a generated contract's document becomes `READY`
 - **THEN** nothing is sent to the provider
-- **AND** the admin `PATCH` to `SIGNED` succeeds as before
+- **AND** the admin `PATCH` to `SIGNED` answers 409 with code `contract.signature.required`
 
 #### Scenario: Disabled signing keeps the admin cancellation quiet
 

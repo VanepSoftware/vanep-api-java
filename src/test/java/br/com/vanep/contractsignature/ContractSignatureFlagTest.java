@@ -17,6 +17,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
@@ -79,21 +80,44 @@ class ContractSignatureFlagTest extends SignatureFlowTestBase {
   }
 
   @Test
-  void turningTheFlagOnNeverReachesAContractAcceptedBefore() throws Exception {
-    setSigningFlag(false, null, null);
-    String before = acceptThroughTheApi(createBruno());
-
-    setSigningFlag(true, null, null);
+  void turningTheFlagOnSendsAContractAcceptedBeforeOnlyWhenTheAdminAsks() throws Exception {
+    String before = acceptWithTheFlagOff();
+    setSigningFlag(true, null, List.of(carlos.getUser().getToken()));
     sendContract();
+    assertThat(isSignedDigitally(before)).isFalse();
+    assertThat(findDocument(before).isSendingRequested()).isFalse();
+
+    retrySending(before).andExpect(status().isAccepted());
+    setSigningFlag(false, null, null);
+    runDueJobs();
+
+    assertThat(isSignedDigitally(before)).isTrue();
+    assertThat(findDocument(before).isSent()).isTrue();
+  }
+
+  @Test
+  void aContractAcceptedBeforeWaitsUntilTheFlagIsOnForItsDriver() throws Exception {
+    setSigningFlag(false, null, null);
+    ClientModel bruno = createBruno();
+    String before = acceptThroughTheApi(bruno);
+    printDocument();
+    expectConflict(retrySending(before), "contract.signature.disabled");
+
+    setSigningFlag(true, null, List.of(bruno.getUser().getToken()));
+    expectConflict(retrySending(before), "contract.signature.disabled");
 
     assertThat(isSignedDigitally(before)).isFalse();
     assertThat(findDocument(before).isSendingRequested()).isFalse();
-    mockMvc
-        .perform(
-            post("/api/contracts/" + before + "/signature/retry")
-                .with(jwt().authorities(new SimpleGrantedAuthority("update_contract"))))
-        .andExpect(status().isConflict())
-        .andExpect(jsonPath("$.code").value("contract.signature.disabled"));
+  }
+
+  @Test
+  void aRetryThatIsRefusedLeavesTheContractAsItWas() throws Exception {
+    String before = acceptWithTheFlagOff();
+    setSigningFlag(true, null, null);
+
+    expectConflict(retrySending(before), "contract.document.not_ready");
+
+    assertThat(isSignedDigitally(before)).isFalse();
   }
 
   @Test
@@ -105,6 +129,21 @@ class ContractSignatureFlagTest extends SignatureFlowTestBase {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"childDataConsent\": true}"))
         .andExpect(status().isNotFound());
+  }
+
+  private String acceptWithTheFlagOff() throws Exception {
+    setSigningFlag(false, null, null);
+    return acceptThroughTheApi(createBruno());
+  }
+
+  private ResultActions retrySending(String token) throws Exception {
+    return mockMvc.perform(
+        post("/api/contracts/" + token + "/signature/retry")
+            .with(jwt().authorities(new SimpleGrantedAuthority("update_contract"))));
+  }
+
+  private void expectConflict(ResultActions result, String code) throws Exception {
+    result.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value(code));
   }
 
   private ClientModel createBruno() {

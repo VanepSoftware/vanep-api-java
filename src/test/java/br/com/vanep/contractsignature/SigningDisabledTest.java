@@ -58,9 +58,13 @@ class SigningDisabledTest extends SignatureFlowTestBase {
   }
 
   @Test
-  void theAdminStillSignsAndCancelsWithoutTellingTheParties() throws Exception {
-    changeTo("SIGNED");
-    changeTo("CANCELLED");
+  void theAdminOnlyCancelsAndWithoutTellingTheParties() throws Exception {
+    changeTo("SIGNED")
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("contract.signature.required"));
+    changeTo("CANCELLED")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("CANCELLED"));
 
     assertThat(findDocument().getCancelReason()).isNull();
     assertThat(applicationEvents.stream(ContractSignatureEvent.class)).isEmpty();
@@ -87,14 +91,11 @@ class SigningDisabledTest extends SignatureFlowTestBase {
         get("/api/contracts/" + contractToken + "/signature-link").with(as(ana.getUser())));
   }
 
-  private void changeTo(String status) throws Exception {
-    mockMvc
-        .perform(
-            patch("/api/contracts/" + contractToken)
-                .with(jwt().authorities(new SimpleGrantedAuthority("update_contract")))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"status\": \"" + status + "\"}"))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.status").value(status));
+  private ResultActions changeTo(String status) throws Exception {
+    return mockMvc.perform(
+        patch("/api/contracts/" + contractToken)
+            .with(jwt().authorities(new SimpleGrantedAuthority("update_contract")))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"status\": \"" + status + "\"}"));
   }
 }

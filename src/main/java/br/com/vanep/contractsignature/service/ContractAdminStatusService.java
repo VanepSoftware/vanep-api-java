@@ -16,7 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
-// What an admin changes by hand, where a generated contract answers to its signatures.
+// What an admin changes by hand: never the signing, which only the two parties do.
 @Service
 public class ContractAdminStatusService {
 
@@ -45,15 +45,21 @@ public class ContractAdminStatusService {
   public ContractResponseDTO update(
       String contractToken, ContractUpdateRequestDTO request, ContractViewer viewer) {
     ContractStatus target = request.status().orElse(null);
-    Optional<ContractDocumentModel> document = findSignatureDocument(contractToken);
-    if (target == ContractStatus.SIGNED && document.isPresent()) {
-      throw ApiProblemException.conflict("contract.signature.required");
+    if (target == ContractStatus.SIGNED) {
+      throw refuseSigning(contractToken);
     }
+    Optional<ContractDocumentModel> document = findSignatureDocument(contractToken);
     if (target == ContractStatus.CANCELLED && document.isPresent()) {
       cancel(contractToken, document.get());
       return contractService.findByToken(contractToken, viewer);
     }
     return contractService.update(contractToken, request, viewer);
+  }
+
+  ApiProblemException refuseSigning(String contractToken) {
+    return contracts.findClientDriverTokenByToken(contractToken).isPresent()
+        ? ApiProblemException.conflict("contract.signature.required")
+        : ApiProblemException.notFound("contract.not_found");
   }
 
   // The lock waits for a sending in progress, which may be creating the provider document.

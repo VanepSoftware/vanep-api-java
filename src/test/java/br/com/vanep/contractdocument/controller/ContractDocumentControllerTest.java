@@ -556,7 +556,7 @@ class ContractDocumentControllerTest {
   }
 
   @Test
-  void withSigningOffNothingIsSentAndTheAdminStillSignsTheContract() throws Exception {
+  void withSigningOffNothingIsSentAndTheContractWaits() throws Exception {
     worker.runCycle();
     assertThat(jdbc.queryForObject("select count(*) from jobs", Long.class)).isZero();
     mockMvc
@@ -588,8 +588,8 @@ class ContractDocumentControllerTest {
                 .with(admin("update_contract"))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"status\": \"SIGNED\"}"))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.signature.status").value("SIGNED"));
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("contract.signature.required"));
   }
 
   private long countGet(SqlStatementCounter counter, String path, JwtRequestPostProcessor caller) {

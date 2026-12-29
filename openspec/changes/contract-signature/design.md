@@ -104,18 +104,21 @@ O `application-prod.properties` fixa `false`. Um `AutentiqueConfigGuard` derruba
 
 Por agora há uma conta só, a gratuita, para o desenvolvimento local (S8). A conta de produção entra com o Profissional Anual (S25), e só muda o `.env` de produção.
 
-**Liga-desliga da assinatura: a feature flag `CONTRACT_SIGNATURE`** (desligada por padrão). Ela é resolvida pelo motorista no aceite da proposta e gravada em `contract.digital_signature`; daí em diante só o valor gravado conta (VAN-169). Produção não tem conta da Autentique ainda, e esta change não pode deixar contratos presos lá.
+**Liga-desliga da assinatura: a feature flag `CONTRACT_SIGNATURE`** (desligada por padrão). Ela é resolvida pelo motorista no aceite da proposta e gravada em `contract.digital_signature`; daí em diante vale o valor gravado, e só o `retry` do admin consulta a flag de novo (VAN-169). Produção não tem conta da Autentique ainda, e esta change não pode deixar contratos presos lá.
 
 **O interruptor controla só o envio de contratos novos** (decidido em 04/12/2026, na revisão da implementação). O que já foi enviado segue até o fim pelas regras normais, mesmo depois de a assinatura ser desligada: link, recusa, prazos, consulta de reserva, webhook e bloqueio do `PATCH` para `SIGNED`. Se o motivo de desligar for grave (um problema jurídico, por exemplo), o admin cancela os pendentes de forma explícita.
 
 Num contrato aceito com a flag desligada:
-- nenhum envio é enfileirado, nem pelo documento pronto nem pelo `retry` do admin, mesmo que a flag seja ligada depois;
-- vale a fase 3: a rota do link e a recusa respondem 409 `contract.signature.disabled`, o `PATCH` do admin para `SIGNED` continua liberado e o cancelamento do admin não grava desfecho nem avisa ninguém;
+- o documento pronto não enfileira o envio, e ligar a flag depois também não: o contrato fica aguardando;
+- o `retry` do admin resolve a flag do motorista de novo, antes de abrir a transação (`ContractSendingRetryService`). Ligada, grava `digital_signature = true` e envia; desligada, responde 409 `contract.signature.disabled`;
+- a rota do link e a recusa respondem 409 `contract.signature.disabled`, e o cancelamento do admin não grava desfecho nem avisa ninguém;
 - a varredura roda nos dois casos: a consulta só acha contratos enviados, então, sem nenhum, ela é uma consulta leve num índice parcial a cada rodada.
 
-Num contrato aceito com a flag ligada, desligá-la depois não muda nada, tenha ele sido enviado ou não. Se o envio falhou, o `retry` continua aceito e o `PATCH` para `SIGNED` responde 409 `contract.signature.required`. Testes: `SigningTurnedOffTest`.
+Num contrato aceito com a flag ligada, desligá-la depois não muda nada, tenha ele sido enviado ou não. Se o envio falhou, o `retry` continua aceito. Testes: `SigningTurnedOffTest`.
 
-**Rejeitado: desligar congela tudo.** Os contratos enviados ficariam sem prazo e sem recusa, abertos para sempre, e o admin poderia marcar `SIGNED` com o documento ainda aberto na Autentique.
+**Sem caminho manual:** o `PATCH` do admin para `SIGNED` é recusado também com a flag desligada (D10).
+
+**Rejeitado: desligar congela tudo.** Os contratos enviados ficariam sem prazo e sem recusa, abertos para sempre.
 
 Com a flag ligada, vale tudo desta change. O dev local e o QA ligam; produção liga quando tiver a conta, o Profissional e a VAN-98.
 
@@ -340,7 +343,7 @@ No job, a reconciliação roda primeiro: uma assinatura que chegou sem webhook n
 
 ### D10 — Admin e a transição para `SIGNED` (S22)
 
-- **`PATCH /api/contracts/{token}` com `status: SIGNED`** passa a responder 409 `contract.signature.required` quando o contrato tem documento e foi aceito com a flag `CONTRACT_SIGNATURE` ligada, antes de qualquer outra conferência. A criação direta de contrato pelo admin foi removida na `V89`; eventuais contratos legados sem documento mantêm o comportamento defensivo, e um contrato aceito com a flag desligada também (D3).
+- **`PATCH /api/contracts/{token}` com `status: SIGNED`** responde sempre 409 `contract.signature.required`, com a flag ligada ou não e com ou sem documento. Marcar como assinado vinha da criação direta de contrato pelo admin, removida na `V89`; agora o contrato só vira `SIGNED` quando as duas partes assinam (VAN-169).
 - **Transição interna:** `ContractService.markSignedBySignature(ContractModel)` é pública em Java, porque a reconciliação fica em outro pacote, mas nenhum controller a chama. Ela segue as regras da `changeStatus(SIGNED)`: documento `READY`, vaga dos dependentes, recálculo do vínculo. A vaga é conferida antes de qualquer escrita, e o resultado volta como valor, `SIGNED` ou `SLOT_TAKEN`, em vez de exceção: não há escrita para desfazer nem savepoint.
 - **Cancelamento pelo admin (`CANCELLED`)** continua liberado. Em contrato com documento, grava `cancel_reason = ADMIN_CANCELLED`, enfileira `CANCEL_SIGNATURE_DOCUMENT` se o documento foi enviado e avisa as partes (D11).
 - **Exclusão pelo admin (`DELETE`):** um contrato `AWAITING_SIGNATURES` cujo envio já foi pedido responde 409 `contract.signature.cancel_first`. O admin cancela primeiro, o que consulta a Autentique, bloqueia o documento e avisa as partes, e depois exclui. Excluir direto deixaria o documento aberto, e só bloqueá-lo impediria a assinatura de um contrato restaurado. Vale também com a assinatura desligada. A conferência trava o documento, para não correr com um envio em andamento. Nos outros casos, a exclusão não muda (decidido em 04/12/2026).
@@ -351,7 +354,7 @@ No job, a reconciliação roda primeiro: uma assinatura que chegou sem webhook n
   - **o contrato nunca foi enviado**, porque o PDF ficou pronto com a assinatura desligada: enfileira um envio novo, como o `replayOrEnqueue` do documento. Ligar a assinatura **não** envia contratos antigos sozinha: o admin escolhe cada um, e manda assinar ou cancela (decidido em 04/12/2026).
 
   O token do último job de envio fica em `signature_send_job_token`, gravado por quem enfileira. É por ele que a rota acha a falha e sabe se o envio ainda está na fila. O prazo de 48 h começa no envio. Erros:
-  - 409 `contract.signature.disabled`, com a assinatura desligada;
+  - 409 `contract.signature.disabled`, num contrato aceito com a flag desligada, enquanto ela não estiver ligada para o motorista;
   - 409 `contract.signature.not_awaiting`;
   - 409 `contract.document.not_ready`;
   - 409 `contract.signature.already_sent`;
