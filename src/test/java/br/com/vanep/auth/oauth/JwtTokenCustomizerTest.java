@@ -14,9 +14,6 @@ import br.com.vanep.auth.security.VanepUserDetails;
 import br.com.vanep.driver.DriverApprovalStatus;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
-import br.com.vanep.role.model.RoleModel;
-import br.com.vanep.role.repository.RoleRepository;
-import br.com.vanep.rolepermission.model.RolePermissionModel;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
@@ -49,12 +46,11 @@ class JwtTokenCustomizerTest {
   @Mock private UserRepository users;
   @Mock private DriverRepository drivers;
   @Mock private AssistantRepository assistants;
-  @Mock private RoleRepository roles;
 
   private final PrincipalUserTokenResolver resolver = new PrincipalUserTokenResolver();
 
   private JwtTokenCustomizer customizer() {
-    return new JwtTokenCustomizer(users, drivers, assistants, roles, resolver);
+    return new JwtTokenCustomizer(users, drivers, assistants, resolver);
   }
 
   private static JwtEncodingContext context(OAuth2TokenType type, Authentication authentication) {
@@ -117,6 +113,7 @@ class JwtTokenCustomizerTest {
     assertThat(userType).isEqualTo("CLIENT");
     assertThat(uid).isEqualTo("tok-1");
     assertThat(roleClaims).containsExactly("ROLE_CLIENT");
+    assertThat(claims.hasClaim("permissions")).isFalse();
     verify(users, never()).findByEmail(anyString());
   }
 
@@ -220,50 +217,6 @@ class JwtTokenCustomizerTest {
 
     Object status = ctx.getClaims().build().getClaim("assistant_status");
     assertThat(status).isNull();
-  }
-
-  @Test
-  void addsPermissionsClaimFromUsersRoleBundle() {
-    UserModel user = new UserModel();
-    user.setId(1L);
-    user.setRoleId(10L);
-    user.setType(UserType.CLIENT);
-    user.setEmail("a@vanep.com");
-    user.setToken("tok-1");
-    RolePermissionModel bundle = new RolePermissionModel();
-    bundle.setPermissions(List.of("list_roles", "delete_role"));
-    RoleModel role = new RoleModel();
-    role.setRolePermission(bundle);
-    when(users.findByToken("tok-1")).thenReturn(Optional.of(user));
-    when(roles.findById(10L)).thenReturn(Optional.of(role));
-
-    JwtEncodingContext ctx =
-        context(
-            OAuth2TokenType.ACCESS_TOKEN,
-            passwordPrincipal("a@vanep.com", "tok-1", UserType.CLIENT));
-    customizer().customize(ctx);
-
-    List<String> permissions = ctx.getClaims().build().getClaim("permissions");
-    assertThat(permissions).containsExactly("list_roles", "delete_role");
-  }
-
-  @Test
-  void permissionsClaimIsEmptyWhenUserHasNoRole() {
-    UserModel user = new UserModel();
-    user.setId(1L);
-    user.setType(UserType.CLIENT);
-    user.setEmail("a@vanep.com");
-    user.setToken("tok-1");
-    when(users.findByToken("tok-1")).thenReturn(Optional.of(user));
-
-    JwtEncodingContext ctx =
-        context(
-            OAuth2TokenType.ACCESS_TOKEN,
-            passwordPrincipal("a@vanep.com", "tok-1", UserType.CLIENT));
-    customizer().customize(ctx);
-
-    List<String> permissions = ctx.getClaims().build().getClaim("permissions");
-    assertThat(permissions).isEmpty();
   }
 
   @Test

@@ -2,10 +2,7 @@ package br.com.vanep.auth.oauth;
 
 import br.com.vanep.auth.dto.SignupCompletionFields;
 import br.com.vanep.auth.web.RegistrationService;
-import br.com.vanep.role.RoleName;
-import br.com.vanep.role.repository.RoleRepository;
 import br.com.vanep.user.enums.AuthProvider;
-import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.OAuthAccountModel;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.OAuthAccountRepository;
@@ -26,19 +23,16 @@ public class OAuthAccountService {
 
   private final UserRepository users;
   private final OAuthAccountRepository oauthAccounts;
-  private final RoleRepository roles;
   private final RegistrationService registrationService;
   private final MessageSource messages;
 
   public OAuthAccountService(
       UserRepository users,
       OAuthAccountRepository oauthAccounts,
-      RoleRepository roles,
       RegistrationService registrationService,
       MessageSource messages) {
     this.users = users;
     this.oauthAccounts = oauthAccounts;
-    this.roles = roles;
     this.registrationService = registrationService;
     this.messages = messages;
   }
@@ -93,9 +87,6 @@ public class OAuthAccountService {
       SignupCompletionFields form) {
     UserModel user = new UserModel();
     user.setType(form.getType());
-    roles
-        .findByRoleName(roleForType(form.getType()))
-        .ifPresent(role -> user.setRoleId(role.getId()));
     user.setName(Objects.requireNonNull(name));
     user.setEmail(Objects.requireNonNull(email));
     user.setDocument(form.getDocument());
@@ -110,15 +101,6 @@ public class OAuthAccountService {
 
     link(user, provider, providerUid, Objects.requireNonNull(email));
     return user;
-  }
-
-  private static RoleName roleForType(UserType type) {
-    return switch (type) {
-      case CLIENT -> RoleName.CLIENT;
-      case DRIVER -> RoleName.DRIVER;
-      case ASSISTANT -> RoleName.ASSISTANT;
-      case ADMIN -> RoleName.ADMIN;
-    };
   }
 
   // Whoever signed up never proved the e-mail, so the password may belong to someone else.

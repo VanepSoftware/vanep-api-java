@@ -6,8 +6,8 @@ O que cada cargo pode fazer sai das tabelas `roles` e `role_permissions` e passa
 |---|---|---|
 | 1. `vanep-api-java` | Mapa por cargo, permissões calculadas a cada requisição, permissões no `/api/user/me` | — |
 | 2. `vanep-frontend` | Remove Cargos e Permissões; menu e botões seguem as permissões | 1 |
-| 3. `vanep-api-java` | Remove os módulos `role` e `rolepermission` e o claim `permissions` | 2 em produção |
-| 4. `vanep-api-java` e `vanep-dbdiagram` | Migration que remove as tabelas | 3 em produção |
+| 3. `vanep-api-java` | Remove os módulos `role` e `rolepermission` e o claim `permissions` | 2 |
+| 4. `vanep-api-java` e `vanep-dbdiagram` | Migration que remove as tabelas | 3 |
 
 ## 1. PR 1 — API: permissões no código
 
@@ -33,20 +33,16 @@ O claim `permissions` continua no token até a PR 3: se a PR 1 for revertida, os
 
 ## 3. PR 3 — API: remover o código antigo
 
-- [ ] 3.1 Remover `role`, `rolepermission` e `GET /api/permissions`, com os testes
-- [ ] 3.2 Remover do enum as 10 permissões de cargos e conjuntos
-- [ ] 3.3 Tirar o claim `permissions` do `JwtTokenCustomizer`
-- [ ] 3.4 Tirar o cargo de `RegistrationService`, `OAuthAccountService`, `UserModel` e `DataSeeder`
-- [ ] 3.5 Constituição: trocar o exemplo `role_permission.name.duplicate` da regra 46
+- [x] 3.1 Remover `role`, `rolepermission` e `GET /api/permissions`, com os testes
+- [x] 3.2 Remover do enum as 10 permissões de cargos e conjuntos
+- [x] 3.3 Tirar o claim `permissions` do `JwtTokenCustomizer`
+- [x] 3.4 Tirar o cargo de `RegistrationService`, `OAuthAccountService`, `UserModel` e `DataSeeder`
+- [x] 3.5 Constituição: trocar o exemplo `role_permission.name.duplicate` da regra 46
 
 ## 4. PR 4 — Banco
 
 - [ ] 4.1 Migration que remove `users.role_id`, `roles` e `role_permissions`
 - [ ] 4.2 Atualizar o `vanep-dbdiagram`
-
-## Antes do deploy da PR 1
-
-- [ ] Comparar `roles` e `role_permissions` de staging e de produção com o mapa. Cargo criado pelo painel ou permissão diferente precisa de decisão antes.
 
 ## Fora do escopo
 

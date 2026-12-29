@@ -6,9 +6,6 @@ import static org.mockito.Mockito.when;
 import br.com.vanep.assistant.repository.AssistantRepository;
 import br.com.vanep.auth.security.VanepUserDetails;
 import br.com.vanep.driver.DriverRepository;
-import br.com.vanep.role.model.RoleModel;
-import br.com.vanep.role.repository.RoleRepository;
-import br.com.vanep.rolepermission.model.RolePermissionModel;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
@@ -50,7 +47,6 @@ class JwtClaimsAuthorizationStoreTest {
   @Mock private UserRepository users;
   @Mock private DriverRepository drivers;
   @Mock private AssistantRepository assistants;
-  @Mock private RoleRepository roles;
 
   private EmbeddedDatabase database;
   private RegisteredClient client;
@@ -81,10 +77,9 @@ class JwtClaimsAuthorizationStoreTest {
     database.shutdown();
   }
 
-  private UserModel clientUser(Long roleId) {
+  private UserModel clientUser() {
     UserModel user = new UserModel();
     user.setId(1L);
-    user.setRoleId(roleId);
     user.setType(UserType.CLIENT);
     user.setEmail(PRINCIPAL);
     user.setToken("tok-1");
@@ -101,7 +96,7 @@ class JwtClaimsAuthorizationStoreTest {
             .principal(VanepUserDetails.authenticatedFor(user))
             .tokenType(OAuth2TokenType.ACCESS_TOKEN)
             .build();
-    new JwtTokenCustomizer(users, drivers, assistants, roles, new PrincipalUserTokenResolver())
+    new JwtTokenCustomizer(users, drivers, assistants, new PrincipalUserTokenResolver())
         .customize(context);
     return context.getClaims().build().getClaims();
   }
@@ -134,32 +129,12 @@ class JwtClaimsAuthorizationStoreTest {
   }
 
   @Test
-  void refreshLookupSurvivesTheRoleAndPermissionClaims() {
-    UserModel user = clientUser(10L);
-    RolePermissionModel bundle = new RolePermissionModel();
-    bundle.setPermissions(List.of("list_roles", "show_role", "delete_role"));
-    RoleModel role = new RoleModel();
-    role.setRolePermission(bundle);
-    when(roles.findById(10L)).thenReturn(Optional.of(role));
+  void refreshLookupSurvivesTheRoleClaim() {
+    UserModel user = clientUser();
     saveAuthorizationCarrying(claimsEmittedFor(user));
 
     OAuth2Authorization found = findByRefreshToken();
 
-    Map<String, Object> claims = found.getAccessToken().getClaims();
-    assertThat(claims)
-        .containsEntry("permissions", List.of("list_roles", "show_role", "delete_role"))
-        .containsEntry("roles", List.of("ROLE_CLIENT"));
-  }
-
-  @Test
-  void refreshLookupSurvivesAUserWithoutRole() {
-    UserModel user = clientUser(null);
-    saveAuthorizationCarrying(claimsEmittedFor(user));
-
-    OAuth2Authorization found = findByRefreshToken();
-
-    assertThat(found.getAccessToken().getClaims())
-        .containsEntry("permissions", List.of())
-        .containsEntry("roles", List.of("ROLE_CLIENT"));
+    assertThat(found.getAccessToken().getClaims()).containsEntry("roles", List.of("ROLE_CLIENT"));
   }
 }

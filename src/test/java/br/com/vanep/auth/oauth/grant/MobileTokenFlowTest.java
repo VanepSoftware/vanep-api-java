@@ -166,7 +166,7 @@ class MobileTokenFlowTest {
     assertThat(claims).containsEntry("user_type", "DRIVER");
     assertThat(claims).containsEntry("driver_status", DriverApprovalStatus.PENDING.name());
     assertThat(claims.get("roles")).asInstanceOf(LIST).containsExactly("ROLE_DRIVER");
-    assertThat(claims).containsKey("permissions");
+    assertThat(claims).doesNotContainKey("permissions");
   }
 
   @Test

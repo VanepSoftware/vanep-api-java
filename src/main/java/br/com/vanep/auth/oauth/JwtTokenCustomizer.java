@@ -2,7 +2,6 @@ package br.com.vanep.auth.oauth;
 
 import br.com.vanep.assistant.repository.AssistantRepository;
 import br.com.vanep.driver.DriverRepository;
-import br.com.vanep.role.repository.RoleRepository;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
@@ -23,19 +22,16 @@ public class JwtTokenCustomizer implements OAuth2TokenCustomizer<JwtEncodingCont
   private final UserRepository users;
   private final DriverRepository drivers;
   private final AssistantRepository assistants;
-  private final RoleRepository roles;
   private final PrincipalUserTokenResolver tokenResolver;
 
   public JwtTokenCustomizer(
       UserRepository users,
       DriverRepository drivers,
       AssistantRepository assistants,
-      RoleRepository roles,
       PrincipalUserTokenResolver tokenResolver) {
     this.users = users;
     this.drivers = drivers;
     this.assistants = assistants;
-    this.roles = roles;
     this.tokenResolver = tokenResolver;
   }
 
@@ -51,7 +47,6 @@ public class JwtTokenCustomizer implements OAuth2TokenCustomizer<JwtEncodingCont
     context.getClaims().claim("uid", user.getToken());
     context.getClaims().claim("user_type", user.getType().name());
     context.getClaims().claim("roles", new ArrayList<>(List.of("ROLE_" + user.getType().name())));
-    context.getClaims().claim("permissions", resolvePermissions(user));
     if (user.getType() == UserType.DRIVER) {
       drivers
           .findByUserId(user.getId())
@@ -70,16 +65,5 @@ public class JwtTokenCustomizer implements OAuth2TokenCustomizer<JwtEncodingCont
 
   private static OAuth2AuthenticationException unresolvedUser() {
     return new OAuth2AuthenticationException(new OAuth2Error(OAuth2ErrorCodes.INVALID_GRANT));
-  }
-
-  private List<String> resolvePermissions(UserModel user) {
-    if (user.getRoleId() == null) {
-      return new ArrayList<>();
-    }
-    return roles
-        .findById(user.getRoleId())
-        .map(role -> role.getRolePermission())
-        .map(bundle -> new ArrayList<>(bundle.getPermissions()))
-        .orElseGet(ArrayList::new);
   }
 }

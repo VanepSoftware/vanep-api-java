@@ -2,7 +2,6 @@ package br.com.vanep.auth.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import br.com.vanep.auth.security.PermissionRegistry;
 import br.com.vanep.auth.security.UserTypePermissions;
 import br.com.vanep.user.enums.UserType;
 import java.time.Instant;
@@ -48,7 +47,7 @@ class SecurityConfigTest {
                     "roles", List.of("ROLE_ADMIN"),
                     "user_type", "ADMIN")))
         .contains("ROLE_ADMIN")
-        .containsAll(PermissionRegistry.all());
+        .containsAll(UserTypePermissions.findValuesByType(UserType.ADMIN));
   }
 
   @Test
@@ -66,8 +65,8 @@ class SecurityConfigTest {
   @Test
   void missingOrUnknownUserTypeGrantsNoPermission() {
     assertThat(authoritiesOf(Map.of("sub", "user@vanep.com")))
-        .doesNotContainAnyElementsOf(PermissionRegistry.all());
+        .doesNotContainAnyElementsOf(UserTypePermissions.findValuesByType(UserType.ADMIN));
     assertThat(authoritiesOf(Map.of("sub", "user@vanep.com", "user_type", "MANAGER")))
-        .doesNotContainAnyElementsOf(PermissionRegistry.all());
+        .doesNotContainAnyElementsOf(UserTypePermissions.findValuesByType(UserType.ADMIN));
   }
 }

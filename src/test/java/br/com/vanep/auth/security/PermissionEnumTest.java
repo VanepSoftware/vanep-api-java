@@ -17,11 +17,4 @@ class PermissionEnumTest {
                     .doesNotContain(":")
                     .isEqualTo(permission.value().toLowerCase()));
   }
-
-  @Test
-  void crudForRolesReturnsFiveExpectedPermissions() {
-    assertThat(PermissionEnum.crudFor("roles"))
-        .containsExactlyInAnyOrder(
-            "list_roles", "show_role", "create_role", "update_role", "delete_role");
-  }
 }

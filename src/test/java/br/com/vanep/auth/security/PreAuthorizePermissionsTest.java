@@ -2,6 +2,7 @@ package br.com.vanep.auth.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import br.com.vanep.user.enums.UserType;
 import java.util.Arrays;
 import java.util.Objects;
 import java.util.Set;
@@ -28,7 +29,7 @@ class PreAuthorizePermissionsTest {
     findExpressions().forEach(expression -> used.addAll(findAuthorities(expression)));
 
     assertThat(used).contains("approve_driver", "list_client_conversations");
-    assertThat(PermissionRegistry.all()).containsAll(used);
+    assertThat(UserTypePermissions.findValuesByType(UserType.ADMIN)).containsAll(used);
   }
 
   private static Stream<String> findExpressions() {
