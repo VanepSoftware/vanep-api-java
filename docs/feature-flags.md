@@ -13,7 +13,7 @@ Uma feature flag libera uma funcionalidade em tempo de execução, sem deploy. U
 
 ### Cheque a flag antes de abrir a transação
 
-`isEnabled` e `requireEnabled` dão erro se forem chamados dentro de um `@Transactional`. Quando o cache expira, o Togglz pega outra conexão para ler a flag, e sob carga isso esgotaria o pool. Cheque em um `@Service` sem `@Transactional`, que depois chama o transacional:
+`isEnabled`, `isEnabledFor` e `requireEnabled` dão erro se forem chamados dentro de um `@Transactional`. Quando o cache expira, o Togglz pega outra conexão para ler a flag, e sob carga isso esgotaria o pool. Cheque em um `@Service` sem `@Transactional`, que depois chama o transacional:
 
 ```java
 public ProposalResponseDTO accept(...) {
@@ -38,11 +38,12 @@ Só ligue a flag quando os dois lados já tiverem a versão do app com a tela no
 Libera a assinatura digital do contrato (Autentique). O `ProposalAcceptanceService` resolve a flag pelo motorista quando a família aceita a proposta, e o resultado fica em `contract.digital_signature`. Daí em diante a API e o worker só leem essa coluna:
 
 - **Ligar a flag não alcança contratos já criados.** Os que nasceram com ela desligada continuam no caminho manual: o admin muda o status, e o reenvio para assinatura responde 409 (`contract.signature.disabled`).
+- **O app descobre pelo link de assinatura.** O status `NOT_SENT` é o mesmo nos dois casos; `GET /api/contracts/{token}/signature-link` responde 409 `contract.signature.disabled` quando o contrato não tem assinatura digital.
 - **Desligar a flag não para os contratos em andamento.** Para parar um deles, o admin cancela o contrato.
 
 ### Flag que depende de configuração
 
-Se a funcionalidade precisa de algo no `.env`, implemente `FeatureFlagActivationGuard`. O `PUT` que liga a flag chama o guard, que recusa enquanto faltar a configuração; desligar é sempre aceito. A `CONTRACT_SIGNATURE` responde 409 (`contract.signature.not_configured`) sem o `AUTENTIQUE_API_TOKEN` ou, em produção, sem o `AUTENTIQUE_WEBHOOK_SECRETS`. O guard só age ao ligar: não tire essas variáveis com a flag ligada, senão os envios falham.
+Se a funcionalidade precisa de algo no `.env`, implemente `FeatureFlagActivationGuard`. O `PUT` que liga a flag chama o guard, que recusa enquanto faltar a configuração; desligar é sempre aceito. A `CONTRACT_SIGNATURE` responde 409 (`contract.signature.not_configured`) sem o `AUTENTIQUE_API_TOKEN` ou, em produção, sem o `AUTENTIQUE_WEBHOOK_SECRETS`. A API e o worker também chamam o guard ao subir: com a flag ligada e sem a configuração, eles não sobem.
 
 ## Ligar e desligar
 

@@ -10,7 +10,7 @@ As 26 decisões da integração (S1 a S26) estão no **Spike — Assinatura de C
 
 - **Interface do provedor (S1):** `ContractSignatureGateway`, desenhada pelo que a Vanep precisa: criar o documento com dois signatários em ordem, ler o estado dele, cancelá-lo e baixar os arquivos finais. A primeira implementação é a Autentique (GraphQL, upload multipart). Os testes usam uma implementação falsa: nenhum teste chama a Autentique (regra 50).
 - **Sandbox por ambiente (S7):** `AUTENTIQUE_SANDBOX` liga o `sandbox: true` no dev e no QA. O profile `prod` recusa subir com o sandbox ligado. Por agora existe uma conta só, a gratuita, para o desenvolvimento local (S8).
-- **Liga-desliga:** `VANEP_SIGNATURE_ENABLED`, desligada por padrão. Desligada, nenhum contrato novo é enviado, e um contrato cujo envio nunca foi pedido fica como na fase 3, inclusive o `PATCH` do admin para `SIGNED`; o que já foi enviado vai até o fim pelas regras normais (D3). Produção sobe desligada até ter conta da Autentique, o Profissional Anual e a VAN-98; o dev local e o QA ligam.
+- **Liga-desliga:** a feature flag `CONTRACT_SIGNATURE`, desligada por padrão e gravada em cada contrato no aceite (VAN-169). Desligada, nenhum contrato novo é enviado, e um contrato cujo envio nunca foi pedido fica como na fase 3, inclusive o `PATCH` do admin para `SIGNED`; o que já foi enviado vai até o fim pelas regras normais (D3). Produção sobe desligada até ter conta da Autentique, o Profissional Anual e a VAN-98; o dev local e o QA ligam.
 - **Envio para assinatura (S10):** quando o documento fica `READY`, o job `SEND_CONTRACT_FOR_SIGNATURE` cria o documento na Autentique com:
   - o PDF gerado pela Vanep;
   - o responsável e o motorista, nessa ordem (`sortable`);
@@ -92,7 +92,7 @@ A `contract-generation` ainda não foi arquivada. Ao arquivar, esta change esten
 - **Configuração** (`.env` e `.env.example`, regra 4):
   - `AUTENTIQUE_API_URL`, `AUTENTIQUE_API_TOKEN`, `AUTENTIQUE_WEBHOOK_SECRETS`;
   - `AUTENTIQUE_SANDBOX`, `AUTENTIQUE_REQUIRE_CPF`, `AUTENTIQUE_SCROLLING_REQUIRED`;
-  - `VANEP_SIGNATURE_ENABLED` (padrão `false`), `VANEP_SIGNATURE_DEADLINE` (padrão `PT48H`), `VANEP_SIGNATURE_RECONCILE_AFTER` (padrão `PT6H`), `VANEP_SIGNATURE_SWEEP_LIMIT` (padrão `5`), `VANEP_SIGNATURE_SWEEP_INTERVAL` (padrão `PT1M`).
+  - `VANEP_SIGNATURE_DEADLINE` (padrão `PT48H`), `VANEP_SIGNATURE_RECONCILE_AFTER` (padrão `PT6H`), `VANEP_SIGNATURE_SWEEP_LIMIT` (padrão `5`), `VANEP_SIGNATURE_SWEEP_INTERVAL` (padrão `PT1M`).
 - **API:**
   - novas `GET /api/contracts/{token}/signature-link`, `POST /api/contracts/{token}/refuse`, `POST /api/contracts/{token}/signature/retry` (admin), `GET /api/contracts/{token}/document/signed` (o PDF assinado, para as partes e o admin) e `POST /api/webhooks/autentique`;
   - o `GET /api/contracts/{token}` e a lista ganham `signature`;

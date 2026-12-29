@@ -19,7 +19,7 @@
 - [ ] Revisar `proposal.md`, `design.md` e os sete specs (`contract-signature-gateway`, `contract-signature-request`, `contract-signature-webhook`, `contract-signature-reconciliation`, `contract-refusal`, `contract-signature-deadline`, `contract-signature-notifications`)
 - [ ] Atualizar a `main` local (`git pull`): ela precisa da VAN-89 (#358) e da `contract-generation` (#369)
 - [ ] **Confirmar o número de Flyway** na `main` e nas branches remotas (`git ls-tree`) e com `make check-migrations`. Esta change usa `V90` e `V91`, com a `main` em `V89`. **Reconfirmar antes do merge do PR 1** (R10)
-- [ ] Pôr no `.env` local `AUTENTIQUE_API_TOKEN` (a chave de sandbox de 03/12), `AUTENTIQUE_WEBHOOK_SECRETS` (os segredos dos dois endpoints, separados por vírgula), `AUTENTIQUE_SANDBOX=true`, `VANEP_SIGNATURE_ENABLED=true` e `VANEP_SIGNATURE_RECONCILE_AFTER=PT1M`; nunca no Git (regra 4)
+- [ ] Pôr no `.env` local `AUTENTIQUE_API_TOKEN` (a chave de sandbox de 03/12), `AUTENTIQUE_WEBHOOK_SECRETS` (os segredos dos dois endpoints, separados por vírgula), `AUTENTIQUE_SANDBOX=true` e `VANEP_SIGNATURE_RECONCILE_AFTER=PT1M`; nunca no Git (regra 4). Depois, ligar a flag `CONTRACT_SIGNATURE` no admin
 - [ ] Atualizar a descrição da VAN-32 no Genwork com o escopo desta change, o liga-desliga e as decisões S1 a S26
 - [ ] Branch `VAN-32/spec-contract-signature` a partir da `main`, só com `openspec/changes/contract-signature/`. É a base da pilha
 

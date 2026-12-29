@@ -62,7 +62,7 @@ Every document MUST be created with `sandbox` set from `AUTENTIQUE_SANDBOX`, and
 
 Signing MUST follow the `CONTRACT_SIGNATURE` feature flag, off by default. It MUST be resolved for the driver when the proposal is accepted, even though the family is the one signed in, and stored in the contract. The API and the worker MUST follow the stored value: changing the flag MUST NOT change an existing contract. Below, "signing is on" or "off" refers to that stored value.
 
-With signing off, the contract MUST NOT be sent for signature. If its sending was never requested, it MUST behave as in phase 3: its link and its refusal answer 409 `contract.signature.disabled`, the admin can move it to `SIGNED`, and cancelling it notifies nobody. The flag MUST NOT be turned on without the API token, and with the `prod` profile also without the webhook secret.
+With signing off, the contract MUST NOT be sent for signature and MUST behave as in phase 3: its link and its refusal answer 409 `contract.signature.disabled`, the admin can move it to `SIGNED`, and cancelling it notifies nobody. The flag MUST NOT be turned on without the API token, and with the `prod` profile also without the webhook secret. The API and the worker MUST refuse to start with the flag on and any of them missing.
 
 #### Scenario: The driver decides for the family
 
@@ -89,6 +89,11 @@ With signing off, the contract MUST NOT be sent for signature. If its sending wa
 - **WHEN** an admin turns the flag on with the `prod` profile and an empty `AUTENTIQUE_WEBHOOK_SECRETS`
 - **THEN** the response is 409 with code `contract.signature.not_configured` and the flag stays off
 
+#### Scenario: Startup with the flag on and no configuration
+
+- **WHEN** the API or the worker starts with the flag on in the database and an empty `AUTENTIQUE_API_TOKEN`
+- **THEN** startup fails with a message naming the flag
+
 ### Requirement: Turning the flag off reaches new contracts only
 
 A contract accepted before the flag was turned off MUST go on to the end under the normal rules: its link, its refusal, its deadlines, the reconciliation and the admin's 409 on `SIGNED`. Anyone who must stop the pending ones cancels them explicitly.
@@ -101,13 +106,14 @@ A contract accepted before the flag was turned off MUST go on to the end under t
 - **AND** the sweep still cancels it when the turn expires
 - **AND** the admin `PATCH` to `SIGNED` answers 409 with code `contract.signature.required`
 
-### Requirement: A sending that never finished leaves only the cancellation
+### Requirement: A sending that never finished survives the flag
 
-When signing is off for a contract whose sending was requested and never finished, the provider may already have the document. The admin MUST be able to cancel that contract, and MUST NOT move it to `SIGNED`.
+When the flag is turned off after a contract was accepted and its sending was requested but never finished, the contract MUST keep the normal rules of a sending that failed or is still queued. The provider may already have the document, so the admin MUST NOT move it to `SIGNED`.
 
-#### Scenario: Signing is off and the sending never finished
+#### Scenario: The flag is turned off and the sending never finished
 
-- **WHEN** signing is off for a contract whose sending was requested and never finished
-- **THEN** the link and the refusal answer 409 with code `contract.signature.disabled`
+- **WHEN** the flag is turned off for a contract accepted with it on, whose sending was requested and never finished
+- **THEN** the link answers 409 with code `contract.signature.send_failed` if the sending failed, or `contract.signature.not_sent` if it is still queued
+- **AND** the admin can request the sending again after a failure
 - **AND** the admin `PATCH` to `SIGNED` answers 409 with code `contract.signature.required`
 - **AND** the admin can cancel the contract
