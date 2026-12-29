@@ -21,6 +21,8 @@ import br.com.vanep.contractdocument.service.SignatureDeadlinePolicy;
 import br.com.vanep.contracttemplate.model.ContractTemplateModel;
 import br.com.vanep.contracttemplate.repository.ContractTemplateRepository;
 import br.com.vanep.contracttemplate.service.PublishedContractTemplates;
+import br.com.vanep.dependent.model.DependentModel;
+import br.com.vanep.dependent.repository.DependentRepository;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.schedule.dto.ScheduleSlotRequestDTO;
@@ -76,6 +78,7 @@ class ContractMeQueryRepositoryTest {
   @Autowired private EntityManagerFactory entityManagerFactory;
   @Autowired private ContractRepository contracts;
   @Autowired private ContractItemRepository items;
+  @Autowired private DependentRepository dependents;
   @Autowired private ScheduleService schedules;
   @Autowired private ContractDocumentRepository documents;
   @Autowired private ContractTemplateRepository templates;
@@ -262,6 +265,45 @@ class ContractMeQueryRepositoryTest {
     assertThat(findPage(asDriver(carlos), ContractMeGroup.ACTIVE, "_")).isEmpty();
     assertThat(idsOf(findPage(asDriver(carlos), ContractMeGroup.ACTIVE, "   ")))
         .containsExactly(literal.getId());
+  }
+
+  @Test
+  void textMatchesTheNameOfAStudentIgnoringCaseAndAccents() {
+    ContractModel withInes = saveContractOf(link(maria, carlos), "Inês Prado");
+    saveContractOf(link(createClient("Ana Costa"), carlos), "Lucas Costa");
+
+    assertThat(idsOf(findPage(asDriver(carlos), ContractMeGroup.ACTIVE, "INES")))
+        .containsExactly(withInes.getId());
+    assertThat(idsOf(findPage(asClient(maria), ContractMeGroup.ACTIVE, "inês p")))
+        .containsExactly(withInes.getId());
+    assertThat(findPage(asDriver(carlos), ContractMeGroup.CLOSED, "ines")).isEmpty();
+  }
+
+  @Test
+  void aContractWithTwoMatchingStudentsAppearsAndCountsOnce() {
+    ContractModel first = saveContractOf(link(maria, carlos), "Inês Prado", "Davi Prado");
+    ContractModel second = saveContractOf(link(maria, carlos), "Bia Prado", "Caio Prado");
+
+    Page<ContractModel> firstPage =
+        transactions.execute(
+            status ->
+                queries.findPage(
+                    new ContractMeFilter(asDriver(carlos), ContractMeGroup.ACTIVE, "prado"),
+                    PageRequest.of(0, 1)));
+
+    assertThat(firstPage.getContent()).hasSize(1);
+    assertThat(firstPage.getTotalElements()).isEqualTo(2);
+    assertThat(idsOf(findPage(asDriver(carlos), ContractMeGroup.ACTIVE, "prado")))
+        .containsExactlyInAnyOrder(first.getId(), second.getId());
+  }
+
+  @Test
+  void aStudentOfSomeoneElsesContractIsNotFound() {
+    ClientModel ana = createClient("Ana Costa");
+    saveContractOf(link(ana, carlos), "Inês Costa");
+
+    assertThat(findPage(asClient(maria), ContractMeGroup.ACTIVE, "ines")).isEmpty();
+    assertThat(findPage(asDriver(createDriver("Pedro")), ContractMeGroup.ACTIVE, "ines")).isEmpty();
   }
 
   @Test
@@ -582,6 +624,26 @@ class ContractMeQueryRepositoryTest {
     if ((signals & 8) != 0) {
       document.setSignatureDriverSignedAt(base.plus(Duration.ofHours(2)));
     }
+  }
+
+  private ContractModel saveContractOf(ClientDriverModel link, String... studentNames) {
+    return transactions.execute(
+        status -> {
+          ContractModel contract = saveContract(link, ContractStatus.ACTIVE);
+          for (String studentName : studentNames) {
+            ContractItemModel item = itemOf(studentName);
+            item.setDependentId(createDependent(link.getClient(), studentName).getId());
+            contract.addItem(item);
+          }
+          return contracts.save(contract);
+        });
+  }
+
+  private DependentModel createDependent(ClientModel client, String name) {
+    DependentModel dependent = new DependentModel();
+    dependent.setClientId(client.getId());
+    dependent.setName(name);
+    return dependents.save(dependent);
   }
 
   private ContractModel saveContractWithItems(int index, String... dependentNames) {

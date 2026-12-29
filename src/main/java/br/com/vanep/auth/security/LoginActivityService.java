@@ -1,5 +1,6 @@
 package br.com.vanep.auth.security;
 
+import br.com.vanep.auth.web.RegistrationService;
 import br.com.vanep.user.repository.UserRepository;
 import java.time.Instant;
 import org.slf4j.Logger;
@@ -23,11 +24,16 @@ public class LoginActivityService {
 
   @Transactional
   public void recordSuccessfulLogin(String email) {
-    loginAttempts.loginSucceeded(email);
+    String normalized = RegistrationService.normalizeEmail(email);
+    String lookupEmail = normalized == null ? "" : normalized;
+    loginAttempts.loginSucceeded(lookupEmail);
     try {
-      users.findByEmail(email).ifPresent(user -> user.setLastLoginAt(Instant.now()));
+      users
+          .findByEmail(lookupEmail)
+          .or(() -> users.findFirstByEmailIgnoreCase(lookupEmail))
+          .ifPresent(user -> user.setLastLoginAt(Instant.now()));
     } catch (RuntimeException ex) {
-      log.warn("Could not update last_login_at for {}.", email, ex);
+      log.warn("Could not update last_login_at for {}.", lookupEmail, ex);
     }
   }
 }

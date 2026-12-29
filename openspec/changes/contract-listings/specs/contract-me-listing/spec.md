@@ -42,7 +42,7 @@ Authenticated clients and drivers need a paginated, grouped view of their own co
 
 ### Requirement: My contracts supports accent-insensitive party search and group-specific SQL ordering
 
-`GET /api/contracts/me` MUST accept an optional `q` query parameter (blank ignored) that performs a case-insensitive and accent-insensitive substring search against both the client user's name and the driver user's name (executed in SQL without loading extra columns from `contract_item`).
+`GET /api/contracts/me` MUST accept an optional `q` query parameter (blank ignored) that performs a case-insensitive and accent-insensitive substring search against both the client user's name and the driver user's name (executed in SQL without loading extra columns from `contract_item`). The student name was added by `proposals-contracts-redesign` (`contract-student-search`).
 
 Each group MUST apply its fixed ordering (ignoring arbitrary client `sort` overrides):
 

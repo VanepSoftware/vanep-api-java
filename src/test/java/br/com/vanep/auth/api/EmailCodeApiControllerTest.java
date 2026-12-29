@@ -231,6 +231,51 @@ class EmailCodeApiControllerTest {
         .andExpect(jsonPath("$.code").value("auth.error.invalid_code"));
   }
 
+  @Test
+  void verificationAndResendMatchEmailsIgnoringCase() throws Exception {
+    UserModel user = persistUser(false);
+
+    mockMvc
+        .perform(emailRequest("/api/auth/email/verify/resend", "Code-User@Vanep.com"))
+        .andExpect(status().isAccepted());
+    verify(mail, times(1)).send(eq(EMAIL), anyString(), eq("email/verification"), anyMap());
+
+    persistVerificationCode(user, CODE, Duration.ofHours(24));
+    mockMvc.perform(verifyRequest("CODE-USER@VANEP.COM", CODE)).andExpect(status().isNoContent());
+
+    assertThat(users.findByEmail(EMAIL).orElseThrow().isVerified()).isTrue();
+  }
+
+  @Test
+  void forgotAndResetMatchUppercaseStoredEmailIgnoringCase() throws Exception {
+    String mixedCaseEmail = "Joao@Vanep.com";
+    UserModel user = new UserModel();
+    user.setType(UserType.CLIENT);
+    user.setName("Joao Mixed");
+    user.setEmail(mixedCaseEmail);
+    user.setDocument("11144477735");
+    user.setPassword(passwordEncoder.encode(PASSWORD));
+    user.setVerified(true);
+    users.save(user);
+
+    mockMvc
+        .perform(emailRequest("/api/auth/password/forgot", "joao@vanep.com"))
+        .andExpect(status().isAccepted());
+    verify(mail, times(1))
+        .send(eq(mixedCaseEmail), anyString(), eq("email/password-reset"), anyMap());
+
+    persistResetCode(user, CODE);
+    mockMvc
+        .perform(resetRequest("JOAO@VANEP.COM", CODE, "Brand-new-password1"))
+        .andExpect(status().isNoContent());
+
+    UserModel reloaded = users.findByEmail(mixedCaseEmail).orElseThrow();
+    assertThat(
+            userPasswords.matches(
+                "Brand-new-password1", reloaded.getPassword(), reloaded.getToken()))
+        .isTrue();
+  }
+
   private org.springframework.test.web.servlet.ResultActions submitCode(String code)
       throws Exception {
     return mockMvc.perform(verifyRequest(EMAIL, code));

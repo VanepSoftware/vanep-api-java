@@ -142,7 +142,8 @@ public class RegistrationService {
     String normalizedEmail = normalizeEmail(email);
     if (normalizedEmail != null
         && !normalizedEmail.isBlank()
-        && users.existsByEmail(normalizedEmail)) {
+        && (users.existsByEmail(normalizedEmail)
+            || users.existsByEmailIgnoreCase(normalizedEmail))) {
       duplicates.add(duplicateField("email", "auth.signup.email.duplicate"));
     }
     String normalizedDocument = document == null ? "" : CpfValidator.normalize(document);

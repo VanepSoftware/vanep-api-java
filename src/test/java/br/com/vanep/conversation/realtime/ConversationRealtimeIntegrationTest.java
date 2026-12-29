@@ -13,6 +13,7 @@ import br.com.vanep.conversation.service.ConversationService;
 import br.com.vanep.driver.DriverApprovalStatus;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.proposal.event.ProposalEvent;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
@@ -31,6 +32,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpHeaders;
 import org.springframework.messaging.converter.JacksonJsonMessageConverter;
 import org.springframework.messaging.simp.stomp.StompCommand;
@@ -65,6 +67,7 @@ class ConversationRealtimeIntegrationTest {
   @Autowired private ConversationMessageRepository messages;
   @Autowired private ConversationService service;
   @Autowired private TransactionTemplate transactions;
+  @Autowired private ApplicationEventPublisher events;
   @Autowired private ClientRepository clients;
   @Autowired private DriverRepository drivers;
   @Autowired private UserRepository users;
@@ -130,6 +133,22 @@ class ConversationRealtimeIntegrationTest {
     sendOverRest(maria.getUser(), "Oi");
 
     assertThat(received.poll(WAIT_SECONDS, TimeUnit.SECONDS)).containsKey("message");
+  }
+
+  @Test
+  void theOtherSideIsToldThatANegotiationChanged() throws Exception {
+    BlockingQueue<Map<String, Object>> driverChanges =
+        subscribe(connect(carlos.getUser()), "/user/queue/negotiation-changes");
+    BlockingQueue<Map<String, Object>> clientChanges =
+        subscribe(connect(maria.getUser()), "/user/queue/negotiation-changes");
+
+    transactions.executeWithoutResult(
+        _ ->
+            events.publishEvent(
+                new ProposalEvent.AdjustmentRequested("proposal", carlos.getUser().getToken())));
+
+    assertThat(driverChanges.poll(WAIT_SECONDS, TimeUnit.SECONDS)).isEmpty();
+    assertThat(clientChanges).isEmpty();
   }
 
   @Test
