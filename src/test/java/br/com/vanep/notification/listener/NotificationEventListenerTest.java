@@ -35,8 +35,11 @@ import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.notification.enums.NotificationType;
 import br.com.vanep.notification.service.NegotiationNoticeService;
 import br.com.vanep.notification.service.NotificationService;
+import br.com.vanep.proposal.enums.ProposalAdjustmentField;
 import br.com.vanep.proposal.event.ProposalEvent;
+import br.com.vanep.proposal.model.ProposalAdjustmentModel;
 import br.com.vanep.proposal.model.ProposalModel;
+import br.com.vanep.proposal.repository.ProposalAdjustmentRepository;
 import br.com.vanep.proposal.repository.ProposalRepository;
 import br.com.vanep.servicerequest.event.ServiceRequestEvent;
 import br.com.vanep.servicerequest.model.ServiceRequestModel;
@@ -68,6 +71,7 @@ class NotificationEventListenerTest {
   @Mock private ConversationRepository conversations;
   @Mock private DriverRepository drivers;
   @Mock private ProposalRepository proposals;
+  @Mock private ProposalAdjustmentRepository adjustments;
   @Mock private ServiceRequestRepository serviceRequests;
   @Mock private ContractRepository contracts;
   @Mock private ContractItemRepository contractItems;
@@ -105,7 +109,7 @@ class NotificationEventListenerTest {
   private NotificationEventListener listenerAt(LocalTime startNoticeTime, Instant now) {
     Deeplinks deeplinks = new Deeplinks("https://www.vanep.com.br");
     NegotiationNoticeService negotiationNotices =
-        new NegotiationNoticeService(proposals, serviceRequests, messages, deeplinks);
+        new NegotiationNoticeService(proposals, adjustments, serviceRequests, messages, deeplinks);
     return new NotificationEventListener(
         notifications,
         negotiationNotices,
@@ -159,6 +163,89 @@ class NotificationEventListenerTest {
     listener.notifyMessageSent(messageSent(ConversationParticipant.CLIENT));
 
     verify(notifications, never()).notifyUser(anyLong(), any(), any(), any(), any());
+  }
+
+  @Test
+  void aSentServiceRequestNotifiesTheDriverWithClientFirstName() {
+    ServiceRequestModel request = new ServiceRequestModel();
+    request.setToken("req-1");
+    request.setClientDriver(link);
+    when(serviceRequests.findByToken("req-1")).thenReturn(Optional.of(request));
+
+    listener.notifyServiceRequestSent(new ServiceRequestEvent.Sent("req-1", "carlos-uid"));
+
+    verify(notifications)
+        .notifyUser(
+            2L,
+            NotificationType.SERVICE_REQUEST_RECEIVED,
+            "Novo pedido",
+            "Maria",
+            Map.of(
+                "serviceRequestToken",
+                "req-1",
+                "deeplink",
+                "https://www.vanep.com.br/deeplink/solicitacoes/req-1"));
+  }
+
+  @Test
+  void aDeclinedServiceRequestNotifiesTheClientWithoutTheNote() {
+    ServiceRequestModel request = new ServiceRequestModel();
+    request.setToken("req-1");
+    request.setDeclineNote("Private note");
+    request.setClientDriver(link);
+    when(serviceRequests.findByToken("req-1")).thenReturn(Optional.of(request));
+
+    listener.notifyServiceRequestDeclined(new ServiceRequestEvent.Declined("req-1", "maria-uid"));
+
+    verify(notifications)
+        .notifyUser(
+            1L,
+            NotificationType.SERVICE_REQUEST_DECLINED,
+            "Pedido recusado",
+            "Carlos Souza",
+            Map.of(
+                "serviceRequestToken",
+                "req-1",
+                "deeplink",
+                "https://www.vanep.com.br/deeplink/solicitacoes/req-1"));
+  }
+
+  @Test
+  void aRequestedAdjustmentNotifiesTheDriverWithTheFieldAndNeverTheNote() {
+    ProposalModel proposal = proposal("prop-1");
+    proposal.setId(77L);
+    ProposalAdjustmentModel adjustment = new ProposalAdjustmentModel();
+    adjustment.setField(ProposalAdjustmentField.PERIOD);
+    adjustment.setNote("Private note");
+    when(proposals.findByToken("prop-1")).thenReturn(Optional.of(proposal));
+    when(adjustments.findTopByProposalIdOrderByCreatedAtDescIdDesc(77L))
+        .thenReturn(Optional.of(adjustment));
+
+    listener.notifyProposalAdjustmentRequested(
+        new ProposalEvent.AdjustmentRequested("prop-1", "carlos-uid"));
+
+    verify(notifications)
+        .notifyUser(
+            2L,
+            NotificationType.PROPOSAL_ADJUSTMENT_REQUESTED,
+            "Ajuste pedido",
+            "Maria · Período",
+            proposalData());
+  }
+
+  @Test
+  void aWithdrawnProposalNotifiesTheClientWithDriverDisplayName() {
+    when(proposals.findByToken("prop-1")).thenReturn(Optional.of(proposal("prop-1")));
+
+    listener.notifyProposalWithdrawn(new ProposalEvent.Withdrawn("prop-1", "maria-uid"));
+
+    verify(notifications)
+        .notifyUser(
+            1L,
+            NotificationType.PROPOSAL_WITHDRAWN,
+            "Proposta retirada",
+            "Carlos Souza",
+            proposalData());
   }
 
   @Test

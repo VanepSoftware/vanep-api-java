@@ -135,9 +135,33 @@ public class NotificationEventListener {
   }
 
   @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+  public void notifyServiceRequestSent(ServiceRequestEvent.Sent event) {
+    deliverNegotiation(
+        "service request sent",
+        event.requestToken(),
+        () -> negotiationNotices.writeServiceRequestSent(event));
+  }
+
+  @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+  public void notifyServiceRequestDeclined(ServiceRequestEvent.Declined event) {
+    deliverNegotiation(
+        "service request declined",
+        event.requestToken(),
+        () -> negotiationNotices.writeServiceRequestDeclined(event));
+  }
+
+  @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
   public void notifyProposalSent(ProposalEvent.Sent event) {
     deliverNegotiation(
         "proposal sent", event.proposalToken(), () -> negotiationNotices.writeProposalSent(event));
+  }
+
+  @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+  public void notifyProposalAdjustmentRequested(ProposalEvent.AdjustmentRequested event) {
+    deliverNegotiation(
+        "proposal adjustment requested",
+        event.proposalToken(),
+        () -> negotiationNotices.writeProposalAdjustmentRequested(event));
   }
 
   @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
@@ -154,6 +178,14 @@ public class NotificationEventListener {
         "proposal declined",
         event.proposalToken(),
         () -> negotiationNotices.writeProposalDeclined(event));
+  }
+
+  @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+  public void notifyProposalWithdrawn(ProposalEvent.Withdrawn event) {
+    deliverNegotiation(
+        "proposal withdrawn",
+        event.proposalToken(),
+        () -> negotiationNotices.writeProposalWithdrawn(event));
   }
 
   @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)

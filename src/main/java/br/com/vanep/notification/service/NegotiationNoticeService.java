@@ -3,7 +3,9 @@ package br.com.vanep.notification.service;
 import br.com.vanep.clientdriver.model.ClientDriverModel;
 import br.com.vanep.notification.enums.NotificationType;
 import br.com.vanep.proposal.event.ProposalEvent;
+import br.com.vanep.proposal.model.ProposalAdjustmentModel;
 import br.com.vanep.proposal.model.ProposalModel;
+import br.com.vanep.proposal.repository.ProposalAdjustmentRepository;
 import br.com.vanep.proposal.repository.ProposalRepository;
 import br.com.vanep.servicerequest.event.ServiceRequestEvent;
 import br.com.vanep.servicerequest.model.ServiceRequestModel;
@@ -34,19 +36,44 @@ public class NegotiationNoticeService {
   private static final Locale PT_BR = Locale.forLanguageTag("pt-BR");
 
   private final ProposalRepository proposals;
+  private final ProposalAdjustmentRepository adjustments;
   private final ServiceRequestRepository serviceRequests;
   private final MessageSource messages;
   private final Deeplinks deeplinks;
 
   public NegotiationNoticeService(
       ProposalRepository proposals,
+      ProposalAdjustmentRepository adjustments,
       ServiceRequestRepository serviceRequests,
       MessageSource messages,
       Deeplinks deeplinks) {
     this.proposals = proposals;
+    this.adjustments = adjustments;
     this.serviceRequests = serviceRequests;
     this.messages = messages;
     this.deeplinks = deeplinks;
+  }
+
+  public Optional<Notice> writeServiceRequestSent(ServiceRequestEvent.Sent event) {
+    return findServiceRequest(event.requestToken())
+        .flatMap(
+            request ->
+                writeToDriverWithClientFirstName(
+                    request.getClientDriver(),
+                    event.driverUid(),
+                    NotificationType.SERVICE_REQUEST_RECEIVED,
+                    serviceRequestData(event.requestToken())));
+  }
+
+  public Optional<Notice> writeServiceRequestDeclined(ServiceRequestEvent.Declined event) {
+    return findServiceRequest(event.requestToken())
+        .flatMap(
+            request ->
+                writeToClient(
+                    request.getClientDriver(),
+                    event.clientUid(),
+                    NotificationType.SERVICE_REQUEST_DECLINED,
+                    serviceRequestData(event.requestToken())));
   }
 
   public Optional<Notice> writeProposalSent(ProposalEvent.Sent event) {
@@ -57,6 +84,44 @@ public class NegotiationNoticeService {
                     proposal.getClientDriver(),
                     event.clientUid(),
                     NotificationType.PROPOSAL_RECEIVED,
+                    proposalData(event.proposalToken())));
+  }
+
+  public Optional<Notice> writeProposalAdjustmentRequested(
+      ProposalEvent.AdjustmentRequested event) {
+    return findProposal(event.proposalToken())
+        .flatMap(
+            proposal -> {
+              Optional<ProposalAdjustmentModel> latest =
+                  adjustments.findTopByProposalIdOrderByCreatedAtDescIdDesc(proposal.getId());
+              if (latest.isEmpty()) {
+                logSkipped("proposal adjustment", event.proposalToken());
+                return Optional.empty();
+              }
+              ClientDriverModel link = proposal.getClientDriver();
+              String fieldLabel =
+                  messages.getMessage(
+                      "proposal.adjustment.field." + latest.get().getField().name(), null, PT_BR);
+              return resolveRecipient(link.getDriver().getUser(), event.driverUid())
+                  .map(
+                      driver ->
+                          notice(
+                              driver,
+                              NotificationType.PROPOSAL_ADJUSTMENT_REQUESTED,
+                              proposalData(event.proposalToken()),
+                              PersonNames.findFirstName(link.getClient().getUser().getName()),
+                              fieldLabel));
+            });
+  }
+
+  public Optional<Notice> writeProposalWithdrawn(ProposalEvent.Withdrawn event) {
+    return findProposal(event.proposalToken())
+        .flatMap(
+            proposal ->
+                writeToClient(
+                    proposal.getClientDriver(),
+                    event.clientUid(),
+                    NotificationType.PROPOSAL_WITHDRAWN,
                     proposalData(event.proposalToken())));
   }
 
