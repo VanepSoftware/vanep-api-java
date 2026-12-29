@@ -124,17 +124,17 @@ PROPOSAL=$(send_proposal "$REQUEST")
 check EM8 "and version 2: another one" 3 "$(emails_to "$ANA_MAIL" "$PROPOSAL_SENT")"
 check EM9 "Ana's e-mail is about version 2, with Lucas's full name and the total" "t t t" \
   "$(has "$ANA_MAIL" "$PROPOSAL_SENT" "versão 2") $(has "$ANA_MAIL" "$PROPOSAL_SENT" "Lucas Souza") $(has "$ANA_MAIL" "$PROPOSAL_SENT" "R$")"
-request POST "/api/clients/me/proposals/$PROPOSAL/adjustments" "$ANA" '{"field": "PRICE", "suggestedValue": "320,00"}'
+request POST "/api/clients/me/proposals/$PROPOSAL/adjustments" "$ANA" '{"field": "PRICE", "suggestion": {"installmentAmount": 320}}'
 expect EM10 "Ana asks for a lower price" 201
 check EM11 "one e-mail to Fabio, with the field and the value" "1 t t" \
   "$(emails_to "$FABIO_MAIL" "$ADJUSTMENT") $(has "$FABIO_MAIL" "$ADJUSTMENT" Valor) $(has "$FABIO_MAIL" "$ADJUSTMENT" "320,00")"
 check EM12 "and no surname" "" "$(leaks "$FABIO_MAIL" "$ADJUSTMENT")"
-request POST "/api/clients/me/proposals/$PROPOSAL/decline" "$ANA" '{"reason": "Muito caro"}'
+request POST "/api/clients/me/proposals/$PROPOSAL/decline" "$ANA" '{"reason": "PRICE_TOO_HIGH", "note": "Muito caro"}'
 expect EM13 "Ana declines version 2" 200
 check EM14 "one e-mail to Fabio, with the reason" "1 t" \
   "$(emails_to "$FABIO_MAIL" "$PROPOSAL_DECLINED") $(has "$FABIO_MAIL" "$PROPOSAL_DECLINED" "Muito caro")"
 REQUEST=$(send_request)
-request POST "$DRIVER_SR/$REQUEST/decline" "$FABIO" '{"reason": "Sem vaga à tarde"}'
+request POST "$DRIVER_SR/$REQUEST/decline" "$FABIO" '{"reason": "NO_SEATS", "note": "Sem vaga à tarde"}'
 expect EM15 "Fabio declines the next request" 200
 check EM16 "one e-mail to Ana, with Fabio's name and the reason" "1 t t" \
   "$(emails_to "$ANA_MAIL" "$REQUEST_DECLINED") $(has "$ANA_MAIL" "$REQUEST_DECLINED" Fabio) $(has "$ANA_MAIL" "$REQUEST_DECLINED" "Sem vaga à tarde")"

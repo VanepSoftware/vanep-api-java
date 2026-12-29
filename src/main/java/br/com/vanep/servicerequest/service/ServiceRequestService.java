@@ -25,6 +25,8 @@ import br.com.vanep.proposal.dto.PendingCredentialResponseDTO;
 import br.com.vanep.proposal.dto.ProposalSummaryResponseDTO;
 import br.com.vanep.proposal.enums.ProposalStatus;
 import br.com.vanep.proposal.mapper.ProposalMapper;
+import br.com.vanep.proposal.model.ProposalAdjustmentModel;
+import br.com.vanep.proposal.repository.ProposalAdjustmentRepository;
 import br.com.vanep.proposal.repository.ProposalRepository;
 import br.com.vanep.school.model.SchoolModel;
 import br.com.vanep.school.repository.SchoolRepository;
@@ -64,7 +66,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -96,6 +97,7 @@ public class ServiceRequestService {
 
   private final ServiceRequestRepository requests;
   private final ProposalRepository proposals;
+  private final ProposalAdjustmentRepository adjustments;
   private final ClientDriverService linkService;
   private final ConversationService conversationService;
   private final ContractRepository contracts;
@@ -121,6 +123,7 @@ public class ServiceRequestService {
   public ServiceRequestService(
       ServiceRequestRepository requests,
       ProposalRepository proposals,
+      ProposalAdjustmentRepository adjustments,
       ClientDriverService linkService,
       ConversationService conversationService,
       ContractRepository contracts,
@@ -144,6 +147,7 @@ public class ServiceRequestService {
       ApplicationEventPublisher events) {
     this.requests = requests;
     this.proposals = proposals;
+    this.adjustments = adjustments;
     this.linkService = linkService;
     this.conversationService = conversationService;
     this.contracts = contracts;
@@ -228,7 +232,7 @@ public class ServiceRequestService {
                 pageable);
     Map<Long, ServiceRequestModel> withItems = withItems(page.getContent());
     Map<Long, String> tokens = dependentTokensOf(withItems.values());
-    Map<Long, ProposalSummaryResponseDTO> current = clientSummariesOf(withItems.values());
+    Map<Long, ProposalSummaryResponseDTO> current = clientSummariesOf(withItems.values(), tokens);
     Map<Long, String> conversationTokens = conversationTokensOf(withItems.values());
     return page.map(
         request ->
@@ -264,7 +268,7 @@ public class ServiceRequestService {
     Map<Long, ServiceRequestModel> withItems = withItems(page.getContent());
     Map<Long, String> tokens = dependentTokensOf(withItems.values());
     Map<Long, AddressResponseDTO> schoolAddresses = schoolAddressesOf(withItems.values());
-    Map<Long, ProposalSummaryResponseDTO> current = driverSummariesOf(withItems.values());
+    Map<Long, ProposalSummaryResponseDTO> current = driverSummariesOf(withItems.values(), tokens);
     Map<Long, String> conversationTokens = conversationTokensOf(withItems.values());
     LocalDate today = today();
     return page.map(
@@ -279,6 +283,12 @@ public class ServiceRequestService {
   }
 
   @Transactional
+  public void open(String callerUid, String token) {
+    ServiceRequestModel request = requireOfDriver(requireCallerDriver(callerUid), token);
+    requests.recordFirstOpening(request.getId(), Instant.now());
+  }
+
+  @Transactional
   public ServiceRequestClientResponseDTO withdraw(String callerUid, String token) {
     ClientModel client = requireCallerClient(callerUid);
     ServiceRequestModel request = requireOfClient(client, token);
@@ -286,6 +296,9 @@ public class ServiceRequestService {
     ensureChanged(
         requests.updateStatus(request.getId(), Set.of(from), ServiceRequestStatus.WITHDRAWN));
     closeSentProposalIfAnswered(from, request, ProposalStatus.DECLINED);
+    events.publishEvent(
+        new ServiceRequestEvent.Withdrawn(
+            token, request.getClientDriver().getDriver().getUser().getToken()));
     return toClientResponse(requireOfClient(client, token));
   }
 
@@ -297,7 +310,11 @@ public class ServiceRequestService {
     ServiceRequestStatus from = requireOpenFor(request, ServiceRequestStatus.DECLINED);
     ensureChanged(
         requests.updateStatusWithDeclineReason(
-            request.getId(), Set.of(from), ServiceRequestStatus.DECLINED, reasonOf(body)));
+            request.getId(),
+            Set.of(from),
+            ServiceRequestStatus.DECLINED,
+            body.reason(),
+            noteOf(body)));
     closeSentProposalIfAnswered(from, request, ProposalStatus.WITHDRAWN);
     events.publishEvent(
         new ServiceRequestEvent.Declined(
@@ -548,8 +565,9 @@ public class ServiceRequestService {
             proposal -> proposals.updateStatus(proposal.getId(), ProposalStatus.SENT, closedAs));
   }
 
-  @Nullable String reasonOf(ServiceRequestDeclineRequestDTO body) {
-    return body == null || !StringUtils.hasText(body.reason()) ? null : body.reason().strip();
+  @Nullable String noteOf(ServiceRequestDeclineRequestDTO body) {
+    String note = body.note();
+    return StringUtils.hasText(note) ? note.strip() : null;
   }
 
   Set<ServiceRequestStatus> statusesMatching(Set<ServiceRequestStatus> statuses) {
@@ -622,20 +640,22 @@ public class ServiceRequestService {
   }
 
   ServiceRequestClientResponseDTO toClientResponse(ServiceRequestModel request) {
+    Map<Long, String> tokens = dependentTokensOf(List.of(request));
     return mapper.toClientResponse(
         request,
-        dependentTokensOf(List.of(request)),
-        clientSummariesOf(List.of(request)).get(request.getId()),
+        tokens,
+        clientSummariesOf(List.of(request), tokens).get(request.getId()),
         conversationTokensOf(List.of(request)).get(request.getId()));
   }
 
   ServiceRequestDriverResponseDTO toDriverResponse(ServiceRequestModel request) {
+    Map<Long, String> tokens = dependentTokensOf(List.of(request));
     return mapper.toDriverResponse(
         request,
-        dependentTokensOf(List.of(request)),
+        tokens,
         schoolAddressesOf(List.of(request)),
         today(),
-        driverSummariesOf(List.of(request)).get(request.getId()),
+        driverSummariesOf(List.of(request), tokens).get(request.getId()),
         conversationTokensOf(List.of(request)).get(request.getId()));
   }
 
@@ -668,24 +688,33 @@ public class ServiceRequestService {
     return new ConversationService.Pair(link.getClient().getId(), link.getDriver().getId());
   }
 
-  Map<Long, ProposalSummaryResponseDTO> clientSummariesOf(Collection<ServiceRequestModel> loaded) {
+  Map<Long, ProposalSummaryResponseDTO> clientSummariesOf(
+      Collection<ServiceRequestModel> loaded, Map<Long, String> dependentTokens) {
     return summariesOf(
-        loaded, (row, pending) -> proposalMapper.toClientSummaryResponse(row, pending));
+        loaded,
+        (row, credentials, adjustments) ->
+            proposalMapper.toClientSummaryResponse(row, credentials, adjustments, dependentTokens));
   }
 
-  Map<Long, ProposalSummaryResponseDTO> driverSummariesOf(Collection<ServiceRequestModel> loaded) {
+  Map<Long, ProposalSummaryResponseDTO> driverSummariesOf(
+      Collection<ServiceRequestModel> loaded, Map<Long, String> dependentTokens) {
     return summariesOf(
-        loaded, (row, pending) -> proposalMapper.toDriverSummaryResponse(row, pending));
+        loaded,
+        (row, credentials, adjustments) ->
+            proposalMapper.toDriverSummaryResponse(row, credentials, adjustments, dependentTokens));
   }
 
-  // The credentials of every open proposal in the list are read together, once per driver and van.
+  interface SummaryFactory {
+    ProposalSummaryResponseDTO create(
+        ProposalRepository.CurrentProposalRow row,
+        List<PendingCredentialResponseDTO> pendingCredentials,
+        List<ProposalAdjustmentModel> pendingAdjustments);
+  }
+
+  // The credentials of every open proposal in the list are read together, once per driver and van,
+  // and so are the adjustments.
   Map<Long, ProposalSummaryResponseDTO> summariesOf(
-      Collection<ServiceRequestModel> loaded,
-      BiFunction<
-              ProposalRepository.CurrentProposalRow,
-              List<PendingCredentialResponseDTO>,
-              ProposalSummaryResponseDTO>
-          toSummary) {
+      Collection<ServiceRequestModel> loaded, SummaryFactory summaries) {
     List<Long> ids =
         loaded.stream()
             .filter(request -> WITH_CURRENT_PROPOSAL.contains(request.getStatus()))
@@ -696,24 +725,37 @@ public class ServiceRequestService {
     }
     List<ProposalRepository.CurrentProposalRow> rows =
         proposals.findCurrentByServiceRequestIdIn(ids);
+    List<ProposalRepository.CurrentProposalRow> sent =
+        rows.stream().filter(row -> row.getStatus() == ProposalStatus.SENT).toList();
     Map<DriverVehicleDTO, SchoolTransportCredentialsDTO> found =
         credentials.findCredentials(
-            rows.stream()
-                .filter(row -> row.getStatus() == ProposalStatus.SENT)
-                .map(row -> pairOf(row))
-                .collect(Collectors.toSet()),
+            sent.stream().map(row -> pairOf(row)).collect(Collectors.toSet()),
             SchoolTransportCredentialService.today());
+    Map<Long, List<ProposalAdjustmentModel>> pendingAdjustments = pendingAdjustmentsOf(sent);
     return rows.stream()
         .collect(
             Collectors.toMap(
                 row -> row.getServiceRequestId(),
                 row ->
-                    toSummary.apply(
+                    summaries.create(
                         row,
                         row.getStatus() == ProposalStatus.SENT
                             ? proposalMapper.toPendingCredentials(
                                 Objects.requireNonNull(found.get(pairOf(row))))
-                            : List.of())));
+                            : List.of(),
+                        pendingAdjustments.getOrDefault(row.getId(), List.of()))));
+  }
+
+  Map<Long, List<ProposalAdjustmentModel>> pendingAdjustmentsOf(
+      List<ProposalRepository.CurrentProposalRow> sent) {
+    if (sent.isEmpty()) {
+      return Map.of();
+    }
+    return adjustments
+        .findByProposalIdInAndAnsweredAtIsNullOrderByCreatedAtAscIdAsc(
+            sent.stream().map(row -> row.getId()).toList())
+        .stream()
+        .collect(Collectors.groupingBy(adjustment -> adjustment.getProposalId()));
   }
 
   DriverVehicleDTO pairOf(ProposalRepository.CurrentProposalRow row) {

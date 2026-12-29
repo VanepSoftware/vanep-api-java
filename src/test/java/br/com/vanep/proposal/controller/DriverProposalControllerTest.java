@@ -445,7 +445,9 @@ class DriverProposalControllerTest {
   @Test
   void refusesAProposalForADeclinedRequest() throws Exception {
     mockMvc
-        .perform(post(REQUESTS + "/" + requestToken + "/decline").with(as(carlosUser)))
+        .perform(
+            postJson(REQUESTS + "/" + requestToken + "/decline", Map.of("reason", "NO_SEATS"))
+                .with(as(carlosUser)))
         .andExpect(status().isOk());
 
     mockMvc
@@ -535,7 +537,7 @@ class DriverProposalControllerTest {
         .perform(
             postJson(
                     "/api/clients/me/proposals/" + proposalToken + "/adjustments",
-                    Map.of("field", "PRICE", "suggestedValue", "320,00"))
+                    Map.of("field", "PRICE", "suggestion", Map.of("installmentAmount", 320.0)))
                 .with(as(ana.getUser())))
         .andExpect(status().isCreated());
     mockMvc
@@ -592,7 +594,7 @@ class DriverProposalControllerTest {
     return mockMvc.perform(
         postJson(
                 "/api/clients/me/proposals/" + proposalToken + "/adjustments",
-                Map.of("field", "PRICE", "suggestedValue", "320,00"))
+                Map.of("field", "PRICE", "suggestion", Map.of("installmentAmount", 320.0)))
             .with(as(ana.getUser())));
   }
 

@@ -140,13 +140,13 @@ class ContractDocumentMapperTest {
   }
 
   @Test
-  void hidesSignedPdfHashOnCancelledContractsEvenWhenStoredAsRecord() {
+  void showsSignedPdfHashInEveryStatusOnceTheFileIsStored() {
     ContractDocumentModel document = new ContractDocumentModel();
     document.setSignedPdfSha256("b".repeat(64));
 
     assertThat(
-            mapper.toSignatureResponse(document, ContractStatus.CANCELLED, true).signedPdfSha256())
-        .isNull();
+            mapper.toSignatureResponse(document, ContractStatus.CANCELLED, false).signedPdfSha256())
+        .isEqualTo("b".repeat(64));
     assertThat(mapper.toSignatureResponse(document, ContractStatus.SIGNED, false).signedPdfSha256())
         .isEqualTo("b".repeat(64));
   }

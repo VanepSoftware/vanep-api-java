@@ -49,7 +49,7 @@ public class ContractDocumentMapper {
         document.getSignatureDriverSignedAt(),
         document.getSignatureFinishedAt(),
         deadlines.findTurnDeadline(document, status),
-        contractStatus == ContractStatus.CANCELLED ? null : document.getSignedPdfSha256(),
+        document.getSignedPdfSha256(),
         sendFailureCode,
         showAdminDetails ? document.getSignatureDeliveryFailedAt() : null,
         showAdminDetails ? document.getSignatureDocumentMissingAt() : null,

@@ -39,7 +39,7 @@ class ContractSummaryMapperTest {
   @Test
   void repeatsTheTermsAndListsTheClausesInOrderWithoutTheFeeWhenThereIsNone() {
     ContractSummaryResponseDTO summary =
-        mapper.toResponse(document(AdjustmentPolicy.NONE, CancellationPolicy.NOTICE_30_DAYS));
+        mapper.toResponse(document(AdjustmentPolicy.NONE, CancellationPolicy.NOTICE_30_DAYS), true);
 
     assertThat(summary.driverName()).isEqualTo("Carlos Ribeiro");
     assertThat(summary.vehicle().plate()).isEqualTo("ABC1D23");
@@ -95,8 +95,8 @@ class ContractSummaryMapperTest {
               withFee.setTemplate(document.getTemplate());
               withFee.setTermsSnapshot(TermsSnapshotFixtures.twoDependentsWithFee());
 
-              assertThat(mapper.toResponse(document).clauses()).hasSize(5);
-              assertThat(mapper.toResponse(withFee).clauses()).hasSize(6);
+              assertThat(mapper.toResponse(document, true).clauses()).hasSize(5);
+              assertThat(mapper.toResponse(withFee, true).clauses()).hasSize(6);
             });
       }
     }
@@ -108,7 +108,7 @@ class ContractSummaryMapperTest {
     document.setTemplate(PublishedContractTemplates.contractV1());
     document.setTermsSnapshot(TermsSnapshotFixtures.twoDependentsWithFee());
 
-    ContractSummaryResponseDTO summary = mapper.toResponse(document);
+    ContractSummaryResponseDTO summary = mapper.toResponse(document, true);
 
     assertThat(summary.enrollmentFee()).isEqualByComparingTo("150.00");
     assertThat(summary.clauses().getLast().key()).isEqualTo(ContractSummaryClause.ENROLLMENT_FEE);
@@ -145,14 +145,14 @@ class ContractSummaryMapperTest {
     document.setTemplate(PublishedContractTemplates.contractV1());
     document.setTermsSnapshot(nullFee);
 
-    ContractSummaryResponseDTO summary = mapper.toResponse(document);
+    ContractSummaryResponseDTO summary = mapper.toResponse(document, true);
 
     assertThat(summary.enrollmentFee()).isNull();
     assertThat(summary.clauses()).hasSize(5);
   }
 
   private String textOf(AdjustmentPolicy adjustment, CancellationPolicy cancellation, int index) {
-    return mapper.toResponse(document(adjustment, cancellation)).clauses().get(index).text();
+    return mapper.toResponse(document(adjustment, cancellation), true).clauses().get(index).text();
   }
 
   private ContractDocumentModel document(

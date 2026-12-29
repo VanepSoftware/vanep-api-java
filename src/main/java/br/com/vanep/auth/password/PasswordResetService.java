@@ -8,6 +8,7 @@ import br.com.vanep.auth.token.AuthCodeIssueDecision;
 import br.com.vanep.auth.token.AuthCodeIssuePolicy;
 import br.com.vanep.auth.token.SecureCodes;
 import br.com.vanep.auth.token.SecureTokens;
+import br.com.vanep.auth.web.RegistrationService;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
 import java.time.Duration;
@@ -68,7 +69,7 @@ public class PasswordResetService {
 
   @Transactional
   public void requestReset(String email) {
-    users.findByEmail(email).filter(PasswordResetService::hasLocalPassword).ifPresent(this::issue);
+    findUserByEmail(email).filter(PasswordResetService::hasLocalPassword).ifPresent(this::issue);
   }
 
   private void issue(UserModel user) {
@@ -127,7 +128,7 @@ public class PasswordResetService {
   @Transactional
   public boolean resetByCode(String email, String code, String newPassword) {
     Optional<UserModel> maybeUser =
-        users.findByEmail(email).filter(PasswordResetService::hasLocalPassword);
+        findUserByEmail(email).filter(PasswordResetService::hasLocalPassword);
     Instant now = Instant.now();
     Optional<PasswordResetTokenModel> maybeToken =
         tokens.lockLatestActive(maybeUser.map(user -> user.getId()).orElse(NO_SUCH_USER_ID), now);
@@ -160,6 +161,14 @@ public class PasswordResetService {
         .findByTokenHash(SecureTokens.hash(rawToken))
         .filter(
             token -> token.getConsumedAt() == null && token.getExpiresAt().isAfter(Instant.now()));
+  }
+
+  private Optional<UserModel> findUserByEmail(@Nullable String email) {
+    String normalized = RegistrationService.normalizeEmail(email);
+    if (normalized == null || normalized.isBlank()) {
+      return Optional.empty();
+    }
+    return users.findByEmail(normalized).or(() -> users.findFirstByEmailIgnoreCase(normalized));
   }
 
   private static boolean hasLocalPassword(UserModel user) {

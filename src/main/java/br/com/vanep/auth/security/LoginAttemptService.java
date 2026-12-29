@@ -43,7 +43,7 @@ public class LoginAttemptService {
   }
 
   static String counterKey(String key) {
-    return "login-attempts:" + key.toLowerCase(Locale.ROOT);
+    return "login-attempts:" + key.trim().toLowerCase(Locale.ROOT);
   }
 
   static boolean isBlank(String key) {

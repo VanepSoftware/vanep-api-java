@@ -2,6 +2,7 @@ package br.com.vanep.proposal.dto;
 
 import br.com.vanep.address.dto.AddressResponseDTO;
 import br.com.vanep.proposal.enums.ProposalAdjustmentField;
+import br.com.vanep.proposal.enums.ProposalDeclineReason;
 import br.com.vanep.proposal.enums.ProposalStatus;
 import br.com.vanep.schedule.dto.ScheduleSlotResponseDTO;
 import br.com.vanep.shared.enums.AdjustmentPolicy;
@@ -12,8 +13,8 @@ import java.time.LocalDate;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
-// pendingCredentials is null for the client, who only learns through awaitingCredentials that the
-// accept waits for the driver's credentials.
+// The client sees the vehicle only in the signed contract. pendingCredentials is the driver's own:
+// the client learns through awaitingCredentials that the accept waits for them.
 public record ProposalResponseDTO(
     String token,
     String serviceRequestToken,
@@ -32,9 +33,10 @@ public record ProposalResponseDTO(
     BigDecimal enrollmentFee,
     AdjustmentPolicy adjustmentPolicy,
     CancellationPolicy cancellationPolicy,
-    Vehicle vehicle,
+    @Nullable Vehicle vehicle,
     @Nullable String message,
-    String declineReason,
+    @Nullable ProposalDeclineReason declineReason,
+    @Nullable String declineNote,
     Instant acceptedAt,
     @Nullable String contractToken,
     boolean awaitingCredentials,
@@ -59,7 +61,6 @@ public record ProposalResponseDTO(
       @Nullable AddressResponseDTO pickupAddress,
       List<ScheduleSlotResponseDTO> slots) {}
 
-  // token is null for the client, who has no use for the driver's vehicle.
   public record Vehicle(
       @Nullable String token,
       @Nullable String plate,
@@ -71,7 +72,7 @@ public record ProposalResponseDTO(
 
   public record Adjustment(
       ProposalAdjustmentField field,
-      @Nullable String suggestedValue,
+      @Nullable ProposalAdjustmentSuggestionDTO suggestion,
       @Nullable String note,
       Instant createdAt,
       @Nullable Instant answeredAt) {}

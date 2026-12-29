@@ -11,6 +11,7 @@ import br.com.vanep.contract.dto.ContractTokensDTO;
 import br.com.vanep.contract.dto.ContractVehicleResponseDTO;
 import br.com.vanep.contract.enums.ContractSituation;
 import br.com.vanep.contract.enums.ContractStatus;
+import br.com.vanep.contract.enums.ContractViewer;
 import br.com.vanep.contract.model.ContractItemModel;
 import br.com.vanep.contract.model.ContractModel;
 import br.com.vanep.contractdocument.enums.ContractDocumentFailureCode;
@@ -59,7 +60,14 @@ class ContractMapperTest {
 
     ContractResponseDTO withoutAdminDetails =
         mapper.toResponse(
-            contract, List.of(), emptyTokens(), null, Map.of(), TODAY, document, false);
+            contract,
+            List.of(),
+            emptyTokens(),
+            null,
+            Map.of(),
+            TODAY,
+            document,
+            ContractViewer.CLIENT);
     assertThat(withoutAdminDetails.situation()).isEqualTo(ContractSituation.DOCUMENT_FAILED);
     assertThat(withoutAdminDetails.updatedAt()).isEqualTo(DOC_NEWER);
     assertThat(withoutAdminDetails.document().failedAt()).isNull();
@@ -67,7 +75,14 @@ class ContractMapperTest {
 
     ContractResponseDTO withAdminDetails =
         mapper.toResponse(
-            contract, List.of(), emptyTokens(), null, Map.of(), TODAY, document, true);
+            contract,
+            List.of(),
+            emptyTokens(),
+            null,
+            Map.of(),
+            TODAY,
+            document,
+            ContractViewer.ADMIN_WITH_DIAGNOSTICS);
     assertThat(withAdminDetails.situation()).isEqualTo(ContractSituation.DOCUMENT_FAILED);
     assertThat(withAdminDetails.updatedAt()).isEqualTo(DOC_NEWER);
     assertThat(withAdminDetails.document().failedAt()).isEqualTo(DOC_NEWER);
@@ -82,12 +97,27 @@ class ContractMapperTest {
 
     ContractResponseDTO withOlderDoc =
         mapper.toResponse(
-            contract, List.of(), emptyTokens(), null, Map.of(), TODAY, olderDoc, false);
+            contract,
+            List.of(),
+            emptyTokens(),
+            null,
+            Map.of(),
+            TODAY,
+            olderDoc,
+            ContractViewer.CLIENT);
     assertThat(withOlderDoc.updatedAt()).isEqualTo(CONTRACT_UPDATED_AT);
     assertThat(withOlderDoc.situation()).isEqualTo(ContractSituation.AWAITING_SEND);
 
     ContractResponseDTO withoutDoc =
-        mapper.toResponse(contract, List.of(), emptyTokens(), null, Map.of(), TODAY, null, true);
+        mapper.toResponse(
+            contract,
+            List.of(),
+            emptyTokens(),
+            null,
+            Map.of(),
+            TODAY,
+            null,
+            ContractViewer.ADMIN_WITH_DIAGNOSTICS);
     assertThat(withoutDoc.updatedAt()).isEqualTo(CONTRACT_UPDATED_AT);
     assertThat(withoutDoc.driverName()).isEqualTo("Carlos Ribeiro");
     assertThat(withoutDoc.driverDisplayName()).isEqualTo("Trans Vans");
@@ -113,7 +143,7 @@ class ContractMapperTest {
             Map.of(7L, schoolAddress),
             TODAY,
             null,
-            false);
+            ContractViewer.CLIENT);
 
     assertThat(response.driverWaitToleranceMinutes()).isEqualTo(10);
     assertThat(response.items()).hasSize(2);
@@ -133,7 +163,8 @@ class ContractMapperTest {
     ContractModel contract = contract(ContractStatus.ACTIVE, CONTRACT_UPDATED_AT);
 
     ContractResponseDTO response =
-        mapper.toResponse(contract, List.of(), emptyTokens(), null, Map.of(), TODAY, null, false);
+        mapper.toResponse(
+            contract, List.of(), emptyTokens(), null, Map.of(), TODAY, null, ContractViewer.CLIENT);
 
     assertThat(response.driverWaitToleranceMinutes()).isNull();
   }
@@ -149,12 +180,20 @@ class ContractMapperTest {
     vehicle.setPlate("SDF4E21");
     vehicle.setBrand("Mercedes-Benz");
     vehicle.setModel("Sprinter 415");
+    vehicle.setManufactureYear(2022);
     vehicle.setColor("Branca");
     vehicle.setPhotoFront(front);
 
     ContractResponseDTO response =
         mapper.toResponse(
-            contract, List.of(), emptyTokens(), vehicle, Map.of(), TODAY, null, false);
+            contract,
+            List.of(),
+            emptyTokens(),
+            vehicle,
+            Map.of(),
+            TODAY,
+            null,
+            ContractViewer.CLIENT);
 
     assertThat(response.closedAt()).isEqualTo(DOC_NEWER);
     assertThat(response.vehicle())
@@ -163,6 +202,7 @@ class ContractMapperTest {
                 "SDF4E21",
                 "Mercedes-Benz",
                 "Sprinter 415",
+                2022,
                 "Branca",
                 "/api/vehicles/van/photo-front?v=front-media",
                 null));
@@ -179,7 +219,7 @@ class ContractMapperTest {
             Map.of(),
             TODAY,
             null,
-            false);
+            ContractViewer.CLIENT);
 
     assertThat(response.vehicle()).isNull();
     assertThat(response.closedAt()).isNull();
