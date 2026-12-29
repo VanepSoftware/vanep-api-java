@@ -94,7 +94,6 @@ class FeatureFlagServiceTest {
     assertThat(service.isEnabledFor(SampleFeatureFlag.NEW_CHECKLIST, "driver-uid")).isFalse();
   }
 
-  // Whoever is signed in gets the same answer as when someone else asks about them.
   @Test
   void aPercentageGivesTheSameAnswerAsForTheSignedInUser() {
     for (int index = 0; index < 50; index++) {

@@ -63,7 +63,6 @@ class SigningDisabledTest extends SignatureFlowTestBase {
         .andExpect(jsonPath("$.code").value("contract.signature.disabled"));
   }
 
-  // What was sent goes on to the end, even in a contract that is not signed digitally.
   @Test
   void aContractSentBeforeKeepsItsLinkAndCanBeRefused() throws Exception {
     sendForRealBefore();

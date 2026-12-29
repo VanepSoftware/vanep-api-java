@@ -31,8 +31,7 @@ public class SignatureLinkService {
     this.deadlines = deadlines;
   }
 
-  // The caller is a party; only the other one has to wait. A contract that was sent always
-  // has its link.
+  // The caller is a party; only the other one has to wait.
   @Transactional(readOnly = true)
   public SignatureLinkResponseDTO findLink(String contractToken, @Nullable String callerUid) {
     ContractModel contract =

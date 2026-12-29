@@ -265,7 +265,6 @@ public class ProposalService {
         .toList();
   }
 
-  // Called by ProposalAcceptanceService, which reads the flag before this transaction.
   @Transactional
   public ProposalResponseDTO accept(
       String callerUid, String token, ProposalAcceptRequestDTO consent, boolean digitalSignature) {

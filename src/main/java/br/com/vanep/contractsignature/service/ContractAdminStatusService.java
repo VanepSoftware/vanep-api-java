@@ -100,7 +100,6 @@ public class ContractAdminStatusService {
         .isPresent();
   }
 
-  // A contract answers to its signatures when it is signed digitally or was already sent.
   Optional<ContractDocumentModel> findSignatureDocument(String contractToken) {
     return contracts
         .findByToken(contractToken)

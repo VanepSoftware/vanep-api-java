@@ -54,7 +54,6 @@ class ContractSignatureFlagTest extends SignatureFlowTestBase {
     assertThat(findDocument(token).isSendingRequested()).isFalse();
   }
 
-  // The worker has nobody signed in, so it could not resolve a flag with a rollout rule.
   @Test
   void theWorkerSendsAContractAcceptedUnderAPercentage() throws Exception {
     setSigningFlag(true, 100, null);

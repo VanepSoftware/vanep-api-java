@@ -7,7 +7,6 @@ import br.com.vanep.proposal.dto.ProposalResponseDTO;
 import br.com.vanep.proposal.repository.ProposalRepository;
 import org.springframework.stereotype.Service;
 
-// Not transactional: a flag cannot be read inside the transaction that accepts the proposal.
 @Service
 public class ProposalAcceptanceService {
 
@@ -29,8 +28,6 @@ public class ProposalAcceptanceService {
     return proposalService.accept(callerUid, token, consent, isSignedDigitally(token));
   }
 
-  // The family accepts, but the driver decides, so both follow the same flow. The acceptance itself
-  // answers for a proposal that does not exist.
   boolean isSignedDigitally(String proposalToken) {
     return proposals
         .findDriverUidByToken(proposalToken)

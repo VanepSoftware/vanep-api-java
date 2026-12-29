@@ -44,7 +44,6 @@ public class FeatureFlagService {
     return isEnabled((Feature) flag);
   }
 
-  // For a feature shared by two people: one of them decides for both, whoever is signed in.
   @Transactional(propagation = Propagation.NEVER)
   public boolean isEnabledFor(FeatureFlag flag, String userUid) {
     return isEnabledFor((Feature) flag, userUid);
@@ -59,7 +58,6 @@ public class FeatureFlagService {
     return manager.isActive(flag);
   }
 
-  // Togglz only resolves a flag for the signed-in user, so this applies its rule to another one.
   boolean isEnabledFor(Feature flag, String userUid) {
     FeatureState state = manager.getFeatureState(flag);
     if (!state.isEnabled()) {

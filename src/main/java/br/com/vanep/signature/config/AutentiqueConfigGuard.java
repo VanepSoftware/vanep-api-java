@@ -24,7 +24,6 @@ public class AutentiqueConfigGuard implements FeatureFlagActivationGuard {
       throw new IllegalStateException(
           "AUTENTIQUE_SANDBOX must be false in production: sandbox signatures have no legal value.");
     }
-    // Production only accepts signed webhooks.
     this.configured = !apiToken.isBlank() && !(production && webhookSecrets.isBlank());
   }
 
