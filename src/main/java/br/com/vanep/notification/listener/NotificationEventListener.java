@@ -287,17 +287,28 @@ public class NotificationEventListener {
   }
 
   void sendContractDocumentReady(ContractModel contract, ContractDocumentModel document) {
-    UserModel client = contract.getClientDriver().getClient().getUser();
+    UserModel client;
+    String title;
+    String body;
+    Map<String, String> data;
     NotificationType type = NotificationType.CONTRACT_DOCUMENT_READY;
-    String title = messages.getMessage(type.titleKey(), null, PT_BR);
-    String body =
-        document.isSendingRequested()
-            ? messages.getMessage(
-                type.bodyKey(),
-                new Object[] {DAY.format(signatureDeadlines.findDeadlineFrom(clock.instant()))},
-                PT_BR)
-            : messages.getMessage(CONTRACT_DOCUMENT_READY_WITHOUT_SIGNATURE, null, PT_BR);
-    notifications.notifyUser(client.getId(), type, title, body, contractData(contract.getToken()));
+    try {
+      client = contract.getClientDriver().getClient().getUser();
+      title = messages.getMessage(type.titleKey(), null, PT_BR);
+      body =
+          document.isSendingRequested()
+              ? messages.getMessage(
+                  type.bodyKey(),
+                  new Object[] {DAY.format(signatureDeadlines.findDeadlineFrom(clock.instant()))},
+                  PT_BR)
+              : messages.getMessage(CONTRACT_DOCUMENT_READY_WITHOUT_SIGNATURE, null, PT_BR);
+      data = contractData(contract.getToken());
+    } catch (RuntimeException failure) {
+      log.error(
+          "Could not format contract document ready notice for {}.", contract.getToken(), failure);
+      return;
+    }
+    notifications.notifyUser(client.getId(), type, title, body, data);
   }
 
   @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)

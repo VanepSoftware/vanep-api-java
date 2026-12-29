@@ -5,6 +5,8 @@ import static org.mockito.Mockito.when;
 
 import br.com.vanep.client.model.ClientModel;
 import br.com.vanep.clientdriver.model.ClientDriverModel;
+import br.com.vanep.contractdocument.enums.ContractCancelReason;
+import br.com.vanep.contractdocument.enums.ContractRefusalReason;
 import br.com.vanep.deadlinereminder.event.DeadlineApproachingEvent;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.notification.enums.NotificationType;
@@ -379,6 +381,45 @@ class NegotiationNoticeServiceTest {
               .isNotBlank()
               .doesNotEndWith(".");
         }
+      }
+    }
+  }
+
+  @Test
+  void everyContractCancelAndRefusalReasonHasShortNotificationCopyInBothBundles() {
+    for (Locale locale : List.of(Locale.ROOT, PT_BR)) {
+      assertThat(
+              messages.getMessage(
+                  "notification.contract_document_ready.body_without_signature", null, locale))
+          .isNotBlank()
+          .doesNotEndWith(".");
+      assertThat(
+              messages.getMessage(
+                  "notification.contract_cancelled.body_without_reason",
+                  new Object[] {"A"},
+                  locale))
+          .isNotBlank()
+          .doesNotEndWith(".");
+      for (ContractCancelReason reason : ContractCancelReason.values()) {
+        if (reason == ContractCancelReason.CLIENT_REFUSED
+            || reason == ContractCancelReason.DRIVER_REFUSED) {
+          continue;
+        }
+        assertThat(
+                messages.getMessage(
+                    "notification.contract_cancelled.reason." + reason, null, locale))
+            .isNotBlank()
+            .doesNotEndWith(".");
+      }
+      for (ContractRefusalReason reason : ContractRefusalReason.values()) {
+        if (reason == ContractRefusalReason.OTHER) {
+          continue;
+        }
+        assertThat(
+                messages.getMessage(
+                    "notification.contract_cancelled.reason." + reason, null, locale))
+            .isNotBlank()
+            .doesNotEndWith(".");
       }
     }
   }

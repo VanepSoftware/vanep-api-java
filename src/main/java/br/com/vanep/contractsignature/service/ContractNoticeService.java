@@ -129,8 +129,13 @@ public class ContractNoticeService {
   List<Notice> writeCancelled(
       ContractModel contract, TermsSnapshot terms, ContractSignatureEvent.Cancelled event) {
     ClientDriverModel link = contract.getClientDriver();
-    String shortReason = describeShortReason(event);
-    String emailReason = describeEmailReason(event);
+    String shortReason =
+        describeReason(
+            event,
+            "notification.contract_cancelled.reason.",
+            "notification.contract_cancelled.reason.");
+    String emailReason =
+        describeReason(event, "contract.refusal.reason.", "contract.cancel.reason.");
     Notice toClient =
         writeCancelled(link.getClient().getUser(), terms.driver().name(), shortReason, emailReason);
     Notice toDriver =
@@ -164,25 +169,15 @@ public class ContractNoticeService {
   }
 
   // Null for "Outro": its note is never shared, and "outro motivo" tells nothing.
-  @Nullable String describeShortReason(ContractSignatureEvent.Cancelled event) {
+  @Nullable String describeReason(
+      ContractSignatureEvent.Cancelled event, String refusalPrefix, String cancelPrefix) {
     return switch (event.reason()) {
       case CLIENT_REFUSED, DRIVER_REFUSED ->
           event.refusalReason() == null || event.refusalReason() == ContractRefusalReason.OTHER
               ? null
-              : message("notification.contract_cancelled.reason." + event.refusalReason());
+              : message(refusalPrefix + event.refusalReason());
       case SIGNATURE_EXPIRED, SLOT_TAKEN, ADMIN_CANCELLED, CONTRACTED_ELSEWHERE ->
-          message("notification.contract_cancelled.reason." + event.reason());
-    };
-  }
-
-  @Nullable String describeEmailReason(ContractSignatureEvent.Cancelled event) {
-    return switch (event.reason()) {
-      case CLIENT_REFUSED, DRIVER_REFUSED ->
-          event.refusalReason() == null || event.refusalReason() == ContractRefusalReason.OTHER
-              ? null
-              : message("contract.refusal.reason." + event.refusalReason());
-      case SIGNATURE_EXPIRED, SLOT_TAKEN, ADMIN_CANCELLED, CONTRACTED_ELSEWHERE ->
-          message("contract.cancel.reason." + event.reason());
+          message(cancelPrefix + event.reason());
     };
   }
 }
