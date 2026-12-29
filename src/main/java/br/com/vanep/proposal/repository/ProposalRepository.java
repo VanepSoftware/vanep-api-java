@@ -18,6 +18,19 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 public interface ProposalRepository extends JpaRepository<ProposalModel, Long> {
+  // Intentionally does not join serviceRequest: renewal proposals have none.
+  @Query(
+      """
+      select proposal from ProposalModel proposal
+      join fetch proposal.clientDriver link
+      join fetch link.client client
+      join fetch client.user
+      join fetch link.driver driver
+      join fetch driver.user
+      where proposal.token = :token
+      """)
+  Optional<ProposalModel> findByToken(String token);
+
   @Query(
       """
       select distinct proposal from ProposalModel proposal

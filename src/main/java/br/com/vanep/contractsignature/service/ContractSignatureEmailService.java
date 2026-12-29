@@ -75,7 +75,7 @@ public class ContractSignatureEmailService {
                                   notice.recipient().getEmail(),
                                   PersonNames.findFirstName(notice.recipient().getName()),
                                   notice.title(),
-                                  notice.body()))
+                                  notice.emailBody() != null ? notice.emailBody() : notice.body()))
                       .toList());
       return recipients == null ? List.of() : recipients;
     } catch (RuntimeException failure) {

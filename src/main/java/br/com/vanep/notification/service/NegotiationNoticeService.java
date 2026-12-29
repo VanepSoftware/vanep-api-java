@@ -1,0 +1,193 @@
+package br.com.vanep.notification.service;
+
+import br.com.vanep.clientdriver.model.ClientDriverModel;
+import br.com.vanep.notification.enums.NotificationType;
+import br.com.vanep.proposal.event.ProposalEvent;
+import br.com.vanep.proposal.model.ProposalModel;
+import br.com.vanep.proposal.repository.ProposalRepository;
+import br.com.vanep.servicerequest.event.ServiceRequestEvent;
+import br.com.vanep.servicerequest.model.ServiceRequestModel;
+import br.com.vanep.servicerequest.repository.ServiceRequestRepository;
+import br.com.vanep.shared.deeplink.Deeplinks;
+import br.com.vanep.shared.text.PersonNames;
+import br.com.vanep.user.model.UserModel;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.MessageSource;
+import org.springframework.stereotype.Service;
+
+@Service
+public class NegotiationNoticeService {
+
+  public record Notice(
+      UserModel recipient,
+      NotificationType type,
+      String title,
+      String body,
+      Map<String, String> data) {}
+
+  private static final Logger log = LoggerFactory.getLogger(NegotiationNoticeService.class);
+  private static final Locale PT_BR = Locale.forLanguageTag("pt-BR");
+
+  private final ProposalRepository proposals;
+  private final ServiceRequestRepository serviceRequests;
+  private final MessageSource messages;
+  private final Deeplinks deeplinks;
+
+  public NegotiationNoticeService(
+      ProposalRepository proposals,
+      ServiceRequestRepository serviceRequests,
+      MessageSource messages,
+      Deeplinks deeplinks) {
+    this.proposals = proposals;
+    this.serviceRequests = serviceRequests;
+    this.messages = messages;
+    this.deeplinks = deeplinks;
+  }
+
+  public Optional<Notice> writeProposalSent(ProposalEvent.Sent event) {
+    return findProposal(event.proposalToken())
+        .flatMap(
+            proposal ->
+                writeToClient(
+                    proposal.getClientDriver(),
+                    event.clientUid(),
+                    NotificationType.PROPOSAL_RECEIVED,
+                    proposalData(event.proposalToken())));
+  }
+
+  public Optional<Notice> writeProposalAccepted(ProposalEvent.Accepted event) {
+    return findProposal(event.proposalToken())
+        .flatMap(
+            proposal -> {
+              ClientDriverModel link = proposal.getClientDriver();
+              return resolveRecipient(link.getDriver().getUser(), event.driverUid())
+                  .map(
+                      driver ->
+                          notice(
+                              driver,
+                              NotificationType.PROPOSAL_ACCEPTED,
+                              Map.of(
+                                  "proposalToken",
+                                  event.proposalToken(),
+                                  "contractToken",
+                                  event.contractToken(),
+                                  Deeplinks.DATA_KEY,
+                                  deeplinks.contract(event.contractToken())),
+                              link.getClient().getUser().getName()));
+            });
+  }
+
+  public Optional<Notice> writeProposalDeclined(ProposalEvent.Declined event) {
+    return findProposal(event.proposalToken())
+        .flatMap(
+            proposal ->
+                writeToDriverWithClientFirstName(
+                    proposal.getClientDriver(),
+                    event.driverUid(),
+                    NotificationType.PROPOSAL_DECLINED,
+                    proposalData(event.proposalToken())));
+  }
+
+  public Optional<Notice> writeProposalKept(ProposalEvent.KeptCurrent event) {
+    return findProposal(event.proposalToken())
+        .flatMap(
+            proposal ->
+                writeToClient(
+                    proposal.getClientDriver(),
+                    event.clientUid(),
+                    NotificationType.PROPOSAL_KEPT,
+                    proposalData(event.proposalToken())));
+  }
+
+  public Optional<Notice> writeServiceRequestWithdrawn(
+      ServiceRequestEvent.RetiredForCompetingContract event) {
+    return findServiceRequest(event.requestToken())
+        .flatMap(
+            request ->
+                writeToDriverWithClientFirstName(
+                    request.getClientDriver(),
+                    event.driverUid(),
+                    NotificationType.SERVICE_REQUEST_WITHDRAWN,
+                    serviceRequestData(event.requestToken())));
+  }
+
+  Optional<Notice> writeToClient(
+      ClientDriverModel link,
+      String expectedClientUid,
+      NotificationType type,
+      Map<String, String> data) {
+    return resolveRecipient(link.getClient().getUser(), expectedClientUid)
+        .map(client -> notice(client, type, data, link.getDriver().getDisplayName()));
+  }
+
+  Optional<Notice> writeToDriverWithClientFirstName(
+      ClientDriverModel link,
+      String expectedDriverUid,
+      NotificationType type,
+      Map<String, String> data) {
+    return resolveRecipient(link.getDriver().getUser(), expectedDriverUid)
+        .map(
+            driver ->
+                notice(
+                    driver,
+                    type,
+                    data,
+                    PersonNames.findFirstName(link.getClient().getUser().getName())));
+  }
+
+  Optional<ProposalModel> findProposal(String token) {
+    Optional<ProposalModel> found = proposals.findByToken(token);
+    if (found.isEmpty()) {
+      logSkipped("proposal", token);
+    }
+    return found;
+  }
+
+  Optional<ServiceRequestModel> findServiceRequest(String token) {
+    Optional<ServiceRequestModel> found = serviceRequests.findByToken(token);
+    if (found.isEmpty()) {
+      logSkipped("service request", token);
+    }
+    return found;
+  }
+
+  Optional<UserModel> resolveRecipient(UserModel candidate, String expectedUid) {
+    if (candidate == null || !Objects.equals(expectedUid, candidate.getToken())) {
+      logSkipped("user", expectedUid);
+      return Optional.empty();
+    }
+    return Optional.of(candidate);
+  }
+
+  Notice notice(
+      UserModel recipient, NotificationType type, Map<String, String> data, Object... bodyArgs) {
+    return new Notice(
+        recipient,
+        type,
+        messages.getMessage(type.titleKey(), null, PT_BR),
+        messages.getMessage(type.bodyKey(), bodyArgs, PT_BR),
+        data);
+  }
+
+  Map<String, String> proposalData(String proposalToken) {
+    return Map.of(
+        "proposalToken", proposalToken, Deeplinks.DATA_KEY, deeplinks.proposal(proposalToken));
+  }
+
+  Map<String, String> serviceRequestData(String requestToken) {
+    return Map.of(
+        "serviceRequestToken",
+        requestToken,
+        Deeplinks.DATA_KEY,
+        deeplinks.serviceRequest(requestToken));
+  }
+
+  static void logSkipped(String entity, String token) {
+    log.warn("No notification sent: {} {} not found.", entity, token);
+  }
+}

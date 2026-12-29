@@ -21,10 +21,14 @@ public class SignatureDeadlinePolicy {
   public @Nullable Instant findTurnDeadline(
       ContractDocumentModel document, SignatureStatus status) {
     return switch (status) {
-      case AWAITING_CLIENT -> document.getSignatureSentAt().plus(deadline);
-      case AWAITING_DRIVER -> document.getSignatureClientSignedAt().plus(deadline);
+      case AWAITING_CLIENT -> findDeadlineFrom(document.getSignatureSentAt());
+      case AWAITING_DRIVER -> findDeadlineFrom(document.getSignatureClientSignedAt());
       case NOT_SENT, SEND_FAILED, FINISHING, SIGNED, CANCELLED -> null;
     };
+  }
+
+  public Instant findDeadlineFrom(Instant start) {
+    return start.plus(deadline);
   }
 
   // A turn that started before this instant is overdue.

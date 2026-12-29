@@ -146,9 +146,10 @@ class ContractActivationNotificationTest {
             notice -> {
               assertThat(notice.getUserId()).isEqualTo(carlos.getUser().getId());
               assertThat(notice.getType()).isEqualTo(NotificationType.SERVICE_REQUEST_WITHDRAWN);
-              assertThat(notice.getTitle()).isEqualTo("Solicitação encerrada");
+              assertThat(notice.getTitle()).isEqualTo("Pedido encerrado");
               assertThat(notice.getBody())
-                  .isEqualTo("A família de Ana Silva contratou outro motorista.")
+                  .isEqualTo("Ana fechou com outro motorista")
+                  .doesNotContain("Silva")
                   .doesNotContain("Roberto");
               assertThat(notice.getData())
                   .containsEntry("serviceRequestToken", carlosRequest)
@@ -207,7 +208,7 @@ class ContractActivationNotificationTest {
               assertThat(notice.getUserId()).isEqualTo(carlos.getUser().getId());
               assertThat(notice.getType()).isEqualTo(NotificationType.CONTRACT_CANCELLED);
               assertThat(notice.getBody())
-                  .contains("a família contratou outro motorista")
+                  .isEqualTo("Ana Silva · fechou com outro motorista")
                   .doesNotContain("Roberto");
               assertThat(notice.getData())
                   .containsEntry("contractToken", competingContract)
@@ -249,12 +250,12 @@ class ContractActivationNotificationTest {
                 ana.getUser().getId(),
                 NotificationType.CONTRACT_STARTED,
                 "Início do transporte",
-                "O transporte de Pedro e Clara com Carlos Pereira tem início hoje."),
+                "Pedro e Clara com Carlos Pereira"),
             tuple(
                 carlos.getUser().getId(),
                 NotificationType.CONTRACT_STARTED,
                 "Início do transporte",
-                "O transporte de Pedro e Clara (Ana Silva) tem início hoje."));
+                "Pedro e Clara · Ana Silva"));
     assertThat(notifications.findAll())
         .allSatisfy(
             notice ->
@@ -290,7 +291,7 @@ class ContractActivationNotificationTest {
         .sendToUser(
             eq(ana.getUser().getId()),
             eq("Início do transporte"),
-            eq("O transporte de Pedro e Clara com Carlos Pereira tem início hoje."),
+            eq("Pedro e Clara com Carlos Pereira"),
             argThat(
                 data ->
                     contractToken.equals(data.get("contractToken"))
@@ -302,7 +303,7 @@ class ContractActivationNotificationTest {
         .sendToUser(
             eq(carlos.getUser().getId()),
             eq("Início do transporte"),
-            eq("O transporte de Pedro e Clara (Ana Silva) tem início hoje."),
+            eq("Pedro e Clara · Ana Silva"),
             argThat(
                 data ->
                     contractToken.equals(data.get("contractToken"))
