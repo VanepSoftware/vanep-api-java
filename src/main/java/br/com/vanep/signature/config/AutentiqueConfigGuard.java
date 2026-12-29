@@ -7,7 +7,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Component;
-import org.togglz.core.Feature;
 
 @Component
 public class AutentiqueConfigGuard implements FeatureFlagActivationGuard {
@@ -28,7 +27,7 @@ public class AutentiqueConfigGuard implements FeatureFlagActivationGuard {
   }
 
   @Override
-  public Feature flag() {
+  public FeatureFlag flag() {
     return FeatureFlag.CONTRACT_SIGNATURE;
   }
 

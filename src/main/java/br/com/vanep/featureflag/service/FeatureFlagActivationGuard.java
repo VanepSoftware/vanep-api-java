@@ -1,10 +1,10 @@
 package br.com.vanep.featureflag.service;
 
-import org.togglz.core.Feature;
+import br.com.vanep.featureflag.enums.FeatureFlag;
 
 public interface FeatureFlagActivationGuard {
 
-  Feature flag();
+  FeatureFlag flag();
 
   void ensureCanBeEnabled();
 }

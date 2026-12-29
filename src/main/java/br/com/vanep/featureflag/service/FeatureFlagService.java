@@ -116,9 +116,25 @@ public class FeatureFlagService {
     return saved;
   }
 
+  public void ensureEnabledFlagsAreConfigured() {
+    manager.getFeatures().stream()
+        .filter(flag -> manager.getFeatureState(flag).isEnabled())
+        .forEach(this::ensureStillConfigured);
+  }
+
+  void ensureStillConfigured(Feature flag) {
+    try {
+      ensureCanBeEnabled(flag);
+    } catch (ApiProblemException problem) {
+      throw new IllegalStateException(
+          "Feature flag " + flag.name() + " is on without its configuration: " + problem.getCode(),
+          problem);
+    }
+  }
+
   void ensureCanBeEnabled(Feature flag) {
     activationGuards.stream()
-        .filter(guard -> guard.flag().name().equals(flag.name()))
+        .filter(guard -> guard.flag() == flag)
         .forEach(guard -> guard.ensureCanBeEnabled());
   }
 

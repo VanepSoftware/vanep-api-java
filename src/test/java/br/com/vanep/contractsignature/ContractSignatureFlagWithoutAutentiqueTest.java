@@ -20,7 +20,11 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
-@SpringBootTest(properties = "vanep.signature.autentique.api-token=")
+@SpringBootTest(
+    properties = {
+      "vanep.signature.autentique.api-token=",
+      "spring.datasource.url=jdbc:h2:mem:without-autentique;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE"
+    })
 @ActiveProfiles("test")
 @Sql(
     statements = "delete from feature_flag",

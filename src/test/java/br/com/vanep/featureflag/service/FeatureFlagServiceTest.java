@@ -12,6 +12,7 @@ import br.com.vanep.shared.error.ApiProblemException;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.togglz.core.Feature;
+import org.togglz.core.activation.UsernameActivationStrategy;
 import org.togglz.core.manager.EnumBasedFeatureProvider;
 import org.togglz.core.manager.FeatureManager;
 import org.togglz.core.manager.FeatureManagerBuilder;
@@ -54,7 +55,7 @@ class FeatureFlagServiceTest {
   }
 
   @Test
-  void theProductionFlagsCanBeListedEvenWhenThereAreNone() {
+  void theProductionFlagsCanBeListed() {
     FeatureFlagService production =
         new FeatureFlagService(buildManager(FeatureFlag.class), new FeatureFlagMapper(), List.of());
 
@@ -118,23 +119,55 @@ class FeatureFlagServiceTest {
 
   @Test
   void aGuardBlocksOnlyTurningItsOwnFlagOn() {
-    FeatureFlagService guarded =
-        new FeatureFlagService(manager, new FeatureFlagMapper(), List.of(new ClosedGuard()));
+    FeatureFlagService guarded = buildGuarded(buildManagerWithEveryFlag());
     FeatureFlagSettingRequestDTO on = new FeatureFlagSettingRequestDTO(true, null, null);
     FeatureFlagSettingRequestDTO off = new FeatureFlagSettingRequestDTO(false, null, null);
 
-    assertThatThrownBy(() -> guarded.updateSetting("NEW_CHECKLIST", on, "admin-uid"))
+    assertThatThrownBy(() -> guarded.updateSetting("CONTRACT_SIGNATURE", on, "admin-uid"))
         .isInstanceOf(ApiProblemException.class);
-    assertThat(guarded.isEnabled(SampleFeatureFlag.NEW_CHECKLIST)).isFalse();
-    assertThatCode(() -> guarded.updateSetting("NEW_CHECKLIST", off, "admin-uid"))
+    assertThat(guarded.isEnabledFor(FeatureFlag.CONTRACT_SIGNATURE, "driver-uid")).isFalse();
+    assertThatCode(() -> guarded.updateSetting("CONTRACT_SIGNATURE", off, "admin-uid"))
         .doesNotThrowAnyException();
     assertThat(guarded.updateSetting("SHARED_ROUTE", on, "admin-uid").enabled()).isTrue();
   }
 
+  @Test
+  void aFlagLeftOnWithoutItsConfigurationStopsTheStartup() {
+    FeatureManager everyFlag = buildManagerWithEveryFlag();
+    FeatureFlagService guarded = buildGuarded(everyFlag);
+    guarded.updateSetting(
+        "SHARED_ROUTE", new FeatureFlagSettingRequestDTO(true, null, null), "admin-uid");
+    assertThatCode(() -> guarded.ensureEnabledFlagsAreConfigured()).doesNotThrowAnyException();
+
+    everyFlag.setFeatureState(
+        new FeatureState(FeatureFlag.CONTRACT_SIGNATURE, true)
+            .setStrategyId(UsernameActivationStrategy.ID));
+
+    assertThatThrownBy(() -> guarded.ensureEnabledFlagsAreConfigured())
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("CONTRACT_SIGNATURE")
+        .hasMessageContaining("contract.signature.not_configured");
+  }
+
+  private static FeatureManager buildManagerWithEveryFlag() {
+    return new FeatureManagerBuilder()
+        .featureProvider(
+            new EnumBasedFeatureProvider()
+                .addFeatureEnum(FeatureFlag.class)
+                .addFeatureEnum(SampleFeatureFlag.class))
+        .stateRepository(new InMemoryStateRepository())
+        .userProvider(new NoOpUserProvider())
+        .build();
+  }
+
+  private static FeatureFlagService buildGuarded(FeatureManager manager) {
+    return new FeatureFlagService(manager, new FeatureFlagMapper(), List.of(new ClosedGuard()));
+  }
+
   private static class ClosedGuard implements FeatureFlagActivationGuard {
     @Override
-    public Feature flag() {
-      return SampleFeatureFlag.NEW_CHECKLIST;
+    public FeatureFlag flag() {
+      return FeatureFlag.CONTRACT_SIGNATURE;
     }
 
     @Override
