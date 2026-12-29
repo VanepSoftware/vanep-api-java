@@ -15,6 +15,7 @@ import br.com.vanep.contractsignature.service.ContractNoticeService.Notice;
 import br.com.vanep.conversation.enums.ConversationParticipant;
 import br.com.vanep.conversation.event.ConversationMessageSentEvent;
 import br.com.vanep.conversation.repository.ConversationRepository;
+import br.com.vanep.deadlinereminder.event.DeadlineApproachingEvent;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.event.DriverReviewEvent;
 import br.com.vanep.notification.enums.NotificationType;
@@ -203,6 +204,14 @@ public class NotificationEventListener {
   }
 
   @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+  public void notifyDeadlineApproaching(DeadlineApproachingEvent event) {
+    deliverNegotiation(
+        "deadline approaching",
+        event.itemToken(),
+        () -> negotiationNotices.writeDeadlineApproaching(event));
+  }
+
+  @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
   public void notifyContractStarted(ContractTermEvent.Started event) {
     contracts
         .findByToken(event.contractToken())
@@ -335,11 +344,7 @@ public class NotificationEventListener {
     notice.ifPresent(
         ready ->
             notifications.notifyUser(
-                ready.recipient().getId(),
-                ready.type(),
-                ready.title(),
-                ready.body(),
-                ready.data()));
+                ready.recipientUserId(), ready.type(), ready.title(), ready.body(), ready.data()));
   }
 
   Map<String, String> contractData(String contractToken) {

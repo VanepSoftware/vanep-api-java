@@ -5,6 +5,7 @@ import static org.mockito.Mockito.when;
 
 import br.com.vanep.client.model.ClientModel;
 import br.com.vanep.clientdriver.model.ClientDriverModel;
+import br.com.vanep.deadlinereminder.event.DeadlineApproachingEvent;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.notification.enums.NotificationType;
 import br.com.vanep.notification.service.NegotiationNoticeService.Notice;
@@ -19,6 +20,7 @@ import br.com.vanep.servicerequest.model.ServiceRequestModel;
 import br.com.vanep.servicerequest.repository.ServiceRequestRepository;
 import br.com.vanep.shared.deeplink.Deeplinks;
 import br.com.vanep.user.model.UserModel;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -79,7 +81,7 @@ class NegotiationNoticeServiceTest {
     assertThat(service.writeServiceRequestSent(new ServiceRequestEvent.Sent("req-1", "carlos-uid")))
         .contains(
             new Notice(
-                carlos,
+                2L,
                 NotificationType.SERVICE_REQUEST_RECEIVED,
                 "Novo pedido",
                 "Maria",
@@ -101,7 +103,7 @@ class NegotiationNoticeServiceTest {
                 new ServiceRequestEvent.Declined("req-1", "maria-uid")))
         .contains(
             new Notice(
-                maria,
+                1L,
                 NotificationType.SERVICE_REQUEST_DECLINED,
                 "Pedido recusado",
                 "Carlos Souza",
@@ -128,7 +130,7 @@ class NegotiationNoticeServiceTest {
                 new ProposalEvent.AdjustmentRequested("prop-1", "carlos-uid")))
         .contains(
             new Notice(
-                carlos,
+                2L,
                 NotificationType.PROPOSAL_ADJUSTMENT_REQUESTED,
                 "Ajuste pedido",
                 "Maria · Valor",
@@ -146,7 +148,7 @@ class NegotiationNoticeServiceTest {
     assertThat(service.writeProposalWithdrawn(new ProposalEvent.Withdrawn("prop-1", "maria-uid")))
         .contains(
             new Notice(
-                maria,
+                1L,
                 NotificationType.PROPOSAL_WITHDRAWN,
                 "Proposta retirada",
                 "Carlos Souza",
@@ -165,7 +167,7 @@ class NegotiationNoticeServiceTest {
     assertThat(service.writeProposalSent(new ProposalEvent.Sent("prop-1", "maria-uid")))
         .contains(
             new Notice(
-                maria,
+                1L,
                 NotificationType.PROPOSAL_RECEIVED,
                 "Nova proposta",
                 "Carlos Souza",
@@ -185,7 +187,7 @@ class NegotiationNoticeServiceTest {
                 new ProposalEvent.Accepted("prop-1", "carlos-uid", "contract-1")))
         .contains(
             new Notice(
-                carlos,
+                2L,
                 NotificationType.PROPOSAL_ACCEPTED,
                 "Proposta aceita",
                 "Maria Oliveira",
@@ -205,7 +207,7 @@ class NegotiationNoticeServiceTest {
     assertThat(service.writeProposalDeclined(new ProposalEvent.Declined("prop-1", "carlos-uid")))
         .contains(
             new Notice(
-                carlos,
+                2L,
                 NotificationType.PROPOSAL_DECLINED,
                 "Proposta recusada",
                 "Maria",
@@ -223,7 +225,7 @@ class NegotiationNoticeServiceTest {
     assertThat(service.writeProposalKept(new ProposalEvent.KeptCurrent("prop-1", "maria-uid")))
         .contains(
             new Notice(
-                maria,
+                1L,
                 NotificationType.PROPOSAL_KEPT,
                 "Proposta mantida",
                 "Carlos Souza",
@@ -246,7 +248,7 @@ class NegotiationNoticeServiceTest {
                 new ServiceRequestEvent.RetiredForCompetingContract("req-1", "carlos-uid")))
         .contains(
             new Notice(
-                carlos,
+                2L,
                 NotificationType.SERVICE_REQUEST_WITHDRAWN,
                 "Pedido encerrado",
                 "Maria fechou com outro motorista",
@@ -255,6 +257,89 @@ class NegotiationNoticeServiceTest {
                     "req-1",
                     "deeplink",
                     "https://www.vanep.com.br/deeplink/solicitacoes/req-1")));
+  }
+
+  @Test
+  void deadlineApproachingFormatsAllFourExpiringTypesInSaoPauloDate() {
+    assertThat(
+            service.writeDeadlineApproaching(
+                new DeadlineApproachingEvent(
+                    NotificationType.SERVICE_REQUEST_EXPIRING,
+                    "req-1",
+                    2L,
+                    "Maria",
+                    Instant.parse("2026-12-31T13:00:00Z"))))
+        .contains(
+            new Notice(
+                2L,
+                NotificationType.SERVICE_REQUEST_EXPIRING,
+                "Pedido quase vencendo",
+                "Maria · até 31/12",
+                Map.of(
+                    "serviceRequestToken",
+                    "req-1",
+                    "deeplink",
+                    "https://www.vanep.com.br/deeplink/solicitacoes/req-1")));
+
+    assertThat(
+            service.writeDeadlineApproaching(
+                new DeadlineApproachingEvent(
+                    NotificationType.PROPOSAL_EXPIRING,
+                    "prop-1",
+                    1L,
+                    "Carlos Souza",
+                    Instant.parse("2027-01-04T13:00:00Z"))))
+        .contains(
+            new Notice(
+                1L,
+                NotificationType.PROPOSAL_EXPIRING,
+                "Proposta quase vencendo",
+                "Carlos Souza · até 04/01",
+                Map.of(
+                    "proposalToken",
+                    "prop-1",
+                    "deeplink",
+                    "https://www.vanep.com.br/deeplink/propostas/prop-1")));
+
+    assertThat(
+            service.writeDeadlineApproaching(
+                new DeadlineApproachingEvent(
+                    NotificationType.PROPOSAL_ADJUSTMENT_EXPIRING,
+                    "prop-1",
+                    2L,
+                    "Maria",
+                    Instant.parse("2027-01-04T13:00:00Z"))))
+        .contains(
+            new Notice(
+                2L,
+                NotificationType.PROPOSAL_ADJUSTMENT_EXPIRING,
+                "Ajuste sem resposta",
+                "Maria · até 04/01",
+                Map.of(
+                    "proposalToken",
+                    "prop-1",
+                    "deeplink",
+                    "https://www.vanep.com.br/deeplink/propostas/prop-1")));
+
+    assertThat(
+            service.writeDeadlineApproaching(
+                new DeadlineApproachingEvent(
+                    NotificationType.CONTRACT_SIGNATURE_EXPIRING,
+                    "contract-1",
+                    1L,
+                    "Carlos Souza",
+                    Instant.parse("2026-12-28T01:00:00Z"))))
+        .contains(
+            new Notice(
+                1L,
+                NotificationType.CONTRACT_SIGNATURE_EXPIRING,
+                "Assinatura quase vencendo",
+                "Carlos Souza · até 27/12",
+                Map.of(
+                    "contractToken",
+                    "contract-1",
+                    "deeplink",
+                    "https://www.vanep.com.br/deeplink/contratos/contract-1")));
   }
 
   @Test

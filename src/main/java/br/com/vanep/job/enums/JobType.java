@@ -52,6 +52,11 @@ public enum JobType {
       5,
       Duration.ofSeconds(10),
       Duration.ofMinutes(2),
+      List.of(Duration.ofMinutes(15), Duration.ofHours(1), Duration.ofHours(6))),
+  REMIND_DEADLINE(
+      5,
+      Duration.ofSeconds(10),
+      Duration.ofMinutes(2),
       List.of(Duration.ofMinutes(15), Duration.ofHours(1), Duration.ofHours(6)));
 
   private static final int MAX_DOUBLINGS = 30;

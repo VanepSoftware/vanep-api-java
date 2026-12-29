@@ -12,6 +12,7 @@ import br.com.vanep.contractdocument.enums.ContractRefusalReason;
 import br.com.vanep.contractsignature.service.ContractCancellationService;
 import br.com.vanep.contractsignature.service.ContractNoticeService;
 import br.com.vanep.contractsignature.service.ContractSignatureReconciler;
+import br.com.vanep.deadlinereminder.enums.DeadlineKind;
 import br.com.vanep.job.enums.JobType;
 import br.com.vanep.notification.enums.NotificationType;
 import br.com.vanep.notification.model.NotificationModel;
@@ -42,6 +43,26 @@ class ContractSignatureNotificationTest extends SignatureFlowTestBase {
   @BeforeEach
   void send() {
     sendContract();
+  }
+
+  @Test
+  void sendingForSignatureAndClientSigningEachScheduleOneDeadlineReminder() {
+    assertThat(findJobs(JobType.REMIND_DEADLINE))
+        .singleElement()
+        .satisfies(
+            job -> {
+              assertThat(job.getPayload())
+                  .containsEntry("kind", DeadlineKind.CONTRACT_SIGNATURE.name())
+                  .containsEntry("token", contractToken);
+              assertThat(job.getRunAt())
+                  .isAfter(Instant.now().plus(Duration.ofHours(23)))
+                  .isBefore(Instant.now().plus(Duration.ofHours(25)));
+            });
+
+    signAsClient(signedAt);
+    reconcileTwice();
+
+    assertThat(findJobs(JobType.REMIND_DEADLINE)).hasSize(2);
   }
 
   @Test
