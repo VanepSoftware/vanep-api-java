@@ -41,8 +41,8 @@ O claim `permissions` continua no token até a PR 3: se a PR 1 for revertida, os
 
 ## 4. PR 4 — Banco
 
-- [ ] 4.1 Migration que remove `users.role_id`, `roles` e `role_permissions`
-- [ ] 4.2 Atualizar o `vanep-dbdiagram`
+- [x] 4.1 Migration que remove `users.role_id`, `roles` e `role_permissions`
+- [x] 4.2 Atualizar o `vanep-dbdiagram`
 
 ## Fora do escopo
 
