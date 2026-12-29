@@ -4,7 +4,6 @@ import br.com.vanep.contract.dto.ContractResponseDTO;
 import br.com.vanep.contract.dto.ContractUpdateRequestDTO;
 import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contract.enums.ContractViewer;
-import br.com.vanep.contract.model.ContractModel;
 import br.com.vanep.contract.repository.ContractRepository;
 import br.com.vanep.contract.service.ContractService;
 import br.com.vanep.contractdocument.enums.ContractCancelReason;
@@ -13,7 +12,6 @@ import br.com.vanep.contractdocument.repository.ContractDocumentRepository;
 import br.com.vanep.contractsignature.enums.ReconciliationResult;
 import br.com.vanep.shared.error.ApiProblemException;
 import java.util.Optional;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -28,7 +26,6 @@ public class ContractAdminStatusService {
   private final ContractSignatureReconciler reconciler;
   private final ContractCancellationService cancellations;
   private final TransactionTemplate transactions;
-  private final boolean enabled;
 
   public ContractAdminStatusService(
       ContractRepository contracts,
@@ -36,15 +33,13 @@ public class ContractAdminStatusService {
       ContractDocumentRepository documents,
       ContractSignatureReconciler reconciler,
       ContractCancellationService cancellations,
-      TransactionTemplate transactions,
-      @Value("${vanep.signature.enabled}") boolean enabled) {
+      TransactionTemplate transactions) {
     this.contracts = contracts;
     this.contractService = contractService;
     this.documents = documents;
     this.reconciler = reconciler;
     this.cancellations = cancellations;
     this.transactions = transactions;
-    this.enabled = enabled;
   }
 
   public ContractResponseDTO update(
@@ -105,13 +100,16 @@ public class ContractAdminStatusService {
         .isPresent();
   }
 
-  // A contract answers to its signatures when signing is on, or when it was sent before signing was
-  // turned off: the switch stops new sendings only.
+  // A contract answers to its signatures when it is signed digitally or was already sent.
   Optional<ContractDocumentModel> findSignatureDocument(String contractToken) {
     return contracts
         .findByToken(contractToken)
-        .map(ContractModel::getId)
-        .flatMap(contractId -> documents.findByContractId(contractId))
-        .filter(document -> enabled || document.isSendingRequested());
+        .flatMap(
+            contract ->
+                documents
+                    .findByContractId(contract.getId())
+                    .filter(
+                        document ->
+                            contract.isDigitalSignature() || document.isSendingRequested()));
   }
 }

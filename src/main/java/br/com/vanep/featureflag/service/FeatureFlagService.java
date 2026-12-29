@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.togglz.core.Feature;
 import org.togglz.core.manager.FeatureManager;
 import org.togglz.core.repository.FeatureState;
+import org.togglz.core.user.SimpleFeatureUser;
 
 @Service
 public class FeatureFlagService {
@@ -25,10 +26,15 @@ public class FeatureFlagService {
 
   private final FeatureManager manager;
   private final FeatureFlagMapper mapper;
+  private final List<FeatureFlagActivationGuard> activationGuards;
 
-  public FeatureFlagService(FeatureManager manager, FeatureFlagMapper mapper) {
+  public FeatureFlagService(
+      FeatureManager manager,
+      FeatureFlagMapper mapper,
+      List<FeatureFlagActivationGuard> activationGuards) {
     this.manager = manager;
     this.mapper = mapper;
+    this.activationGuards = activationGuards;
   }
 
   // Reading a flag may take a second connection while holding the cache lock: inside a transaction,
@@ -38,6 +44,12 @@ public class FeatureFlagService {
     return isEnabled((Feature) flag);
   }
 
+  // For a feature shared by two people: one of them decides for both, whoever is signed in.
+  @Transactional(propagation = Propagation.NEVER)
+  public boolean isEnabledFor(FeatureFlag flag, String userUid) {
+    return isEnabledFor((Feature) flag, userUid);
+  }
+
   @Transactional(propagation = Propagation.NEVER)
   public void requireEnabled(FeatureFlag flag) {
     requireEnabled((Feature) flag);
@@ -45,6 +57,23 @@ public class FeatureFlagService {
 
   boolean isEnabled(Feature flag) {
     return manager.isActive(flag);
+  }
+
+  // Togglz only resolves a flag for the signed-in user, so this applies its rule to another one.
+  boolean isEnabledFor(Feature flag, String userUid) {
+    FeatureState state = manager.getFeatureState(flag);
+    if (!state.isEnabled()) {
+      return false;
+    }
+    String strategyId = state.getStrategyId();
+    if (strategyId == null || strategyId.isEmpty()) {
+      return true;
+    }
+    return manager.getActivationStrategies().stream()
+        .filter(strategy -> strategy.getId().equalsIgnoreCase(strategyId))
+        .findFirst()
+        .filter(strategy -> strategy.isActive(state, new SimpleFeatureUser(userUid, false)))
+        .isPresent();
   }
 
   void requireEnabled(Feature flag) {
@@ -73,6 +102,9 @@ public class FeatureFlagService {
       throw ApiProblemException.badRequest("feature_flag.rollout.conflict");
     }
     FeatureState state = mapper.toState(flag, request);
+    if (state.isEnabled()) {
+      ensureCanBeEnabled(flag);
+    }
     manager.setFeatureState(state);
     FeatureFlagSettingResponseDTO saved = mapper.toResponse(state);
     log.info(
@@ -84,6 +116,12 @@ public class FeatureFlagService {
         saved.userTokens().size(),
         callerUid);
     return saved;
+  }
+
+  void ensureCanBeEnabled(Feature flag) {
+    activationGuards.stream()
+        .filter(guard -> guard.flag().name().equals(flag.name()))
+        .forEach(guard -> guard.ensureCanBeEnabled());
   }
 
   Feature requireByName(String name) {

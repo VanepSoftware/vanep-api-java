@@ -265,9 +265,10 @@ public class ProposalService {
         .toList();
   }
 
+  // Called by ProposalAcceptanceService, which reads the flag before this transaction.
   @Transactional
   public ProposalResponseDTO accept(
-      String callerUid, String token, ProposalAcceptRequestDTO consent) {
+      String callerUid, String token, ProposalAcceptRequestDTO consent, boolean digitalSignature) {
     Instant now = clock.instant();
     ClientModel client = requireCallerClient(callerUid);
     ProposalModel proposal = requireOfClient(client, token);
@@ -277,7 +278,8 @@ public class ProposalService {
     ensureClientAddress(client);
     SchoolTransportCredentialsDTO credentials =
         ensureStillHolds(proposal, requireRequestWithItems(proposal));
-    ContractGenerationRequestDTO generation = generationRequestOf(proposal, credentials, now);
+    ContractGenerationRequestDTO generation =
+        generationRequestOf(proposal, credentials, now, digitalSignature);
 
     ensureChanged(
         requests.updateStatus(
@@ -638,7 +640,10 @@ public class ProposalService {
   }
 
   ContractGenerationRequestDTO generationRequestOf(
-      ProposalModel proposal, SchoolTransportCredentialsDTO credentials, Instant acceptedAt) {
+      ProposalModel proposal,
+      SchoolTransportCredentialsDTO credentials,
+      Instant acceptedAt,
+      boolean digitalSignature) {
     ProposalModel.Snapshot.Vehicle offered = proposal.getSnapshot().vehicle();
     return new ContractGenerationRequestDTO(
         proposal.getClientDriver().getToken(),
@@ -668,7 +673,8 @@ public class ProposalService {
         credentials.credentials(),
         new ContractGenerationRequestDTO.Proposal(
             proposal.getToken(), proposal.getVersion(), acceptedAt),
-        acceptedAt);
+        acceptedAt,
+        digitalSignature);
   }
 
   List<ScheduleSlotRequestDTO> slotsOf(ScheduleModel schedule) {

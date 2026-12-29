@@ -69,7 +69,7 @@ import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.transaction.support.TransactionTemplate;
 
-@SpringBootTest(properties = {"vanep.worker.enabled=true", "vanep.signature.enabled=false"})
+@SpringBootTest(properties = "vanep.worker.enabled=true")
 @ActiveProfiles("test")
 @RecordApplicationEvents
 @Sql(scripts = "/db/clean.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
@@ -472,7 +472,8 @@ class CompetingNegotiationServiceTest {
   private String acceptAndRender(String proposalToken) {
     String contractToken =
         proposalService
-            .accept(ana.getUser().getToken(), proposalToken, new ProposalAcceptRequestDTO(true))
+            .accept(
+                ana.getUser().getToken(), proposalToken, new ProposalAcceptRequestDTO(true), false)
             .contractToken();
     transactions.executeWithoutResult(
         status -> pdfGenerator.perform(new GenerateContractPdfJobHandler.Payload(contractToken)));

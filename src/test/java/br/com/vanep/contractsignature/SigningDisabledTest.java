@@ -25,7 +25,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
@@ -35,7 +34,6 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
 @RecordApplicationEvents
-@TestPropertySource(properties = "vanep.signature.enabled=false")
 class SigningDisabledTest extends SignatureFlowTestBase {
 
   @Autowired private WebApplicationContext context;
@@ -43,6 +41,11 @@ class SigningDisabledTest extends SignatureFlowTestBase {
   @Autowired private ApplicationEvents applicationEvents;
 
   private MockMvc mockMvc;
+
+  @Override
+  protected boolean startsWithSigningOn() {
+    return false;
+  }
 
   @BeforeEach
   void setUp() {
@@ -60,7 +63,7 @@ class SigningDisabledTest extends SignatureFlowTestBase {
         .andExpect(jsonPath("$.code").value("contract.signature.disabled"));
   }
 
-  // Turning signing off stops new sendings only: what was sent goes on to the end.
+  // What was sent goes on to the end, even in a contract that is not signed digitally.
   @Test
   void aContractSentBeforeKeepsItsLinkAndCanBeRefused() throws Exception {
     sendForRealBefore();

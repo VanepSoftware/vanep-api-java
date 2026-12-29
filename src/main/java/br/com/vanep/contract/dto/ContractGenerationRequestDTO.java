@@ -27,7 +27,8 @@ public record ContractGenerationRequestDTO(
     List<Item> items,
     List<CredentialDTO> credentials,
     Proposal proposal,
-    Instant childDataConsentAt) {
+    Instant childDataConsentAt,
+    boolean digitalSignature) {
 
   public record Vehicle(
       @Nullable String plate,

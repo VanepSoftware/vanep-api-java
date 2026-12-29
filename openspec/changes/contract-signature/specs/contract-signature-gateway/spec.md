@@ -60,7 +60,16 @@ Every document MUST be created with `sandbox` set from `AUTENTIQUE_SANDBOX`, and
 
 ### Requirement: Signing can be switched off
 
-With `VANEP_SIGNATURE_ENABLED=false` (the default), no new contract MUST be sent for signature. A contract whose sending was never requested MUST behave as in phase 3: its link and its refusal answer 409 `contract.signature.disabled`, the admin can move it to `SIGNED`, and cancelling it notifies nobody. With it on, the application MUST refuse to start without the API token, and with the `prod` profile also without the webhook secret.
+Signing MUST follow the `CONTRACT_SIGNATURE` feature flag, off by default. It MUST be resolved for the driver when the proposal is accepted, even though the family is the one signed in, and stored in the contract. The API and the worker MUST follow the stored value: changing the flag MUST NOT change an existing contract. Below, "signing is on" or "off" refers to that stored value.
+
+With signing off, the contract MUST NOT be sent for signature. If its sending was never requested, it MUST behave as in phase 3: its link and its refusal answer 409 `contract.signature.disabled`, the admin can move it to `SIGNED`, and cancelling it notifies nobody. The flag MUST NOT be turned on without the API token, and with the `prod` profile also without the webhook secret.
+
+#### Scenario: The driver decides for the family
+
+- **WHEN** the flag is on only for a driver and a family accepts that driver's proposal
+- **THEN** the contract is sent for signature
+- **WHEN** the flag is on only for the family
+- **THEN** the contract is not sent for signature
 
 #### Scenario: Disabled signing keeps the admin path
 
@@ -75,29 +84,30 @@ With `VANEP_SIGNATURE_ENABLED=false` (the default), no new contract MUST be sent
 
 #### Scenario: Enabled signing needs its secrets
 
-- **WHEN** the application starts with signing on and an empty `AUTENTIQUE_API_TOKEN`
-- **THEN** startup fails with a message naming the missing setting
-- **WHEN** the application starts with the `prod` profile, signing on and an empty `AUTENTIQUE_WEBHOOK_SECRETS`
-- **THEN** startup fails with a message naming the missing setting
+- **WHEN** an admin turns the flag on with an empty `AUTENTIQUE_API_TOKEN`
+- **THEN** the response is 409 with code `contract.signature.not_configured` and the flag stays off
+- **WHEN** an admin turns the flag on with the `prod` profile and an empty `AUTENTIQUE_WEBHOOK_SECRETS`
+- **THEN** the response is 409 with code `contract.signature.not_configured` and the flag stays off
 
-### Requirement: Turning signing off stops new sendings only
+### Requirement: Turning the flag off reaches new contracts only
 
-A contract sent before signing was turned off MUST go on to the end under the normal rules: its link, its refusal, its deadlines, the reconciliation and the admin's 409 on `SIGNED`. Anyone who must stop the pending ones cancels them explicitly.
+A contract accepted before the flag was turned off MUST go on to the end under the normal rules: its link, its refusal, its deadlines, the reconciliation and the admin's 409 on `SIGNED`. Anyone who must stop the pending ones cancels them explicitly.
 
-#### Scenario: A contract sent before signing was turned off
+#### Scenario: A contract accepted before the flag was turned off
 
-- **WHEN** signing is turned off after a contract was sent
-- **THEN** the client still gets the link and can refuse
+- **WHEN** the flag is turned off after a contract was accepted, sent or not
+- **THEN** the worker still sends it if it was not sent yet
+- **AND** the client still gets the link and can refuse
 - **AND** the sweep still cancels it when the turn expires
 - **AND** the admin `PATCH` to `SIGNED` answers 409 with code `contract.signature.required`
 
 ### Requirement: A sending that never finished leaves only the cancellation
 
-When signing is turned off after the sending of a contract was requested and before it finished, the provider may already have the document. The admin MUST be able to cancel that contract, and MUST NOT move it to `SIGNED`.
+When signing is off for a contract whose sending was requested and never finished, the provider may already have the document. The admin MUST be able to cancel that contract, and MUST NOT move it to `SIGNED`.
 
-#### Scenario: Signing is turned off before the sending finishes
+#### Scenario: Signing is off and the sending never finished
 
-- **WHEN** signing is turned off after the sending was requested and before it finished
+- **WHEN** signing is off for a contract whose sending was requested and never finished
 - **THEN** the link and the refusal answer 409 with code `contract.signature.disabled`
 - **AND** the admin `PATCH` to `SIGNED` answers 409 with code `contract.signature.required`
 - **AND** the admin can cancel the contract

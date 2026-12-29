@@ -208,7 +208,7 @@ class NegotiationEmailServiceTest {
   void anAcceptedProposalEmailsTheDriver() {
     String proposal = sentProposal();
 
-    proposalService.accept(anaUid(), proposal, new ProposalAcceptRequestDTO(true));
+    proposalService.accept(anaUid(), proposal, new ProposalAcceptRequestDTO(true), false);
 
     Email email = onlyEmail();
     assertThat(email.to()).isEqualTo("carlos@vanep.com");

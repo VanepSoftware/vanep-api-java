@@ -5,6 +5,7 @@ import br.com.vanep.proposal.dto.ProposalAcceptRequestDTO;
 import br.com.vanep.proposal.dto.ProposalAdjustmentRequestDTO;
 import br.com.vanep.proposal.dto.ProposalDeclineRequestDTO;
 import br.com.vanep.proposal.dto.ProposalResponseDTO;
+import br.com.vanep.proposal.service.ProposalAcceptanceService;
 import br.com.vanep.proposal.service.ProposalService;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -24,9 +25,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class ClientProposalController {
 
   private final ProposalService service;
+  private final ProposalAcceptanceService acceptance;
 
-  public ClientProposalController(ProposalService service) {
+  public ClientProposalController(ProposalService service, ProposalAcceptanceService acceptance) {
     this.service = service;
+    this.acceptance = acceptance;
   }
 
   @GetMapping("/service-requests/{token}/proposals")
@@ -49,7 +52,7 @@ public class ClientProposalController {
       Authentication authentication,
       @PathVariable String token,
       @Valid @RequestBody(required = false) ProposalAcceptRequestDTO request) {
-    return service.accept(SecurityHelper.requireCallerUid(authentication), token, request);
+    return acceptance.accept(SecurityHelper.requireCallerUid(authentication), token, request);
   }
 
   @PostMapping("/proposals/{token}/decline")

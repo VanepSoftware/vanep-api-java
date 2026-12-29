@@ -185,8 +185,9 @@ public class ProposalSeeder {
         proposalService
             .send(driverUser.getToken(), requestToken, createProposal(request, vehicle))
             .token();
+    // The seed never sends a contract to the signature provider.
     proposalService.accept(
-        clientUser.getToken(), proposalToken, new ProposalAcceptRequestDTO(true));
+        clientUser.getToken(), proposalToken, new ProposalAcceptRequestDTO(true), false);
     log.info(
         "Seed: proposal accepted with a contract awaiting signatures ({}).", ACCEPTED_CLIENT_EMAIL);
   }

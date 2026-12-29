@@ -52,6 +52,13 @@ public interface ProposalRepository extends JpaRepository<ProposalModel, Long> {
 
   @Query(
       """
+      select proposal.clientDriver.driver.user.token from ProposalModel proposal
+      where proposal.token = :token
+      """)
+  Optional<String> findDriverUidByToken(String token);
+
+  @Query(
+      """
       select distinct proposal from ProposalModel proposal
       join fetch proposal.items item
       join fetch item.schedule schedule

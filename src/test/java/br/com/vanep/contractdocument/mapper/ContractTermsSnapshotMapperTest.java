@@ -186,6 +186,7 @@ class ContractTermsSnapshotMapperTest {
             new CredentialDTO(
                 CredentialRequirement.VEHICLE_INSPECTION, "VIST-1", LocalDate.of(2027, 5, 31))),
         new ContractGenerationRequestDTO.Proposal("proposal-token", 2, ACCEPTED_AT),
-        ACCEPTED_AT);
+        ACCEPTED_AT,
+        false);
   }
 }

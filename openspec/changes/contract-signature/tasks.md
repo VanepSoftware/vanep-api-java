@@ -8,7 +8,7 @@
 > **As decisões S1 a S26 estão no Spike — Assinatura de Contratos**, seção "Integração com a Autentique (fase 4)", fechadas em 03/12/2026. **O PR 2 começa pelo experimento E3 (D13)** e para se uma resposta mudar uma decisão.
 
 > [!WARNING]
-> **Produção sobe com `VANEP_SIGNATURE_ENABLED=false`** até ter a conta da Autentique, o Profissional Anual e a VAN-98 (D3). O PDF assinado fica no volume local da VPS até a VAN-98 (R5).
+> **Produção sobe com a flag `CONTRACT_SIGNATURE` desligada** (ela substituiu o `VANEP_SIGNATURE_ENABLED` na VAN-169) até ter a conta da Autentique, o Profissional Anual e a VAN-98 (D3). O PDF assinado fica no volume local da VPS até a VAN-98 (R5).
 
 > [!NOTE]
 > **Nenhum teste chama a Autentique (regra 50).** Os testes usam o `FakeContractSignatureGateway` ou o `MockRestServiceServer`; o QA da regra 55 usa o sandbox real com a chave do `.env`.
@@ -210,4 +210,4 @@
 
 - [ ] Arquivar `contract-generation` e esta change no `openspec/specs` quando as duas estiverem na `main`
 - [ ] Atualizar o spike de Propostas e Contratos (Andamento: fase 4 entregue) e o spike de assinatura (respostas do experimento)
-- [ ] Antes do primeiro contrato real: conta de produção da Autentique e Profissional Anual (S8, S25), VAN-98 (S26), revisão jurídica, chave nova em produção (S9) e `VANEP_SIGNATURE_ENABLED=true` em produção
+- [ ] Antes do primeiro contrato real: conta de produção da Autentique e Profissional Anual (S8, S25), VAN-98 (S26), revisão jurídica, chave nova em produção (S9) e a flag `CONTRACT_SIGNATURE` ligada em produção

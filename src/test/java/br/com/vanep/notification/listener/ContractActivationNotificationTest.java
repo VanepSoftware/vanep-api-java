@@ -458,7 +458,7 @@ class ContractActivationNotificationTest {
       LocalDate startsOn) {
     String proposalToken = sendProposal(driver, van, requestToken, dependent, startsOn);
     return proposalService
-        .accept(ana.getUser().getToken(), proposalToken, new ProposalAcceptRequestDTO(true))
+        .accept(ana.getUser().getToken(), proposalToken, new ProposalAcceptRequestDTO(true), false)
         .contractToken();
   }
 
@@ -500,7 +500,7 @@ class ContractActivationNotificationTest {
                                     LocalTime.of(6, 40)))))))
             .token();
     return proposalService
-        .accept(ana.getUser().getToken(), proposalToken, new ProposalAcceptRequestDTO(true))
+        .accept(ana.getUser().getToken(), proposalToken, new ProposalAcceptRequestDTO(true), false)
         .contractToken();
   }
 }

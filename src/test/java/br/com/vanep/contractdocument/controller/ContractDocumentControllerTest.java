@@ -120,7 +120,7 @@ class ContractDocumentControllerTest {
     String proposalToken = proposalFixtures.sendProposal(carlos, requestToken, van, lucas);
     contractToken =
         proposals
-            .accept(anaUser.getToken(), proposalToken, new ProposalAcceptRequestDTO(true))
+            .accept(anaUser.getToken(), proposalToken, new ProposalAcceptRequestDTO(true), false)
             .contractToken();
     contract = contracts.findByToken(contractToken).orElseThrow();
   }
@@ -383,7 +383,8 @@ class ContractDocumentControllerTest {
     String propPending = proposalFixtures.sendProposal(carlos, reqPending, van, davi);
     String pendingToken =
         proposals
-            .accept(clara.getUser().getToken(), propPending, new ProposalAcceptRequestDTO(true))
+            .accept(
+                clara.getUser().getToken(), propPending, new ProposalAcceptRequestDTO(true), false)
             .contractToken();
 
     // Third contract becomes FAILED.
@@ -394,7 +395,8 @@ class ContractDocumentControllerTest {
     String propFailed = proposalFixtures.sendProposal(carlos, reqFailed, van, bia);
     String failedToken =
         proposals
-            .accept(paulo.getUser().getToken(), propFailed, new ProposalAcceptRequestDTO(true))
+            .accept(
+                paulo.getUser().getToken(), propFailed, new ProposalAcceptRequestDTO(true), false)
             .contractToken();
     ContractModel failedContract = contracts.findByToken(failedToken).orElseThrow();
     Long failedDocId =
@@ -451,7 +453,8 @@ class ContractDocumentControllerTest {
     String prop2 =
         proposalFixtures.sendProposal(
             carlos, fixtures.sendRequest(secondClient, carlos, dep2), van, dep2);
-    proposals.accept(secondClient.getUser().getToken(), prop2, new ProposalAcceptRequestDTO(true));
+    proposals.accept(
+        secondClient.getUser().getToken(), prop2, new ProposalAcceptRequestDTO(true), false);
 
     ClientModel thirdClient =
         fixtures.createReadyClient("Vitor Melo", "vitor@vanep.com", "34567890123");
@@ -463,7 +466,8 @@ class ContractDocumentControllerTest {
             carlos, fixtures.sendRequest(thirdClient, carlos, dep3), van, dep3);
     String deletedToken =
         proposals
-            .accept(thirdClient.getUser().getToken(), prop3, new ProposalAcceptRequestDTO(true))
+            .accept(
+                thirdClient.getUser().getToken(), prop3, new ProposalAcceptRequestDTO(true), false)
             .contractToken();
     worker.runCycle();
 
@@ -524,7 +528,8 @@ class ContractDocumentControllerTest {
               extraClient, "Child " + i, LocalDate.of(2017, 4, 1 + i));
       String req = fixtures.sendRequest(extraClient, carlos, extraDependent);
       String prop = proposalFixtures.sendProposal(carlos, req, van, extraDependent);
-      proposals.accept(extraClient.getUser().getToken(), prop, new ProposalAcceptRequestDTO(true));
+      proposals.accept(
+          extraClient.getUser().getToken(), prop, new ProposalAcceptRequestDTO(true), false);
     }
 
     long adminAfter =

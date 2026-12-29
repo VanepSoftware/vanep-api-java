@@ -12,7 +12,6 @@ import br.com.vanep.contractsignature.dto.SignatureLinkResponseDTO;
 import br.com.vanep.shared.error.ApiProblemException;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,21 +21,18 @@ public class SignatureLinkService {
   private final ContractRepository contracts;
   private final ContractDocumentRepository documents;
   private final SignatureDeadlinePolicy deadlines;
-  private final boolean enabled;
 
   public SignatureLinkService(
       ContractRepository contracts,
       ContractDocumentRepository documents,
-      SignatureDeadlinePolicy deadlines,
-      @Value("${vanep.signature.enabled}") boolean enabled) {
+      SignatureDeadlinePolicy deadlines) {
     this.contracts = contracts;
     this.documents = documents;
     this.deadlines = deadlines;
-    this.enabled = enabled;
   }
 
-  // The caller is a party; only the other one has to wait. A contract sent before signing was
-  // turned off keeps its link.
+  // The caller is a party; only the other one has to wait. A contract that was sent always
+  // has its link.
   @Transactional(readOnly = true)
   public SignatureLinkResponseDTO findLink(String contractToken, @Nullable String callerUid) {
     ContractModel contract =
@@ -49,9 +45,9 @@ public class SignatureLinkService {
     ContractDocumentModel document =
         documents
             .findByContractId(contract.getId())
-            .orElseThrow(() -> ApiProblemException.conflict(notSentCode(null)));
+            .orElseThrow(() -> ApiProblemException.conflict(notSentCode(contract, null)));
     if (!document.isSent()) {
-      throw ApiProblemException.conflict(notSentCode(document));
+      throw ApiProblemException.conflict(notSentCode(contract, document));
     }
 
     SignatureStatus status = SignatureStatus.deriveFrom(document, contract.getStatus());
@@ -67,8 +63,8 @@ public class SignatureLinkService {
         Objects.requireNonNull(deadlines.findTurnDeadline(document, status)));
   }
 
-  String notSentCode(@Nullable ContractDocumentModel document) {
-    if (!enabled) {
+  String notSentCode(ContractModel contract, @Nullable ContractDocumentModel document) {
+    if (!contract.isDigitalSignature()) {
       return "contract.signature.disabled";
     }
     return document != null && document.getSignatureSendFailedAt() != null

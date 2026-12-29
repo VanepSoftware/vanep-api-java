@@ -1,7 +1,10 @@
 package br.com.vanep.signature.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import br.com.vanep.shared.error.ApiProblemException;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -17,40 +20,48 @@ class AutentiqueConfigGuardTest {
       local.withPropertyValues("spring.profiles.active=prod");
 
   @Test
-  void signingOffStartsWithNothingSet() {
-    assertStarts(local);
-    assertStarts(prod);
+  void startsWithNothingSetAndKeepsTheFlagOff() {
+    assertFlagStaysOff(local);
+    assertFlagStaysOff(prod);
   }
 
   @Test
   void prodNeverStartsWithTheSandboxOn() {
-    assertFailsNaming(prod.withPropertyValues("AUTENTIQUE_SANDBOX=true"), "AUTENTIQUE_SANDBOX");
+    prod.withPropertyValues("AUTENTIQUE_SANDBOX=true")
+        .run(
+            context ->
+                assertThat(context)
+                    .getFailure()
+                    .rootCause()
+                    .hasMessageContaining("AUTENTIQUE_SANDBOX"));
   }
 
   @Test
-  void signingOnNeedsTheApiToken() {
-    assertFailsNaming(
-        local.withPropertyValues("VANEP_SIGNATURE_ENABLED=true", "AUTENTIQUE_API_TOKEN="),
-        "AUTENTIQUE_API_TOKEN");
+  void onlyProdNeedsTheWebhookSecretsToTurnTheFlagOn() {
+    String token = "AUTENTIQUE_API_TOKEN=test-token";
+
+    assertFlagCanBeTurnedOn(local.withPropertyValues(token));
+    assertFlagStaysOff(prod.withPropertyValues(token));
+    assertFlagCanBeTurnedOn(
+        prod.withPropertyValues(token, "AUTENTIQUE_WEBHOOK_SECRETS=test-secret"));
   }
 
-  @Test
-  void onlyProdNeedsTheWebhookSecrets() {
-    String[] signingOn = {"VANEP_SIGNATURE_ENABLED=true", "AUTENTIQUE_API_TOKEN=test-token"};
-
-    assertStarts(local.withPropertyValues(signingOn));
-    assertFailsNaming(prod.withPropertyValues(signingOn), "AUTENTIQUE_WEBHOOK_SECRETS");
-    assertStarts(
-        prod.withPropertyValues(signingOn)
-            .withPropertyValues("AUTENTIQUE_WEBHOOK_SECRETS=test-secret"));
-  }
-
-  private void assertStarts(ApplicationContextRunner runner) {
-    runner.run(context -> assertThat(context).hasNotFailed());
-  }
-
-  private void assertFailsNaming(ApplicationContextRunner runner, String setting) {
+  private void assertFlagCanBeTurnedOn(ApplicationContextRunner runner) {
     runner.run(
-        context -> assertThat(context).getFailure().rootCause().hasMessageContaining(setting));
+        context ->
+            assertThatCode(() -> context.getBean(AutentiqueConfigGuard.class).ensureCanBeEnabled())
+                .doesNotThrowAnyException());
+  }
+
+  private void assertFlagStaysOff(ApplicationContextRunner runner) {
+    runner.run(
+        context ->
+            assertThatThrownBy(
+                    () -> context.getBean(AutentiqueConfigGuard.class).ensureCanBeEnabled())
+                .isInstanceOfSatisfying(
+                    ApiProblemException.class,
+                    problem ->
+                        assertThat(problem.getCode())
+                            .isEqualTo("contract.signature.not_configured")));
   }
 }

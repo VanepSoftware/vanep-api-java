@@ -31,7 +31,18 @@ A flag é resolvida para quem está logado. Com percentual ou lista, o motorista
 3. **Os dois apps e o worker seguem o valor gravado**, e não `GET /api/feature-flags`.
 4. **Mudar a flag só afeta registros novos.** Quem começou em um fluxo termina nele.
 
-Só ligue a flag quando os dois lados já tiverem a versão do app com a tela nova. O método que resolve a flag pelo `uid` do motorista entra com a primeira flag desse tipo.
+Só ligue a flag quando os dois lados já tiverem a versão do app com a tela nova. Para resolver a flag pelo motorista, use `featureFlags.isEnabledFor(FeatureFlag.MINHA_FLAG, uidDoMotorista)`, também fora de transação.
+
+### Exemplo: `CONTRACT_SIGNATURE`
+
+Libera a assinatura digital do contrato (Autentique). O `ProposalAcceptanceService` resolve a flag pelo motorista quando a família aceita a proposta, e o resultado fica em `contract.digital_signature`. Daí em diante a API e o worker só leem essa coluna:
+
+- **Ligar a flag não alcança contratos já criados.** Os que nasceram com ela desligada continuam no caminho manual: o admin muda o status, e o reenvio para assinatura responde 409 (`contract.signature.disabled`).
+- **Desligar a flag não para os contratos em andamento.** Para parar um deles, o admin cancela o contrato.
+
+### Flag que depende de configuração
+
+Se a funcionalidade precisa de algo no `.env`, implemente `FeatureFlagActivationGuard`. O `PUT` que liga a flag chama o guard, que recusa enquanto faltar a configuração; desligar é sempre aceito. A `CONTRACT_SIGNATURE` responde 409 (`contract.signature.not_configured`) sem o `AUTENTIQUE_API_TOKEN` ou, em produção, sem o `AUTENTIQUE_WEBHOOK_SECRETS`. O guard só age ao ligar: não tire essas variáveis com a flag ligada, senão os envios falham.
 
 ## Ligar e desligar
 

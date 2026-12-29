@@ -80,6 +80,7 @@ public class ContractGenerationService {
     contract.setInstallments(request.installments());
     contract.setDueDay(request.dueDay());
     contract.setVehicleId(request.vehicleId());
+    contract.setDigitalSignature(request.digitalSignature());
     return contract;
   }
 
