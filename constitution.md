@@ -55,11 +55,24 @@ Rules that MUST be followed in this codebase. Stack: **Java 25, Spring Boot 4, M
 
 20. **Protect routes through Spring Security / the OAuth2 Authorization Server.** New endpoints must declare their authorization rules in `SecurityConfig` (or method security); do not ship a publicly reachable endpoint by omission.
 21. **When adding a client-facing resource, define its authorization rule explicitly** alongside the endpoint — authorization is part of the feature, not a follow-up. The rule lives in code (rule 22), never in the database: there is no stored permission, and no migration or seeder grants access.
-22. **Use `hasRole` when a route depends only on the user type, and the resource's access policy when it depends on who owns the resource.** Never combine the two on one route.
-    - **User type only:** `@PreAuthorize("hasRole('ADMIN')")` or `hasAnyRole('ADMIN', 'DRIVER')`. A route open to any signed-in user keeps `isAuthenticated()`.
-    - **Ownership:** a route that receives a resource identifier in the URL path and accepts anyone other than an admin points to the policy, e.g. `@PreAuthorize("@vehicleAccess.update(#token, authentication)")`. Create one `<Resource>Access` component per resource, in `<feature>.access`, with one method per action. The method holds the whole rule: the user type, the ownership, and whether `ADMIN` is allowed (there is no blanket admin bypass). Resolve the caller through `SecurityHelper` and leave the owner lookup to the repository. The suffix is `Access` because `*Policy` classes already hold business rules.
-    - **Identifier in the body or in a filter:** the route uses `hasRole`, and the `@Service` checks that the caller may use that identifier (e.g. `POST /driver-cnhs` only honors `driverToken` for an admin). Cover it with a test that sends another user's identifier.
-    - **Service:** business rules (state, deadlines, field validation) and the filter of a list query stay in the `@Service`. A `/me` route may also leave ownership to a query filtered by the caller.
+22. **Every route states who may call it in one place: `hasRole` when only the user type matters, the resource's access policy when ownership matters.** The user type comes from `users.type` through the `roles` claim of the token. There are no stored roles or permissions: `hasAuthority('some_permission')`, a `permissions` claim and a permission table are not used.
+
+    | The route | Rule |
+    |---|---|
+    | Depends only on the user type | `@PreAuthorize("hasRole('ADMIN')")` or `hasAnyRole('ADMIN', 'DRIVER')` |
+    | Receives a resource identifier in the URL path and accepts anyone other than an admin | `@PreAuthorize("@vehicleAccess.update(#token, authentication)")` |
+    | Is open to any signed-in user, or only reaches the data of the caller (most `/me` routes) | `@PreAuthorize("isAuthenticated()")` |
+
+    - **One rule per route.** Never combine `hasRole` and a policy, and never join two policies with `or`/`and`: the policy method holds the whole rule.
+    - **The access policy:** one `<Resource>Access` `@Component` per resource, in `<feature>.access`, with one `public boolean` method per action, named after the controller's verb (`show`, `update`, `delete`, `restore`). It takes the token and the `Authentication`, which the route passes. Routes with the same rule share the method: uploading a vehicle photo is `update`.
+    - **What the method checks:** the user type first (`SecurityHelper.isAdmin`, `isDriver`, `isClient`, `isAssistant`), then the ownership, comparing `SecurityHelper.getCallerUid` with the owner's token read by a repository query. Without a `uid` or without an owner, refuse (`DependentAccess` lets a missing dependent through only because the service already answered `404 dependent.not_found`). Return `false` instead of throwing: Spring answers `403 auth.forbidden`.
+    - **An admin has no automatic access.** Each method says whether `ADMIN` is allowed: an admin does not read the messages of a conversation nor sign a contract.
+    - **`Access` is not `Policy`.** `<Resource>Access` answers "may this user reach this resource?". A `*Policy` class answers "does the business allow this?", whoever the user is (e.g. `ContractTransitionPolicy`). Do not create a `*SecurityService` nor a global authorization bean.
+    - **Identifier in the body or in a filter:** the route uses `hasRole`, and the `@Service` checks that the caller may use that identifier (e.g. `POST /driver-cnhs` only honors `driverToken` for an admin). Add the route, with the reason, to `CHECKED_BY_THE_SERVICE` in `AccessRuleReferenceTest`, and cover it with a test that sends another user's identifier.
+    - **`isAuthenticated()`:** the `@Service` checks the user type when it matters, and the query is filtered by the caller. Add the route to `SIGNED_IN` in `AccessRuleReferenceTest`; that list is not a way around stating a rule.
+    - **Service:** business rules (state, deadlines, field validation) and the filter of a list query stay in the `@Service`. It does not repeat the ownership check of the policy.
+    - **WebSocket:** a subscription uses the same policy as the matching route (e.g. `ConversationAccess`).
+    - **Tests:** a `<Resource>AccessTest` (Mockito) for the ownership cases, and a `<Resource>AccessMatrixTest`, extending `AccessMatrixSupport`, that calls each route as every user type, the owner and someone else. Build tokens with `CallerJwt`, never with hand-written authorities. `AccessRuleReferenceTest` fails the build when a rule names a policy, method or parameter that does not exist.
 
 ## Testing
 
