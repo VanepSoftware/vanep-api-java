@@ -20,13 +20,13 @@ public class SchoolTransportCredentialController {
   }
 
   @GetMapping("/vehicles/{token}/school-transport-credentials")
-  @PreAuthorize("hasAuthority('show_vehicle') or @sec.isVehicleOwner(#token, authentication)")
+  @PreAuthorize("@vehicleAccess.show(#token, authentication)")
   public SchoolTransportCredentialsResponseDTO findToday(@PathVariable String token) {
     return service.findTodayForVehicle(token);
   }
 
   @GetMapping("/contracts/{token}/school-transport-credentials")
-  @PreAuthorize("@sec.isContractParty(#token, authentication)")
+  @PreAuthorize("@contractAccess.showCredentials(#token, authentication)")
   public ContractCredentialsResponseDTO findTodayForContract(@PathVariable String token) {
     return service.findTodayForContract(token);
   }

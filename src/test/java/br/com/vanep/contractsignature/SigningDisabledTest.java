@@ -2,7 +2,6 @@ package br.com.vanep.contractsignature;
 
 import static br.com.vanep.servicerequest.controller.ServiceRequestControllerFixtures.as;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -13,13 +12,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import br.com.vanep.contractsignature.event.ContractSignatureEvent;
 import br.com.vanep.contractsignature.service.SignatureSweepService;
 import br.com.vanep.job.enums.JobType;
+import br.com.vanep.shared.access.CallerJwt;
+import br.com.vanep.user.enums.UserType;
 import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
@@ -94,7 +94,7 @@ class SigningDisabledTest extends SignatureFlowTestBase {
   private ResultActions changeTo(String status) throws Exception {
     return mockMvc.perform(
         patch("/api/contracts/" + contractToken)
-            .with(jwt().authorities(new SimpleGrantedAuthority("update_contract")))
+            .with(CallerJwt.withoutUid(UserType.ADMIN))
             .contentType(MediaType.APPLICATION_JSON)
             .content("{\"status\": \"" + status + "\"}"));
   }

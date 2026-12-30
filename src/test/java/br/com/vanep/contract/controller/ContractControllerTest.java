@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.nullValue;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -46,6 +45,7 @@ import br.com.vanep.schedule.dto.ScheduleSlotRequestDTO;
 import br.com.vanep.schedule.service.ScheduleService;
 import br.com.vanep.school.model.SchoolModel;
 import br.com.vanep.school.repository.SchoolRepository;
+import br.com.vanep.shared.access.CallerJwt;
 import br.com.vanep.shared.enums.OperationShift;
 import br.com.vanep.shared.enums.RouteLeg;
 import br.com.vanep.state.model.StateModel;
@@ -73,7 +73,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
@@ -166,11 +165,11 @@ class ContractControllerTest {
     String token = createContract();
 
     mockMvc
-        .perform(get("/api/contracts/" + token).with(partyJwt(mariaUid, "CLIENT")))
+        .perform(get("/api/contracts/" + token).with(partyJwt(mariaUid, UserType.CLIENT)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.token").value(token));
     mockMvc
-        .perform(get("/api/contracts/" + token).with(partyJwt(carlosUid, "DRIVER")))
+        .perform(get("/api/contracts/" + token).with(partyJwt(carlosUid, UserType.DRIVER)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.token").value(token));
   }
@@ -198,7 +197,7 @@ class ContractControllerTest {
     String token = createContract();
 
     mockMvc
-        .perform(get("/api/contracts/" + token).with(partyJwt(mariaUid, "CLIENT")))
+        .perform(get("/api/contracts/" + token).with(partyJwt(mariaUid, UserType.CLIENT)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.driverWaitToleranceMinutes").value(nullValue()))
         .andExpect(jsonPath("$.items[0].dependentAge").value(9))
@@ -210,7 +209,10 @@ class ContractControllerTest {
     drivers.save(driver);
 
     for (JwtRequestPostProcessor caller :
-        List.of(partyJwt(mariaUid, "CLIENT"), partyJwt(carlosUid, "DRIVER"), adminJwt())) {
+        List.of(
+            partyJwt(mariaUid, UserType.CLIENT),
+            partyJwt(carlosUid, UserType.DRIVER),
+            adminJwt())) {
       mockMvc
           .perform(get("/api/contracts/" + token).with(caller))
           .andExpect(status().isOk())
@@ -229,7 +231,7 @@ class ContractControllerTest {
         .andExpect(jsonPath("$.content[0].items[0].schoolAddress.street").value("Avenida Brasil"));
 
     mockMvc
-        .perform(linkContracts().with(partyJwt(carlosUid, "DRIVER")))
+        .perform(linkContracts().with(partyJwt(carlosUid, UserType.DRIVER)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$[0].driverWaitToleranceMinutes").value(10))
         .andExpect(jsonPath("$[0].items[0].dependentAge").value(9))
@@ -262,7 +264,7 @@ class ContractControllerTest {
     String token = createContract();
 
     mockMvc
-        .perform(get("/api/contracts/" + token).with(partyJwt(strangerUid, "CLIENT")))
+        .perform(get("/api/contracts/" + token).with(partyJwt(strangerUid, UserType.CLIENT)))
         .andExpect(status().isForbidden());
   }
 
@@ -271,12 +273,12 @@ class ContractControllerTest {
     String token = createContract();
 
     mockMvc
-        .perform(linkContracts().with(partyJwt(mariaUid, "CLIENT")))
+        .perform(linkContracts().with(partyJwt(mariaUid, UserType.CLIENT)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.length()").value(1))
         .andExpect(jsonPath("$[0].token").value(token));
     mockMvc
-        .perform(linkContracts().with(partyJwt(carlosUid, "DRIVER")))
+        .perform(linkContracts().with(partyJwt(carlosUid, UserType.DRIVER)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.length()").value(1));
   }
@@ -288,7 +290,7 @@ class ContractControllerTest {
     jdbc.update("update contract set vehicle_id = ? where id = ?", van.getId(), contract.getId());
 
     mockMvc
-        .perform(linkContracts().with(partyJwt(mariaUid, "CLIENT")))
+        .perform(linkContracts().with(partyJwt(mariaUid, UserType.CLIENT)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$[0].vehicleToken").value(van.getToken()))
         .andExpect(jsonPath("$[0].vehicle.plate").value("SDF4E21"))
@@ -311,13 +313,13 @@ class ContractControllerTest {
       MockHttpServletRequestBuilder request =
           route.equals("$") ? get("/api/contracts/" + contract.getToken()) : linkContracts();
       mockMvc
-          .perform(request.with(partyJwt(mariaUid, "CLIENT")))
+          .perform(request.with(partyJwt(mariaUid, UserType.CLIENT)))
           .andExpect(status().isOk())
           .andExpect(jsonPath(route + ".vehicle").value(nullValue()))
           .andExpect(jsonPath(route + ".vehicleToken").value(nullValue()))
           .andExpect(jsonPath(route + ".clientPhone").value(nullValue()));
       mockMvc
-          .perform(request.with(partyJwt(carlosUid, "DRIVER")))
+          .perform(request.with(partyJwt(carlosUid, UserType.DRIVER)))
           .andExpect(status().isOk())
           .andExpect(jsonPath(route + ".vehicle.plate").value("SDF4E21"))
           .andExpect(jsonPath(route + ".vehicleToken").isNotEmpty())
@@ -329,7 +331,7 @@ class ContractControllerTest {
         .andExpect(jsonPath("$.vehicle.plate").value("SDF4E21"))
         .andExpect(jsonPath("$.clientPhone").value(CLIENT_PHONE));
     mockMvc
-        .perform(get("/api/contracts").with(listOnlyAdminJwt()))
+        .perform(get("/api/contracts").with(adminJwt()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.content[0].vehicle.plate").value("SDF4E21"))
         .andExpect(jsonPath("$.content[0].clientPhone").value(CLIENT_PHONE));
@@ -340,13 +342,15 @@ class ContractControllerTest {
     ContractModel contract = saveContractWithVanAndPhone(ContractStatus.SIGNED);
 
     mockMvc
-        .perform(get("/api/contracts/" + contract.getToken()).with(partyJwt(mariaUid, "CLIENT")))
+        .perform(
+            get("/api/contracts/" + contract.getToken()).with(partyJwt(mariaUid, UserType.CLIENT)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.vehicle.plate").value("SDF4E21"))
         .andExpect(jsonPath("$.vehicleToken").isNotEmpty())
         .andExpect(jsonPath("$.clientPhone").value(nullValue()));
     mockMvc
-        .perform(get("/api/contracts/" + contract.getToken()).with(partyJwt(carlosUid, "DRIVER")))
+        .perform(
+            get("/api/contracts/" + contract.getToken()).with(partyJwt(carlosUid, UserType.DRIVER)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.vehicle.plate").value("SDF4E21"))
         .andExpect(jsonPath("$.clientPhone").value(CLIENT_PHONE));
@@ -357,7 +361,7 @@ class ContractControllerTest {
     createContract();
 
     mockMvc
-        .perform(linkContracts().with(partyJwt(strangerUid, "CLIENT")))
+        .perform(linkContracts().with(partyJwt(strangerUid, UserType.CLIENT)))
         .andExpect(status().isForbidden());
   }
 
@@ -366,10 +370,12 @@ class ContractControllerTest {
     String token = createContract();
 
     mockMvc
-        .perform(patchContract(token, "{\"status\":\"ENDED\"}", partyJwt(carlosUid, "DRIVER")))
+        .perform(
+            patchContract(token, "{\"status\":\"ENDED\"}", partyJwt(carlosUid, UserType.DRIVER)))
         .andExpect(status().isForbidden());
     mockMvc
-        .perform(patchContract(token, "{\"status\":\"ENDED\"}", partyJwt(mariaUid, "CLIENT")))
+        .perform(
+            patchContract(token, "{\"status\":\"ENDED\"}", partyJwt(mariaUid, UserType.CLIENT)))
         .andExpect(status().isForbidden());
 
     assertThat(contracts.findByToken(token).orElseThrow().getStatus())
@@ -454,7 +460,7 @@ class ContractControllerTest {
 
     String single =
         mockMvc
-            .perform(get("/api/contracts/" + token).with(partyJwt(mariaUid, "CLIENT")))
+            .perform(get("/api/contracts/" + token).with(partyJwt(mariaUid, UserType.CLIENT)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.token").value(token))
             .andExpect(jsonPath("$.clientDriverToken").value(link.getToken()))
@@ -525,26 +531,8 @@ class ContractControllerTest {
             jsonPath("$.content[0].signature.documentMissingAt")
                 .value(documentMissingAt.toString()));
 
-    JwtRequestPostProcessor listOnlyAdmin =
-        jwt()
-            .jwt(t -> t.claim("roles", List.of("ROLE_ADMIN")).subject("lister@vanep.com"))
-            .authorities(
-                new SimpleGrantedAuthority("ROLE_ADMIN"),
-                new SimpleGrantedAuthority("list_contracts"));
-
     mockMvc
-        .perform(get("/api/contracts").with(listOnlyAdmin))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.content[0].situation").value("AWAITING_CLIENT"))
-        .andExpect(jsonPath("$.content[0].updatedAt").value(later.toString()))
-        .andExpect(jsonPath("$.content[0].document.failedAt").doesNotExist())
-        .andExpect(jsonPath("$.content[0].document.failureCode").doesNotExist())
-        .andExpect(jsonPath("$.content[0].signature.sendRequested").value(true))
-        .andExpect(jsonPath("$.content[0].signature.deliveryFailedAt").doesNotExist())
-        .andExpect(jsonPath("$.content[0].signature.documentMissingAt").doesNotExist());
-
-    mockMvc
-        .perform(get("/api/contracts/" + token).with(partyJwt(mariaUid, "CLIENT")))
+        .perform(get("/api/contracts/" + token).with(partyJwt(mariaUid, UserType.CLIENT)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.situation").value("AWAITING_CLIENT"))
         .andExpect(jsonPath("$.updatedAt").value(later.toString()))
@@ -808,7 +796,8 @@ class ContractControllerTest {
   @Test
   void aCallerWithoutListContractsCannotFilterTheListing() throws Exception {
     mockMvc
-        .perform(get("/api/contracts").with(partyJwt(mariaUid, "CLIENT")).param("q", "maria"))
+        .perform(
+            get("/api/contracts").with(partyJwt(mariaUid, UserType.CLIENT)).param("q", "maria"))
         .andExpect(status().isForbidden());
   }
 
@@ -825,7 +814,9 @@ class ContractControllerTest {
 
     mockMvc
         .perform(
-            get("/api/contracts/me").param("group", "ACTIVE").with(partyJwt(mariaUid, "CLIENT")))
+            get("/api/contracts/me")
+                .param("group", "ACTIVE")
+                .with(partyJwt(mariaUid, UserType.CLIENT)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.totalElements").value(1))
         .andExpect(jsonPath("$.content[0].token").value(token))
@@ -845,12 +836,16 @@ class ContractControllerTest {
 
     mockMvc
         .perform(
-            get("/api/contracts/me").param("group", "ACTIVE").with(partyJwt(carlosUid, "DRIVER")))
+            get("/api/contracts/me")
+                .param("group", "ACTIVE")
+                .with(partyJwt(carlosUid, UserType.DRIVER)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.totalElements").value(1));
     mockMvc
         .perform(
-            get("/api/contracts/me").param("group", "ACTIVE").with(partyJwt(strangerUid, "CLIENT")))
+            get("/api/contracts/me")
+                .param("group", "ACTIVE")
+                .with(partyJwt(strangerUid, UserType.CLIENT)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.totalElements").value(0));
   }
@@ -868,7 +863,9 @@ class ContractControllerTest {
 
     mockMvc
         .perform(
-            get("/api/contracts/me").param("group", "PENDING").with(partyJwt(mariaUid, "CLIENT")))
+            get("/api/contracts/me")
+                .param("group", "PENDING")
+                .with(partyJwt(mariaUid, UserType.CLIENT)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.content[0].token").value(pending.getToken()))
         .andExpect(jsonPath("$.content[0].signature.status").value("AWAITING_CLIENT"))
@@ -879,7 +876,7 @@ class ContractControllerTest {
         .perform(
             get("/api/contracts/me")
                 .param("group", "CLOSED")
-                .with(partyJwt(ana.getUser().getToken(), "CLIENT")))
+                .with(partyJwt(ana.getUser().getToken(), UserType.CLIENT)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.content[0].token").value(cancelled.getToken()))
         .andExpect(jsonPath("$.content[0].signature.status").value("CANCELLED"))
@@ -893,7 +890,7 @@ class ContractControllerTest {
             get("/api/contracts/me")
                 .param("group", "ACTIVE")
                 .param("q", "a".repeat(ContractController.SEARCH_MAX_LENGTH + 1))
-                .with(partyJwt(carlosUid, "DRIVER")))
+                .with(partyJwt(carlosUid, UserType.DRIVER)))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("request.parameter_invalid"));
     mockMvc
@@ -901,7 +898,7 @@ class ContractControllerTest {
             get("/api/contracts/me")
                 .param("group", "ACTIVE")
                 .param("q", "a".repeat(ContractController.SEARCH_MAX_LENGTH))
-                .with(partyJwt(carlosUid, "DRIVER")))
+                .with(partyJwt(carlosUid, UserType.DRIVER)))
         .andExpect(status().isOk());
   }
 
@@ -916,7 +913,7 @@ class ContractControllerTest {
             get("/api/contracts/me")
                 .param("group", "ACTIVE")
                 .param("q", "JOAO")
-                .with(partyJwt(carlosUid, "DRIVER")))
+                .with(partyJwt(carlosUid, UserType.DRIVER)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.totalElements").value(1))
         .andExpect(jsonPath("$.content[0].token").value(byName.getToken()));
@@ -928,7 +925,7 @@ class ContractControllerTest {
     saveContract(link, ContractStatus.SUSPENDED);
 
     for (JwtRequestPostProcessor caller :
-        List.of(partyJwt(carlosUid, "DRIVER"), partyJwt(mariaUid, "CLIENT"))) {
+        List.of(partyJwt(carlosUid, UserType.DRIVER), partyJwt(mariaUid, UserType.CLIENT))) {
       mockMvc
           .perform(
               get("/api/contracts/me").param("group", "ACTIVE").param("q", "LUCAS").with(caller))
@@ -950,7 +947,7 @@ class ContractControllerTest {
             get("/api/contracts/me")
                 .param("group", "ACTIVE")
                 .param("sort", "startsOn,desc")
-                .with(partyJwt(carlosUid, "DRIVER")))
+                .with(partyJwt(carlosUid, UserType.DRIVER)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.content[0].token").value(first.getToken()))
         .andExpect(jsonPath("$.content[1].token").value(last.getToken()));
@@ -968,7 +965,7 @@ class ContractControllerTest {
                 .param("group", "CLOSED")
                 .param("page", "1")
                 .param("size", "2")
-                .with(partyJwt(mariaUid, "CLIENT")))
+                .with(partyJwt(mariaUid, UserType.CLIENT)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.totalElements").value(3))
         .andExpect(jsonPath("$.content.length()").value(1));
@@ -983,7 +980,7 @@ class ContractControllerTest {
         createUser(UserType.ADMIN, "Admin", "admin@vanep.com", "11122233396").getToken();
 
     for (JwtRequestPostProcessor caller :
-        List.of(partyJwt(assistantUid, "ASSISTANT"), partyJwt(adminUid, "ADMIN"))) {
+        List.of(partyJwt(assistantUid, UserType.ASSISTANT), partyJwt(adminUid, UserType.ADMIN))) {
       mockMvc
           .perform(get("/api/contracts/me").param("group", "PENDING").with(caller))
           .andExpect(status().isForbidden())
@@ -998,17 +995,19 @@ class ContractControllerTest {
   @Test
   void aMissingOrUnknownGroupIsABadRequest() throws Exception {
     mockMvc
-        .perform(get("/api/contracts/me").with(partyJwt(mariaUid, "CLIENT")))
+        .perform(get("/api/contracts/me").with(partyJwt(mariaUid, UserType.CLIENT)))
         .andExpect(status().isBadRequest());
     mockMvc
         .perform(
-            get("/api/contracts/me").param("group", "INVALID").with(partyJwt(mariaUid, "CLIENT")))
+            get("/api/contracts/me")
+                .param("group", "INVALID")
+                .with(partyJwt(mariaUid, UserType.CLIENT)))
         .andExpect(status().isBadRequest());
     mockMvc
         .perform(
             get("/api/contracts/me")
                 .param("group", "SUPERSEDED")
-                .with(partyJwt(mariaUid, "CLIENT")))
+                .with(partyJwt(mariaUid, UserType.CLIENT)))
         .andExpect(status().isBadRequest());
   }
 
@@ -1022,13 +1021,13 @@ class ContractControllerTest {
     contracts.delete(removed);
 
     mockMvc
-        .perform(get("/api/contracts/me/counts").with(partyJwt(mariaUid, "CLIENT")))
+        .perform(get("/api/contracts/me/counts").with(partyJwt(mariaUid, UserType.CLIENT)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.pending").value(1))
         .andExpect(jsonPath("$.active").value(1))
         .andExpect(jsonPath("$.closed").value(1));
     mockMvc
-        .perform(get("/api/contracts/me/counts").with(partyJwt(strangerUid, "CLIENT")))
+        .perform(get("/api/contracts/me/counts").with(partyJwt(strangerUid, UserType.CLIENT)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.pending").value(0))
         .andExpect(jsonPath("$.active").value(0))
@@ -1041,12 +1040,14 @@ class ContractControllerTest {
 
     mockMvc
         .perform(
-            get("/api/contracts/me").param("group", "ACTIVE").with(partyJwt(mariaUid, "CLIENT")))
+            get("/api/contracts/me")
+                .param("group", "ACTIVE")
+                .with(partyJwt(mariaUid, UserType.CLIENT)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.content").isArray())
         .andExpect(jsonPath("$.code").doesNotExist());
     mockMvc
-        .perform(get("/api/contracts/me/counts").with(partyJwt(mariaUid, "CLIENT")))
+        .perform(get("/api/contracts/me/counts").with(partyJwt(mariaUid, UserType.CLIENT)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.active").value(1));
   }
@@ -1259,27 +1260,11 @@ class ContractControllerTest {
     return contract;
   }
 
-  private JwtRequestPostProcessor listOnlyAdminJwt() {
-    return jwt()
-        .authorities(
-            new SimpleGrantedAuthority("ROLE_ADMIN"), new SimpleGrantedAuthority("list_contracts"));
-  }
-
   private JwtRequestPostProcessor adminJwt() {
-    return jwt()
-        .jwt(token -> token.claim("roles", List.of("ROLE_ADMIN")).subject("admin@vanep.com"))
-        .authorities(
-            new SimpleGrantedAuthority("ROLE_ADMIN"),
-            new SimpleGrantedAuthority("list_contracts"),
-            new SimpleGrantedAuthority("show_contract"),
-            new SimpleGrantedAuthority("update_contract"),
-            new SimpleGrantedAuthority("delete_contract"),
-            new SimpleGrantedAuthority("restore_contract"));
+    return CallerJwt.withoutUid(UserType.ADMIN);
   }
 
-  private JwtRequestPostProcessor partyJwt(String uid, String role) {
-    return jwt()
-        .jwt(token -> token.claim("uid", uid).claim("roles", List.of("ROLE_" + role)).subject(uid))
-        .authorities(new SimpleGrantedAuthority("ROLE_" + role));
+  private JwtRequestPostProcessor partyJwt(String uid, UserType type) {
+    return CallerJwt.of(type, uid);
   }
 }

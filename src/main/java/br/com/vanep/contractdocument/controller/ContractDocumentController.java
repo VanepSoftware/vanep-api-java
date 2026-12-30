@@ -33,7 +33,7 @@ public class ContractDocumentController {
   }
 
   @GetMapping("/document")
-  @PreAuthorize("hasAuthority('show_contract') or @sec.isContractParty(#token, authentication)")
+  @PreAuthorize("@contractAccess.show(#token, authentication)")
   public ResponseEntity<InputStreamResource> downloadDocument(
       @PathVariable String token, @RequestParam(name = "v", required = false) String version) {
     ContractPdfDTO pdf = service.findPdf(token);
@@ -41,7 +41,7 @@ public class ContractDocumentController {
   }
 
   @GetMapping("/document/signed")
-  @PreAuthorize("hasAuthority('show_contract') or @sec.isContractParty(#token, authentication)")
+  @PreAuthorize("@contractAccess.show(#token, authentication)")
   public ResponseEntity<InputStreamResource> downloadSignedDocument(
       @PathVariable String token, @RequestParam(name = "v", required = false) String version) {
     ContractPdfDTO pdf = service.findSignedPdf(token);
@@ -49,7 +49,7 @@ public class ContractDocumentController {
   }
 
   @GetMapping("/summary")
-  @PreAuthorize("hasAuthority('show_contract') or @sec.isContractParty(#token, authentication)")
+  @PreAuthorize("@contractAccess.show(#token, authentication)")
   public ContractSummaryResponseDTO summary(
       @PathVariable String token, Authentication authentication) {
     return service.findSummary(token, ContractViewerPolicy.resolve(authentication));
@@ -57,7 +57,7 @@ public class ContractDocumentController {
 
   @PostMapping("/document/retry")
   @ResponseStatus(HttpStatus.ACCEPTED)
-  @PreAuthorize("hasAuthority('update_contract')")
+  @PreAuthorize("hasRole('ADMIN')")
   public ContractDocumentResponseDTO retry(@PathVariable String token) {
     return service.retry(token);
   }

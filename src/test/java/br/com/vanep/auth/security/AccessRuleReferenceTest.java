@@ -29,12 +29,6 @@ class AccessRuleReferenceTest {
   /** Routes still on a stored permission or on {@code @sec}. This list only shrinks (VAN-159). */
   private static final Map<String, Set<String>> PENDING =
       Map.ofEntries(
-          Map.entry("ClientDriverContractController", Set.of("list")),
-          Map.entry("ContractController", Set.of("delete", "get", "list", "restore", "update")),
-          Map.entry(
-              "ContractDocumentController",
-              Set.of("downloadDocument", "downloadSignedDocument", "retry", "summary")),
-          Map.entry("ContractSignatureController", Set.of("findLink", "refuse", "retrySending")),
           Map.entry(
               "DependentController",
               Set.of(
@@ -45,9 +39,7 @@ class AccessRuleReferenceTest {
                   "list",
                   "replaceSchoolDays",
                   "restore",
-                  "update")),
-          Map.entry(
-              "SchoolTransportCredentialController", Set.of("findToday", "findTodayForContract")));
+                  "update")));
 
   /** Controllers that VAN-159 deletes instead of migrating. */
   private static final Set<String> REMOVED_BY_THE_CLEANUP =

@@ -1,6 +1,5 @@
 package br.com.vanep.schooltransportcredential.controller;
 
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -8,6 +7,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.schooltransportcredential.SchoolTransportCredentialFixtures;
+import br.com.vanep.shared.access.CallerJwt;
+import br.com.vanep.user.enums.UserType;
 import br.com.vanep.vehicle.model.VehicleModel;
 import br.com.vanep.vehicle.repository.VehicleRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -15,7 +16,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
@@ -91,16 +91,9 @@ class SchoolTransportCredentialControllerTest {
   }
 
   @Test
-  void anAdminWithShowVehicleReadsIt() throws Exception {
+  void anAdminReadsIt() throws Exception {
     mockMvc
-        .perform(
-            get(path())
-                .with(
-                    jwt()
-                        .jwt(token -> token.claim("uid", "admin-uid"))
-                        .authorities(
-                            new SimpleGrantedAuthority("ROLE_ADMIN"),
-                            new SimpleGrantedAuthority("show_vehicle"))))
+        .perform(get(path()).with(CallerJwt.of(UserType.ADMIN, "admin-uid")))
         .andExpect(status().isOk());
   }
 
@@ -133,8 +126,6 @@ class SchoolTransportCredentialControllerTest {
   }
 
   private static JwtRequestPostProcessor callerWithUid(String uid) {
-    return jwt()
-        .jwt(token -> token.claim("uid", uid))
-        .authorities(new SimpleGrantedAuthority("ROLE_DRIVER"));
+    return CallerJwt.of(UserType.DRIVER, uid);
   }
 }

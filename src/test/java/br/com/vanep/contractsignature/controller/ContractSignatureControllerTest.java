@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -21,7 +20,9 @@ import br.com.vanep.contractdocument.model.ContractDocumentModel;
 import br.com.vanep.contractsignature.SignatureFlowTestBase;
 import br.com.vanep.job.model.JobModel;
 import br.com.vanep.shared.SqlStatementCounter;
+import br.com.vanep.shared.access.CallerJwt;
 import br.com.vanep.signature.exception.SignatureProviderException;
+import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.Duration;
@@ -31,7 +32,6 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -69,7 +69,7 @@ class ContractSignatureControllerTest extends SignatureFlowTestBase {
         .andExpect(jsonPath("$.deadlineAt").value(clientDeadline));
     expectConflict(findLink(as(carlosUser)), "contract.signature.not_your_turn");
     // Support never forwards a signing link (S5).
-    findLink(admin("show_contract")).andExpect(status().isForbidden());
+    findLink(admin()).andExpect(status().isForbidden());
 
     signAsClient();
 
@@ -103,7 +103,7 @@ class ContractSignatureControllerTest extends SignatureFlowTestBase {
     UserModel bruno = createClient("Bruno Lima", "bruno@vanep.com", "12345678909").getUser();
 
     findLink(as(bruno)).andExpect(status().isForbidden());
-    findLink(admin("show_contract")).andExpect(status().isForbidden());
+    findLink(admin()).andExpect(status().isForbidden());
     mockMvc.perform(get(path("/signature-link"))).andExpect(status().isUnauthorized());
     mockMvc
         .perform(get("/api/contracts/unknown/signature-link").with(as(anaUser)))
@@ -155,8 +155,7 @@ class ContractSignatureControllerTest extends SignatureFlowTestBase {
         .andExpect(jsonPath("$.signature.cancelReason").value("CLIENT_REFUSED"))
         .andExpect(jsonPath("$.signature.refusalReason").value("OTHER"))
         .andExpect(jsonPath("$.signature.refusalNote").value(nullValue()));
-    findContract(admin("show_contract"))
-        .andExpect(jsonPath("$.signature.refusalNote").value("Moving away"));
+    findContract(admin()).andExpect(jsonPath("$.signature.refusalNote").value("Moving away"));
   }
 
   @Test
@@ -189,7 +188,7 @@ class ContractSignatureControllerTest extends SignatureFlowTestBase {
     findContract(as(anaUser))
         .andExpect(jsonPath("$.signature.status").value("SEND_FAILED"))
         .andExpect(jsonPath("$.signature.sendFailureCode").value(nullValue()));
-    findContract(admin("show_contract"))
+    findContract(admin())
         .andExpect(jsonPath("$.signature.status").value("SEND_FAILED"))
         .andExpect(jsonPath("$.signature.sendFailureCode").value("PROVIDER_AUTH_FAILED"));
     expectConflict(findLink(as(anaUser)), "contract.signature.send_failed");
@@ -197,18 +196,18 @@ class ContractSignatureControllerTest extends SignatureFlowTestBase {
     gateway.recover();
     String failedToken = findDocument().getSignatureSendJobToken();
 
-    retry(admin("update_contract")).andExpect(status().isAccepted());
+    retry(admin()).andExpect(status().isAccepted());
     assertThat(sendJobs()).singleElement().satisfies(this::assertWaitsForTheProviderList);
     assertThat(sendJobs().getFirst().getToken()).isEqualTo(failedToken);
-    findContract(admin("show_contract"))
+    findContract(admin())
         .andExpect(jsonPath("$.signature.status").value("NOT_SENT"))
         .andExpect(jsonPath("$.signature.sendFailureCode").value(nullValue()));
     expectConflict(findLink(as(anaUser)), "contract.signature.not_sent");
-    expectConflict(retry(admin("update_contract")), "contract.signature.send_in_progress");
+    expectConflict(retry(admin()), "contract.signature.send_in_progress");
 
     runDueJobs();
     assertThat(gateway.createdRequests()).hasSize(1);
-    expectConflict(retry(admin("update_contract")), "contract.signature.already_sent");
+    expectConflict(retry(admin()), "contract.signature.already_sent");
   }
 
   @Test
@@ -227,7 +226,7 @@ class ContractSignatureControllerTest extends SignatureFlowTestBase {
     findContract(as(carlosUser))
         .andExpect(jsonPath("$.signature.status").value("SEND_FAILED"))
         .andExpect(jsonPath("$.signature.sendFailureCode").value("INVALID_CLIENT_EMAIL"));
-    findContract(admin("show_contract"))
+    findContract(admin())
         .andExpect(jsonPath("$.signature.status").value("SEND_FAILED"))
         .andExpect(jsonPath("$.signature.sendFailureCode").value("INVALID_CLIENT_EMAIL"));
     expectConflict(findLink(as(anaUser)), "contract.signature.send_failed");
@@ -241,8 +240,8 @@ class ContractSignatureControllerTest extends SignatureFlowTestBase {
     runDueJobs();
     assertThat(gateway.createdRequests()).isEmpty();
 
-    retry(admin("update_contract")).andExpect(status().isAccepted());
-    expectConflict(retry(admin("update_contract")), "contract.signature.send_in_progress");
+    retry(admin()).andExpect(status().isAccepted());
+    expectConflict(retry(admin()), "contract.signature.send_in_progress");
     runDueJobs();
 
     assertThat(findDocument().getSignatureSentAt()).isNotNull();
@@ -250,19 +249,18 @@ class ContractSignatureControllerTest extends SignatureFlowTestBase {
 
   @Test
   void theRetryIsRefusedWhenThereIsNothingToSend() throws Exception {
-    expectConflict(retry(admin("update_contract")), "contract.document.not_ready");
+    expectConflict(retry(admin()), "contract.document.not_ready");
     moveContractTo(ContractStatus.CANCELLED);
-    expectConflict(retry(admin("update_contract")), "contract.signature.not_awaiting");
+    expectConflict(retry(admin()), "contract.signature.not_awaiting");
 
     retry(as(anaUser)).andExpect(status().isForbidden());
-    retry(admin("show_contract")).andExpect(status().isForbidden());
     mockMvc.perform(post(path("/signature/retry"))).andExpect(status().isUnauthorized());
     mockMvc
-        .perform(post("/api/contracts/unknown/signature/retry").with(admin("update_contract")))
+        .perform(post("/api/contracts/unknown/signature/retry").with(admin()))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("contract.not_found"));
     jdbc.update("delete from contract_document");
-    retry(admin("update_contract"))
+    retry(admin())
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("contract.document.not_found"));
   }
@@ -281,7 +279,7 @@ class ContractSignatureControllerTest extends SignatureFlowTestBase {
         () -> {
           try {
             mockMvc
-                .perform(get("/api/contracts").with(admin("list_contracts")))
+                .perform(get("/api/contracts").with(admin()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].signature.status").value("AWAITING_CLIENT"));
           } catch (Exception exception) {
@@ -310,9 +308,7 @@ class ContractSignatureControllerTest extends SignatureFlowTestBase {
     return "/api/contracts/" + contractToken + suffix;
   }
 
-  private JwtRequestPostProcessor admin(String authority) {
-    return jwt()
-        .jwt(token -> token.subject("admin@vanep.com"))
-        .authorities(new SimpleGrantedAuthority(authority));
+  private JwtRequestPostProcessor admin() {
+    return CallerJwt.withoutUid(UserType.ADMIN);
   }
 }

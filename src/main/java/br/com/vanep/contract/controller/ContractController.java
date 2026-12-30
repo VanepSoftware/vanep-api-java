@@ -58,7 +58,7 @@ public class ContractController {
   }
 
   @GetMapping
-  @PreAuthorize("hasAuthority('list_contracts')")
+  @PreAuthorize("hasRole('ADMIN')")
   public Page<ContractResponseDTO> list(
       @RequestParam(required = false) ContractDocumentStatus documentStatus,
       @RequestParam(name = "situation", required = false) List<ContractSituation> situations,
@@ -102,13 +102,13 @@ public class ContractController {
   }
 
   @GetMapping("/{token}")
-  @PreAuthorize("hasAuthority('show_contract') or @sec.isContractParty(#token, authentication)")
+  @PreAuthorize("@contractAccess.show(#token, authentication)")
   public ContractResponseDTO get(@PathVariable String token, Authentication authentication) {
     return service.findByToken(token, ContractViewerPolicy.resolve(authentication));
   }
 
   @PatchMapping("/{token}")
-  @PreAuthorize("hasAuthority('update_contract')")
+  @PreAuthorize("hasRole('ADMIN')")
   public ContractResponseDTO update(
       @PathVariable String token,
       @Valid @RequestBody ContractUpdateRequestDTO request,
@@ -118,13 +118,13 @@ public class ContractController {
 
   @DeleteMapping("/{token}")
   @ResponseStatus(HttpStatus.NO_CONTENT)
-  @PreAuthorize("hasAuthority('delete_contract')")
+  @PreAuthorize("hasRole('ADMIN')")
   public void delete(@PathVariable String token) {
     adminStatus.delete(token);
   }
 
   @PostMapping("/{token}/restore")
-  @PreAuthorize("hasAuthority('restore_contract')")
+  @PreAuthorize("hasRole('ADMIN')")
   public ContractResponseDTO restore(@PathVariable String token, Authentication authentication) {
     return service.restore(token, ContractViewerPolicy.resolve(authentication));
   }
