@@ -532,17 +532,31 @@ Todos os endpoints exigem usuário autenticado e só enxergam as notificações 
 
 ### Eventos e `data.type`
 
-Todo push leva `data.type`, que o app usa para escolher a tela, `data.notificationToken`, para marcar a notificação como lida ao tocar, e o token do recurso quando há um. A notificação gravada guarda o mesmo `type` e os tokens do recurso em `data`.
+Todo push leva `data.type`, que o app usa para escolher a tela, `data.notificationToken`, para marcar a notificação como lida ao tocar, `data.deeplink` e o token do recurso quando há um. A notificação gravada guarda o mesmo `type` e os mesmos campos em `data`.
 
 | Evento | Quem recebe | `data.type` | Outros campos de `data` |
 | --- | --- | --- | --- |
-| Nova mensagem no chat | A outra parte da conversa | `CHAT_MESSAGE` | `conversationToken` |
-| Nova proposta | Cliente | `PROPOSAL_RECEIVED` | `proposalToken` |
-| Proposta aceita | Motorista | `PROPOSAL_ACCEPTED` | `proposalToken` |
-| Proposta recusada | Motorista | `PROPOSAL_DECLINED` | `proposalToken` |
-| Contrato criado | Cliente e motorista | `CONTRACT_CREATED` | `contractToken` |
-| Cadastro do motorista aprovado | Motorista | `DRIVER_APPROVED` | — |
-| Cadastro do motorista recusado | Motorista | `DRIVER_REJECTED` | — |
+| Nova mensagem no chat | A outra parte da conversa | `CHAT_MESSAGE` | `conversationToken`, `counterpartName`, `deeplink` |
+| Novo pedido | Motorista | `SERVICE_REQUEST_RECEIVED` | `serviceRequestToken`, `deeplink` |
+| Pedido recusado | Cliente | `SERVICE_REQUEST_DECLINED` | `serviceRequestToken`, `deeplink` |
+| Pedido encerrado (família fechou com outro motorista) | Motorista | `SERVICE_REQUEST_WITHDRAWN` | `serviceRequestToken`, `deeplink` |
+| Pedido quase vencendo (24 h antes) | Motorista | `SERVICE_REQUEST_EXPIRING` | `serviceRequestToken`, `deeplink` |
+| Nova proposta | Cliente | `PROPOSAL_RECEIVED` | `proposalToken`, `deeplink` |
+| Ajuste pedido na proposta | Motorista | `PROPOSAL_ADJUSTMENT_REQUESTED` | `proposalToken`, `deeplink` |
+| Proposta aceita | Motorista | `PROPOSAL_ACCEPTED` | `proposalToken`, `contractToken`, `deeplink` |
+| Proposta recusada | Motorista | `PROPOSAL_DECLINED` | `proposalToken`, `deeplink` |
+| Proposta retirada | Cliente | `PROPOSAL_WITHDRAWN` | `proposalToken`, `deeplink` |
+| Proposta mantida | Cliente | `PROPOSAL_KEPT` | `proposalToken`, `deeplink` |
+| Proposta quase vencendo (24 h antes) | Cliente | `PROPOSAL_EXPIRING` | `proposalToken`, `deeplink` |
+| Ajuste sem resposta (24 h antes) | Motorista | `PROPOSAL_ADJUSTMENT_EXPIRING` | `proposalToken`, `deeplink` |
+| Contrato pronto (quando atrasa ou recupera falha) | Cliente | `CONTRACT_DOCUMENT_READY` | `contractToken`, `deeplink` |
+| Contrato aguardando assinatura do motorista | Motorista | `CONTRACT_AWAITING_DRIVER_SIGNATURE` | `contractToken`, `deeplink` |
+| Assinatura quase vencendo (24 h antes) | Quem está na vez de assinar | `CONTRACT_SIGNATURE_EXPIRING` | `contractToken`, `deeplink` |
+| Contrato assinado pelas duas partes | Cliente e motorista | `CONTRACT_SIGNED` | `contractToken`, `deeplink` |
+| Início do transporte (dia de início, às 6 h) | Cliente e motorista | `CONTRACT_STARTED` | `contractToken`, `deeplink` |
+| Contrato cancelado | A outra parte ou ambas | `CONTRACT_CANCELLED` | `contractToken`, `deeplink` |
+| Cadastro do motorista aprovado | Motorista | `DRIVER_APPROVED` | `deeplink` |
+| Cadastro do motorista recusado | Motorista | `DRIVER_REJECTED` | `deeplink` |
 
 Título e corpo vêm de `messages_pt_BR.properties` (chaves `notification.*`) e ficam gravados como foram enviados. O push de chat leva o nome de quem enviou, mas **não** o texto da mensagem, que é cifrado no banco e não deve trafegar pelo FCM.
 
