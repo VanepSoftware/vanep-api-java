@@ -13,6 +13,7 @@ import br.com.vanep.contract.repository.ContractRepository;
 import br.com.vanep.contractdocument.event.ContractDocumentEvent;
 import br.com.vanep.contractsignature.event.ContractSignatureEvent;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.proposal.enums.ProposalAdjustmentField;
 import br.com.vanep.proposal.event.ProposalEvent;
 import br.com.vanep.servicerequest.event.ServiceRequestEvent;
 import br.com.vanep.user.model.UserModel;
@@ -53,7 +54,9 @@ class NegotiationChangePublisherTest {
         Arguments.of(new ProposalEvent.Sent("p", "client-uid"), "client-uid"),
         Arguments.of(new ProposalEvent.Withdrawn("p", "client-uid"), "client-uid"),
         Arguments.of(new ProposalEvent.KeptCurrent("p", "client-uid"), "client-uid"),
-        Arguments.of(new ProposalEvent.AdjustmentRequested("p", "driver-uid"), "driver-uid"),
+        Arguments.of(
+            new ProposalEvent.AdjustmentRequested("p", "driver-uid", ProposalAdjustmentField.PRICE),
+            "driver-uid"),
         Arguments.of(new ProposalEvent.Accepted("p", "driver-uid", "c"), "driver-uid"),
         Arguments.of(new ProposalEvent.Declined("p", "driver-uid"), "driver-uid"));
   }

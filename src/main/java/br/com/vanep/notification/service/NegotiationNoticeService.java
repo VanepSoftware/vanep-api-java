@@ -4,9 +4,7 @@ import br.com.vanep.clientdriver.model.ClientDriverModel;
 import br.com.vanep.deadlinereminder.event.DeadlineApproachingEvent;
 import br.com.vanep.notification.enums.NotificationType;
 import br.com.vanep.proposal.event.ProposalEvent;
-import br.com.vanep.proposal.model.ProposalAdjustmentModel;
 import br.com.vanep.proposal.model.ProposalModel;
-import br.com.vanep.proposal.repository.ProposalAdjustmentRepository;
 import br.com.vanep.proposal.repository.ProposalRepository;
 import br.com.vanep.servicerequest.event.ServiceRequestEvent;
 import br.com.vanep.servicerequest.model.ServiceRequestModel;
@@ -41,19 +39,16 @@ public class NegotiationNoticeService {
       DateTimeFormatter.ofPattern("dd/MM").withZone(TripService.SERVICE_ZONE);
 
   private final ProposalRepository proposals;
-  private final ProposalAdjustmentRepository adjustments;
   private final ServiceRequestRepository serviceRequests;
   private final MessageSource messages;
   private final Deeplinks deeplinks;
 
   public NegotiationNoticeService(
       ProposalRepository proposals,
-      ProposalAdjustmentRepository adjustments,
       ServiceRequestRepository serviceRequests,
       MessageSource messages,
       Deeplinks deeplinks) {
     this.proposals = proposals;
-    this.adjustments = adjustments;
     this.serviceRequests = serviceRequests;
     this.messages = messages;
     this.deeplinks = deeplinks;
@@ -97,16 +92,10 @@ public class NegotiationNoticeService {
     return findProposal(event.proposalToken())
         .flatMap(
             proposal -> {
-              Optional<ProposalAdjustmentModel> latest =
-                  adjustments.findTopByProposalIdOrderByCreatedAtDescIdDesc(proposal.getId());
-              if (latest.isEmpty()) {
-                logSkipped("proposal adjustment", event.proposalToken());
-                return Optional.empty();
-              }
               ClientDriverModel link = proposal.getClientDriver();
               String fieldLabel =
                   messages.getMessage(
-                      "proposal.adjustment.field." + latest.get().getField().name(), null, PT_BR);
+                      "proposal.adjustment.field." + event.field().name(), null, PT_BR);
               return resolveRecipient(link.getDriver().getUser(), event.driverUid())
                   .map(
                       driver ->

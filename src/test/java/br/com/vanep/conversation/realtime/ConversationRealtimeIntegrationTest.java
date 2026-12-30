@@ -13,6 +13,7 @@ import br.com.vanep.conversation.service.ConversationService;
 import br.com.vanep.driver.DriverApprovalStatus;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.proposal.enums.ProposalAdjustmentField;
 import br.com.vanep.proposal.event.ProposalEvent;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
@@ -145,7 +146,8 @@ class ConversationRealtimeIntegrationTest {
     transactions.executeWithoutResult(
         _ ->
             events.publishEvent(
-                new ProposalEvent.AdjustmentRequested("proposal", carlos.getUser().getToken())));
+                new ProposalEvent.AdjustmentRequested(
+                    "proposal", carlos.getUser().getToken(), ProposalAdjustmentField.PRICE)));
 
     assertThat(driverChanges.poll(WAIT_SECONDS, TimeUnit.SECONDS)).isEmpty();
     assertThat(clientChanges).isEmpty();

@@ -1468,7 +1468,10 @@ class ProposalServiceTest {
         "sent",
         new ProposalAdjustmentRequestDTO(ProposalAdjustmentField.PRICE, PRICE_320, null));
 
-    verify(events).publishEvent(new ProposalEvent.AdjustmentRequested("sent", CARLOS_UID));
+    verify(events)
+        .publishEvent(
+            new ProposalEvent.AdjustmentRequested(
+                "sent", CARLOS_UID, ProposalAdjustmentField.PRICE));
   }
 
   @Test

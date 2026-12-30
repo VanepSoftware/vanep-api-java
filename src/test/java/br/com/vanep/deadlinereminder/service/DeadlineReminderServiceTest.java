@@ -1,5 +1,6 @@
 package br.com.vanep.deadlinereminder.service;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -34,6 +35,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -80,6 +82,10 @@ class DeadlineReminderServiceTest {
   }
 
   private DeadlineReminderService serviceAt(Instant now) {
+    return serviceWith(now, Duration.ofHours(24));
+  }
+
+  private DeadlineReminderService serviceWith(Instant now, Duration leadTime) {
     return new DeadlineReminderService(
         jobs,
         serviceRequests,
@@ -90,7 +96,16 @@ class DeadlineReminderServiceTest {
         new SignatureDeadlinePolicy(Duration.ofHours(48)),
         events,
         Clock.fixed(now, ZoneOffset.UTC),
-        Duration.ofHours(24));
+        leadTime);
+  }
+
+  @Test
+  void refusesALeadTimeThatIsZeroOrNegative() {
+    for (Duration invalid : List.of(Duration.ZERO, Duration.ofHours(-1))) {
+      assertThatThrownBy(() -> serviceWith(NOW, invalid))
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining("vanep.deadline-reminder.lead-time");
+    }
   }
 
   @Test

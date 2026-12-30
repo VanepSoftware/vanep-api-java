@@ -13,9 +13,7 @@ import br.com.vanep.notification.enums.NotificationType;
 import br.com.vanep.notification.service.NegotiationNoticeService.Notice;
 import br.com.vanep.proposal.enums.ProposalAdjustmentField;
 import br.com.vanep.proposal.event.ProposalEvent;
-import br.com.vanep.proposal.model.ProposalAdjustmentModel;
 import br.com.vanep.proposal.model.ProposalModel;
-import br.com.vanep.proposal.repository.ProposalAdjustmentRepository;
 import br.com.vanep.proposal.repository.ProposalRepository;
 import br.com.vanep.servicerequest.event.ServiceRequestEvent;
 import br.com.vanep.servicerequest.model.ServiceRequestModel;
@@ -40,7 +38,6 @@ class NegotiationNoticeServiceTest {
   private static final Locale PT_BR = Locale.forLanguageTag("pt-BR");
 
   @Mock private ProposalRepository proposals;
-  @Mock private ProposalAdjustmentRepository adjustments;
   @Mock private ServiceRequestRepository serviceRequests;
 
   private ResourceBundleMessageSource messages;
@@ -57,11 +54,7 @@ class NegotiationNoticeServiceTest {
     messages.setFallbackToSystemLocale(false);
     service =
         new NegotiationNoticeService(
-            proposals,
-            adjustments,
-            serviceRequests,
-            messages,
-            new Deeplinks("https://www.vanep.com.br"));
+            proposals, serviceRequests, messages, new Deeplinks("https://www.vanep.com.br"));
 
     maria = user(1L, "maria-uid", "Maria Oliveira");
     carlos = user(2L, "carlos-uid", "Carlos Souza Legal");
@@ -119,17 +112,12 @@ class NegotiationNoticeServiceTest {
   @Test
   void proposalAdjustmentRequestedNotifiesDriverWithClientFirstNameAndFieldLabel() {
     ProposalModel proposal = proposal("prop-1");
-    proposal.setId(42L);
-    ProposalAdjustmentModel adjustment = new ProposalAdjustmentModel();
-    adjustment.setField(ProposalAdjustmentField.PRICE);
-    adjustment.setNote("Private client note");
     when(proposals.findByToken("prop-1")).thenReturn(Optional.of(proposal));
-    when(adjustments.findTopByProposalIdOrderByCreatedAtDescIdDesc(42L))
-        .thenReturn(Optional.of(adjustment));
 
     assertThat(
             service.writeProposalAdjustmentRequested(
-                new ProposalEvent.AdjustmentRequested("prop-1", "carlos-uid")))
+                new ProposalEvent.AdjustmentRequested(
+                    "prop-1", "carlos-uid", ProposalAdjustmentField.PRICE)))
         .contains(
             new Notice(
                 2L,
@@ -350,16 +338,6 @@ class NegotiationNoticeServiceTest {
     when(proposals.findByToken("prop-1")).thenReturn(Optional.of(proposal("prop-1")));
     when(serviceRequests.findByToken("missing")).thenReturn(Optional.empty());
 
-    ProposalModel missingAdjustment = proposal("prop-no-adj");
-    missingAdjustment.setId(99L);
-    when(proposals.findByToken("prop-no-adj")).thenReturn(Optional.of(missingAdjustment));
-    when(adjustments.findTopByProposalIdOrderByCreatedAtDescIdDesc(99L))
-        .thenReturn(Optional.empty());
-
-    assertThat(
-            service.writeProposalAdjustmentRequested(
-                new ProposalEvent.AdjustmentRequested("prop-no-adj", "carlos-uid")))
-        .isEmpty();
     assertThat(service.writeProposalSent(new ProposalEvent.Sent("missing", "maria-uid"))).isEmpty();
     assertThat(service.writeProposalSent(new ProposalEvent.Sent("prop-1", "ghost-uid"))).isEmpty();
     assertThat(
