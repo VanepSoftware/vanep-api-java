@@ -53,14 +53,14 @@ public class DriverDocumentController {
 
   @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   @ResponseStatus(HttpStatus.CREATED)
-  @PreAuthorize("hasAuthority('create_driver_document')")
+  @PreAuthorize("hasAnyRole('ADMIN', 'DRIVER')")
   public DriverDocumentResponseDTO create(
       @Valid @ModelAttribute DriverDocumentRequestDTO request, Authentication authentication) {
     return service.create(request, SecurityHelper.requireCallerUid(authentication));
   }
 
   @GetMapping
-  @PreAuthorize("hasAuthority('list_driver_documents')")
+  @PreAuthorize("hasAnyRole('ADMIN', 'DRIVER')")
   public Page<DriverDocumentResponseDTO> list(
       @RequestParam(required = false) String driverToken,
       @RequestParam(required = false) DriverDocumentType documentType,
@@ -76,14 +76,13 @@ public class DriverDocumentController {
   }
 
   @GetMapping("/{token}")
-  @PreAuthorize(
-      "hasAuthority('show_driver_document') or @sec.isDriverDocumentOwner(#token, authentication)")
+  @PreAuthorize("@driverDocumentAccess.show(#token, authentication)")
   public DriverDocumentResponseDTO get(@PathVariable String token) {
     return service.findByToken(token);
   }
 
   @PutMapping("/{token}/status")
-  @PreAuthorize("hasAuthority('review_documents')")
+  @PreAuthorize("hasRole('ADMIN')")
   public DriverDocumentResponseDTO updateStatus(
       @PathVariable String token,
       @Valid @RequestBody DocumentStatusUpdateRequestDTO request,
@@ -92,7 +91,7 @@ public class DriverDocumentController {
   }
 
   @PutMapping("/{token}/data")
-  @PreAuthorize("hasAuthority('review_documents')")
+  @PreAuthorize("hasRole('ADMIN')")
   public DriverDocumentResponseDTO correctData(
       @PathVariable String token,
       @Valid @RequestBody DocumentDataCorrectionRequestDTO request,
@@ -101,30 +100,27 @@ public class DriverDocumentController {
   }
 
   @DeleteMapping("/{token}")
-  @PreAuthorize(
-      "hasAuthority('delete_driver_document') or @sec.isDriverDocumentOwner(#token, authentication)")
+  @PreAuthorize("@driverDocumentAccess.delete(#token, authentication)")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   public void delete(@PathVariable String token, Authentication authentication) {
-    service.delete(token, SecurityHelper.hasAuthority(authentication, "delete_driver_document"));
+    service.delete(token, SecurityHelper.isAdmin(authentication));
   }
 
   @PostMapping("/{token}/restore")
-  @PreAuthorize("hasAuthority('restore_driver_document')")
+  @PreAuthorize("hasRole('ADMIN')")
   public DriverDocumentResponseDTO restore(@PathVariable String token) {
     return service.restore(token);
   }
 
   @PostMapping(value = "/{token}/file", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   @ResponseStatus(HttpStatus.CREATED)
-  @PreAuthorize(
-      "hasAuthority('update_driver_document') or @sec.isDriverDocumentOwner(#token, authentication)")
+  @PreAuthorize("@driverDocumentAccess.update(#token, authentication)")
   public void uploadFile(@PathVariable String token, @RequestPart("file") MultipartFile file) {
     fileService.replace(token, file);
   }
 
   @GetMapping("/{token}/file")
-  @PreAuthorize(
-      "hasAuthority('show_driver_document') or @sec.isDriverDocumentOwner(#token, authentication)")
+  @PreAuthorize("@driverDocumentAccess.show(#token, authentication)")
   public ResponseEntity<InputStreamResource> downloadFile(
       @PathVariable String token, @RequestParam(name = "v", required = false) String version) {
     return mediaResponder.respond(fileService.requireFile(token), version);

@@ -67,30 +67,6 @@ class AccessRuleReferenceTest {
                   "replaceSchoolDays",
                   "restore",
                   "update")),
-          Map.entry(
-              "DriverCnhController",
-              Set.of(
-                  "correctData",
-                  "create",
-                  "delete",
-                  "downloadFile",
-                  "get",
-                  "list",
-                  "restore",
-                  "updateStatus",
-                  "uploadFile")),
-          Map.entry(
-              "DriverDocumentController",
-              Set.of(
-                  "correctData",
-                  "create",
-                  "delete",
-                  "downloadFile",
-                  "get",
-                  "list",
-                  "restore",
-                  "updateStatus",
-                  "uploadFile")),
           Map.entry("DriverRatingController", Set.of("create", "delete", "get", "list", "status")),
           Map.entry("DriverTripController", Set.of("finish", "start")),
           Map.entry("FeatureFlagController", Set.of("listSettings", "updateSetting")),
@@ -189,7 +165,13 @@ class AccessRuleReferenceTest {
           Map.entry("VehicleController", Set.of("createMine", "listMine")));
 
   /** Routes by user type that receive an identifier, with the reason why that is safe. */
-  private static final Map<String, String> CHECKED_BY_THE_SERVICE = Map.ofEntries();
+  private static final Map<String, String> CHECKED_BY_THE_SERVICE =
+      Map.ofEntries(
+          Map.entry("DriverCnhController.create", "the service only uses driverToken for an admin"),
+          Map.entry(
+              "DriverDocumentController.create", "the service only uses driverToken for an admin"),
+          Map.entry(
+              "DriverDocumentController.list", "the service only uses driverToken for an admin"));
 
   private record Route(String name, String path, Method method, @Nullable String rule) {}
 

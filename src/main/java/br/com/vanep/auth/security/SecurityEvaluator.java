@@ -6,8 +6,6 @@ import br.com.vanep.clientdriver.repository.ClientDriverRepository;
 import br.com.vanep.clientrating.repository.ClientRatingRepository;
 import br.com.vanep.contract.repository.ContractRepository;
 import br.com.vanep.conversation.repository.ConversationRepository;
-import br.com.vanep.drivercnh.repository.DriverCnhRepository;
-import br.com.vanep.driverdocument.repository.DriverDocumentRepository;
 import br.com.vanep.driverrating.repository.DriverRatingRepository;
 import br.com.vanep.notification.repository.NotificationRepository;
 import br.com.vanep.trip.repository.TripRepository;
@@ -21,10 +19,8 @@ public class SecurityEvaluator {
   private final ClientRepository clientRepository;
   private final ClientDriverRepository clientDriverRepository;
   private final VehicleRepository vehicleRepository;
-  private final DriverCnhRepository cnhRepository;
   private final DriverRatingRepository driverRatingRepository;
   private final ClientRatingRepository clientRatingRepository;
-  private final DriverDocumentRepository driverDocumentRepository;
   private final TripRepository tripRepository;
   private final AssistantRepository assistantRepository;
   private final ConversationRepository conversationRepository;
@@ -35,10 +31,8 @@ public class SecurityEvaluator {
       ClientRepository clientRepository,
       ClientDriverRepository clientDriverRepository,
       VehicleRepository vehicleRepository,
-      DriverCnhRepository cnhRepository,
       DriverRatingRepository driverRatingRepository,
       ClientRatingRepository clientRatingRepository,
-      DriverDocumentRepository driverDocumentRepository,
       TripRepository tripRepository,
       AssistantRepository assistantRepository,
       ConversationRepository conversationRepository,
@@ -47,10 +41,8 @@ public class SecurityEvaluator {
     this.clientRepository = clientRepository;
     this.clientDriverRepository = clientDriverRepository;
     this.vehicleRepository = vehicleRepository;
-    this.cnhRepository = cnhRepository;
     this.driverRatingRepository = driverRatingRepository;
     this.clientRatingRepository = clientRatingRepository;
-    this.driverDocumentRepository = driverDocumentRepository;
     this.tripRepository = tripRepository;
     this.assistantRepository = assistantRepository;
     this.conversationRepository = conversationRepository;
@@ -78,16 +70,6 @@ public class SecurityEvaluator {
         .orElse(false);
   }
 
-  public boolean isCnhOwner(String token, Authentication authentication) {
-    return SecurityHelper.getCallerUid(authentication)
-        .flatMap(
-            uid ->
-                cnhRepository
-                    .findDriverUserTokenByCnhToken(token)
-                    .map(driverUserToken -> driverUserToken.equals(uid)))
-        .orElse(false);
-  }
-
   public boolean isDriverRatingOwner(String token, Authentication authentication) {
     return SecurityHelper.getCallerUid(authentication)
         .flatMap(
@@ -104,16 +86,6 @@ public class SecurityEvaluator {
             uid ->
                 clientRatingRepository
                     .findDriverUserTokenByRatingToken(token)
-                    .map(driverUserToken -> driverUserToken.equals(uid)))
-        .orElse(false);
-  }
-
-  public boolean isDriverDocumentOwner(String token, Authentication authentication) {
-    return SecurityHelper.getCallerUid(authentication)
-        .flatMap(
-            uid ->
-                driverDocumentRepository
-                    .findDriverUserTokenByDocumentToken(token)
                     .map(driverUserToken -> driverUserToken.equals(uid)))
         .orElse(false);
   }

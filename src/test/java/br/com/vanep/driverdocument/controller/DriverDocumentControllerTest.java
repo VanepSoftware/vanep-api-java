@@ -2,7 +2,6 @@ package br.com.vanep.driverdocument.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -18,6 +17,7 @@ import br.com.vanep.driverdocument.enums.DriverDocumentType;
 import br.com.vanep.driverdocument.model.DriverDocumentModel;
 import br.com.vanep.driverdocument.repository.DriverDocumentRepository;
 import br.com.vanep.schooltransportcredential.service.SchoolTransportCredentialService;
+import br.com.vanep.shared.access.CallerJwt;
 import br.com.vanep.shared.document.enums.DocumentRejectionReason;
 import br.com.vanep.shared.document.enums.DocumentStatus;
 import br.com.vanep.user.enums.UserType;
@@ -27,7 +27,6 @@ import com.jayway.jsonpath.JsonPath;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.List;
 import java.util.Locale;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,7 +37,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.MessageSource;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
@@ -130,57 +128,19 @@ class DriverDocumentControllerTest {
   }
 
   private JwtRequestPostProcessor adminJwt() {
-    return jwt()
-        .jwt(
-            t ->
-                t.claim("uid", "admin-uid")
-                    .claim("roles", List.of("ROLE_ADMIN"))
-                    .subject("admin@vanep.com"))
-        .authorities(
-            new SimpleGrantedAuthority("ROLE_ADMIN"),
-            new SimpleGrantedAuthority("list_driver_documents"),
-            new SimpleGrantedAuthority("show_driver_document"),
-            new SimpleGrantedAuthority("create_driver_document"),
-            new SimpleGrantedAuthority("update_driver_document"),
-            new SimpleGrantedAuthority("delete_driver_document"),
-            new SimpleGrantedAuthority("restore_driver_document"),
-            new SimpleGrantedAuthority("review_documents"));
+    return CallerJwt.of(UserType.ADMIN, "admin-uid");
   }
 
   private JwtRequestPostProcessor driverJwt() {
-    return jwt()
-        .jwt(
-            t ->
-                t.claim("uid", ownerUid)
-                    .claim("roles", List.of("ROLE_DRIVER"))
-                    .subject(driverEmail))
-        .authorities(
-            new SimpleGrantedAuthority("ROLE_DRIVER"),
-            new SimpleGrantedAuthority("list_driver_documents"),
-            new SimpleGrantedAuthority("create_driver_document"));
+    return CallerJwt.of(UserType.DRIVER, ownerUid);
   }
 
   private JwtRequestPostProcessor otherDriverJwt() {
-    return jwt()
-        .jwt(
-            t ->
-                t.claim("uid", otherOwnerUid)
-                    .claim("roles", List.of("ROLE_DRIVER"))
-                    .subject(otherDriverEmail))
-        .authorities(
-            new SimpleGrantedAuthority("ROLE_DRIVER"),
-            new SimpleGrantedAuthority("list_driver_documents"),
-            new SimpleGrantedAuthority("create_driver_document"));
+    return CallerJwt.of(UserType.DRIVER, otherOwnerUid);
   }
 
   private JwtRequestPostProcessor clientJwt() {
-    return jwt()
-        .jwt(
-            t ->
-                t.claim("uid", "client-uid")
-                    .claim("roles", List.of("ROLE_CLIENT"))
-                    .subject("client@vanep.com"))
-        .authorities(new SimpleGrantedAuthority("ROLE_CLIENT"));
+    return CallerJwt.of(UserType.CLIENT, "client-uid");
   }
 
   @Test
@@ -486,11 +446,7 @@ class DriverDocumentControllerTest {
   @Test
   void aDriverWhoseEmailChangedStillListsTheirDocuments() throws Exception {
     JwtRequestPostProcessor tokenIssuedBeforeTheChange =
-        jwt()
-            .jwt(t -> t.claim("uid", ownerUid).subject("old.address@vanep.com"))
-            .authorities(
-                new SimpleGrantedAuthority("ROLE_DRIVER"),
-                new SimpleGrantedAuthority("list_driver_documents"));
+        CallerJwt.of(UserType.DRIVER, ownerUid, "old.address@vanep.com");
 
     mockMvc
         .perform(get("/api/driver-documents").with(tokenIssuedBeforeTheChange))
@@ -526,22 +482,6 @@ class DriverDocumentControllerTest {
     mockMvc
         .perform(delete("/api/driver-documents/" + docToken).with(adminJwt()))
         .andExpect(status().isNoContent());
-  }
-
-  @Test
-  void aCallerThatCanEditButNotReviewIsRefused() throws Exception {
-    uploadPdf();
-
-    mockMvc
-        .perform(
-            put("/api/driver-documents/" + docToken + "/status")
-                .with(
-                    jwt()
-                        .jwt(token -> token.claim("uid", "admin-uid"))
-                        .authorities(new SimpleGrantedAuthority("update_driver_document")))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(approval()))
-        .andExpect(status().isForbidden());
   }
 
   @Test
