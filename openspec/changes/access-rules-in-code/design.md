@@ -1,8 +1,6 @@
 # VAN-159 — Regras de acesso no código
 
-> **Decidido:** `hasRole` quando a rota depende só do cargo, e uma policy por recurso quando depende de quem é o dono.
->
-> **Falta confirmar:** a remoção das tabelas `roles` e `role_permissions`. A proposta é [remover](#tabelas-de-cargos).
+> **Decidido:** `hasRole` quando a rota depende só do cargo, e uma policy por recurso quando depende de quem é o dono. As tabelas `roles` e `role_permissions` [saem](#tabelas-de-cargos) no fim da migração.
 
 ## O problema
 
@@ -99,7 +97,7 @@ Dependente que não existe continua respondendo `404 dependent.not_found`, e cli
 
 ## Tabelas de cargos
 
-**Proposta: remover `roles`, `role_permissions` e `users.role_id`, junto com as telas Cargos e Permissões.**
+**Saem `roles`, `role_permissions` e `users.role_id`, junto com as telas Cargos e Permissões.**
 
 - **Ninguém mais vai ler.** Hoje a tabela só serve para colocar as permissões no token. Com `hasRole` e policies, nenhuma rota usa essas permissões, e o cargo vem de `users.type`.
 - **Manter engana.** O painel continuaria mostrando uma tela de permissões que não muda nada.
@@ -108,6 +106,15 @@ Dependente que não existe continua respondendo `404 dependent.not_found`, e cli
 A remoção do banco é a última PR, porque é a única sem volta pelo código: depois dela, voltar a uma versão que lê as tabelas exige recriá-las ou restaurar um backup.
 
 Até a última rota migrar, a tabela ainda vale para as rotas antigas. **Durante a migração, ninguém deve editar cargos e permissões pelo painel.**
+
+## PRs abertas durante a migração
+
+**Quem entra primeiro ganha, e a outra PR se adapta.** Vale para a VAN-93 (#399, #400 e #401) e para qualquer PR aberta que mexa em regra de acesso. Nenhuma PR espera a outra.
+
+- **Se a PR de refactor entrar primeiro:** as PRs abertas atualizam a branch e passam para o formato novo. Um comentário em cada uma avisa.
+- **Se a outra PR entrar primeiro:** a PR de refactor atualiza a branch e migra também o que chegou.
+
+Os passos estão no [`tasks.md`](tasks.md).
 
 ## Testes
 
@@ -118,7 +125,7 @@ Até a última rota migrar, a tabela ainda vale para as rotas antigas. **Durante
    - uma rota não tiver regra e não estiver na lista das 11 públicas;
    - uma rota com `hasRole` ou `hasAnyRole` receber um identificador e aceitar quem não é admin, sem estar em uma lista de exceções. Hoje só `GET /client-ratings/{token}` entra nela;
    - uma rota nova usar `isAuthenticated()` sem entrar na lista das 77 que já usam;
-   - uma rota usar `hasAuthority` ou `@sec` sem estar na lista `PENDING`, que começa com 132 e só pode diminuir.
+   - uma rota usar `hasAuthority` ou `@sec` sem estar na lista `PENDING`, que começa com as rotas que existirem no merge da PR 1 (hoje, 132) e depois só pode diminuir.
 3. **Unitário da policy**, com Mockito, para os casos de dono.
 4. **Token alterado:** trocar o cargo no JWT sem reassinar responde `401`.
 
@@ -128,7 +135,7 @@ Até a última rota migrar, a tabela ainda vale para as rotas antigas. **Durante
 |---|---|
 | Uma troca abre ou fecha acesso sem querer | O teste por cargo passa antes e depois, na mesma PR |
 | `role_permissions` de staging diferente do seed: a troca mudaria o acesso real | Rodar a consulta do [`tasks.md`](tasks.md) antes da primeira troca |
-| Conflito com a VAN-93 (#399, #400 e #401), que mexe no acesso de dependentes | Dependentes é o último grupo, depois delas |
+| Uma PR entra na `staging` com regra antiga ou acesso novo no meio da migração | Conferir a `staging` a cada iteração e avisar as PRs abertas a cada merge |
 | Cargo alterado só vale quando o token expira | Já é assim. Fora do escopo |
 
 ## Opções avaliadas
@@ -145,6 +152,6 @@ Até a última rota migrar, a tabela ainda vale para as rotas antigas. **Durante
 
 ## Fora do escopo
 
-- Mudar quem pode fazer o quê. **Para decidir depois:** qualquer motorista lê as avaliações de todos os clientes (`GET /client-ratings`).
+- Mudar quem pode fazer o quê. Qualquer motorista continua lendo as avaliações de todos os clientes (`GET /client-ratings`), como hoje.
 - Trocar as 54 rotas `isAuthenticated()` em que o service confere o cargo. Elas não dependem da tabela.
 - Trocar `403` por `404` para esconder que o recurso existe.

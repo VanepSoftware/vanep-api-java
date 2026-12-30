@@ -20,19 +20,42 @@ Substitui o plano das PRs #446, #447, #448 e vanep-frontend#100, fechadas. O que
 | 9 | Vínculos | 4 | 3 | 2 | 3 a 8, 11, 14 |
 | 10 | Viagens, conversas e avisos | 7 | 6 | 2 | 3 a 9, 11, 14 |
 | 11 | Contratos | 6 | 9 | 2 e 9 | 3 a 8, 10, 14 |
-| 12 | Dependentes | 2 | 6 | 2 e VAN-93 (#399 a #401) | 3 a 11, 14 |
+| 12 | Dependentes | 2 | 6 | 2 | 3 a 11, 14 |
 | 13 | API: remove cargos, permissões e `@sec` | — | — | 3 a 12 e 14 | — |
-| 14 | `vanep-frontend`: remove Cargos e Permissões | — | — | Spec e a confirmação abaixo | 1 a 12 |
+| 14 | `vanep-frontend`: remove Cargos e Permissões | — | — | Spec | 1 a 12 |
 | 15 | Banco: migration e `vanep-dbdiagram` | — | — | 13 no ambiente | — |
 
-São 132 rotas: 69 com `hasRole` ou `hasAnyRole` e 63 com policy.
+São 132 rotas em 29/12/2026: 69 com `hasRole` ou `hasAnyRole` e 63 com policy. O número muda se outra PR com rota nova entrar antes.
+
+A PR 2 é o piloto: a primeira a trocar rotas, para validar o formato antes de repetir nos outros grupos.
 
 Uma PR que passar de ~600 linhas produtivas ou 10 arquivos novos é dividida (regra 41). A migração pode ser pausada depois de qualquer PR: os formatos antigo e novo funcionam juntos.
+
+## Em toda PR deste plano
+
+### A cada iteração: conferir o que entrou na `staging`
+
+Ao começar, antes de cada push e logo antes do merge.
+
+- [ ] Ver se entrou algum ponto de contato novo desde a última atualização da branch:
+
+  ```bash
+  git fetch origin && git log -p -G"PreAuthorize|hasAuthority|@sec|SecurityEvaluator|PermissionEnum|role_permissions" HEAD..origin/staging -- src
+  ```
+
+- [ ] Se entrou, atualizar a branch com a `staging`, migrar também o que chegou, corrigir o `access.md` e rodar os testes de novo
+
+### Depois de cada merge: avisar as PRs abertas
+
+Quem entra primeiro ganha, e a outra PR se adapta.
+
+- [ ] Listar as PRs abertas com `gh pr list --state open --limit 100`
+- [ ] Comentar em todas, pedindo para atualizar a branch com a `staging`. O comentário diz o que mudou, qual formato usar (regra 22) e o link do `design.md`
 
 ## 1. Antes de trocar qualquer rota
 
 - [x] 1.1 Escolher o modelo: `hasRole` para cargo, policy para dono
-- [ ] 1.2 Confirmar a remoção das tabelas de cargos. As PRs 14 e 15 e a parte de cargos da PR 13 dependem disso
+- [x] 1.2 Decidir o fim das tabelas de cargos: saem na PR 15
 - [ ] 1.3 Rodar em staging e comparar com o seed. Diferença encontrada é decidida antes da PR 2:
 
   ```sql
@@ -44,7 +67,7 @@ Uma PR que passar de ~600 linhas produtivas ou 10 arquivos novos é dividida (re
 ## 2. PR 1 — Base
 
 - [ ] 2.1 `SecurityHelper.isAdmin`, com teste. O `DependentController` já tem uma cópia privada
-- [ ] 2.2 `AccessRuleReferenceTest`, com a `PENDING` das 132 rotas separada por controller
+- [ ] 2.2 `AccessRuleReferenceTest`, com a `PENDING` das rotas que existirem no merge (hoje, 132), separada por controller
 - [ ] 2.3 Conferir que o teste 2.2 falha com um método errado, um parâmetro errado, um cargo errado e uma rota sem regra
 - [ ] 2.4 Helper de teste que monta o usuário logado por cargo, só com `uid` e `ROLE_*`
 - [ ] 2.5 Teste do token alterado: cargo trocado sem reassinar responde `401`
@@ -72,7 +95,7 @@ Uma PR que passar de ~600 linhas produtivas ou 10 arquivos novos é dividida (re
 - [ ] 4.8 **PR 9, vínculos.** `ClientDriverAccess`. O admin vê, mas não bloqueia nem desbloqueia
 - [ ] 4.9 **PR 10, viagens, conversas e avisos.** `TripAccess`, `ConversationAccess` e `NotificationAccess`. O `ConversationSubscriptionInterceptor` (WebSocket) passa a usar a `ConversationAccess`. `GET /conversations/me` aceita o admin, que recebe uma lista vazia, como hoje
 - [ ] 4.10 **PR 11, contratos.** `ContractAccess`, usada também por documento, assinatura e credenciais. Os contratos de um vínculo usam a `ClientDriverAccess`, e as credenciais de uma van, a `VehicleAccess`. O `ContractViewerPolicy` passa a decidir só pelo cargo
-- [ ] 4.11 **PR 12, dependentes.** Combinar com o autor da VAN-93 antes. `DependentAccess` com titular e responsável secundário; refazer a parte de dependentes do `access.md` depois das #399 a #401. Conferir no app e no painel o `dependent.forbidden`, que sai. Dependente que não existe e cliente sem perfil continuam respondidos pelo service
+- [ ] 4.11 **PR 12, dependentes.** `DependentAccess`. Se a VAN-93 (#399 a #401) já tiver entrado, a policy inclui o responsável secundário, e a parte de dependentes do `access.md` é refeita antes. Se não, são elas que se adaptam. Conferir no app e no painel o `dependent.forbidden`, que sai. Dependente que não existe e cliente sem perfil continuam respondidos pelo service
 
 ## 5. PR 13 — Limpeza da API
 
