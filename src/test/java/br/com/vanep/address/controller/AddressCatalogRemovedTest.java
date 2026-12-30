@@ -1,18 +1,17 @@
 package br.com.vanep.address.controller;
 
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.util.List;
+import br.com.vanep.shared.access.CallerJwt;
+import br.com.vanep.user.enums.UserType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -33,19 +32,7 @@ class AddressCatalogRemovedTest {
   }
 
   private JwtRequestPostProcessor adminJwt() {
-    return jwt()
-        .jwt(
-            t ->
-                t.claim("uid", "admin-uid")
-                    .claim("roles", List.of("ROLE_ADMIN"))
-                    .subject("admin@vanep.com"))
-        .authorities(
-            new SimpleGrantedAuthority("ROLE_ADMIN"),
-            new SimpleGrantedAuthority("list_addresses"),
-            new SimpleGrantedAuthority("show_address"),
-            new SimpleGrantedAuthority("create_address"),
-            new SimpleGrantedAuthority("update_address"),
-            new SimpleGrantedAuthority("delete_address"));
+    return CallerJwt.withoutUid(UserType.ADMIN);
   }
 
   @Test

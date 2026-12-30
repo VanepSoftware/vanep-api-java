@@ -26,13 +26,6 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 @ActiveProfiles("test")
 class AccessRuleReferenceTest {
 
-  /** Routes still on a stored permission or on {@code @sec}. This list only shrinks (VAN-159). */
-  private static final Map<String, Set<String>> PENDING = Map.ofEntries();
-
-  /** Controllers that VAN-159 deletes instead of migrating. */
-  private static final Set<String> REMOVED_BY_THE_CLEANUP =
-      Set.of("PermissionController", "RoleController", "RolePermissionController");
-
   /** Routes that need no sign-in. */
   private static final Map<String, Set<String>> PUBLIC =
       Map.ofEntries(
@@ -156,8 +149,7 @@ class AccessRuleReferenceTest {
               Class<?> controller = ClassUtils.getUserClass(handler.getBeanType());
               String path = info.getPatternValues().iterator().next();
               if (!path.startsWith("/api/")
-                  || !controller.getPackageName().startsWith("br.com.vanep")
-                  || REMOVED_BY_THE_CLEANUP.contains(controller.getSimpleName())) {
+                  || !controller.getPackageName().startsWith("br.com.vanep")) {
                 return;
               }
               Method method = handler.getMethod();
@@ -176,7 +168,7 @@ class AccessRuleReferenceTest {
                 context.containsBean(bean) ? ClassUtils.getUserClass(context.getBean(bean)) : null);
     Map<String, Object> problems = new TreeMap<>();
     routes.values().stream()
-        .filter(route -> route.rule() != null && !AccessRuleChecker.isLegacyRule(route.rule()))
+        .filter(route -> route.rule() != null)
         .forEach(
             route -> {
               var found = checker.findProblems(route.method(), route.rule());
@@ -197,14 +189,6 @@ class AccessRuleReferenceTest {
   void aNewRouteDoesNotSettleForBeingSignedIn() {
     assertThat(findNames(route -> AccessRuleChecker.SIGNED_IN.equals(route.rule())))
         .isEqualTo(flatten(SIGNED_IN));
-  }
-
-  @Test
-  void onlyThePendingRoutesUseTheRulesBeingReplaced() {
-    assertThat(
-            findNames(
-                route -> route.rule() != null && AccessRuleChecker.isLegacyRule(route.rule())))
-        .isEqualTo(flatten(PENDING));
   }
 
   @Test

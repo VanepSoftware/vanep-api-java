@@ -35,7 +35,7 @@ public final class SecurityHelper {
     return hasAuthority(authentication, "ROLE_ASSISTANT");
   }
 
-  public static boolean hasAuthority(Authentication authentication, String authority) {
+  private static boolean hasAuthority(Authentication authentication, String authority) {
     return authentication != null
         && authentication.getAuthorities().stream()
             .anyMatch(granted -> authority.equals(granted.getAuthority()));

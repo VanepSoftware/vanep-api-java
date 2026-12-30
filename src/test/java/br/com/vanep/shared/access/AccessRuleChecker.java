@@ -55,13 +55,6 @@ public final class AccessRuleChecker {
         .map(PreAuthorize::value);
   }
 
-  public static boolean isLegacyRule(String rule) {
-    return rule.contains("hasAuthority")
-        || rule.contains("hasAnyAuthority")
-        || rule.contains("@sec.")
-        || rule.contains("@assistantSecurity.");
-  }
-
   public List<String> findProblems(Method route, String rule) {
     if (rule.equals(SIGNED_IN)) {
       return List.of();

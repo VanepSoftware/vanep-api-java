@@ -16,8 +16,6 @@ import br.com.vanep.client.repository.ClientRepository;
 import br.com.vanep.driver.DriverApprovalStatus;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
-import br.com.vanep.role.RoleName;
-import br.com.vanep.role.repository.RoleRepository;
 import br.com.vanep.shared.validation.CpfValidator;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
@@ -38,7 +36,6 @@ public class RegistrationService {
   private final ClientRepository clients;
   private final DriverRepository drivers;
   private final AssistantRepository assistants;
-  private final RoleRepository roles;
   private final UserPasswordService userPasswords;
   private final EmailVerificationService emailVerification;
   private final MessageSource messages;
@@ -48,7 +45,6 @@ public class RegistrationService {
       ClientRepository clients,
       DriverRepository drivers,
       AssistantRepository assistants,
-      RoleRepository roles,
       UserPasswordService userPasswords,
       EmailVerificationService emailVerification,
       MessageSource messages) {
@@ -56,7 +52,6 @@ public class RegistrationService {
     this.clients = clients;
     this.drivers = drivers;
     this.assistants = assistants;
-    this.roles = roles;
     this.userPasswords = userPasswords;
     this.emailVerification = emailVerification;
     this.messages = messages;
@@ -64,7 +59,7 @@ public class RegistrationService {
 
   @Transactional
   public UserModel registerClient(ClientSignupRequestDTO request) {
-    UserModel user = createUser(UserType.CLIENT, RoleName.CLIENT, request);
+    UserModel user = createUser(UserType.CLIENT, request);
     createRoleRecord(user, UserType.CLIENT, null);
     emailVerification.startVerification(user);
     return user;
@@ -72,7 +67,7 @@ public class RegistrationService {
 
   @Transactional
   public UserModel registerDriver(DriverSignupRequestDTO request) {
-    UserModel user = createUser(UserType.DRIVER, RoleName.DRIVER, request);
+    UserModel user = createUser(UserType.DRIVER, request);
     createRoleRecord(user, UserType.DRIVER, request);
     emailVerification.startVerification(user);
     return user;
@@ -80,7 +75,7 @@ public class RegistrationService {
 
   @Transactional
   public UserModel registerAssistant(AssistantSignupRequestDTO request) {
-    UserModel user = createUser(UserType.ASSISTANT, RoleName.ASSISTANT, request);
+    UserModel user = createUser(UserType.ASSISTANT, request);
     createRoleRecord(user, UserType.ASSISTANT, null);
     emailVerification.startVerification(user);
     return user;
@@ -117,12 +112,11 @@ public class RegistrationService {
     }
   }
 
-  UserModel createUser(UserType type, RoleName roleName, AccountSignupRequestDTO request) {
+  UserModel createUser(UserType type, AccountSignupRequestDTO request) {
     String document = CpfValidator.normalize(request.getDocument());
     rejectDuplicates(request.getEmail(), document, request.getPhone());
     UserModel user = new UserModel();
     user.setType(type);
-    roles.findByRoleName(roleName).ifPresent(role -> user.setRoleId(role.getId()));
     user.setName(request.getName());
     user.setEmail(Objects.requireNonNull(normalizeEmail(request.getEmail())));
     userPasswords.assignEncodedPassword(user, request.getPassword());

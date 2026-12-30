@@ -2,7 +2,6 @@ package br.com.vanep.user.repository;
 
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
-import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
@@ -27,8 +26,6 @@ public interface UserRepository extends JpaRepository<UserModel, Long> {
   boolean existsByDocument(String document);
 
   boolean existsByPhone(String phone);
-
-  List<UserModel> findByTypeAndRoleIdIsNull(UserType type);
 
   // Admin accounts are never listed. The text is a lower-cased LIKE pattern for name and e-mail;
   // the document only matches a whole CPF.

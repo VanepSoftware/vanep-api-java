@@ -146,6 +146,6 @@ class JacksonConfigTest {
   private JwtRequestPostProcessor driverJwt() {
     return jwt()
         .jwt(token -> token.claim("uid", driverUid).subject(driverUid))
-        .authorities(new SimpleGrantedAuthority("start_trip"));
+        .authorities(new SimpleGrantedAuthority("ROLE_DRIVER"));
   }
 }

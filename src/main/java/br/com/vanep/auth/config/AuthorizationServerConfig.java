@@ -223,7 +223,7 @@ public class AuthorizationServerConfig {
   /**
    * Declaring this bean takes over from the server's default generator, so the {@link
    * JwtTokenCustomizer} has to be wired by hand here — without it every access token would ship
-   * without {@code uid}, {@code roles} and {@code permissions}.
+   * without {@code uid}, {@code user_type} and {@code roles}.
    */
   @Bean
   public OAuth2TokenGenerator<?> tokenGenerator(
