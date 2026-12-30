@@ -24,11 +24,13 @@ Por causa do `or`, quem tem `update_vehicle` edita **qualquer** van, e o service
 
 | A rota | Usa | Exemplo |
 |---|---|---|
-| Recebe o identificador de um recurso e aceita quem não é admin | Policy | `@vehicleAccess.update(#token, authentication)` |
+| Recebe o identificador de um recurso no caminho da URL e aceita quem não é admin | Policy | `@vehicleAccess.update(#token, authentication)` |
 | Depende só do cargo | `hasRole` ou `hasAnyRole` | `hasRole('ADMIN')` |
 | Aceita qualquer pessoa logada | `isAuthenticated()` | `GET /cities` |
 
 **Nunca `hasRole` e policy na mesma rota.** Se a rota usa policy, a regra inteira fica nela, inclusive se o admin entra. Assim, a regra de cada rota está em um lugar só.
+
+**Identificador no corpo ou em um filtro:** a rota usa `hasRole`, e o service confere o dono. `POST /driver-cnhs` já é assim: o `driverToken` só vale quando quem chama é admin, e o motorista sempre envia a própria CNH. Como a rota não mostra essa conferência, ela entra em uma lista de exceções do [teste de leitura das rotas](#testes).
 
 ### Na rota
 
@@ -103,9 +105,22 @@ São 132 das 209 rotas com login: 69 passam para `hasRole` ou `hasAnyRole` e 63 
 
 ## O que muda nas recusas
 
-Só dependentes: `403 dependent.forbidden` vira `403 auth.forbidden`, porque a conferência do dono sai do service. Pela regra 57, um `code` é contrato público. Hoje nenhuma tela do app trata esse, e a PR de dependentes confere de novo antes de trocar.
+Ninguém ganha nem perde acesso, mas a resposta de quem já era recusado muda em dois casos. Pela regra 57, um `code` é contrato público, então cada recurso confere o app e o painel de novo antes de trocar.
+
+**Dependentes:** `403 dependent.forbidden` vira `403 auth.forbidden`, porque a conferência do dono sai do service. Hoje nenhuma tela do app trata esse `code`.
 
 Dependente que não existe continua respondendo `404 dependent.not_found`, e cliente sem perfil, `403 client.profile.not_found`. Nesses dois casos a policy deixa passar e o service responde.
+
+**Admin em rotas só de motorista ou de cliente:** hoje o admin tem todas as permissões, passa pela rota e é recusado no service. Com `hasRole`, é recusado antes:
+
+| Rota | Admin hoje | Admin depois |
+|---|---|---|
+| `GET /assistants` e `POST /assistants/invites` | `404 user.driver_profile.not_found` | `403 auth.forbidden` |
+| `POST /client-ratings` | `400 client_rating.driver_profile.not_found` | `403 auth.forbidden` |
+| `POST /driver-ratings` e `GET /driver-ratings/status` | `400 driver_rating.client_profile.not_found` | `403 auth.forbidden` |
+| `POST /drivers/me/trips/start` e `/finish` | `403 user.type.forbidden` | `403 auth.forbidden` |
+
+O painel não chama nenhuma dessas 7 rotas.
 
 ## Tabelas de cargos
 
@@ -130,16 +145,33 @@ Os passos estão no [`tasks.md`](tasks.md).
 
 ## Testes
 
-1. **Por cargo (`<Recurso>AccessMatrixTest`):** chama cada rota como admin, dono, outra pessoa do mesmo cargo, os outros cargos e sem login. Passa **antes** da troca, com a regra antiga, e depois passa igual.
+1. **Por cargo (`<Recurso>AccessMatrixTest`):** chama cada rota como admin, dono, outra pessoa do mesmo cargo, os outros cargos e sem login. Passa **antes** da troca, com a regra antiga, e depois passa igual, menos nas recusas que [mudam de propósito](#o-que-muda-nas-recusas). Só o status não basta em dois casos:
+   - **Lista que não é só de admin:** uma lista sem o filtro também responde `200`. O teste cria registros de A e de B e confere que A recebe só os dele. Vale para `GET /driver-cnhs`, `/driver-documents`, `/assistants`, `/dependent` e `/conversations/me`. Em `/driver-documents` e `/assistants` ainda não há teste com registros de outro motorista.
+   - **Identificador no corpo ou em um filtro:** A envia o identificador de B, e o teste confere que a rota recusa ou ignora, sem ler nem alterar nada de B. A leitura das avaliações de clientes fica fora, porque é aberta a qualquer motorista.
 2. **Leitura das rotas (`AccessRuleReferenceTest`):** a regra é um texto que o Java não confere. O teste falha se:
    - a policy, o método ou um `#parametro` não existir;
    - o cargo não existir em `UserType`: um erro de digitação negaria todo mundo;
    - uma rota não tiver regra e não estiver na lista das 11 públicas;
-   - uma rota com `hasRole` ou `hasAnyRole` receber um identificador e aceitar quem não é admin, sem estar em uma lista de exceções. Hoje só `GET /client-ratings/{token}` entra nela;
+   - uma rota com `hasRole` ou `hasAnyRole` receber um identificador e aceitar quem não é admin, sem estar em uma lista de exceções com o motivo. O teste procura no caminho da URL, nos filtros (`@RequestParam`) e nos campos do corpo terminados em `Token`. As exceções de hoje estão [abaixo](#exceções-do-teste-de-leitura);
    - uma rota nova usar `isAuthenticated()` sem entrar na lista das 77 que já usam;
    - uma rota usar `hasAuthority` ou `@sec` sem estar na lista `PENDING`, que começa com as rotas que existirem no início da PR 1 (hoje, 132) e depois só pode diminuir.
 3. **Unitário da policy**, com Mockito, para os casos de dono.
 4. **Token alterado:** trocar o cargo no JWT sem reassinar responde `401`.
+
+### Exceções do teste de leitura
+
+São as rotas com `hasRole` ou `hasAnyRole` que recebem um identificador e aceitam quem não é admin:
+
+| Rota | Identificador | Por que é seguro |
+|---|---|---|
+| `GET /client-ratings/{token}` | `token`, no caminho | Qualquer motorista lê todas as avaliações |
+| `GET /client-ratings` | `clientToken`, no filtro | Qualquer motorista lê todas as avaliações |
+| `POST /client-ratings` | `clientToken`, no corpo | O service exige vínculo entre esse cliente e quem chama |
+| `POST /driver-ratings` | `driverToken`, no corpo | O service exige vínculo entre esse motorista e quem chama |
+| `GET /driver-ratings/status` | `driverToken`, no filtro | O service só olha o vínculo de quem chama |
+| `POST /driver-cnhs` e `POST /driver-documents` | `driverToken`, no corpo | O service só usa o `driverToken` quando é admin |
+| `GET /driver-documents` | `driverToken`, no filtro | O service só usa o `driverToken` quando é admin |
+| `POST /dependent` | `clientToken` e `schoolToken`, no corpo | O service só usa o `clientToken` quando é admin, e escola é catálogo |
 
 ## Riscos
 

@@ -58,9 +58,10 @@ Quem entra primeiro ganha, e a outra PR se adapta.
 ## Passos de cada recurso (PRs 1 e 2)
 
 - Escrever o teste por cargo a partir do `access.md` e vê-lo passar **com a regra atual**. Se não passar, o `access.md` está errado: corrigir antes de continuar.
+- Nas listas que não são só de admin, criar registros de duas pessoas e conferir que cada uma recebe só os dela. Nas rotas com identificador no corpo ou em um filtro, enviar o de outra pessoa.
 - Escrever a policy e o teste unitário dela.
 - Trocar os `@PreAuthorize` e tirar as rotas da `PENDING`.
-- Rodar o mesmo teste por cargo, sem mudar o que ele espera. A única exceção é o `dependent.forbidden`.
+- Rodar o mesmo teste por cargo, sem mudar o que ele espera. As únicas exceções são as recusas listadas no [`design.md`](design.md#o-que-muda-nas-recusas): o `dependent.forbidden` e o admin em 7 rotas de motorista ou cliente.
 - Trocar, nos testes do recurso, as listas de permissões pelo helper da base.
 - Apagar do `SecurityEvaluator` os métodos que ficaram sem uso.
 - `make lint` e um commit.
@@ -70,8 +71,8 @@ Quem entra primeiro ganha, e a outra PR se adapta.
 Base:
 
 - [ ] 2.1 `SecurityHelper`: `isAdmin`, `isDriver`, `isClient` e `isAssistant`, com testes. O `DependentController` já tem uma cópia privada de `isAdmin`
-- [ ] 2.2 `AccessRuleReferenceTest`, com a `PENDING` das rotas que existirem no início (hoje, 132), separada por controller
-- [ ] 2.3 Conferir que o teste 2.2 falha com um método errado, um parâmetro errado, um cargo errado e uma rota sem regra
+- [ ] 2.2 `AccessRuleReferenceTest`, com a `PENDING` das rotas que existirem no início (hoje, 132), separada por controller, e a [lista de exceções](design.md#exceções-do-teste-de-leitura) com o motivo de cada rota
+- [ ] 2.3 Conferir que o teste 2.2 falha com um método errado, um parâmetro errado, um cargo errado, uma rota sem regra e uma rota com `hasRole` que recebe um identificador, no caminho, no filtro ou no corpo, fora das exceções
 - [ ] 2.4 Helper de teste que monta o usuário logado por cargo, só com `uid` e `ROLE_*`
 - [ ] 2.5 Teste do token alterado: cargo trocado sem reassinar responde `401`
 - [ ] 2.6 `make lint` e um commit
@@ -80,17 +81,17 @@ Recursos, nesta ordem:
 
 - [ ] 2.7 **Vans (19 rotas).** `VehicleAccess` e `VehicleDocumentAccess`. A foto continua visível para quem está logado quando a van aparece na busca. A exclusão de documento recebe do controller se é o admin apagando: hoje isso vem de `delete_vehicle_document`. **É o piloto:** revisar o formato com o time antes de seguir para os outros recursos
 - [ ] 2.8 **Motorista (13 rotas).** `DriverAccess`. A foto continua visível para quem está logado quando o motorista aparece na busca. Aprovação e pendências ficam com `hasRole('ADMIN')`
-- [ ] 2.9 **Documentos (18 rotas).** `DriverCnhAccess` e `DriverDocumentAccess`. Mesmo cuidado da 2.7 na exclusão de CNH e de documento e na restauração de CNH
+- [ ] 2.9 **Documentos (18 rotas).** `DriverCnhAccess` e `DriverDocumentAccess`. Mesmo cuidado da 2.7 na exclusão de CNH e de documento e na restauração de CNH. Criar o teste que falta: `GET /driver-documents` com documentos de dois motoristas
 - [ ] 2.10 **Catálogos (16 rotas).** Países, escolas, usuários e feature flags: só admin, nenhuma policy
 - [ ] 2.11 `make lint` e `./mvnw verify`
 
 ## 3. PR 2 — Lado da família
 
-- [ ] 3.1 **Avaliações (9 rotas).** `ClientRatingAccess` (excluir) e `DriverRatingAccess` (ver). `GET /client-ratings/{token}` usa `hasAnyRole('ADMIN', 'DRIVER')` e entra na lista de exceções
+- [ ] 3.1 **Avaliações (9 rotas).** `ClientRatingAccess` (excluir) e `DriverRatingAccess` (ver). `GET /client-ratings/{token}` usa `hasAnyRole('ADMIN', 'DRIVER')` e entra na lista de exceções. O admin passa a receber `403` em `POST /client-ratings`, `POST /driver-ratings` e `GET /driver-ratings/status`
 - [ ] 3.2 **Cliente (6 rotas).** `ClientAccess`
-- [ ] 3.3 **Assistentes (8 rotas).** `AssistantAccess` substitui o `AssistantSecurityService`. O assistente mexe só na própria foto; pausar, retomar e revogar são do motorista
+- [ ] 3.3 **Assistentes (8 rotas).** `AssistantAccess` substitui o `AssistantSecurityService`. O assistente mexe só na própria foto; pausar, retomar e revogar são do motorista. O admin passa a receber `403` em `GET /assistants` e `POST /assistants/invites`. Criar o teste que falta: `GET /assistants` com assistentes de dois motoristas
 - [ ] 3.4 **Vínculos (7 rotas).** `ClientDriverAccess`. O admin vê, mas não bloqueia nem desbloqueia
-- [ ] 3.5 **Viagens, conversas e avisos (13 rotas).** `TripAccess`, `ConversationAccess` e `NotificationAccess`. O `ConversationSubscriptionInterceptor` (WebSocket) passa a usar a `ConversationAccess`. `GET /conversations/me` aceita o admin, que recebe uma lista vazia, como hoje
+- [ ] 3.5 **Viagens, conversas e avisos (13 rotas).** `TripAccess`, `ConversationAccess` e `NotificationAccess`. O `ConversationSubscriptionInterceptor` (WebSocket) passa a usar a `ConversationAccess`. `GET /conversations/me` aceita o admin, que recebe uma lista vazia, como hoje. Ao iniciar e finalizar viagem, o `code` do admin vira `auth.forbidden`
 - [ ] 3.6 **Contratos (15 rotas).** `ContractAccess`, usada também por documento, assinatura e credenciais. Os contratos de um vínculo usam a `ClientDriverAccess`, e as credenciais de uma van, a `VehicleAccess`. O `ContractViewerPolicy` passa a decidir só pelo cargo
 - [ ] 3.7 **Dependentes (8 rotas).** `DependentAccess`. Se a VAN-93 (#399 a #401) já tiver entrado, a policy inclui o responsável secundário, e a parte de dependentes do `access.md` é refeita antes. Se não, são elas que se adaptam. Conferir no app e no painel o `dependent.forbidden`, que sai. Dependente que não existe e cliente sem perfil continuam respondidos pelo service
 - [ ] 3.8 Conferir que a `PENDING` está vazia
