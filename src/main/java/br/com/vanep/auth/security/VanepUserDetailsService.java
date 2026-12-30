@@ -1,5 +1,6 @@
 package br.com.vanep.auth.security;
 
+import br.com.vanep.auth.web.RegistrationService;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
 import java.util.List;
@@ -23,18 +24,21 @@ public class VanepUserDetailsService implements UserDetailsService {
 
   @Override
   public UserDetails loadUserByUsername(String email) {
+    String normalized = RegistrationService.normalizeEmail(email);
+    String lookupEmail = normalized == null ? "" : normalized;
     // Checked before the lookup so a locked e-mail answers the same way whether or not an
     // account exists: DaoAuthenticationProvider hides UsernameNotFoundException, not this one.
-    if (loginAttempts.isBlocked(email)) {
-      throw new LockedException("Too many failed attempts for " + email);
+    if (loginAttempts.isBlocked(lookupEmail)) {
+      throw new LockedException("Too many failed attempts for " + lookupEmail);
     }
     UserModel user =
         users
-            .findByEmail(email)
-            .orElseThrow(() -> new UsernameNotFoundException("Account not found: " + email));
+            .findByEmail(lookupEmail)
+            .or(() -> users.findFirstByEmailIgnoreCase(lookupEmail))
+            .orElseThrow(() -> new UsernameNotFoundException("Account not found: " + lookupEmail));
 
     if (user.getPassword() == null || user.getPassword().isBlank()) {
-      throw new UsernameNotFoundException("Account without a local password: " + email);
+      throw new UsernameNotFoundException("Account without a local password: " + lookupEmail);
     }
 
     return new VanepUserDetails(

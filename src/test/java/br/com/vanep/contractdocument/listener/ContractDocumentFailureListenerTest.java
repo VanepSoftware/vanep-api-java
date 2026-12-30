@@ -76,6 +76,7 @@ class ContractDocumentFailureListenerTest {
     assertThat(failed.getStatus()).isEqualTo(ContractDocumentStatus.FAILED);
     assertThat(failed.getFailureCode()).isEqualTo(ContractDocumentFailureCode.STORAGE_FAILED);
     assertThat(failed.getFailedAt()).isNotNull();
+    assertThat(failed.getUpdatedAt()).isEqualTo(failed.getFailedAt());
   }
 
   @Test
@@ -205,6 +206,7 @@ class ContractDocumentFailureListenerTest {
 
     DriverModel driver = new DriverModel();
     driver.setUser(driverUser);
+    driver.setDisplayName(driver.getUser().getName());
     driver = drivers.save(driver);
 
     ClientDriverModel created = new ClientDriverModel();

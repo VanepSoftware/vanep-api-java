@@ -125,6 +125,7 @@ class DriverSearchControllerTest {
 
     DriverModel driver = new DriverModel();
     driver.setUser(driverUser);
+    driver.setDisplayName("Van " + driver.getUser().getName());
     driver.setApprovalStatus(approvalStatus);
     driver.setAvailable(true);
     return drivers.save(driver);
@@ -255,7 +256,7 @@ class DriverSearchControllerTest {
         .perform(get("/api/drivers/search").with(as(clientUid)).param("placeId", "brasilia"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.content.length()").value(1))
-        .andExpect(jsonPath("$.content[0].name").value("Motorista taguatinga@vanep.com"));
+        .andExpect(jsonPath("$.content[0].name").value("Van Motorista taguatinga@vanep.com"));
   }
 
   @Test
@@ -293,7 +294,7 @@ class DriverSearchControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.content.length()").value(1))
         .andExpect(jsonPath("$.totalElements").value(1))
-        .andExpect(jsonPath("$.content[0].name").value("Motorista aberto@vanep.com"));
+        .andExpect(jsonPath("$.content[0].name").value("Van Motorista aberto@vanep.com"));
   }
 
   @Test
@@ -305,7 +306,7 @@ class DriverSearchControllerTest {
         .perform(get("/api/drivers/search").with(as(clientUid)).param("placeId", "taguatinga"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.content.length()").value(1))
-        .andExpect(jsonPath("$.content[0].name").value("Motorista exato@vanep.com"));
+        .andExpect(jsonPath("$.content[0].name").value("Van Motorista exato@vanep.com"));
   }
 
   @Test
@@ -333,10 +334,10 @@ class DriverSearchControllerTest {
         .perform(get("/api/drivers/search").with(as(clientUid)).param("placeId", "taguatinga"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.content.length()").value(4))
-        .andExpect(jsonPath("$.content[0].name").value("Motorista qnl5@vanep.com"))
-        .andExpect(jsonPath("$.content[1].name").value("Motorista setor@vanep.com"))
-        .andExpect(jsonPath("$.content[2].name").value("Motorista taguatinga@vanep.com"))
-        .andExpect(jsonPath("$.content[3].name").value("Motorista cidade@vanep.com"));
+        .andExpect(jsonPath("$.content[0].name").value("Van Motorista qnl5@vanep.com"))
+        .andExpect(jsonPath("$.content[1].name").value("Van Motorista setor@vanep.com"))
+        .andExpect(jsonPath("$.content[2].name").value("Van Motorista taguatinga@vanep.com"))
+        .andExpect(jsonPath("$.content[3].name").value("Van Motorista cidade@vanep.com"));
 
     assertThat(setorDriver.getId()).isNotNull();
     assertThat(taguatingaDriver.getId()).isNotNull();
@@ -353,7 +354,7 @@ class DriverSearchControllerTest {
         .perform(get("/api/drivers/search").with(as(clientUid)).param("placeId", "taguatinga"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.content.length()").value(2))
-        .andExpect(jsonPath("$.content[1].name").value("Motorista cidade@vanep.com"));
+        .andExpect(jsonPath("$.content[1].name").value("Van Motorista cidade@vanep.com"));
   }
 
   @Test
@@ -372,7 +373,7 @@ class DriverSearchControllerTest {
     mockMvc
         .perform(get("/api/drivers/search").with(as(clientUid)).param("placeId", "taguatinga"))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.content[0].name").value("Motorista " + email));
+        .andExpect(jsonPath("$.content[0].name").value("Van Motorista " + email));
   }
 
   @Test
@@ -442,7 +443,7 @@ class DriverSearchControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.content.length()").value(1))
         .andExpect(jsonPath("$.totalElements").value(2))
-        .andExpect(jsonPath("$.content[0].name").value("Motorista qnl5@vanep.com"));
+        .andExpect(jsonPath("$.content[0].name").value("Van Motorista qnl5@vanep.com"));
 
     mockMvc
         .perform(
@@ -452,7 +453,7 @@ class DriverSearchControllerTest {
                 .param("size", "1")
                 .param("page", "1"))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.content[0].name").value("Motorista cidade@vanep.com"));
+        .andExpect(jsonPath("$.content[0].name").value("Van Motorista cidade@vanep.com"));
   }
 
   @Test
@@ -465,7 +466,7 @@ class DriverSearchControllerTest {
     mockMvc
         .perform(get("/api/drivers/search").with(as(clientUid)).param("placeId", "escola"))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.content[0].name").value("Motorista taguatinga@vanep.com"));
+        .andExpect(jsonPath("$.content[0].name").value("Van Motorista taguatinga@vanep.com"));
   }
 
   @Test
@@ -479,8 +480,8 @@ class DriverSearchControllerTest {
         .perform(get("/api/drivers/search").with(as(clientUid)).param("placeId", "taguatinga-ra"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.content.length()").value(2))
-        .andExpect(jsonPath("$.content[0].name").value("Motorista taguatinga@vanep.com"))
-        .andExpect(jsonPath("$.content[1].name").value("Motorista qnl5@vanep.com"));
+        .andExpect(jsonPath("$.content[0].name").value("Van Motorista taguatinga@vanep.com"))
+        .andExpect(jsonPath("$.content[1].name").value("Van Motorista qnl5@vanep.com"));
   }
 
   @Test
@@ -492,7 +493,7 @@ class DriverSearchControllerTest {
         .perform(get("/api/drivers/search").with(as(clientUid)).param("placeId", "taguatinga-ra"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.content.length()").value(1))
-        .andExpect(jsonPath("$.content[0].name").value("Motorista qnl5@vanep.com"))
+        .andExpect(jsonPath("$.content[0].name").value("Van Motorista qnl5@vanep.com"))
         .andExpect(jsonPath("$.content[0].serviceAreas[0]").value("QNL 5"));
   }
 
@@ -506,7 +507,7 @@ class DriverSearchControllerTest {
         .perform(get("/api/drivers/search").with(as(clientUid)).param("placeId", "taguatinga"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.content.length()").value(1))
-        .andExpect(jsonPath("$.content[0].name").value("Motorista qnl5@vanep.com"));
+        .andExpect(jsonPath("$.content[0].name").value("Van Motorista qnl5@vanep.com"));
   }
 
   @Test

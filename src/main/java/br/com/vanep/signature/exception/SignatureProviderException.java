@@ -12,7 +12,7 @@ public class SignatureProviderException extends RuntimeException {
 
   private final boolean permanent;
   private final SignatureProviderErrorCode errorCode;
-  private final Set<Integer> invalidSignerIndexes;
+  private final transient Set<Integer> invalidSignerIndexes;
 
   private SignatureProviderException(
       String message,

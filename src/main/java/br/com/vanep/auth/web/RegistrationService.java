@@ -98,7 +98,9 @@ public class RegistrationService {
       case DRIVER -> {
         DriverModel driver = new DriverModel();
         driver.setUser(user);
+        driver.setDisplayName(user.getName());
         if (driverFields != null) {
+          driver.setDisplayName(driverFields.getDisplayName().trim());
           driver.setCnpj(driverFields.getCnpj());
           driver.setExperienceYears(driverFields.getExperienceYears());
         }
@@ -140,7 +142,8 @@ public class RegistrationService {
     String normalizedEmail = normalizeEmail(email);
     if (normalizedEmail != null
         && !normalizedEmail.isBlank()
-        && users.existsByEmail(normalizedEmail)) {
+        && (users.existsByEmail(normalizedEmail)
+            || users.existsByEmailIgnoreCase(normalizedEmail))) {
       duplicates.add(duplicateField("email", "auth.signup.email.duplicate"));
     }
     String normalizedDocument = document == null ? "" : CpfValidator.normalize(document);

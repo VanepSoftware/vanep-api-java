@@ -17,7 +17,7 @@ public record OAuthResolution(
   }
 
   public static OAuthResolution pending(
-      AuthProvider provider, String providerUid, String email, String name) {
+      AuthProvider provider, String providerUid, @Nullable String email, @Nullable String name) {
     return new OAuthResolution(false, null, provider, providerUid, email, name);
   }
 }

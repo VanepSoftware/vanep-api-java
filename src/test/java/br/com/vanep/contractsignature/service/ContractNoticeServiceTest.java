@@ -59,6 +59,7 @@ class ContractNoticeServiceTest {
     client.setUser(maria);
     DriverModel driver = new DriverModel();
     driver.setUser(carlos);
+    driver.setDisplayName(driver.getUser().getName());
     ClientDriverModel link = new ClientDriverModel();
     link.setClient(client);
     link.setDriver(driver);
@@ -182,6 +183,21 @@ class ContractNoticeServiceTest {
                 new ContractSignatureEvent.Cancelled(
                     TOKEN, ContractCancelReason.DRIVER_REFUSED, ContractRefusalReason.OTHER)))
         .containsExactly(cancelled(maria, "O contrato com Carlos Ribeiro foi cancelado."));
+  }
+
+  @Test
+  void aContractCancelledBecauseTheFamilyContractedElsewhereTellsOnlyItsDriver() {
+    stubContract();
+
+    assertThat(
+            notices.write(
+                new ContractSignatureEvent.Cancelled(
+                    TOKEN, ContractCancelReason.CONTRACTED_ELSEWHERE, null)))
+        .containsExactly(
+            cancelled(
+                carlos,
+                "O contrato com Maria Conceição foi cancelado. Motivo: a família contratou outro"
+                    + " motorista."));
   }
 
   @Test

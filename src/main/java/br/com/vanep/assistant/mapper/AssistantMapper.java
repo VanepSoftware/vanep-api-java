@@ -71,7 +71,7 @@ public class AssistantMapper {
 
   public AssistantDriverSummaryDTO toDriverSummary(DriverModel driver) {
     return new AssistantDriverSummaryDTO(
-        driver.getUser().getName(),
+        driver.getDisplayName(),
         MediaUrl.of("/api/drivers", driver.getToken(), "photo", driver.getPhoto()),
         driver.getRating());
   }

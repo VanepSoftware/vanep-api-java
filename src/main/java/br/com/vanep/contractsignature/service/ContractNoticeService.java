@@ -66,8 +66,8 @@ public class ContractNoticeService {
     }
     TermsSnapshot terms = document.getTermsSnapshot();
     return switch (event) {
-      case ContractSignatureEvent.ClientSigned turn -> writeDriverTurn(contract, document);
-      case ContractSignatureEvent.Signed signed ->
+      case ContractSignatureEvent.ClientSigned _ -> writeDriverTurn(contract, document);
+      case ContractSignatureEvent.Signed _ ->
           writeToBoth(
               contract,
               terms,
@@ -116,7 +116,7 @@ public class ContractNoticeService {
     Notice toClient = writeCancelled(link.getClient().getUser(), terms.driver().name(), reason);
     Notice toDriver = writeCancelled(link.getDriver().getUser(), terms.client().name(), reason);
     return switch (event.reason()) {
-      case CLIENT_REFUSED -> List.of(toDriver);
+      case CLIENT_REFUSED, CONTRACTED_ELSEWHERE -> List.of(toDriver);
       case DRIVER_REFUSED -> List.of(toClient);
       case SIGNATURE_EXPIRED, SLOT_TAKEN, ADMIN_CANCELLED -> List.of(toClient, toDriver);
     };
@@ -150,7 +150,7 @@ public class ContractNoticeService {
               ? null
               : messages.getMessage(
                   "contract.refusal.reason." + event.refusalReason(), null, PT_BR);
-      case SIGNATURE_EXPIRED, SLOT_TAKEN, ADMIN_CANCELLED ->
+      case SIGNATURE_EXPIRED, SLOT_TAKEN, ADMIN_CANCELLED, CONTRACTED_ELSEWHERE ->
           messages.getMessage("contract.cancel.reason." + event.reason(), null, PT_BR);
     };
   }

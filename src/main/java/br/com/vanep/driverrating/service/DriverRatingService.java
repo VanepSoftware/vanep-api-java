@@ -15,7 +15,7 @@ import br.com.vanep.driverrating.model.DriverRatingModel;
 import br.com.vanep.driverrating.repository.DriverRatingRepository;
 import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.user.model.UserModel;
-import br.com.vanep.user.repository.UserRepository;
+import br.com.vanep.user.service.UserService;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
@@ -31,7 +31,7 @@ public class DriverRatingService {
   private final DriverRepository driverRepository;
   private final ClientRepository clientRepository;
   private final ClientDriverRepository linkRepository;
-  private final UserRepository userRepository;
+  private final UserService userService;
   private final DriverRatingMapper mapper;
   private final DriverRatingEligibilityPolicy eligibility;
   private final ContractRepository contracts;
@@ -41,7 +41,7 @@ public class DriverRatingService {
       DriverRepository driverRepository,
       ClientRepository clientRepository,
       ClientDriverRepository linkRepository,
-      UserRepository userRepository,
+      UserService userService,
       DriverRatingMapper mapper,
       DriverRatingEligibilityPolicy eligibility,
       ContractRepository contracts) {
@@ -49,15 +49,15 @@ public class DriverRatingService {
     this.driverRepository = driverRepository;
     this.clientRepository = clientRepository;
     this.linkRepository = linkRepository;
-    this.userRepository = userRepository;
+    this.userService = userService;
     this.mapper = mapper;
     this.eligibility = eligibility;
     this.contracts = contracts;
   }
 
   @Transactional
-  public DriverRatingResponseDTO create(DriverRatingCreateRequestDTO request, String callerEmail) {
-    ClientModel client = requireCallerClient(callerEmail);
+  public DriverRatingResponseDTO create(DriverRatingCreateRequestDTO request, String callerUid) {
+    ClientModel client = requireCallerClient(callerUid);
     DriverModel driver = requireDriver(request.driverToken());
 
     if (driver.getUser().getId().equals(client.getUser().getId())) {
@@ -109,8 +109,8 @@ public class DriverRatingService {
   }
 
   @Transactional(readOnly = true)
-  public DriverRatingStatusResponseDTO findRatingStatus(String driverToken, String callerEmail) {
-    ClientModel client = requireCallerClient(callerEmail);
+  public DriverRatingStatusResponseDTO findRatingStatus(String driverToken, String callerUid) {
+    ClientModel client = requireCallerClient(callerUid);
     DriverModel driver = requireDriver(driverToken);
 
     return linkRepository
@@ -143,11 +143,8 @@ public class DriverRatingService {
         .orElseThrow(() -> ApiProblemException.notFound("driver_rating.not_found"));
   }
 
-  ClientModel requireCallerClient(String callerEmail) {
-    UserModel caller =
-        userRepository
-            .findByEmail(callerEmail)
-            .orElseThrow(() -> ApiProblemException.notFound("user.account.not_found"));
+  ClientModel requireCallerClient(String callerUid) {
+    UserModel caller = userService.requireByToken(callerUid);
 
     return clientRepository
         .findByUserId(caller.getId())

@@ -19,4 +19,4 @@ public record UnlinkedPassengerCreateRequestDTO(
         DependentAddressRequestDTO address,
     @Size(max = 500, message = "{unlinked_passenger.notes.too_long}") String notes,
     List<@Valid ScheduleSlotRequestDTO> slots,
-    String vehicleToken) {}
+    @NotBlank(message = "{unlinked_passenger.vehicle_token.required}") String vehicleToken) {}

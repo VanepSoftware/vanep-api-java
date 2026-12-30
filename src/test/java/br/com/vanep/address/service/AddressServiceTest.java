@@ -227,20 +227,23 @@ class AddressServiceTest {
   @Test
   void toResponsesByIdsReturnsEmptyMapWithoutQueryWhenNoIds() {
     assertThat(service.toResponsesByIds(List.of())).isEmpty();
-    verify(addressRepository, never()).findAllById(any());
+    assertThat(service.toResponsesByIds(null)).isEmpty();
+    assertThat(service.toResponsesByIds(java.util.Collections.singletonList(null))).isEmpty();
+    verify(addressRepository, never()).findWithCityByIdIn(any());
   }
 
   @Test
-  void toResponsesByIdsMapsPersistedRows() {
+  void toResponsesByIdsMapsPersistedRowsAndDeduplicatesIds() {
     AddressModel address = addressWithToken("tok");
     address.setId(10L);
     AddressResponseDTO response = responseFor("tok");
-    when(addressRepository.findAllById(List.of(10L))).thenReturn(List.of(address));
+    when(addressRepository.findWithCityByIdIn(List.of(10L))).thenReturn(List.of(address));
     when(mapper.toResponse(address)).thenReturn(response);
 
-    Map<Long, AddressResponseDTO> result = service.toResponsesByIds(List.of(10L));
+    Map<Long, AddressResponseDTO> result = service.toResponsesByIds(List.of(10L, 10L));
 
     assertThat(result).containsEntry(10L, response);
+    verify(addressRepository).findWithCityByIdIn(List.of(10L));
   }
 
   @Test

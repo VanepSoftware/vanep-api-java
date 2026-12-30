@@ -1,6 +1,8 @@
 package br.com.vanep.shared.nplusone;
 
+import br.com.vanep.shared.SqlStatementCounter;
 import java.io.IOException;
+import java.io.Serial;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -26,12 +28,15 @@ import org.hibernate.resource.jdbc.spi.StatementInspector;
  */
 public final class NPlusOneDetector implements StatementInspector {
 
+  @Serial private static final long serialVersionUID = 1L;
+
   static final Path REPORT = Path.of("target", "n-plus-one-report.txt");
 
   static final ThreadLocal<Deque<SessionLog>> SESSIONS = ThreadLocal.withInitial(ArrayDeque::new);
 
   @Override
   public String inspect(String sql) {
+    SqlStatementCounter.recordStatement();
     SessionLog session = SESSIONS.get().peek();
     if (session != null && sql.stripLeading().toLowerCase(Locale.ROOT).startsWith("select")) {
       session.record(sql);

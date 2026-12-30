@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+  <body>
+    <th:block th:fragment="button(deeplink)" th:if="${deeplink != null}">
+      <p>
+        <a
+          th:href="${deeplink}"
+          style="
+            display: inline-block;
+            padding: 12px 20px;
+            background: #111;
+            color: #fff;
+            border-radius: 8px;
+            text-decoration: none;
+          "
+          >Abrir no app Vanep</a
+        >
+      </p>
+      <p style="color: #666; font-size: 12px">
+        Se o botão não funcionar, abra este endereço no celular em que o app está instalado:
+        <a th:href="${deeplink}" th:text="${deeplink}">link</a>
+      </p>
+    </th:block>
+  </body>
+</html>

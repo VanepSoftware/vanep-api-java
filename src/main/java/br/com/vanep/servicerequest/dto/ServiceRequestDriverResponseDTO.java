@@ -1,7 +1,9 @@
 package br.com.vanep.servicerequest.dto;
 
 import br.com.vanep.proposal.dto.ProposalSummaryResponseDTO;
+import br.com.vanep.servicerequest.enums.ServiceRequestDeclineReason;
 import br.com.vanep.servicerequest.enums.ServiceRequestStatus;
+import br.com.vanep.servicerequest.enums.ServiceRequestWithdrawalReason;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -15,7 +17,10 @@ public record ServiceRequestDriverResponseDTO(
     ServiceRequestStatus status,
     LocalDate desiredStartDate,
     @Nullable String notes,
-    String declineReason,
+    @Nullable ServiceRequestDeclineReason declineReason,
+    @Nullable String declineNote,
+    @Nullable ServiceRequestWithdrawalReason withdrawalReason,
+    @Nullable Instant openedAt,
     Instant expiresAt,
     @Nullable ProposalSummaryResponseDTO currentProposal,
     List<ServiceRequestDriverItemResponseDTO> items,

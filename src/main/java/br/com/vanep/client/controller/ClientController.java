@@ -63,7 +63,7 @@ public class ClientController {
   }
 
   @PatchMapping("/{token}")
-  @PreAuthorize("hasAuthority('update_client') or @sec.isClientOwner(#token, authentication)")
+  @PreAuthorize("hasAuthority('update_client')")
   public ClientResponseDTO update(
       @PathVariable String token, @Valid @RequestBody ClientUpdateRequestDTO request) {
     return service.update(token, request);

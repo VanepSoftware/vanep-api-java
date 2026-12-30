@@ -14,7 +14,9 @@ import br.com.vanep.school.repository.SchoolRepository;
 import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.unlinkedpassenger.model.UnlinkedPassengerModel;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -57,8 +59,13 @@ public class AddressService {
     if (addressIds == null || addressIds.isEmpty()) {
       return Map.of();
     }
-    return addressRepository.findAllById(addressIds).stream()
-        .collect(Collectors.toMap(address -> address.getId(), mapper::toResponse));
+    List<Long> distinctIds = addressIds.stream().filter(Objects::nonNull).distinct().toList();
+    if (distinctIds.isEmpty()) {
+      return Map.of();
+    }
+    return addressRepository.findWithCityByIdIn(distinctIds).stream()
+        .collect(
+            Collectors.toMap(address -> address.getId(), address -> mapper.toResponse(address)));
   }
 
   @Transactional

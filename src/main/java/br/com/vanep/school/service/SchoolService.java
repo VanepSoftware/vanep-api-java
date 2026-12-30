@@ -1,6 +1,7 @@
 package br.com.vanep.school.service;
 
 import br.com.vanep.address.dto.AddressRequestDTO;
+import br.com.vanep.address.dto.AddressResponseDTO;
 import br.com.vanep.address.service.AddressService;
 import br.com.vanep.school.dto.SchoolRequestDTO;
 import br.com.vanep.school.dto.SchoolResponseDTO;
@@ -9,7 +10,12 @@ import br.com.vanep.school.mapper.SchoolMapper;
 import br.com.vanep.school.model.SchoolModel;
 import br.com.vanep.school.repository.SchoolRepository;
 import br.com.vanep.shared.error.ApiProblemException;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.openapitools.jackson.nullable.JsonNullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -47,6 +53,36 @@ public class SchoolService {
 
   public SchoolResponseDTO findByToken(String token) {
     return toResponse(requireByToken(token));
+  }
+
+  public Map<Long, AddressResponseDTO> findAddressesBySchoolIds(
+      @Nullable Collection<Long> schoolIds) {
+    if (schoolIds == null || schoolIds.isEmpty()) {
+      return Map.of();
+    }
+    List<Long> distinctIds = schoolIds.stream().filter(Objects::nonNull).distinct().toList();
+    if (distinctIds.isEmpty()) {
+      return Map.of();
+    }
+    List<SchoolRepository.IdAndAddressId> rows = schoolRepository.findAddressIdsByIdIn(distinctIds);
+    List<Long> addressIds =
+        rows.stream().map(row -> row.getAddressId()).filter(Objects::nonNull).distinct().toList();
+    if (addressIds.isEmpty()) {
+      return Map.of();
+    }
+    Map<Long, AddressResponseDTO> addressesById = addressService.toResponsesByIds(addressIds);
+    Map<Long, AddressResponseDTO> addressesBySchool = new HashMap<>();
+    for (SchoolRepository.IdAndAddressId row : rows) {
+      Long addressId = row.getAddressId();
+      if (addressId == null) {
+        continue;
+      }
+      AddressResponseDTO address = addressesById.get(addressId);
+      if (address != null) {
+        addressesBySchool.put(row.getId(), address);
+      }
+    }
+    return addressesBySchool;
   }
 
   @Transactional

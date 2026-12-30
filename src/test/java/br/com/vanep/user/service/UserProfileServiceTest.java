@@ -461,6 +461,39 @@ class UserProfileServiceTest {
     verify(emailVerification).startVerification(user);
   }
 
+  @Test
+  void startEmailChangeIgnoresTheSelfServiceCooldown() {
+    UserModel user = sampleUser();
+    Instant lastChange = Instant.now().minus(5, ChronoUnit.DAYS);
+    user.setLastEmailChangeAt(lastChange);
+
+    service.startEmailChange(user, "new@vanep.com");
+
+    assertThat(user.getPendingEmail()).isEqualTo("new@vanep.com");
+    assertThat(user.getEmail()).isEqualTo("test@vanep.com");
+    assertThat(user.getLastEmailChangeAt()).isEqualTo(lastChange);
+    verify(users).save(user);
+    verify(emailVerification).startVerification(user);
+  }
+
+  @Test
+  void startEmailChangeStillRespectsTheConfirmationSendThrottle() {
+    UserModel user = sampleUser();
+    Instant retryAfter = Instant.now().plus(1, ChronoUnit.MINUTES);
+    when(emailVerification.issueRetryAfter(user)).thenReturn(Optional.of(retryAfter));
+
+    assertThatThrownBy(() -> service.startEmailChange(user, "new@vanep.com"))
+        .isInstanceOfSatisfying(
+            ApiProblemException.class,
+            error -> {
+              assertThat(error.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+              assertThat(error.getCode()).isEqualTo("user.profile.email.resend.cooldown");
+              assertThat(error.getBody().getProperties()).containsEntry("retryAfter", retryAfter);
+            });
+    assertThat(user.getPendingEmail()).isNull();
+    verify(emailVerification, never()).startVerification(any());
+  }
+
   private static UserModel sampleUser() {
     UserModel user = new UserModel();
     user.setToken("uid-1");

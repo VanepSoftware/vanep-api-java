@@ -22,6 +22,7 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.SoftDelete;
 import org.hibernate.annotations.SoftDeleteType;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.jspecify.annotations.Nullable;
 
 @Entity
 @Table(name = "client")
@@ -45,7 +46,7 @@ public class ClientModel {
   private MediaFileModel photo;
 
   @Column(precision = 3, scale = 2)
-  private BigDecimal rating;
+  private @Nullable BigDecimal rating;
 
   @Column(name = "is_active", nullable = false)
   private boolean active = true;

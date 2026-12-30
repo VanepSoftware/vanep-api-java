@@ -7,6 +7,7 @@ import br.com.vanep.job.handler.PermanentJobFailureException;
 import br.com.vanep.job.model.JobModel;
 import br.com.vanep.job.repository.JobRepository;
 import java.io.PrintWriter;
+import java.io.Serial;
 import java.io.StringWriter;
 import java.time.Clock;
 import java.time.Duration;
@@ -165,6 +166,8 @@ public class JobService {
   }
 
   static class StuckJobException extends RuntimeException {
+
+    @Serial private static final long serialVersionUID = 1L;
 
     StuckJobException(JobModel job, Duration lockTimeout) {
       super(

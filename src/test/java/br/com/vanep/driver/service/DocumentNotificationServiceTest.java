@@ -106,6 +106,8 @@ class DocumentNotificationServiceTest {
     assertThat((String) variables.get("intro")).contains("Vistoria da van").contains("VAN1A23");
     assertThat((String) variables.get("reason")).startsWith("Não conseguimos ler o documento.");
     assertThat(variables.get("details")).isEqualTo("A foto está escura.");
+    assertThat(variables.get("deeplink"))
+        .isEqualTo("http://localhost:3000/deeplink/motorista/documentos");
     assertThat(vehicleDocuments.findByToken(inspection.getToken()).orElseThrow().getNotifiedAt())
         .isNotNull();
   }

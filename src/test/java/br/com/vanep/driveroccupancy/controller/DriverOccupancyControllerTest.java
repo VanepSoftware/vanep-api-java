@@ -45,6 +45,7 @@ class DriverOccupancyControllerTest {
     UserModel user = saveUser(UserType.DRIVER, "driver@vanep.com", "66666666666");
     DriverModel driver = new DriverModel();
     driver.setUser(user);
+    driver.setDisplayName(driver.getUser().getName());
     driver.setApprovalStatus(DriverApprovalStatus.APPROVED);
     drivers.save(driver);
     driverUid = user.getToken();
@@ -67,6 +68,24 @@ class DriverOccupancyControllerTest {
         .andExpect(jsonPath("$.shifts[2].shift").value("NIGHT"))
         .andExpect(jsonPath("$.students").value(0))
         .andExpect(jsonPath("$.studentsWithFamily").value(0));
+  }
+
+  @Test
+  void answersTheSeatsOfAChosenDay() throws Exception {
+    mockMvc
+        .perform(
+            get(OCCUPANCY).param("date", "2027-02-01").with(callerJwt(driverUid, "ROLE_DRIVER")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.shifts.length()").value(3));
+  }
+
+  @Test
+  void rejectsADayThatIsNotAnIsoDate() throws Exception {
+    mockMvc
+        .perform(
+            get(OCCUPANCY).param("date", "01/02/2027").with(callerJwt(driverUid, "ROLE_DRIVER")))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("request.parameter_invalid"));
   }
 
   @Test

@@ -1,6 +1,7 @@
 package br.com.vanep.address.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.groups.Tuple.tuple;
 
 import br.com.vanep.address.model.AddressModel;
 import br.com.vanep.city.model.CityModel;
@@ -10,6 +11,7 @@ import br.com.vanep.country.repository.CountryRepository;
 import br.com.vanep.state.model.StateModel;
 import br.com.vanep.state.repository.StateRepository;
 import jakarta.persistence.EntityManager;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -90,5 +92,35 @@ class AddressRepositoryTest {
 
     assertThat(repository.findByToken(saved.getToken())).isEmpty();
     assertThat(repository.findAll()).isEmpty();
+  }
+
+  @Test
+  void findWithCityByIdInLoadsActiveAddressesWithTheirCityStateAndCountry() {
+    CityModel otherCity = new CityModel();
+    otherCity.setState(city.getState());
+    otherCity.setName("Valinhos");
+    otherCity = cities.save(otherCity);
+
+    AddressModel first = repository.saveAndFlush(newAddress("Rua Um", "1"));
+    AddressModel second = newAddress("Rua Dois", "2");
+    second.setCity(otherCity);
+    second = repository.saveAndFlush(second);
+    AddressModel removed = repository.saveAndFlush(newAddress("Rua Removida", "3"));
+    repository.delete(removed);
+    repository.flush();
+    entityManager.clear();
+
+    var found =
+        repository.findWithCityByIdIn(List.of(first.getId(), second.getId(), removed.getId()));
+
+    assertThat(found)
+        .extracting(
+            address -> address.getId(),
+            address -> address.getCity().getName(),
+            address -> address.getCity().getState().getUf(),
+            address -> address.getCity().getState().getCountry().getIsoCode())
+        .containsExactlyInAnyOrder(
+            tuple(first.getId(), "Campinas", "SP", "BR"),
+            tuple(second.getId(), "Valinhos", "SP", "BR"));
   }
 }

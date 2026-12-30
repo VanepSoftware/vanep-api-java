@@ -45,8 +45,8 @@ x-vanep-app: &vanep-app
       required: false
 
 x-vanep-environment: &vanep-environment
-  # Dev usa o profile "docker". Produção define SPRING_PROFILES_ACTIVE=docker,prod
-  # no .env do servidor (ativa application-prod: cookie secure, swagger off, etc.).
+  # Dev usa o profile "docker". Staging define SPRING_PROFILES_ACTIVE=docker,staging e
+  # produção docker,prod no .env do servidor (cookie secure, swagger off, etc.).
   # NÃO fixe "docker,prod" aqui: quebraria o login local (cookie.secure exige HTTPS).
   SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-docker}
   POSTGRES_HOST: postgres

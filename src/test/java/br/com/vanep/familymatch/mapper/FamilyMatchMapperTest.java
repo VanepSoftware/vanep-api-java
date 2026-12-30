@@ -15,14 +15,21 @@ class FamilyMatchMapperTest {
 
   @Test
   void theAgeCountsOnlyFullYears() {
-    assertThat(mapper.ageOn(LocalDate.of(2017, 11, 8), TODAY)).isEqualTo(9);
-    assertThat(mapper.ageOn(LocalDate.of(2017, 11, 9), TODAY)).isEqualTo(8);
+    assertThat(mapper.toResponse(rowWithBirthDate(LocalDate.of(2017, 11, 8)), TODAY).dependentAge())
+        .isEqualTo(9);
+    assertThat(mapper.toResponse(rowWithBirthDate(LocalDate.of(2017, 11, 9)), TODAY).dependentAge())
+        .isEqualTo(8);
   }
 
   @Test
   void anUnknownOrFutureBirthDateHasNoAge() {
-    assertThat(mapper.ageOn(null, TODAY)).isNull();
-    assertThat(mapper.ageOn(TODAY.plusDays(1), TODAY)).isNull();
+    assertThat(mapper.toResponse(rowWithBirthDate(null), TODAY).dependentAge()).isNull();
+    assertThat(mapper.toResponse(rowWithBirthDate(TODAY.plusDays(1)), TODAY).dependentAge())
+        .isNull();
+  }
+
+  private FamilyMatchSummaryRow rowWithBirthDate(LocalDate birthDate) {
+    return new FamilyMatchSummaryRow(1L, "match", "rafael", "Rafael Costa", birthDate, "Maria");
   }
 
   @Test

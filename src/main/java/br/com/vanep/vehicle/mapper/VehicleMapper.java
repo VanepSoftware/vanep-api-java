@@ -1,10 +1,7 @@
 package br.com.vanep.vehicle.mapper;
 
-import br.com.vanep.media.model.MediaFileModel;
-import br.com.vanep.media.web.MediaUrl;
 import br.com.vanep.vehicle.dto.VehicleResponseDTO;
 import br.com.vanep.vehicle.model.VehicleModel;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -20,13 +17,9 @@ public class VehicleMapper {
         vehicle.getManufactureYear(),
         vehicle.getColor(),
         vehicle.getCapacity(),
-        url(vehicle, "photo-front", vehicle.getPhotoFront()),
-        url(vehicle, "photo-side", vehicle.getPhotoSide()),
+        VehiclePhotoUrls.frontOf(vehicle),
+        VehiclePhotoUrls.sideOf(vehicle),
         vehicle.isActive(),
         vehicle.getCreatedAt());
-  }
-
-  private static @Nullable String url(VehicleModel vehicle, String slot, MediaFileModel media) {
-    return MediaUrl.of("/api/vehicles", vehicle.getToken(), slot, media);
   }
 }

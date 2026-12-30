@@ -60,6 +60,7 @@ public class SchoolTransportCredentialFixtures {
 
     DriverModel driver = new DriverModel();
     driver.setUser(user);
+    driver.setDisplayName(driver.getUser().getName());
     return drivers.save(driver);
   }
 

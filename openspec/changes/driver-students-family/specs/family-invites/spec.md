@@ -2,7 +2,7 @@
 
 ### Requirement: The driver invites the family of an unlinked passenger
 
-`POST /api/drivers/me/unlinked-passengers/{token}/invite` MUST create the passenger's invite or, when one is live, refresh its `sent_at` and keep its code. The response MUST carry `code`, `inviteUrl` (`${vanep.app.invite-base-url}/{code}`) and `sentAt`. Concurrent first invites MUST NOT answer 500: the loser answers 409 `family_invite.concurrent_request`. The unlinked passenger response MUST carry `invitedAt`. A token of another driver MUST return 404. A merged passenger MUST return 409 `family_invite.already_linked`.
+`POST /api/drivers/me/unlinked-passengers/{token}/invite` MUST create the passenger's invite or, when one is live, refresh its `sent_at` and keep its code. The response MUST carry `code`, `inviteUrl` (`${vanep.app.deeplink-base-url}/deeplink/convite/{code}`, built by `Deeplinks.familyInvite`) and `sentAt`. Concurrent first invites MUST NOT answer 500: the loser answers 409 `family_invite.concurrent_request`. The unlinked passenger response MUST carry `invitedAt`. A token of another driver MUST return 404. A merged passenger MUST return 409 `family_invite.already_linked`.
 
 #### Scenario: First invite
 

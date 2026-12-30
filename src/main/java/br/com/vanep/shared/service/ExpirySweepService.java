@@ -1,9 +1,13 @@
 package br.com.vanep.shared.service;
 
+import br.com.vanep.assistant.service.AssistantInviteService;
+import br.com.vanep.contract.service.ContractTermService;
 import br.com.vanep.proposal.service.ProposalService;
 import br.com.vanep.servicerequest.service.ServiceRequestService;
+import br.com.vanep.trip.service.TripService;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -20,31 +24,47 @@ public class ExpirySweepService {
   private final Clock clock;
   private final ProposalService proposals;
   private final ServiceRequestService requests;
+  private final ContractTermService contractTerms;
+  private final AssistantInviteService assistantInvites;
   private final int batchSize;
 
   public ExpirySweepService(
       Clock clock,
       ProposalService proposals,
       ServiceRequestService requests,
+      ContractTermService contractTerms,
+      AssistantInviteService assistantInvites,
       @Value("${vanep.expiry-sweep.batch-size}") int batchSize) {
     this.clock = clock;
     this.proposals = proposals;
     this.requests = requests;
+    this.contractTerms = contractTerms;
+    this.assistantInvites = assistantInvites;
     this.batchSize = batchSize;
   }
 
   // Proposals first: an expired proposal reopens its request with a new deadline instead of
-  // letting it expire in the same round.
+  // letting it expire in the same round. Contracts end before activating so a succeeding contract
+  // on the same pair can go into force in the same round.
   @Scheduled(fixedDelayString = "${vanep.expiry-sweep.interval}")
   public void expireOverdue() {
     Instant now = clock.instant();
+    LocalDate today = LocalDate.now(clock.withZone(TripService.SERVICE_ZONE));
     int expiredProposals = proposals.expireOverdue(now, batchSize);
     int expiredRequests = requests.expireOverdue(now, batchSize);
-    if (expiredProposals + expiredRequests > 0) {
+    int endedContracts = contractTerms.endDue(today, batchSize);
+    int activatedContracts = contractTerms.activateDue(today, batchSize);
+    int expiredInvites = assistantInvites.expireOverdue(now, batchSize);
+    if (expiredProposals + expiredRequests + endedContracts + activatedContracts + expiredInvites
+        > 0) {
       log.info(
-          "Expiry sweep: {} proposals and {} service requests expired.",
+          "Expiry sweep: {} proposals and {} service requests expired; {} contracts ended and {}"
+              + " activated; {} assistant invites expired.",
           expiredProposals,
-          expiredRequests);
+          expiredRequests,
+          endedContracts,
+          activatedContracts,
+          expiredInvites);
     }
   }
 }

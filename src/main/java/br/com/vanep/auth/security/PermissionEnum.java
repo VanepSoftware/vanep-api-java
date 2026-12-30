@@ -103,7 +103,11 @@ public enum PermissionEnum {
   SHOW_CONTRACT("show_contract"),
   UPDATE_CONTRACT("update_contract"),
   DELETE_CONTRACT("delete_contract"),
-  RESTORE_CONTRACT("restore_contract");
+  RESTORE_CONTRACT("restore_contract"),
+  LIST_USERS("list_users"),
+  SHOW_USER("show_user"),
+  LIST_FEATURE_FLAGS("list_feature_flags"),
+  UPDATE_FEATURE_FLAG("update_feature_flag");
 
   private final String value;
 

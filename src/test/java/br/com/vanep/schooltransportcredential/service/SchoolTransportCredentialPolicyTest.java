@@ -7,9 +7,12 @@ import br.com.vanep.driverdocument.enums.DriverDocumentType;
 import br.com.vanep.driverdocument.model.DriverDocumentModel;
 import br.com.vanep.media.model.MediaFileModel;
 import br.com.vanep.schooltransportcredential.dto.CredentialDTO;
+import br.com.vanep.schooltransportcredential.dto.CredentialStatusDTO;
 import br.com.vanep.schooltransportcredential.dto.SchoolTransportCredentialsDTO;
 import br.com.vanep.schooltransportcredential.enums.CredentialRequirement;
+import br.com.vanep.schooltransportcredential.enums.CredentialState;
 import br.com.vanep.shared.document.enums.DocumentStatus;
+import br.com.vanep.shared.document.model.DocumentSubmission;
 import br.com.vanep.vehicledocument.enums.VehicleDocumentType;
 import br.com.vanep.vehicledocument.model.VehicleDocumentModel;
 import java.time.Instant;
@@ -328,6 +331,64 @@ class SchoolTransportCredentialPolicyTest {
     driverDocuments.set(0, driverDocument(DriverDocumentType.CRIMINAL_RECORD, "X", null));
 
     assertThat(evaluate().failed()).containsExactly(CredentialRequirement.SCHOOL_DRIVER_COURSE);
+  }
+
+  @Test
+  void describesAValidCredential() {
+    assertThat(
+            policy.describe(
+                CredentialRequirement.VEHICLE_INSPECTION,
+                List.copyOf(vehicleDocuments.subList(1, 2)),
+                DATE))
+        .isEqualTo(
+            new CredentialStatusDTO(
+                CredentialRequirement.VEHICLE_INSPECTION, CredentialState.VALID));
+  }
+
+  @Test
+  void describesAnApprovedCredentialThatRanOutAsExpired() {
+    LocalDate older = DATE.minusMonths(2);
+    LocalDate latest = DATE.minusDays(1);
+
+    assertThat(
+            policy.describe(
+                CredentialRequirement.VEHICLE_INSPECTION,
+                List.of(
+                    vehicleDocument(VehicleDocumentType.VEHICLE_INSPECTION, null, older),
+                    vehicleDocument(VehicleDocumentType.VEHICLE_INSPECTION, null, latest)),
+                DATE))
+        .isEqualTo(
+            new CredentialStatusDTO(
+                CredentialRequirement.VEHICLE_INSPECTION, CredentialState.EXPIRED));
+  }
+
+  @Test
+  void describesAsMissingWhatIsInReviewRejectedOrAbsent() {
+    VehicleDocumentModel pending =
+        vehicleDocument(VehicleDocumentType.VEHICLE_INSPECTION, null, DATE.minusDays(1));
+    pending.getReview().setStatus(DocumentStatus.PENDING);
+    VehicleDocumentModel rejected =
+        vehicleDocument(VehicleDocumentType.VEHICLE_INSPECTION, null, VALID);
+    rejected.getReview().setStatus(DocumentStatus.REJECTED);
+
+    for (List<DocumentSubmission> submissions :
+        List.<List<DocumentSubmission>>of(List.of(pending), List.of(rejected), List.of())) {
+      assertThat(
+              policy.describe(CredentialRequirement.VEHICLE_INSPECTION, submissions, DATE).state())
+          .isEqualTo(CredentialState.MISSING);
+    }
+  }
+
+  @Test
+  void anExpiredCnhWithoutTheSchoolCategoryIsMissingNotExpired() {
+    assertThat(
+            policy
+                .describe(
+                    CredentialRequirement.DRIVER_LICENSE,
+                    List.of(cnh("B", DATE.minusDays(1), true)),
+                    DATE)
+                .state())
+        .isEqualTo(CredentialState.MISSING);
   }
 
   private static CredentialDTO credential(

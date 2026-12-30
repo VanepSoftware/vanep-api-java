@@ -11,7 +11,7 @@ public class DriverRatingMapper {
     return new DriverRatingResponseDTO(
         model.getToken(),
         model.getLink().getDriver().getToken(),
-        model.getLink().getDriver().getUser().getName(),
+        model.getLink().getDriver().getDisplayName(),
         model.getLink().getClient().getToken(),
         model.getLink().getClient().getUser().getName(),
         model.getRating(),

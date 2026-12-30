@@ -23,6 +23,7 @@ public class SignupFormMapper {
 
   public DriverSignupRequestDTO toRequest(DriverSignupForm form) {
     DriverSignupRequestDTO request = copyAccountFields(form, new DriverSignupRequestDTO());
+    request.setDisplayName(form.getDisplayName());
     request.setCnpj(form.getCnpj());
     request.setExperienceYears(form.getExperienceYears());
     return request;

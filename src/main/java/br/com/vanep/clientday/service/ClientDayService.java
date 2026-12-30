@@ -168,7 +168,7 @@ public class ClientDayService {
         .map(
             expiredOn ->
                 new ClientDayExpiredInspectionDTO(
-                    driver.getToken(), driver.getUser().getName(), expiredOn));
+                    driver.getToken(), driver.getDisplayName(), expiredOn));
   }
 
   /**
@@ -280,7 +280,7 @@ public class ClientDayService {
 
     return new ClientDayVanDTO(
         driver.getToken(),
-        driver.getUser().getName(),
+        driver.getDisplayName(),
         vehicle.map(VehicleModel::getModel).orElse(null),
         vehicle.map(VehicleModel::getPlate).orElse(null),
         key.shift(),

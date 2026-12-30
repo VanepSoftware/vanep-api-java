@@ -218,6 +218,7 @@ class ClientDriverControllerTest {
         .perform(get("/api/client-drivers/" + link.getToken()).with(partyJwt(mariaUid, "CLIENT")))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.token").value(link.getToken()))
+        .andExpect(jsonPath("$.driverName").value("Trans Vans"))
         .andExpect(jsonPath("$.origin").value("CLIENT_SEARCH"));
   }
 
@@ -280,6 +281,7 @@ class ClientDriverControllerTest {
         .perform(get("/api/client-drivers/me").with(partyJwt(mariaUid, "CLIENT")))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.length()").value(1))
+        .andExpect(jsonPath("$[0].driverName").value("Trans Vans"))
         .andExpect(jsonPath("$[0].origin").value("CLIENT_SEARCH"));
 
     mockMvc
@@ -349,6 +351,7 @@ class ClientDriverControllerTest {
   private DriverModel createDriver(String email, String document) {
     DriverModel driver = new DriverModel();
     driver.setUser(createUser(UserType.DRIVER, "Motorista", email, document));
+    driver.setDisplayName("Trans Vans");
     driver.setApprovalStatus(DriverApprovalStatus.APPROVED);
     return drivers.save(driver);
   }

@@ -13,6 +13,7 @@ public record UnlinkedPassengerResponseDTO(
     String name,
     String schoolToken,
     String schoolName,
+    @Nullable AddressResponseDTO schoolAddress,
     SchoolShift schoolShift,
     AddressResponseDTO address,
     @Nullable String notes,

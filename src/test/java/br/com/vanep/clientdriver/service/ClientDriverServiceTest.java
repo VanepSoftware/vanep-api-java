@@ -68,6 +68,7 @@ class ClientDriverServiceTest {
     carlos = new DriverModel();
     carlos.setId(2L);
     carlos.setUser(user(20L, "carlos-uid", UserType.DRIVER));
+    carlos.setDisplayName(carlos.getUser().getName());
     carlos.setApprovalStatus(DriverApprovalStatus.APPROVED);
 
     when(clients.findByToken("cli")).thenReturn(Optional.of(maria));

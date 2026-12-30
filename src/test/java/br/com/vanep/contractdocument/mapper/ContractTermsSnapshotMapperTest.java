@@ -157,6 +157,7 @@ class ContractTermsSnapshotMapperTest {
     driverUser.setDocument("11144477735");
     DriverModel driver = new DriverModel();
     driver.setUser(driverUser);
+    driver.setDisplayName(driver.getUser().getName());
     driver.setCnpj("12345678000190");
     AddressModel driverAddress = new AddressModel();
     driverAddress.setCity(brasilia);
@@ -185,6 +186,7 @@ class ContractTermsSnapshotMapperTest {
             new CredentialDTO(
                 CredentialRequirement.VEHICLE_INSPECTION, "VIST-1", LocalDate.of(2027, 5, 31))),
         new ContractGenerationRequestDTO.Proposal("proposal-token", 2, ACCEPTED_AT),
-        ACCEPTED_AT);
+        ACCEPTED_AT,
+        false);
   }
 }

@@ -5,6 +5,7 @@ import static br.com.vanep.servicerequest.controller.ServiceRequestControllerFix
 import static br.com.vanep.servicerequest.controller.ServiceRequestControllerFixtures.dayBody;
 import static br.com.vanep.servicerequest.controller.ServiceRequestControllerFixtures.itemBody;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -12,16 +13,29 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import br.com.vanep.client.model.ClientModel;
+import br.com.vanep.clientdriver.enums.LinkOrigin;
+import br.com.vanep.clientdriver.model.ClientDriverModel;
+import br.com.vanep.clientdriver.repository.ClientDriverRepository;
+import br.com.vanep.contract.enums.ContractStatus;
+import br.com.vanep.contract.model.ContractItemModel;
+import br.com.vanep.contract.model.ContractModel;
+import br.com.vanep.contract.repository.ContractRepository;
 import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.schedule.model.ScheduleModel;
+import br.com.vanep.schedule.model.ScheduleSlotModel;
+import br.com.vanep.shared.enums.OperationShift;
+import br.com.vanep.shared.enums.RouteLeg;
 import br.com.vanep.shared.enums.SchoolShift;
 import br.com.vanep.trip.service.TripService;
 import br.com.vanep.user.model.UserModel;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.math.BigDecimal;
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -52,6 +66,8 @@ class ClientServiceRequestControllerTest {
   @Autowired private WebApplicationContext context;
   @Autowired private MessageSource messages;
   @Autowired private JdbcTemplate jdbc;
+  @Autowired private ClientDriverRepository links;
+  @Autowired private ContractRepository contracts;
 
   private MockMvc mockMvc;
   private ServiceRequestControllerFixtures fixtures;
@@ -468,6 +484,263 @@ class ClientServiceRequestControllerTest {
 
   private void expectBadRequest(Map<String, Object> body) throws Exception {
     mockMvc.perform(postJson(BASE, body).with(as(anaUser))).andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void sendingForAContractedOutboundLegIsRefusedWithTakenSlotsAndCreatesNothing() throws Exception {
+    DriverModel other =
+        fixtures.createAvailableDriver("Diego Souza", "diego@vanep.com", "39053344705");
+    LocalDate startsOn = LocalDate.now(TripService.SERVICE_ZONE).plusDays(5);
+    LocalDate endsOn = startsOn.plusMonths(6);
+    saveContract(
+        other, ContractStatus.SIGNED, startsOn, endsOn, lucas, DayOfWeek.MONDAY, RouteLeg.OUTBOUND);
+    long linksBefore = jdbc.queryForObject("select count(*) from client_driver", Long.class);
+
+    Map<String, Object> body =
+        new HashMap<>(
+            createBody(
+                carlos.getToken(),
+                List.of(itemWithDays(lucas.getToken(), List.of(dayBody("MONDAY", true, true))))));
+    body.put("desiredStartDate", startsOn.plusDays(10).toString());
+
+    mockMvc
+        .perform(postJson(BASE, body).with(as(anaUser)))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("service_request.item.slot_taken"))
+        .andExpect(jsonPath("$.detail").value(message("service_request.item.slot_taken")))
+        .andExpect(jsonPath("$.takenSlots.length()").value(1))
+        .andExpect(jsonPath("$.takenSlots[0].dependentToken").value(lucas.getToken()))
+        .andExpect(jsonPath("$.takenSlots[0].weekday").value("MONDAY"))
+        .andExpect(jsonPath("$.takenSlots[0].leg").value("OUTBOUND"));
+
+    assertThat(countRequests()).isZero();
+    assertThat(countConversations()).isZero();
+    assertThat(jdbc.queryForObject("select count(*) from client_driver", Long.class))
+        .isEqualTo(linksBefore);
+  }
+
+  @Test
+  void askingOnlyForTheFreeLegOrAfterTheContractEndsOrWhileAwaitingSignaturesIsAllowed()
+      throws Exception {
+    DriverModel other =
+        fixtures.createAvailableDriver("Diego Souza", "diego@vanep.com", "39053344705");
+    LocalDate startsOn = LocalDate.now(TripService.SERVICE_ZONE).plusDays(5);
+    LocalDate endsOn = startsOn.plusMonths(6);
+    saveContract(
+        other, ContractStatus.SIGNED, startsOn, endsOn, lucas, DayOfWeek.MONDAY, RouteLeg.OUTBOUND);
+
+    // Only the free return leg is allowed.
+    Map<String, Object> freeLegBody =
+        new HashMap<>(
+            createBody(
+                carlos.getToken(),
+                List.of(itemWithDays(lucas.getToken(), List.of(dayBody("MONDAY", false, true))))));
+    freeLegBody.put("desiredStartDate", startsOn.plusDays(10).toString());
+    mockMvc.perform(postJson(BASE, freeLegBody).with(as(anaUser))).andExpect(status().isCreated());
+
+    // Starting after the existing contract ends is allowed.
+    DriverModel third =
+        fixtures.createAvailableDriver("Eduardo Reis", "eduardo@vanep.com", "98765432100");
+    Map<String, Object> nextTermBody =
+        new HashMap<>(
+            createBody(
+                third.getToken(),
+                List.of(itemWithDays(lucas.getToken(), List.of(dayBody("MONDAY", true, true))))));
+    nextTermBody.put("desiredStartDate", endsOn.plusDays(1).toString());
+    mockMvc.perform(postJson(BASE, nextTermBody).with(as(anaUser))).andExpect(status().isCreated());
+
+    // AWAITING_SIGNATURES does not block.
+    DriverModel fourth =
+        fixtures.createAvailableDriver("Fabio Rocha", "fabio@vanep.com", "86288366757");
+    saveContract(
+        fourth,
+        ContractStatus.AWAITING_SIGNATURES,
+        startsOn,
+        endsOn,
+        marina,
+        DayOfWeek.WEDNESDAY,
+        RouteLeg.OUTBOUND);
+    DriverModel fifth =
+        fixtures.createAvailableDriver("Gustavo Melo", "gustavo@vanep.com", "74185296355");
+    Map<String, Object> awaitingBody =
+        new HashMap<>(
+            createBody(
+                fifth.getToken(),
+                List.of(
+                    itemWithDays(marina.getToken(), List.of(dayBody("WEDNESDAY", true, false))))));
+    awaitingBody.put("desiredStartDate", startsOn.plusDays(10).toString());
+    mockMvc.perform(postJson(BASE, awaitingBody).with(as(anaUser))).andExpect(status().isCreated());
+  }
+
+  @Test
+  void siblingsInOneRequestReportOnlyTheConflictingSiblingsTakenSlot() throws Exception {
+    DriverModel other =
+        fixtures.createAvailableDriver("Diego Souza", "diego@vanep.com", "39053344705");
+    LocalDate startsOn = LocalDate.now(TripService.SERVICE_ZONE).plusDays(5);
+    LocalDate endsOn = startsOn.plusMonths(6);
+    saveContract(
+        other, ContractStatus.ACTIVE, startsOn, endsOn, marina, DayOfWeek.TUESDAY, RouteLeg.RETURN);
+
+    Map<String, Object> body =
+        new HashMap<>(
+            createBody(
+                carlos.getToken(),
+                List.of(
+                    itemWithDays(lucas.getToken(), List.of(dayBody("MONDAY", true, true))),
+                    itemWithDays(marina.getToken(), List.of(dayBody("TUESDAY", true, true))))));
+    body.put("desiredStartDate", startsOn.plusDays(10).toString());
+
+    mockMvc
+        .perform(postJson(BASE, body).with(as(anaUser)))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("service_request.item.slot_taken"))
+        .andExpect(jsonPath("$.takenSlots.length()").value(1))
+        .andExpect(jsonPath("$.takenSlots[0].dependentToken").value(marina.getToken()))
+        .andExpect(jsonPath("$.takenSlots[0].weekday").value("TUESDAY"))
+        .andExpect(jsonPath("$.takenSlots[0].leg").value("RETURN"));
+    assertThat(countRequests()).isZero();
+  }
+
+  @Test
+  void aSuspendedContractAndAnExactEndDateBoundaryAlsoRefuseTheRequest() throws Exception {
+    DriverModel other =
+        fixtures.createAvailableDriver("Diego Souza", "diego@vanep.com", "39053344705");
+    LocalDate startsOn = LocalDate.now(TripService.SERVICE_ZONE).plusDays(5);
+    LocalDate endsOn = startsOn.plusMonths(6);
+    saveContract(
+        other,
+        ContractStatus.SUSPENDED,
+        startsOn,
+        endsOn,
+        lucas,
+        DayOfWeek.MONDAY,
+        RouteLeg.OUTBOUND);
+
+    Map<String, Object> body =
+        new HashMap<>(
+            createBody(
+                carlos.getToken(),
+                List.of(itemWithDays(lucas.getToken(), List.of(dayBody("MONDAY", true, false))))));
+    body.put("desiredStartDate", endsOn.toString());
+
+    mockMvc
+        .perform(postJson(BASE, body).with(as(anaUser)))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("service_request.item.slot_taken"))
+        .andExpect(jsonPath("$.takenSlots[0].dependentToken").value(lucas.getToken()))
+        .andExpect(jsonPath("$.takenSlots[0].weekday").value("MONDAY"))
+        .andExpect(jsonPath("$.takenSlots[0].leg").value("OUTBOUND"));
+    assertThat(countRequests()).isZero();
+  }
+
+  @Test
+  void aContractWithTheSameDriverStillAnswersHasContractRatherThanSlotTaken() throws Exception {
+    LocalDate startsOn = LocalDate.now(TripService.SERVICE_ZONE).plusDays(5);
+    LocalDate endsOn = startsOn.plusMonths(6);
+    saveContract(
+        carlos,
+        ContractStatus.ACTIVE,
+        startsOn,
+        endsOn,
+        lucas,
+        DayOfWeek.MONDAY,
+        RouteLeg.OUTBOUND);
+
+    Map<String, Object> body =
+        new HashMap<>(
+            createBody(
+                carlos.getToken(),
+                List.of(itemWithDays(lucas.getToken(), List.of(dayBody("MONDAY", true, true))))));
+    body.put("desiredStartDate", startsOn.plusDays(10).toString());
+
+    mockMvc
+        .perform(postJson(BASE, body).with(as(anaUser)))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("service_request.link.has_contract"));
+    assertThat(countRequests()).isZero();
+  }
+
+  @Test
+  void clientViewExposesNullWithdrawalReasonWhenWithdrawnByHandAndReasonWhenRetired()
+      throws Exception {
+    String manualToken = fixtures.sendRequest(ana, carlos, lucas);
+    mockMvc
+        .perform(post(BASE + "/" + manualToken + "/withdraw").with(as(anaUser)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("WITHDRAWN"))
+        .andExpect(jsonPath("$.withdrawalReason").value(nullValue()));
+
+    DriverModel diego =
+        fixtures.createAvailableDriver("Diego Souza", "diego@vanep.com", "39053344705");
+    String retiredToken = fixtures.sendRequest(ana, diego, lucas);
+    jdbc.update(
+        "update service_request set status = 'WITHDRAWN', withdrawal_reason = 'CONTRACTED_ELSEWHERE'"
+            + " where token = ?",
+        retiredToken);
+
+    mockMvc
+        .perform(get(BASE + "/" + retiredToken).with(as(anaUser)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("WITHDRAWN"))
+        .andExpect(jsonPath("$.withdrawalReason").value("CONTRACTED_ELSEWHERE"));
+  }
+
+  private Map<String, Object> itemWithDays(String dependentToken, List<Map<String, Object>> days) {
+    return Map.of("dependentToken", dependentToken, "days", days);
+  }
+
+  private void saveContract(
+      DriverModel driver,
+      ContractStatus status,
+      LocalDate startsOn,
+      LocalDate endsOn,
+      DependentModel dependent,
+      DayOfWeek weekday,
+      RouteLeg leg) {
+    ClientDriverModel link =
+        links
+            .findByPair(ana.getId(), driver.getId())
+            .orElseGet(
+                () -> {
+                  ClientDriverModel created = new ClientDriverModel();
+                  created.setClient(ana);
+                  created.setDriver(driver);
+                  created.setOrigin(LinkOrigin.CLIENT_SEARCH);
+                  return links.save(created);
+                });
+    ScheduleSlotModel slot = new ScheduleSlotModel();
+    slot.setWeekday(weekday);
+    slot.setLeg(leg);
+    slot.setShift(leg == RouteLeg.OUTBOUND ? OperationShift.MORNING : OperationShift.AFTERNOON);
+    slot.setPickupTime(leg == RouteLeg.OUTBOUND ? LocalTime.of(6, 40) : LocalTime.of(12, 10));
+    ScheduleModel schedule = new ScheduleModel();
+    schedule.addSlot(slot);
+
+    ContractItemModel item = new ContractItemModel();
+    item.setDependentId(dependent.getId());
+    item.setSchoolId(dependent.getSchoolId());
+    item.setPickupCityId(fixtures.city.getId());
+    item.setSnapshot(
+        new ContractItemModel.Snapshot(
+            ContractItemModel.Snapshot.CURRENT_VERSION,
+            new ContractItemModel.Snapshot.Dependent(dependent.getName(), dependent.getBirthDate()),
+            new ContractItemModel.Snapshot.School("Escola Municipal"),
+            new ContractItemModel.Snapshot.Pickup("Campinas", "SP")));
+    item.setPickupZipCode("13015904");
+    item.setPickupStreet("Rua A");
+    item.setPickupNumber("10");
+    item.setSchedule(schedule);
+
+    ContractModel contract = new ContractModel();
+    contract.setClientDriver(link);
+    contract.setStatus(status);
+    contract.setStartsOn(startsOn);
+    contract.setEndsOn(endsOn);
+    contract.setTotalAmount(new BigDecimal("4200.00"));
+    contract.setInstallments(10);
+    contract.setDueDay(5);
+    contract.addItem(item);
+    contracts.save(contract);
   }
 
   private void expectFieldError(Map<String, Object> body, String field, String key)

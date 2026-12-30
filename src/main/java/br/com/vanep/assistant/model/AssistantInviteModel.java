@@ -58,6 +58,10 @@ public class AssistantInviteModel {
   @Column(name = "created_at", nullable = false, updatable = false)
   private Instant createdAt;
 
+  public boolean isOverdue(Instant now) {
+    return status == AssistantInviteStatus.PENDING && !expiresAt.isAfter(now);
+  }
+
   @PrePersist
   void onCreate() {
     if (token == null) {

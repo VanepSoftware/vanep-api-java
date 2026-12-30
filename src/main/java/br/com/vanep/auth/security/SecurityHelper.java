@@ -13,7 +13,8 @@ public final class SecurityHelper {
 
   public static Optional<String> getCallerUid(Authentication authentication) {
     if (authentication instanceof JwtAuthenticationToken jwtAuth) {
-      return Optional.ofNullable(jwtAuth.getToken().getClaim("uid"));
+      return Optional.ofNullable(jwtAuth.getToken().getClaimAsString("uid"))
+          .filter(uid -> !uid.isBlank());
     }
     return Optional.empty();
   }

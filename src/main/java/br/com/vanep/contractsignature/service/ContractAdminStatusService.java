@@ -3,7 +3,7 @@ package br.com.vanep.contractsignature.service;
 import br.com.vanep.contract.dto.ContractResponseDTO;
 import br.com.vanep.contract.dto.ContractUpdateRequestDTO;
 import br.com.vanep.contract.enums.ContractStatus;
-import br.com.vanep.contract.model.ContractModel;
+import br.com.vanep.contract.enums.ContractViewer;
 import br.com.vanep.contract.repository.ContractRepository;
 import br.com.vanep.contract.service.ContractService;
 import br.com.vanep.contractdocument.enums.ContractCancelReason;
@@ -12,12 +12,11 @@ import br.com.vanep.contractdocument.repository.ContractDocumentRepository;
 import br.com.vanep.contractsignature.enums.ReconciliationResult;
 import br.com.vanep.shared.error.ApiProblemException;
 import java.util.Optional;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
-// What an admin changes by hand, where a generated contract answers to its signatures.
+// What an admin changes by hand: never the signing, which only the two parties do.
 @Service
 public class ContractAdminStatusService {
 
@@ -27,7 +26,6 @@ public class ContractAdminStatusService {
   private final ContractSignatureReconciler reconciler;
   private final ContractCancellationService cancellations;
   private final TransactionTemplate transactions;
-  private final boolean enabled;
 
   public ContractAdminStatusService(
       ContractRepository contracts,
@@ -35,28 +33,33 @@ public class ContractAdminStatusService {
       ContractDocumentRepository documents,
       ContractSignatureReconciler reconciler,
       ContractCancellationService cancellations,
-      TransactionTemplate transactions,
-      @Value("${vanep.signature.enabled}") boolean enabled) {
+      TransactionTemplate transactions) {
     this.contracts = contracts;
     this.contractService = contractService;
     this.documents = documents;
     this.reconciler = reconciler;
     this.cancellations = cancellations;
     this.transactions = transactions;
-    this.enabled = enabled;
   }
 
-  public ContractResponseDTO update(String contractToken, ContractUpdateRequestDTO request) {
+  public ContractResponseDTO update(
+      String contractToken, ContractUpdateRequestDTO request, ContractViewer viewer) {
     ContractStatus target = request.status().orElse(null);
-    Optional<ContractDocumentModel> document = findSignatureDocument(contractToken);
-    if (target == ContractStatus.SIGNED && document.isPresent()) {
-      throw ApiProblemException.conflict("contract.signature.required");
+    if (target == ContractStatus.SIGNED) {
+      throw refuseSigning(contractToken);
     }
+    Optional<ContractDocumentModel> document = findSignatureDocument(contractToken);
     if (target == ContractStatus.CANCELLED && document.isPresent()) {
       cancel(contractToken, document.get());
-      return contractService.findByToken(contractToken, false);
+      return contractService.findByToken(contractToken, viewer);
     }
-    return contractService.update(contractToken, request);
+    return contractService.update(contractToken, request, viewer);
+  }
+
+  ApiProblemException refuseSigning(String contractToken) {
+    return contracts.findClientDriverTokenByToken(contractToken).isPresent()
+        ? ApiProblemException.conflict("contract.signature.required")
+        : ApiProblemException.notFound("contract.not_found");
   }
 
   // The lock waits for a sending in progress, which may be creating the provider document.
@@ -103,13 +106,10 @@ public class ContractAdminStatusService {
         .isPresent();
   }
 
-  // A contract answers to its signatures when signing is on, or when it was sent before signing was
-  // turned off: the switch stops new sendings only.
   Optional<ContractDocumentModel> findSignatureDocument(String contractToken) {
     return contracts
         .findByToken(contractToken)
-        .map(ContractModel::getId)
-        .flatMap(contractId -> documents.findByContractId(contractId))
-        .filter(document -> enabled || document.isSendingRequested());
+        .filter(contract -> contract.isDigitalSignature())
+        .flatMap(contract -> documents.findByContractId(contract.getId()));
   }
 }

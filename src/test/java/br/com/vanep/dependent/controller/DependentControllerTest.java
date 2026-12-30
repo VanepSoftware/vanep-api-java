@@ -78,7 +78,9 @@ class DependentControllerTest {
 
   private Long ownerClientId;
   private String ownerClientToken;
+  private String ownerUid;
   private Long otherClientId;
+  private String otherUid;
   private String cityToken;
 
   @BeforeEach
@@ -108,9 +110,11 @@ class DependentControllerTest {
     ClientModel owner = createClient(OWNER_EMAIL, "Owner Client", "10000000001");
     ownerClientId = owner.getId();
     ownerClientToken = owner.getToken();
+    ownerUid = owner.getUser().getToken();
 
     ClientModel other = createClient(OTHER_EMAIL, "Other Client", "20000000002");
     otherClientId = other.getId();
+    otherUid = other.getUser().getToken();
   }
 
   private ClientModel createClient(String email, String name, String document) {
@@ -198,9 +202,9 @@ class DependentControllerTest {
     return cities.save(city);
   }
 
-  private JwtRequestPostProcessor jwtFor(String email, String role) {
+  private JwtRequestPostProcessor jwtFor(String uid, String email, String role) {
     return jwt()
-        .jwt(token -> token.subject(email).claim("roles", List.of(role)))
+        .jwt(token -> token.claim("uid", uid).subject(email).claim("roles", List.of(role)))
         .authorities(
             new SimpleGrantedAuthority(role),
             new SimpleGrantedAuthority("create_dependent"),
@@ -211,15 +215,15 @@ class DependentControllerTest {
   }
 
   private JwtRequestPostProcessor ownerJwt() {
-    return jwtFor(OWNER_EMAIL, "ROLE_CLIENT");
+    return jwtFor(ownerUid, OWNER_EMAIL, "ROLE_CLIENT");
   }
 
   private JwtRequestPostProcessor otherJwt() {
-    return jwtFor(OTHER_EMAIL, "ROLE_CLIENT");
+    return jwtFor(otherUid, OTHER_EMAIL, "ROLE_CLIENT");
   }
 
   private JwtRequestPostProcessor adminJwt() {
-    return jwtFor(ADMIN_EMAIL, "ROLE_ADMIN");
+    return jwtFor("admin-uid", ADMIN_EMAIL, "ROLE_ADMIN");
   }
 
   @Test
@@ -1370,7 +1374,12 @@ class DependentControllerTest {
     DependentModel own = createDependent(ownerClientId, "Own Kid");
     JwtRequestPostProcessor withoutDependentPermissions =
         jwt()
-            .jwt(token -> token.subject(OWNER_EMAIL).claim("roles", List.of("ROLE_CLIENT")))
+            .jwt(
+                token ->
+                    token
+                        .claim("uid", ownerUid)
+                        .subject(OWNER_EMAIL)
+                        .claim("roles", List.of("ROLE_CLIENT")))
             .authorities(new SimpleGrantedAuthority("ROLE_CLIENT"));
 
     mockMvc
@@ -1440,6 +1449,101 @@ class DependentControllerTest {
         .andExpect(status().isOk());
 
     expectStoredGrid(own, "TUESDAY", "FULLTIME");
+  }
+
+  @Test
+  void aClientWhoseEmailChangedStillUsesAllDependentRoutesEvenWhenSubMatchesAnotherClient()
+      throws Exception {
+    JwtRequestPostProcessor staleOwner = jwtFor(ownerUid, OTHER_EMAIL, "ROLE_CLIENT");
+
+    mockMvc
+        .perform(
+            post("/api/dependent")
+                .with(staleOwner)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"Stale Kid\"}"))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.client.token").value(ownerClientToken));
+
+    DependentModel own = dependents.findByClientId(ownerClientId).getFirst();
+    assertThat(dependents.findByClientId(otherClientId)).isEmpty();
+
+    mockMvc
+        .perform(get("/api/dependent").with(staleOwner))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(1))
+        .andExpect(jsonPath("$[0].token").value(own.getToken()));
+
+    mockMvc
+        .perform(get("/api/dependent/" + own.getToken()).with(staleOwner))
+        .andExpect(status().isOk());
+
+    mockMvc
+        .perform(
+            patch("/api/dependent/" + own.getToken())
+                .with(staleOwner)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"Stale Kid Updated\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.name").value("Stale Kid Updated"));
+
+    mockMvc
+        .perform(putSchoolDays(own, schoolDaysBody(day("MONDAY", "MORNING"))).with(staleOwner))
+        .andExpect(status().isOk());
+    mockMvc.perform(get(schoolDaysPath(own)).with(staleOwner)).andExpect(status().isOk());
+
+    mockMvc
+        .perform(delete("/api/dependent/" + own.getToken()).with(staleOwner))
+        .andExpect(status().isNoContent());
+    mockMvc
+        .perform(post("/api/dependent/" + own.getToken() + "/restore").with(staleOwner))
+        .andExpect(status().isOk());
+  }
+
+  @Test
+  void dependentRoutesWithoutUidReturn401() throws Exception {
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
+    JwtRequestPostProcessor noUid =
+        jwt()
+            .jwt(token -> token.subject(OWNER_EMAIL).claim("roles", List.of("ROLE_CLIENT")))
+            .authorities(
+                new SimpleGrantedAuthority("ROLE_CLIENT"),
+                new SimpleGrantedAuthority("create_dependent"),
+                new SimpleGrantedAuthority("list_dependents"),
+                new SimpleGrantedAuthority("show_dependent"),
+                new SimpleGrantedAuthority("update_dependent"),
+                new SimpleGrantedAuthority("delete_dependent"));
+
+    mockMvc
+        .perform(get("/api/dependent").with(noUid))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("auth.unauthenticated"));
+    mockMvc
+        .perform(
+            post("/api/dependent")
+                .with(noUid)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"No Uid\"}"))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("auth.unauthenticated"));
+    mockMvc
+        .perform(get("/api/dependent/" + own.getToken()).with(noUid))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("auth.unauthenticated"));
+  }
+
+  @Test
+  void adminStillListsAndReadsAnyClientsDependent() throws Exception {
+    DependentModel own = createDependent(ownerClientId, "Own Kid");
+
+    mockMvc
+        .perform(get("/api/dependent").with(adminJwt()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(1));
+    mockMvc
+        .perform(get("/api/dependent/" + own.getToken()).with(adminJwt()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.token").value(own.getToken()));
   }
 
   private String schoolDaysPath(DependentModel dependent) {

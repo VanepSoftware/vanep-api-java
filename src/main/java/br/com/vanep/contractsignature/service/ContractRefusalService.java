@@ -2,6 +2,7 @@ package br.com.vanep.contractsignature.service;
 
 import br.com.vanep.contract.dto.ContractResponseDTO;
 import br.com.vanep.contract.enums.ContractStatus;
+import br.com.vanep.contract.enums.ContractViewer;
 import br.com.vanep.contract.model.ContractModel;
 import br.com.vanep.contract.repository.ContractRepository;
 import br.com.vanep.contract.service.ContractService;
@@ -14,7 +15,6 @@ import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.user.enums.UserType;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -27,7 +27,6 @@ public class ContractRefusalService {
   private final ContractSignatureReconciler reconciler;
   private final ContractCancellationService cancellations;
   private final TransactionTemplate transactions;
-  private final boolean enabled;
 
   public ContractRefusalService(
       ContractRepository contracts,
@@ -35,15 +34,13 @@ public class ContractRefusalService {
       ContractDocumentRepository documents,
       ContractSignatureReconciler reconciler,
       ContractCancellationService cancellations,
-      TransactionTemplate transactions,
-      @Value("${vanep.signature.enabled}") boolean enabled) {
+      TransactionTemplate transactions) {
     this.contracts = contracts;
     this.contractService = contractService;
     this.documents = documents;
     this.reconciler = reconciler;
     this.cancellations = cancellations;
     this.transactions = transactions;
-    this.enabled = enabled;
   }
 
   // Not one transaction: what the provider tells stays recorded even when the refusal is denied.
@@ -57,15 +54,15 @@ public class ContractRefusalService {
         documents
             .findByContractId(contract.getId())
             .orElseThrow(() -> ApiProblemException.notFound("contract.document.not_found"));
-    // Turning signing off stops new sendings only: a contract already sent can still be refused.
-    if (!enabled && !document.isSent()) {
+    if (!contract.isDigitalSignature()) {
       throw ApiProblemException.conflict("contract.signature.disabled");
     }
     ensureNotSigned(document, role);
     reconcile(contractToken, document);
 
     transactions.executeWithoutResult(status -> refuse(contractToken, role, request));
-    return contractService.findByToken(contractToken, false);
+    return contractService.findByToken(
+        contractToken, role == UserType.CLIENT ? ContractViewer.CLIENT : ContractViewer.DRIVER);
   }
 
   void refuse(String contractToken, UserType role, ContractRefusalRequestDTO request) {

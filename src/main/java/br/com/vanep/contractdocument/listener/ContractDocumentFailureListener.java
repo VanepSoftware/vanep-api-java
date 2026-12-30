@@ -26,7 +26,7 @@ public class ContractDocumentFailureListener {
   private static final String MARK_FAILED_SQL =
       """
       UPDATE contract_document
-      SET status = 'FAILED', failure_code = ?, failed_at = ?
+      SET status = 'FAILED', failure_code = ?, failed_at = ?, updated_at = GREATEST(updated_at, ?)
       WHERE contract_id IN (SELECT id FROM contract WHERE token = ?)
         AND status = 'PENDING'
       """;
@@ -80,7 +80,8 @@ public class ContractDocumentFailureListener {
     try (PreparedStatement update = connection.prepareStatement(MARK_FAILED_SQL)) {
       update.setString(1, code.name());
       update.setTimestamp(2, Timestamp.from(failedAt));
-      update.setString(3, contractToken);
+      update.setTimestamp(3, Timestamp.from(failedAt));
+      update.setString(4, contractToken);
       return update.executeUpdate();
     }
   }

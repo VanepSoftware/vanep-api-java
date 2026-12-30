@@ -51,4 +51,18 @@ public interface SchoolRepository extends JpaRepository<SchoolModel, Long> {
 
     String getToken();
   }
+
+  @Query(
+      """
+      select school.id as id, school.addressId as addressId
+      from SchoolModel school
+      where school.id in :ids and school.addressId is not null
+      """)
+  List<IdAndAddressId> findAddressIdsByIdIn(Collection<Long> ids);
+
+  interface IdAndAddressId {
+    Long getId();
+
+    @Nullable Long getAddressId();
+  }
 }

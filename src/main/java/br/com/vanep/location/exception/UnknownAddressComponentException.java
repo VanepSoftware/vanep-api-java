@@ -10,7 +10,7 @@ public class UnknownAddressComponentException extends ApiProblemException {
   @Serial private static final long serialVersionUID = 1L;
 
   private final String componentName;
-  private final List<String> types;
+  private final transient List<String> types;
 
   public UnknownAddressComponentException(String componentName, List<String> types) {
     super(HttpStatus.BAD_REQUEST, "location.component.unknown_type");

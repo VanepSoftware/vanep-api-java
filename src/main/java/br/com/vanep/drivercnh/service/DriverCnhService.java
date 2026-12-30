@@ -20,7 +20,7 @@ import br.com.vanep.shared.document.service.DocumentSubmissionRules;
 import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
-import br.com.vanep.user.repository.UserRepository;
+import br.com.vanep.user.service.UserService;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.List;
@@ -45,7 +45,7 @@ public class DriverCnhService {
 
   private final DriverCnhRepository cnhRepository;
   private final DriverRepository driverRepository;
-  private final UserRepository userRepository;
+  private final UserService userService;
   private final DocumentReviewService reviewService;
   private final DocumentSubmissionRules submissionRules;
   private final DriverCnhMapper mapper;
@@ -54,14 +54,14 @@ public class DriverCnhService {
   public DriverCnhService(
       DriverCnhRepository cnhRepository,
       DriverRepository driverRepository,
-      UserRepository userRepository,
+      UserService userService,
       DocumentReviewService reviewService,
       DocumentSubmissionRules submissionRules,
       DriverCnhMapper mapper,
       MediaFileService media) {
     this.cnhRepository = cnhRepository;
     this.driverRepository = driverRepository;
-    this.userRepository = userRepository;
+    this.userService = userService;
     this.reviewService = reviewService;
     this.submissionRules = submissionRules;
     this.mapper = mapper;
@@ -69,11 +69,8 @@ public class DriverCnhService {
   }
 
   @Transactional
-  public DriverCnhResponseDTO create(DriverCnhRequestDTO request, String callerEmail) {
-    UserModel caller =
-        userRepository
-            .findByEmail(callerEmail)
-            .orElseThrow(() -> ApiProblemException.notFound("user.account.not_found"));
+  public DriverCnhResponseDTO create(DriverCnhRequestDTO request, String callerUid) {
+    UserModel caller = userService.requireByToken(callerUid);
 
     DriverModel driver;
     if (caller.getType() == UserType.ADMIN
@@ -101,11 +98,8 @@ public class DriverCnhService {
     return mapper.toResponse(cnhRepository.saveAndFlush(saved));
   }
 
-  public List<DriverCnhResponseDTO> findAll(String callerEmail) {
-    UserModel caller =
-        userRepository
-            .findByEmail(callerEmail)
-            .orElseThrow(() -> ApiProblemException.notFound("user.account.not_found"));
+  public List<DriverCnhResponseDTO> findAll(String callerUid) {
+    UserModel caller = userService.requireByToken(callerUid);
 
     List<DriverCnhModel> cnhs;
     if (caller.getType() == UserType.ADMIN) {

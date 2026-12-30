@@ -3,6 +3,7 @@ package br.com.vanep.driver.controller;
 import br.com.vanep.auth.security.SecurityHelper;
 import br.com.vanep.driver.dto.DriverAvailabilityRequestDTO;
 import br.com.vanep.driver.dto.DriverMeSummaryResponseDTO;
+import br.com.vanep.driver.dto.DriverProfileRatingResponseDTO;
 import br.com.vanep.driver.dto.DriverProfileResponseDTO;
 import br.com.vanep.driver.dto.DriverResponseDTO;
 import br.com.vanep.driver.dto.DriverSearchResponseDTO;
@@ -78,6 +79,13 @@ public class DriverController {
   @PreAuthorize("isAuthenticated()")
   public DriverProfileResponseDTO profile(@PathVariable String token) {
     return profileService.findProfile(token);
+  }
+
+  @GetMapping("/{token}/ratings")
+  @PreAuthorize("isAuthenticated()")
+  public Page<DriverProfileRatingResponseDTO> ratings(
+      @PathVariable String token, @PageableDefault(size = 20) Pageable pageable) {
+    return profileService.findRatings(token, pageable);
   }
 
   @GetMapping("/me")

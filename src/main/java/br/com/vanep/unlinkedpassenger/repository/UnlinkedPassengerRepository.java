@@ -1,5 +1,6 @@
 package br.com.vanep.unlinkedpassenger.repository;
 
+import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.driveroccupancy.dto.ShiftOccupancyDTO;
 import br.com.vanep.driverstudent.dto.UnlinkedStudentRowDTO;
 import br.com.vanep.routepassenger.dto.RoutePassengerDTO;
@@ -12,9 +13,7 @@ import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
 
 public interface UnlinkedPassengerRepository extends JpaRepository<UnlinkedPassengerModel, Long> {
   @Query(
@@ -51,11 +50,23 @@ public interface UnlinkedPassengerRepository extends JpaRepository<UnlinkedPasse
           passenger.dependentId is null
           or not exists (
             select item.id from ContractItemModel item
+            join item.contract contract
             where item.dependentId = passenger.dependentId
-              and item.contract.clientDriver.driver.id = passenger.driver.id
-              and item.contract.status = br.com.vanep.contract.enums.ContractStatus.ACTIVE
-              and item.contract.startsOn <= :today
-              and item.contract.endsOn >= :today))
+              and contract.clientDriver.driver.id = passenger.driver.id
+              and (
+                (contract.status = br.com.vanep.contract.enums.ContractStatus.ACTIVE
+                  and contract.startsOn <= :today
+                  and contract.endsOn >= :today)
+                or (contract.status = br.com.vanep.contract.enums.ContractStatus.SIGNED
+                  and contract.endsOn >= :today))
+              and (
+                :vehicleId is null
+                or contract.vehicleId is null
+                or contract.vehicleId = :vehicleId
+                or not exists (
+                  select contractVehicle.id from VehicleModel contractVehicle
+                  where contractVehicle.id = contract.vehicleId
+                    and contractVehicle.active = true))))
       """)
   List<UnlinkedStudentRowDTO> findStudentsOfDriver(
       Long driverId, @Nullable Long vehicleId, LocalDate today);
@@ -71,15 +82,7 @@ public interface UnlinkedPassengerRepository extends JpaRepository<UnlinkedPasse
 
   boolean existsByDriver_IdAndDependentIdAndIdNot(Long driverId, Long dependentId, Long id);
 
-  @Modifying(flushAutomatically = true)
-  @Query(
-      value =
-          """
-          UPDATE unlinked_passenger SET vehicle_id = NULL
-          WHERE vehicle_id = :vehicleId AND deleted_at IS NULL
-          """,
-      nativeQuery = true)
-  int clearVehicleId(@Param("vehicleId") Long vehicleId);
+  boolean existsByVehicleId(Long vehicleId);
 
   @Query(
       """
@@ -158,13 +161,13 @@ public interface UnlinkedPassengerRepository extends JpaRepository<UnlinkedPasse
             select item.id from ContractItemModel item
             where item.dependentId = passenger.dependentId
               and item.contract.clientDriver.driver.id = passenger.driver.id
-              and item.contract.status = br.com.vanep.contract.enums.ContractStatus.ACTIVE
-              and item.contract.startsOn <= :today
-              and item.contract.endsOn >= :today))
+              and item.contract.status in :statuses
+              and item.contract.startsOn <= :day
+              and item.contract.endsOn >= :day))
       group by slot.shift
       """)
   List<ShiftOccupancyDTO> countPassengersByShift(
-      Long driverId, @Nullable Long vehicleId, LocalDate today);
+      Long driverId, @Nullable Long vehicleId, LocalDate day, Collection<ContractStatus> statuses);
 
   @Query(
       """
@@ -183,11 +186,12 @@ public interface UnlinkedPassengerRepository extends JpaRepository<UnlinkedPasse
             select item.id from ContractItemModel item
             where item.dependentId = passenger.dependentId
               and item.contract.clientDriver.driver.id = passenger.driver.id
-              and item.contract.status = br.com.vanep.contract.enums.ContractStatus.ACTIVE
-              and item.contract.startsOn <= :today
-              and item.contract.endsOn >= :today))
+              and item.contract.status in :statuses
+              and item.contract.startsOn <= :day
+              and item.contract.endsOn >= :day))
       """)
-  long countStudents(Long driverId, @Nullable Long vehicleId, LocalDate today);
+  long countStudents(
+      Long driverId, @Nullable Long vehicleId, LocalDate day, Collection<ContractStatus> statuses);
 
   @Query(
       """
@@ -204,9 +208,10 @@ public interface UnlinkedPassengerRepository extends JpaRepository<UnlinkedPasse
           select item.id from ContractItemModel item
           where item.dependentId = passenger.dependentId
             and item.contract.clientDriver.driver.id = passenger.driver.id
-            and item.contract.status = br.com.vanep.contract.enums.ContractStatus.ACTIVE
-            and item.contract.startsOn <= :today
-            and item.contract.endsOn >= :today)
+            and item.contract.status in :statuses
+            and item.contract.startsOn <= :day
+            and item.contract.endsOn >= :day)
       """)
-  long countMergedStudents(Long driverId, @Nullable Long vehicleId, LocalDate today);
+  long countMergedStudents(
+      Long driverId, @Nullable Long vehicleId, LocalDate day, Collection<ContractStatus> statuses);
 }

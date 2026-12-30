@@ -15,6 +15,7 @@ import br.com.vanep.shared.redis.RedisCircuitBreaker;
 import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import org.springframework.cache.Cache;
 import org.springframework.cache.concurrent.ConcurrentMapCache;
 import org.springframework.data.redis.RedisConnectionFailureException;
@@ -34,7 +35,7 @@ class FailSafeCacheTest {
   @Test
   void readFailureIsAMiss() {
     Cache broken = mock(Cache.class);
-    when(broken.get(any(), any(Class.class)))
+    when(broken.get(any(), ArgumentMatchers.<Class<?>>any()))
         .thenThrow(new RedisConnectionFailureException("down"));
 
     assertThat(new FailSafeCache(broken).find("k", String.class)).isNull();
@@ -52,7 +53,7 @@ class FailSafeCacheTest {
   void skipsTheCacheForAWhileAfterAnOutage() {
     MutableClock clock = new MutableClock(Instant.parse("2026-11-29T12:00:00Z"));
     Cache broken = mock(Cache.class);
-    when(broken.get(any(), any(Class.class)))
+    when(broken.get(any(), ArgumentMatchers.<Class<?>>any()))
         .thenThrow(new RedisConnectionFailureException("down"));
     FailSafeCache cache =
         new FailSafeCache(broken, new RedisCircuitBreaker(clock, Duration.ofSeconds(30)));
@@ -60,18 +61,18 @@ class FailSafeCacheTest {
     cache.find("k", String.class);
     cache.find("k", String.class);
     cache.put("k", "v");
-    verify(broken, times(1)).get(any(), any(Class.class));
+    verify(broken, times(1)).get(any(), ArgumentMatchers.<Class<?>>any());
     verify(broken, never()).put(any(), any());
 
     clock.advance(Duration.ofSeconds(30));
     cache.find("k", String.class);
-    verify(broken, times(2)).get(any(), any(Class.class));
+    verify(broken, times(2)).get(any(), ArgumentMatchers.<Class<?>>any());
   }
 
   @Test
   void unreadableEntryIsAMissWithoutPausingTheCache() {
     Cache cache = mock(Cache.class);
-    when(cache.get(any(), any(Class.class)))
+    when(cache.get(any(), ArgumentMatchers.<Class<String>>any()))
         .thenThrow(new SerializationException("stale json"))
         .thenReturn("v");
     FailSafeCache failSafe = new FailSafeCache(cache);

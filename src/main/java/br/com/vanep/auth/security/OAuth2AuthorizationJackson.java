@@ -1,6 +1,5 @@
 package br.com.vanep.auth.security;
 
-import org.springframework.jdbc.support.lob.DefaultLobHandler;
 import org.springframework.security.jackson.SecurityJacksonModules;
 import org.springframework.security.oauth2.server.authorization.JdbcOAuth2AuthorizationService;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
@@ -27,7 +26,6 @@ public final class OAuth2AuthorizationJackson {
     JsonMapper mapper = jsonMapper();
     JdbcOAuth2AuthorizationService.JsonMapperOAuth2AuthorizationRowMapper rowMapper =
         new JdbcOAuth2AuthorizationService.JsonMapperOAuth2AuthorizationRowMapper(clients, mapper);
-    rowMapper.setLobHandler(new DefaultLobHandler());
     service.setAuthorizationRowMapper(rowMapper);
     service.setAuthorizationParametersMapper(
         new JdbcOAuth2AuthorizationService.JsonMapperOAuth2AuthorizationParametersMapper(mapper));

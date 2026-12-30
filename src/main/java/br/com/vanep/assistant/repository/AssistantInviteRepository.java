@@ -5,7 +5,9 @@ import br.com.vanep.assistant.model.AssistantInviteModel;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 public interface AssistantInviteRepository extends JpaRepository<AssistantInviteModel, Long> {
@@ -14,6 +16,36 @@ public interface AssistantInviteRepository extends JpaRepository<AssistantInvite
 
   Optional<AssistantInviteModel> findByAssistantIdAndStatus(
       Long assistantId, AssistantInviteStatus status);
+
+  // Only the status: loading the invite fails when its driver was removed.
+  @Query(
+      """
+      select invite.status from AssistantInviteModel invite
+      where invite.assistant.id = :assistantId
+      order by invite.id desc
+      """)
+  List<AssistantInviteStatus> findStatusesNewestFirst(Long assistantId, Limit limit);
+
+  @Query(
+      """
+      select invite.id from AssistantInviteModel invite
+      where invite.status = br.com.vanep.assistant.enums.AssistantInviteStatus.PENDING
+        and invite.expiresAt <= :now
+      order by invite.expiresAt, invite.id
+      """)
+  List<Long> findOverduePendingIds(Instant now, Limit limit);
+
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(
+      """
+      update AssistantInviteModel invite
+      set invite.status = br.com.vanep.assistant.enums.AssistantInviteStatus.EXPIRED,
+        invite.respondedAt = :now
+      where invite.id = :id
+        and invite.status = br.com.vanep.assistant.enums.AssistantInviteStatus.PENDING
+        and invite.expiresAt <= :now
+      """)
+  int expire(Long id, Instant now);
 
   boolean existsByDriverIdAndAssistantIdAndStatusAndRespondedAtGreaterThanEqual(
       Long driverId, Long assistantId, AssistantInviteStatus status, Instant respondedAtSince);

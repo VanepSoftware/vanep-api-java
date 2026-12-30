@@ -10,6 +10,9 @@ import br.com.vanep.contractdocument.model.ContractDocumentModel;
 import br.com.vanep.contractdocument.repository.ContractDocumentRepository;
 import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.featureflag.dto.FeatureFlagSettingRequestDTO;
+import br.com.vanep.featureflag.enums.FeatureFlag;
+import br.com.vanep.featureflag.service.FeatureFlagService;
 import br.com.vanep.job.enums.JobType;
 import br.com.vanep.job.handler.JobHandlerRegistry;
 import br.com.vanep.job.model.JobModel;
@@ -18,7 +21,7 @@ import br.com.vanep.job.service.JobService;
 import br.com.vanep.job.worker.JobWorker;
 import br.com.vanep.proposal.controller.ProposalControllerFixtures;
 import br.com.vanep.proposal.dto.ProposalAcceptRequestDTO;
-import br.com.vanep.proposal.service.ProposalService;
+import br.com.vanep.proposal.service.ProposalAcceptanceService;
 import br.com.vanep.servicerequest.controller.ServiceRequestControllerFixtures;
 import br.com.vanep.signature.gateway.FakeContractSignatureGateway;
 import br.com.vanep.vehicle.model.VehicleModel;
@@ -26,6 +29,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -41,10 +45,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 // A contract accepted by Ana and driven by Carlos, with signing on and a fake provider.
 @SpringBootTest(
-    properties = {
-      "vanep.signature.enabled=true",
-      "vanep.signature.autentique.webhook-secrets=first-secret, second-secret"
-    })
+    properties = "vanep.signature.autentique.webhook-secrets=first-secret, second-secret")
 @ActiveProfiles("test")
 @Sql(scripts = "/db/clean.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 @Import(SignatureFlowTestBase.FakeGatewayConfig.class)
@@ -67,8 +68,9 @@ public abstract class SignatureFlowTestBase {
   @Autowired protected JobHandlerRegistry handlers;
   @Autowired protected TransactionTemplate transaction;
   @Autowired protected JdbcTemplate jdbc;
+  @Autowired protected FeatureFlagService featureFlags;
   @Autowired private ApplicationContext context;
-  @Autowired private ProposalService proposals;
+  @Autowired private ProposalAcceptanceService proposals;
 
   protected JobWorker worker;
   protected ClientModel ana;
@@ -88,7 +90,20 @@ public abstract class SignatureFlowTestBase {
     van = proposalFixtures.createVehicle(carlos, "VAN1A23");
     proposalFixtures.publishContractTemplate();
     ana = createClient("Ana Souza", "ana@vanep.com", "11144477735");
+    setSigningFlag(startsWithSigningOn(), null, null);
     contractToken = acceptContractOf(ana);
+  }
+
+  protected boolean startsWithSigningOn() {
+    return true;
+  }
+
+  protected void setSigningFlag(
+      boolean enabled, @Nullable Integer percentage, @Nullable List<String> userTokens) {
+    featureFlags.updateSetting(
+        FeatureFlag.CONTRACT_SIGNATURE.name(),
+        new FeatureFlagSettingRequestDTO(enabled, percentage, userTokens),
+        "admin-uid");
   }
 
   protected ClientModel createClient(String name, String email, String cpf) {
@@ -96,13 +111,17 @@ public abstract class SignatureFlowTestBase {
   }
 
   protected String acceptContractOf(ClientModel client) {
+    return proposals
+        .accept(
+            client.getUser().getToken(), sendProposalTo(client), new ProposalAcceptRequestDTO(true))
+        .contractToken();
+  }
+
+  protected String sendProposalTo(ClientModel client) {
     DependentModel child =
         fixtures.createDependentGoingEveryWeekday(client, "Lucas", LocalDate.of(2016, 5, 4));
     String request = fixtures.sendRequest(client, carlos, child);
-    String proposal = proposalFixtures.sendProposal(carlos, request, van, child);
-    return proposals
-        .accept(client.getUser().getToken(), proposal, new ProposalAcceptRequestDTO(true))
-        .contractToken();
+    return proposalFixtures.sendProposal(carlos, request, van, child);
   }
 
   protected void printDocument() {

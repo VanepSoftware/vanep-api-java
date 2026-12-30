@@ -10,6 +10,7 @@ import org.jspecify.annotations.Nullable;
 public record DriverResponseDTO(
     String token,
     String name,
+    String displayName,
     String email,
     @Nullable String phone,
     String document,

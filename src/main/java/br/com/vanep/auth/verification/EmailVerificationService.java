@@ -7,6 +7,7 @@ import br.com.vanep.auth.token.AuthCodeIssuePolicy;
 import br.com.vanep.auth.token.SecureCodes;
 import br.com.vanep.auth.token.SecureTokens;
 import br.com.vanep.auth.verification.model.EmailVerificationTokenModel;
+import br.com.vanep.auth.web.RegistrationService;
 import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
@@ -164,8 +165,7 @@ public class EmailVerificationService {
   @Transactional
   public boolean verifyByCode(String email, String code) {
     Optional<UserModel> maybeUser =
-        users
-            .findByEmail(email)
+        findUserByEmail(email)
             .filter(user -> !user.isVerified())
             .filter(user -> !hasPendingEmail(user));
     Instant now = Instant.now();
@@ -210,7 +210,19 @@ public class EmailVerificationService {
 
   @Transactional
   public void resend(String email) {
-    users.findByEmail(email).filter(user -> !user.isVerified()).ifPresent(this::startVerification);
+    // This route is public, so a pending e-mail change is throttled here like any other send.
+    findUserByEmail(email)
+        .filter(user -> !user.isVerified())
+        .filter(user -> issueRetryAfter(user).isEmpty())
+        .ifPresent(this::startVerification);
+  }
+
+  private Optional<UserModel> findUserByEmail(@Nullable String email) {
+    String normalized = RegistrationService.normalizeEmail(email);
+    if (normalized == null || normalized.isBlank()) {
+      return Optional.empty();
+    }
+    return users.findByEmail(normalized).or(() -> users.findFirstByEmailIgnoreCase(normalized));
   }
 
   private static boolean hasPendingEmail(UserModel user) {

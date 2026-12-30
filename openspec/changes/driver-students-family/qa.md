@@ -17,7 +17,7 @@ set -a; . ./.env; set +a
 SPRING_PROFILES_ACTIVE=local SERVER_PORT=8082 POSTGRES_PORT=5435 POSTGRES_USER=vanep \
   POSTGRES_PASSWORD=vanep POSTGRES_DB=vanep VANEP_MAIL_ENABLED=false VANEP_SEED_ENABLED=true \
   VANEP_OAUTH_ISSUER= MEDIA_STORAGE_ROOT=/tmp/vanep-van57-media \
-  VANEP_APP_INVITE_BASE_URL=https://vanep.com.br/convite java -jar target/vanep-0.0.1-SNAPSHOT.jar
+  VANEP_DEEPLINK_BASE_URL=https://www.vanep.com.br java -jar target/vanep-0.0.1-SNAPSHOT.jar
 
 # 3. Run the scenarios below with curl and jq, once the seed log shows the trips
 

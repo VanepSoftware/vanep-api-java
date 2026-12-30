@@ -1,9 +1,12 @@
 package br.com.vanep.contractdocument.exception;
 
 import br.com.vanep.contractdocument.enums.ContractDocumentFailureCode;
+import java.io.Serial;
 import org.jspecify.annotations.Nullable;
 
 public class ContractDocumentRenderException extends RuntimeException {
+
+  @Serial private static final long serialVersionUID = 1L;
 
   private final ContractDocumentFailureCode failureCode;
 

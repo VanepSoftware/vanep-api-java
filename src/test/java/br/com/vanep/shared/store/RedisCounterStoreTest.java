@@ -2,7 +2,6 @@ package br.com.vanep.shared.store;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verify;
@@ -12,6 +11,7 @@ import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.RedisConnectionFailureException;
@@ -72,7 +72,8 @@ class RedisCounterStoreTest {
 
   @Test
   void redisOutagePropagatesSoCallersFailClosed() {
-    when(redis.execute(any(RedisScript.class), anyList(), anyString(), anyString()))
+    when(redis.execute(
+            ArgumentMatchers.<RedisScript<Long>>any(), anyList(), anyString(), anyString()))
         .thenThrow(new RedisConnectionFailureException("down"));
 
     RedisCounterStore store = new RedisCounterStore(redis);

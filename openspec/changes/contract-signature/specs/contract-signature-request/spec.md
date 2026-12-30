@@ -38,16 +38,21 @@ Sending a document that was already sent, or whose contract is no longer `AWAITI
 - **WHEN** the contract was already sent
 - **THEN** the response is 409 with code `contract.signature.already_sent`
 
-### Requirement: Older contracts are sent only by the admin
+### Requirement: Older contracts are sent only when the admin asks
 
-Switching signing on MUST NOT send contracts whose document was already `READY`. An admin MAY send each of them with `POST /api/contracts/{token}/signature/retry`, and the client's deadline MUST start when it is sent.
+Turning the `CONTRACT_SIGNATURE` flag on MUST NOT send contracts accepted with it off. For those, `POST /api/contracts/{token}/signature/retry` MUST resolve the flag again for the driver: with it on, signing is stored as on in the contract and the sending is enqueued; with it off, nothing changes. A contract with signing already on MUST NOT depend on the flag.
 
-#### Scenario: A contract from before signing was on
+#### Scenario: A contract from before the flag was on
 
-- **WHEN** a contract's document became `READY` with signing off and signing is then switched on
+- **WHEN** a contract was accepted with the flag off and the flag is then turned on
 - **THEN** nothing is sent to the provider
 - **WHEN** an admin calls `POST /api/contracts/{token}/signature/retry` for it
-- **THEN** the response is 202 and the sending is enqueued
+- **THEN** the response is 202, the contract keeps signing on and the sending is enqueued
+
+#### Scenario: The flag is still off for the driver
+
+- **WHEN** an admin calls `POST /api/contracts/{token}/signature/retry` for a contract accepted with the flag off, and the flag is off for its driver
+- **THEN** the response is 409 with code `contract.signature.disabled` and nothing is sent
 
 ### Requirement: A contract never has two provider documents
 

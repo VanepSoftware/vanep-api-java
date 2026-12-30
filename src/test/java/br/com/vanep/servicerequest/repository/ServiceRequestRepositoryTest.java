@@ -18,16 +18,19 @@ import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.school.model.SchoolModel;
 import br.com.vanep.school.repository.SchoolRepository;
+import br.com.vanep.servicerequest.enums.ServiceRequestDeclineReason;
 import br.com.vanep.servicerequest.enums.ServiceRequestStatus;
 import br.com.vanep.servicerequest.model.ServiceRequestDayModel;
 import br.com.vanep.servicerequest.model.ServiceRequestItemModel;
 import br.com.vanep.servicerequest.model.ServiceRequestModel;
+import br.com.vanep.shared.SqlStatementCounter;
 import br.com.vanep.shared.enums.SchoolShift;
 import br.com.vanep.state.model.StateModel;
 import br.com.vanep.state.repository.StateRepository;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
+import jakarta.persistence.EntityManagerFactory;
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
@@ -71,6 +74,7 @@ class ServiceRequestRepositoryTest {
   @Autowired private CountryRepository countries;
   @Autowired private TransactionTemplate transactions;
   @Autowired private JdbcTemplate jdbc;
+  @Autowired private EntityManagerFactory entityManagerFactory;
 
   private CityModel city;
   private SchoolModel school;
@@ -515,7 +519,8 @@ class ServiceRequestRepositoryTest {
                     saved.getId(),
                     Set.of(ServiceRequestStatus.ANSWERED),
                     ServiceRequestStatus.DECLINED,
-                    "Sem vaga"));
+                    ServiceRequestDeclineReason.NO_SEATS,
+                    "Só à tarde"));
     ServiceRequestModel reread =
         transactions.execute(
             status -> {
@@ -523,7 +528,8 @@ class ServiceRequestRepositoryTest {
                   saved.getId(),
                   Set.of(ServiceRequestStatus.OPEN),
                   ServiceRequestStatus.DECLINED,
-                  "Sem vaga");
+                  ServiceRequestDeclineReason.NO_SEATS,
+                  "Só à tarde");
               return requests
                   .findByTokenAndClientId(saved.getToken(), client.getId())
                   .orElseThrow();
@@ -531,7 +537,8 @@ class ServiceRequestRepositoryTest {
 
     assertThat(fromAnswered).isZero();
     assertThat(reread.getStatus()).isEqualTo(ServiceRequestStatus.DECLINED);
-    assertThat(reread.getDeclineReason()).isEqualTo("Sem vaga");
+    assertThat(reread.getDeclineReason()).isEqualTo(ServiceRequestDeclineReason.NO_SEATS);
+    assertThat(reread.getDeclineNote()).isEqualTo("Só à tarde");
   }
 
   @Test
@@ -582,6 +589,28 @@ class ServiceRequestRepositoryTest {
     assertThat(reread.getStatus()).isEqualTo(ServiceRequestStatus.OPEN);
     assertThat(reread.getExpiresAt()).isEqualTo(deadline);
     assertThat(statusOf(declined)).isEqualTo(ServiceRequestStatus.DECLINED);
+  }
+
+  @Test
+  void findsARequestByTokenWithBothPartiesInOneStatementAndReturnsEmptyWhenMissingOrDeleted() {
+    ServiceRequestModel saved = saveRequest(link, ServiceRequestStatus.OPEN);
+    SqlStatementCounter counter = new SqlStatementCounter(entityManagerFactory);
+
+    long statements =
+        counter.countStatements(
+            () -> {
+              ServiceRequestModel found = requests.findByToken(saved.getToken()).orElseThrow();
+              assertThat(found.getClientDriver().getClient().getUser().getEmail())
+                  .isEqualTo("client@vanep.com");
+              assertThat(found.getClientDriver().getDriver().getUser().getEmail())
+                  .isEqualTo("driver@vanep.com");
+            });
+
+    assertThat(statements).isEqualTo(1);
+    assertThat(requests.findByToken("no-such-token")).isEmpty();
+
+    drivers.delete(driver);
+    assertThat(requests.findByToken(saved.getToken())).isEmpty();
   }
 
   private Integer expire(ServiceRequestModel request, Instant now) {
@@ -695,6 +724,7 @@ class ServiceRequestRepositoryTest {
   private DriverModel createDriver(String email, String document) {
     DriverModel model = new DriverModel();
     model.setUser(createUser(UserType.DRIVER, email, document));
+    model.setDisplayName(model.getUser().getName());
     return drivers.save(model);
   }
 

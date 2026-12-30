@@ -4,6 +4,7 @@ import br.com.vanep.clientdriver.model.ClientDriverModel;
 import br.com.vanep.clientdriver.repository.ClientDriverRepository;
 import br.com.vanep.contract.dto.ContractUpdateRequestDTO;
 import br.com.vanep.contract.enums.ContractStatus;
+import br.com.vanep.contract.enums.ContractViewer;
 import br.com.vanep.contract.repository.ContractRepository;
 import br.com.vanep.contract.service.ContractService;
 import br.com.vanep.contractdocument.handler.GenerateContractPdfJobHandler;
@@ -107,15 +108,20 @@ public class ContractSeeder {
     String contractToken =
         Objects.requireNonNull(
             proposalService
-                .accept(context.clientUid(), proposalToken, new ProposalAcceptRequestDTO(true))
+                .accept(
+                    context.clientUid(), proposalToken, new ProposalAcceptRequestDTO(true), false)
                 .contractToken());
 
     transactions.executeWithoutResult(
         status -> pdfGenerator.perform(new GenerateContractPdfJobHandler.Payload(contractToken)));
     contractService.update(
-        contractToken, new ContractUpdateRequestDTO(JsonNullable.of(ContractStatus.SIGNED)));
+        contractToken,
+        new ContractUpdateRequestDTO(JsonNullable.of(ContractStatus.SIGNED)),
+        ContractViewer.ADMIN);
     contractService.update(
-        contractToken, new ContractUpdateRequestDTO(JsonNullable.of(ContractStatus.ACTIVE)));
+        contractToken,
+        new ContractUpdateRequestDTO(JsonNullable.of(ContractStatus.ACTIVE)),
+        ContractViewer.ADMIN);
     log.info("Seed: active contract generated and activated for link {}.", context.linkToken());
   }
 

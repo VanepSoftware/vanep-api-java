@@ -1,5 +1,8 @@
 package br.com.vanep.proposal.repository;
 
+import br.com.vanep.contract.enums.ContractStatus;
+import br.com.vanep.contractdocument.enums.ContractCancelReason;
+import br.com.vanep.proposal.enums.ProposalDeclineReason;
 import br.com.vanep.proposal.enums.ProposalStatus;
 import br.com.vanep.proposal.model.ProposalModel;
 import java.math.BigDecimal;
@@ -49,6 +52,13 @@ public interface ProposalRepository extends JpaRepository<ProposalModel, Long> {
 
   @Query(
       """
+      select proposal.clientDriver.driver.user.token from ProposalModel proposal
+      where proposal.token = :token
+      """)
+  Optional<String> findDriverUidByToken(String token);
+
+  @Query(
+      """
       select distinct proposal from ProposalModel proposal
       join fetch proposal.items item
       join fetch item.schedule schedule
@@ -62,15 +72,19 @@ public interface ProposalRepository extends JpaRepository<ProposalModel, Long> {
 
   @Query(
       """
-      select proposal.serviceRequest.id as serviceRequestId, proposal.token as token,
+      select proposal.id as id, proposal.serviceRequest.id as serviceRequestId,
+        proposal.token as token,
         proposal.clientDriver.driver.id as driverId, proposal.vehicleId as vehicleId,
         proposal.version as version, proposal.status as status,
         proposal.totalAmount as totalAmount, proposal.installments as installments,
         proposal.validUntil as validUntil, proposal.startsOn as startsOn,
-        case when exists (
-          select 1 from ProposalAdjustmentModel adjustment where adjustment.proposalId = proposal.id
-        ) then true else false end as hasAdjustments
+        (select max(answered.answeredAt) from ProposalAdjustmentModel answered
+          where answered.proposalId = proposal.id) as keptAt,
+        contract.token as contractToken, contract.status as contractStatus,
+        document.cancelReason as contractCancelReason
       from ProposalModel proposal
+      left join ContractModel contract on contract.id = proposal.resultingContractId
+      left join ContractDocumentModel document on document.contractId = contract.id
       where proposal.serviceRequest.id in :serviceRequestIds
         and proposal.status in (br.com.vanep.proposal.enums.ProposalStatus.SENT,
           br.com.vanep.proposal.enums.ProposalStatus.ACCEPTED)
@@ -78,6 +92,8 @@ public interface ProposalRepository extends JpaRepository<ProposalModel, Long> {
   List<CurrentProposalRow> findCurrentByServiceRequestIdIn(Collection<Long> serviceRequestIds);
 
   interface CurrentProposalRow {
+    Long getId();
+
     Long getServiceRequestId();
 
     String getToken();
@@ -98,7 +114,13 @@ public interface ProposalRepository extends JpaRepository<ProposalModel, Long> {
 
     LocalDate getStartsOn();
 
-    boolean getHasAdjustments();
+    @Nullable Instant getKeptAt();
+
+    @Nullable String getContractToken();
+
+    @Nullable ContractStatus getContractStatus();
+
+    @Nullable ContractCancelReason getContractCancelReason();
   }
 
   @Query(
@@ -154,11 +176,12 @@ public interface ProposalRepository extends JpaRepository<ProposalModel, Long> {
       """
       update ProposalModel proposal
       set proposal.status = br.com.vanep.proposal.enums.ProposalStatus.DECLINED,
-        proposal.declineReason = :declineReason, proposal.updatedAt = instant
+        proposal.declineReason = :declineReason, proposal.declineNote = :declineNote,
+        proposal.updatedAt = instant
       where proposal.id = :id
         and proposal.status = br.com.vanep.proposal.enums.ProposalStatus.SENT
       """)
-  int decline(Long id, @Nullable String declineReason);
+  int decline(Long id, ProposalDeclineReason declineReason, @Nullable String declineNote);
 
   // Holds the row until commit, so a new version and an adjustment of the same proposal queue up.
   @Modifying(flushAutomatically = true, clearAutomatically = true)
@@ -170,4 +193,15 @@ public interface ProposalRepository extends JpaRepository<ProposalModel, Long> {
         and proposal.status = br.com.vanep.proposal.enums.ProposalStatus.SENT
       """)
   int touchSent(Long id);
+
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(
+      """
+      update ProposalModel proposal
+      set proposal.validUntil = :until, proposal.updatedAt = instant
+      where proposal.id = :id
+        and proposal.status = br.com.vanep.proposal.enums.ProposalStatus.SENT
+        and proposal.validUntil < :until
+      """)
+  int extendValidUntil(Long id, Instant until);
 }

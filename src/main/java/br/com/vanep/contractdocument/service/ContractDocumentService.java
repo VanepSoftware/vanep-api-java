@@ -4,7 +4,7 @@ import br.com.vanep.address.model.AddressModel;
 import br.com.vanep.address.repository.AddressRepository;
 import br.com.vanep.clientdriver.model.ClientDriverModel;
 import br.com.vanep.contract.dto.ContractGenerationRequestDTO;
-import br.com.vanep.contract.enums.ContractStatus;
+import br.com.vanep.contract.enums.ContractViewer;
 import br.com.vanep.contract.model.ContractModel;
 import br.com.vanep.contract.repository.ContractRepository;
 import br.com.vanep.contractdocument.dto.ContractDocumentResponseDTO;
@@ -112,7 +112,7 @@ public class ContractDocumentService {
 
   @Transactional(readOnly = true)
   public ContractPdfDTO findPdf(String contractToken) {
-    ContractDocumentModel document = requireDocument(contractToken);
+    ContractDocumentModel document = requireDocument(requireContract(contractToken));
     if (document.getStatus() != ContractDocumentStatus.READY) {
       throw ApiProblemException.conflict("contract.document.not_ready");
     }
@@ -123,16 +123,8 @@ public class ContractDocumentService {
 
   @Transactional(readOnly = true)
   public ContractPdfDTO findSignedPdf(String contractToken) {
-    ContractModel contract =
-        contracts
-            .findByToken(contractToken)
-            .orElseThrow(() -> ApiProblemException.notFound("contract.not_found"));
-    ContractDocumentModel document =
-        documents
-            .findByContractId(contract.getId())
-            .orElseThrow(() -> ApiProblemException.notFound("contract.document.not_found"));
-    if (contract.getStatus() == ContractStatus.CANCELLED
-        || document.getSignedPdfMediaId() == null) {
+    ContractDocumentModel document = requireDocument(requireContract(contractToken));
+    if (document.getSignedPdfMediaId() == null) {
       throw ApiProblemException.conflict("contract.signature.not_signed");
     }
     return new ContractPdfDTO(
@@ -167,15 +159,15 @@ public class ContractDocumentService {
   }
 
   @Transactional(readOnly = true)
-  public ContractSummaryResponseDTO findSummary(String contractToken) {
-    return summaryMapper.toResponse(requireDocument(contractToken));
+  public ContractSummaryResponseDTO findSummary(String contractToken, ContractViewer viewer) {
+    ContractModel contract = requireContract(contractToken);
+    return summaryMapper.toResponse(
+        requireDocument(contract), viewer.seesVehicle(contract.getStatus()));
   }
 
   @Transactional
   public ContractDocumentResponseDTO retry(String contractToken) {
-    contracts
-        .findByToken(contractToken)
-        .orElseThrow(() -> ApiProblemException.notFound("contract.not_found"));
+    requireContract(contractToken);
     ContractDocumentModel document =
         documents
             .lockByContractToken(contractToken)
@@ -192,11 +184,17 @@ public class ContractDocumentService {
     Instant generatedAt = document.getTermsSnapshot().generatedAt();
 
     JobModel queued = replayOrEnqueue(document.getRenderJobToken(), contractToken);
-    if (documents.markPending(document.getId(), queued.getToken()) == 0) {
+    if (documents.markPending(document.getId(), queued.getToken(), clock.instant()) == 0) {
       throw ApiProblemException.conflict("contract.document.render_in_progress");
     }
     return new ContractDocumentResponseDTO(
-        ContractDocumentStatus.PENDING, templateType, templateVersion, null, generatedAt);
+        ContractDocumentStatus.PENDING,
+        templateType,
+        templateVersion,
+        null,
+        generatedAt,
+        null,
+        null);
   }
 
   @Transactional(readOnly = true)
@@ -234,11 +232,13 @@ public class ContractDocumentService {
     }
   }
 
-  ContractDocumentModel requireDocument(String contractToken) {
-    ContractModel contract =
-        contracts
-            .findByToken(contractToken)
-            .orElseThrow(() -> ApiProblemException.notFound("contract.not_found"));
+  ContractModel requireContract(String contractToken) {
+    return contracts
+        .findByToken(contractToken)
+        .orElseThrow(() -> ApiProblemException.notFound("contract.not_found"));
+  }
+
+  ContractDocumentModel requireDocument(ContractModel contract) {
     return documents
         .findByContractId(contract.getId())
         .orElseThrow(() -> ApiProblemException.notFound("contract.document.not_found"));

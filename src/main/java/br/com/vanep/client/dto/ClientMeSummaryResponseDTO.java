@@ -8,7 +8,7 @@ import org.jspecify.annotations.Nullable;
 public record ClientMeSummaryResponseDTO(
     String token,
     @Nullable String photo,
-    BigDecimal rating,
+    @Nullable BigDecimal rating,
     boolean active,
     UserMeResponseDTO user,
     @Nullable AddressResponseDTO address) {}

@@ -26,7 +26,7 @@ import br.com.vanep.driverrating.model.DriverRatingModel;
 import br.com.vanep.driverrating.repository.DriverRatingRepository;
 import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.user.model.UserModel;
-import br.com.vanep.user.repository.UserRepository;
+import br.com.vanep.user.service.UserService;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
@@ -52,7 +52,7 @@ class DriverRatingServiceTest {
   @Mock private DriverRepository driverRepository;
   @Mock private ClientRepository clientRepository;
   @Mock private ClientDriverRepository linkRepository;
-  @Mock private UserRepository userRepository;
+  @Mock private UserService userService;
   @Mock private DriverRatingMapper mapper;
   @Mock private ContractRepository contracts;
 
@@ -68,7 +68,7 @@ class DriverRatingServiceTest {
             driverRepository,
             clientRepository,
             linkRepository,
-            userRepository,
+            userService,
             mapper,
             new DriverRatingEligibilityPolicy(new LinkRatingEligibilityPolicy()),
             contracts);
@@ -84,12 +84,14 @@ class DriverRatingServiceTest {
     driver.setId(id);
     driver.setToken("driver-token");
     driver.setUser(user);
+    driver.setDisplayName(driver.getUser().getName());
     return driver;
   }
 
   private ClientModel mockClient(Long id, Long userId) {
     UserModel user = new UserModel();
     user.setId(userId);
+    user.setToken("client-uid");
     user.setName("Client Name");
     user.setEmail("client@vanep.com");
 
@@ -114,7 +116,7 @@ class DriverRatingServiceTest {
 
   private void givenTheCallerIs(ClientModel client) {
     UserModel caller = client.getUser();
-    when(userRepository.findByEmail(caller.getEmail())).thenReturn(Optional.of(caller));
+    when(userService.requireByToken(caller.getToken())).thenReturn(caller);
     when(clientRepository.findByUserId(caller.getId())).thenReturn(Optional.of(client));
   }
 
@@ -158,7 +160,7 @@ class DriverRatingServiceTest {
         new DriverRatingCreateRequestDTO("driver-token", BigDecimal.valueOf(5.00), "Great!");
     DriverRatingResponseDTO expectedResponse = anyResponse();
 
-    when(userRepository.findByEmail("client@vanep.com")).thenReturn(Optional.of(caller));
+    when(userService.requireByToken("client-uid")).thenReturn(caller);
     when(clientRepository.findByUserId(10L)).thenReturn(Optional.of(client));
     when(driverRepository.findByToken("driver-token")).thenReturn(Optional.of(driver));
     when(linkRepository.findByPair(1L, 2L)).thenReturn(Optional.of(link));
@@ -170,7 +172,7 @@ class DriverRatingServiceTest {
         .thenReturn(Optional.of(BigDecimal.valueOf(5.00)));
     when(mapper.toResponse(any())).thenReturn(expectedResponse);
 
-    DriverRatingResponseDTO response = service.create(dto, "client@vanep.com");
+    DriverRatingResponseDTO response = service.create(dto, "client-uid");
 
     assertThat(response).isEqualTo(expectedResponse);
     verify(driverRepository).save(driver);
@@ -186,7 +188,7 @@ class DriverRatingServiceTest {
     DriverModel driver = mockDriver(2L, 20L);
     ClientDriverModel link = mockLink(7L, client, driver);
 
-    when(userRepository.findByEmail("client@vanep.com")).thenReturn(Optional.of(caller));
+    when(userService.requireByToken("client-uid")).thenReturn(caller);
     when(clientRepository.findByUserId(10L)).thenReturn(Optional.of(client));
     when(driverRepository.findByToken("driver-token")).thenReturn(Optional.of(driver));
     when(linkRepository.findByPair(1L, 2L)).thenReturn(Optional.of(link));
@@ -200,7 +202,7 @@ class DriverRatingServiceTest {
 
     service.create(
         new DriverRatingCreateRequestDTO("driver-token", BigDecimal.valueOf(5.00), "Great!"),
-        "client@vanep.com");
+        "client-uid");
 
     verify(driverRatingRepository).save(saved.capture());
     assertThat(saved.getValue().getLink()).isSameAs(link);
@@ -217,7 +219,7 @@ class DriverRatingServiceTest {
     ClientModel client = mockClient(1L, 10L);
     DriverModel driver = mockDriver(2L, 20L);
 
-    when(userRepository.findByEmail("client@vanep.com")).thenReturn(Optional.of(caller));
+    when(userService.requireByToken("client-uid")).thenReturn(caller);
     when(clientRepository.findByUserId(10L)).thenReturn(Optional.of(client));
     when(driverRepository.findByToken("driver-token")).thenReturn(Optional.of(driver));
     when(linkRepository.findByPair(1L, 2L)).thenReturn(Optional.empty());
@@ -227,7 +229,7 @@ class DriverRatingServiceTest {
                 service.create(
                     new DriverRatingCreateRequestDTO(
                         "driver-token", BigDecimal.valueOf(5.00), "Nice"),
-                    "client@vanep.com"))
+                    "client-uid"))
         .isInstanceOfSatisfying(
             ApiProblemException.class,
             ex -> {
@@ -250,11 +252,11 @@ class DriverRatingServiceTest {
     DriverRatingCreateRequestDTO dto =
         new DriverRatingCreateRequestDTO("driver-token", BigDecimal.valueOf(5.00), "Self");
 
-    when(userRepository.findByEmail("driver@vanep.com")).thenReturn(Optional.of(caller));
+    when(userService.requireByToken("driver-uid")).thenReturn(caller);
     when(clientRepository.findByUserId(10L)).thenReturn(Optional.of(client));
     when(driverRepository.findByToken("driver-token")).thenReturn(Optional.of(driver));
 
-    assertThatThrownBy(() -> service.create(dto, "driver@vanep.com"))
+    assertThatThrownBy(() -> service.create(dto, "driver-uid"))
         .isInstanceOfSatisfying(
             ApiProblemException.class,
             ex -> {
@@ -276,14 +278,14 @@ class DriverRatingServiceTest {
     DriverRatingCreateRequestDTO dto =
         new DriverRatingCreateRequestDTO("driver-token", BigDecimal.valueOf(5.00), "Again");
 
-    when(userRepository.findByEmail("client@vanep.com")).thenReturn(Optional.of(caller));
+    when(userService.requireByToken("client-uid")).thenReturn(caller);
     when(clientRepository.findByUserId(10L)).thenReturn(Optional.of(client));
     when(driverRepository.findByToken("driver-token")).thenReturn(Optional.of(driver));
     when(linkRepository.findByPair(1L, 2L)).thenReturn(Optional.of(link));
     givenTheLinkHadContracts(7L, ContractStatus.ACTIVE);
     when(driverRatingRepository.existsByLinkId(7L)).thenReturn(true);
 
-    assertThatThrownBy(() -> service.create(dto, "client@vanep.com"))
+    assertThatThrownBy(() -> service.create(dto, "client-uid"))
         .isInstanceOfSatisfying(
             ApiProblemException.class,
             ex -> {
@@ -350,7 +352,7 @@ class DriverRatingServiceTest {
                 service.create(
                     new DriverRatingCreateRequestDTO(
                         "driver-token", BigDecimal.valueOf(5.00), "Nice"),
-                    "client@vanep.com"))
+                    "client-uid"))
         .isInstanceOfSatisfying(
             ApiProblemException.class,
             ex -> {
@@ -378,7 +380,7 @@ class DriverRatingServiceTest {
                 service.create(
                     new DriverRatingCreateRequestDTO(
                         "driver-token", BigDecimal.valueOf(5.00), "Nice"),
-                    "client@vanep.com"))
+                    "client-uid"))
         .isInstanceOfSatisfying(
             ApiProblemException.class,
             ex -> {
@@ -404,7 +406,7 @@ class DriverRatingServiceTest {
 
     service.create(
         new DriverRatingCreateRequestDTO("driver-token", BigDecimal.valueOf(4.00), "Nice"),
-        "client@vanep.com");
+        "client-uid");
 
     verify(driverRatingRepository).save(saved.capture());
     assertThat(saved.getValue().getLink()).isSameAs(link);
@@ -437,7 +439,7 @@ class DriverRatingServiceTest {
     givenTheLinkHadContracts(7L, ContractStatus.ACTIVE);
     when(driverRatingRepository.existsByLinkId(7L)).thenReturn(false);
 
-    assertThat(service.findRatingStatus("driver-token", "client@vanep.com"))
+    assertThat(service.findRatingStatus("driver-token", "client-uid"))
         .isEqualTo(new DriverRatingStatusResponseDTO(false, true));
   }
 
@@ -451,7 +453,7 @@ class DriverRatingServiceTest {
     when(linkRepository.findByPair(1L, 2L)).thenReturn(Optional.of(mockLink(7L, client, driver)));
     when(driverRatingRepository.existsByLinkId(7L)).thenReturn(true);
 
-    assertThat(service.findRatingStatus("driver-token", "client@vanep.com"))
+    assertThat(service.findRatingStatus("driver-token", "client-uid"))
         .isEqualTo(new DriverRatingStatusResponseDTO(true, false));
   }
 
@@ -468,7 +470,7 @@ class DriverRatingServiceTest {
     givenTheLinkHadContracts(7L);
     when(driverRatingRepository.existsByLinkId(7L)).thenReturn(false);
 
-    assertThat(service.findRatingStatus("driver-token", "client@vanep.com"))
+    assertThat(service.findRatingStatus("driver-token", "client-uid"))
         .isEqualTo(new DriverRatingStatusResponseDTO(false, false));
   }
 
@@ -485,7 +487,7 @@ class DriverRatingServiceTest {
     givenTheLinkHadContracts(7L, ContractStatus.ENDED);
     when(driverRatingRepository.existsByLinkId(7L)).thenReturn(false);
 
-    assertThat(service.findRatingStatus("driver-token", "client@vanep.com"))
+    assertThat(service.findRatingStatus("driver-token", "client-uid"))
         .isEqualTo(new DriverRatingStatusResponseDTO(false, true));
   }
 
@@ -502,7 +504,7 @@ class DriverRatingServiceTest {
     givenTheLinkHadContracts(7L, ContractStatus.ACTIVE);
     when(driverRatingRepository.existsByLinkId(7L)).thenReturn(false);
 
-    assertThat(service.findRatingStatus("driver-token", "client@vanep.com"))
+    assertThat(service.findRatingStatus("driver-token", "client-uid"))
         .isEqualTo(new DriverRatingStatusResponseDTO(false, false));
   }
 
@@ -523,7 +525,7 @@ class DriverRatingServiceTest {
                 service.create(
                     new DriverRatingCreateRequestDTO(
                         "driver-token", BigDecimal.valueOf(5.00), "Nice"),
-                    "client@vanep.com"))
+                    "client-uid"))
         .isInstanceOfSatisfying(
             ApiProblemException.class,
             ex -> {
@@ -543,7 +545,7 @@ class DriverRatingServiceTest {
     when(driverRepository.findByToken("driver-token")).thenReturn(Optional.of(driver));
     when(linkRepository.findByPair(1L, 2L)).thenReturn(Optional.empty());
 
-    assertThat(service.findRatingStatus("driver-token", "client@vanep.com"))
+    assertThat(service.findRatingStatus("driver-token", "client-uid"))
         .isEqualTo(new DriverRatingStatusResponseDTO(false, false));
   }
 

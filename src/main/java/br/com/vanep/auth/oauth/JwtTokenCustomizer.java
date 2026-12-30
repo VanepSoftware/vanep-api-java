@@ -8,7 +8,10 @@ import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.security.oauth2.server.authorization.OAuth2TokenType;
 import org.springframework.security.oauth2.server.authorization.token.JwtEncodingContext;
 import org.springframework.security.oauth2.server.authorization.token.OAuth2TokenCustomizer;
@@ -21,16 +24,19 @@ public class JwtTokenCustomizer implements OAuth2TokenCustomizer<JwtEncodingCont
   private final DriverRepository drivers;
   private final AssistantRepository assistants;
   private final RoleRepository roles;
+  private final PrincipalUserTokenResolver tokenResolver;
 
   public JwtTokenCustomizer(
       UserRepository users,
       DriverRepository drivers,
       AssistantRepository assistants,
-      RoleRepository roles) {
+      RoleRepository roles,
+      PrincipalUserTokenResolver tokenResolver) {
     this.users = users;
     this.drivers = drivers;
     this.assistants = assistants;
     this.roles = roles;
+    this.tokenResolver = tokenResolver;
   }
 
   @Override
@@ -38,12 +44,10 @@ public class JwtTokenCustomizer implements OAuth2TokenCustomizer<JwtEncodingCont
     if (!OAuth2TokenType.ACCESS_TOKEN.equals(context.getTokenType())) {
       return;
     }
-    String email = context.getPrincipal().getName();
-    Optional<UserModel> maybe = users.findByEmail(email);
-    if (maybe.isEmpty()) {
-      return;
-    }
-    UserModel user = maybe.get();
+    Authentication principal = context.getPrincipal();
+    String userToken =
+        tokenResolver.resolve(principal).orElseThrow(JwtTokenCustomizer::unresolvedUser);
+    UserModel user = users.findByToken(userToken).orElseThrow(JwtTokenCustomizer::unresolvedUser);
     context.getClaims().claim("uid", user.getToken());
     context.getClaims().claim("user_type", user.getType().name());
     context.getClaims().claim("roles", new ArrayList<>(List.of("ROLE_" + user.getType().name())));
@@ -62,6 +66,10 @@ public class JwtTokenCustomizer implements OAuth2TokenCustomizer<JwtEncodingCont
               assistant ->
                   context.getClaims().claim("assistant_status", assistant.getStatus().name()));
     }
+  }
+
+  private static OAuth2AuthenticationException unresolvedUser() {
+    return new OAuth2AuthenticationException(new OAuth2Error(OAuth2ErrorCodes.INVALID_GRANT));
   }
 
   private List<String> resolvePermissions(UserModel user) {

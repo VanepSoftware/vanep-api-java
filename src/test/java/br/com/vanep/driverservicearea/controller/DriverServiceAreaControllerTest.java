@@ -96,6 +96,7 @@ class DriverServiceAreaControllerTest {
 
     DriverModel driver = new DriverModel();
     driver.setUser(driverUser);
+    driver.setDisplayName(driver.getUser().getName());
     driver.setApprovalStatus(DriverApprovalStatus.APPROVED);
     drivers.save(driver);
 

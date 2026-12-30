@@ -1,6 +1,7 @@
 package br.com.vanep.proposal.model;
 
 import br.com.vanep.clientdriver.model.ClientDriverModel;
+import br.com.vanep.proposal.enums.ProposalDeclineReason;
 import br.com.vanep.proposal.enums.ProposalStatus;
 import br.com.vanep.servicerequest.model.ServiceRequestModel;
 import br.com.vanep.shared.enums.AdjustmentPolicy;
@@ -101,8 +102,12 @@ public class ProposalModel {
   @Column(length = 1000, updatable = false)
   private @Nullable String message;
 
-  @Column(name = "decline_reason", length = 500)
-  private String declineReason;
+  @Enumerated(EnumType.STRING)
+  @Column(name = "decline_reason", length = 32)
+  private @Nullable ProposalDeclineReason declineReason;
+
+  @Column(name = "decline_note", length = 500)
+  private @Nullable String declineNote;
 
   @Column(name = "accepted_at")
   private Instant acceptedAt;

@@ -19,7 +19,7 @@ docker run -d --name vanep-van95-qa-api --network vanep-van95-qa -p 127.0.0.1:80
   -e VANEP_REMEMBER_ME_KEY=$(openssl rand -hex 32) -e VANEP_OAUTH_CLIENT_SECRET=$(openssl rand -hex 32) \
   -e VANEP_OAUTH_ISSUER= -e GOOGLE_CLIENT_ID=qa -e GOOGLE_CLIENT_SECRET=qa \
   -e VANEP_MAIL_ENABLED=false -e VANEP_RATE_LIMIT_ENABLED=false -e VANEP_SEED_ENABLED=true \
-  -e MEDIA_STORAGE_ROOT=/tmp/media -e VANEP_APP_INVITE_BASE_URL=https://vanep.com.br/convite \
+  -e MEDIA_STORAGE_ROOT=/tmp/media -e VANEP_DEEPLINK_BASE_URL=https://www.vanep.com.br \
   vanep-qa-api:van95
 
 # 2. Run the scenarios below with curl and jq, once the API log shows the seeded trips

@@ -12,8 +12,8 @@ import com.nimbusds.jose.proc.SecurityContext;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -79,7 +79,7 @@ public class AuthorizationServerConfig {
     RegisteredClient.Builder webBuilder =
         buildConfidentialClient(
             clientId,
-            passwordEncoder.encode(clientSecret),
+            Objects.requireNonNull(passwordEncoder.encode(clientSecret)),
             clientSettings,
             tokenSettings(accessTokenTtlMinutes, refreshTokenTtlDays, true));
     applyRedirectUris(webBuilder, redirectUris);
@@ -142,7 +142,7 @@ public class AuthorizationServerConfig {
    */
   private static RegisteredClient.Builder buildConfidentialClient(
       String clientId,
-      @Nullable String encodedSecret,
+      String encodedSecret,
       ClientSettings clientSettings,
       TokenSettings tokenSettings) {
     return buildClient(clientId, clientSettings, tokenSettings)
