@@ -4,7 +4,6 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.startsWith;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -30,6 +29,7 @@ import br.com.vanep.driverrating.model.DriverRatingModel;
 import br.com.vanep.driverrating.repository.DriverRatingRepository;
 import br.com.vanep.driverservicearea.model.DriverServiceAreaModel;
 import br.com.vanep.driverservicearea.repository.DriverServiceAreaRepository;
+import br.com.vanep.shared.access.CallerJwt;
 import br.com.vanep.state.repository.StateRepository;
 import br.com.vanep.state.seed.StateSeeder;
 import br.com.vanep.user.enums.UserType;
@@ -47,7 +47,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
@@ -588,15 +587,11 @@ class DriverProfileControllerTest {
   }
 
   private JwtRequestPostProcessor clientJwt() {
-    return jwt()
-        .jwt(token -> token.claim("uid", clientUid).claim("roles", List.of("ROLE_CLIENT")))
-        .authorities(new SimpleGrantedAuthority("ROLE_CLIENT"));
+    return CallerJwt.of(UserType.CLIENT, clientUid);
   }
 
   private JwtRequestPostProcessor ownerJwt(DriverModel driver) {
     String uid = driver.getUser().getToken();
-    return jwt()
-        .jwt(token -> token.claim("uid", uid).claim("roles", List.of("ROLE_DRIVER")))
-        .authorities(new SimpleGrantedAuthority("ROLE_DRIVER"));
+    return CallerJwt.of(UserType.DRIVER, uid);
   }
 }

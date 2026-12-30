@@ -5,7 +5,6 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.startsWith;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -23,6 +22,7 @@ import br.com.vanep.media.model.MediaFileModel;
 import br.com.vanep.media.repository.MediaFileRepository;
 import br.com.vanep.schooltransportcredential.SchoolTransportCredentialFixtures;
 import br.com.vanep.shared.SqlStatementCounter;
+import br.com.vanep.shared.access.CallerJwt;
 import br.com.vanep.shared.document.enums.DocumentRejectionReason;
 import br.com.vanep.shared.document.enums.DocumentStatus;
 import br.com.vanep.shared.document.model.DocumentReview;
@@ -41,7 +41,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
@@ -361,16 +360,16 @@ class DriverCompliancePageControllerTest {
   }
 
   @Test
-  void onlyReviewersAndApproversReadThePage() throws Exception {
+  void onlyAdminsReadThePage() throws Exception {
     mockMvc
         .perform(
             get("/api/drivers/" + driver.getToken() + "/compliance")
-                .with(jwt().authorities(new SimpleGrantedAuthority("approve_driver"))))
+                .with(CallerJwt.withoutUid(UserType.ADMIN)))
         .andExpect(status().isOk());
     mockMvc
         .perform(
             get("/api/drivers/" + driver.getToken() + "/compliance")
-                .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_DRIVER"))))
+                .with(CallerJwt.withoutUid(UserType.DRIVER)))
         .andExpect(status().isForbidden());
     mockMvc
         .perform(get("/api/drivers/" + driver.getToken() + "/compliance"))
@@ -386,7 +385,7 @@ class DriverCompliancePageControllerTest {
   }
 
   private ResultActions page(String token) throws Exception {
-    return mockMvc.perform(get("/api/drivers/" + token + "/compliance").with(reviewerJwt()));
+    return mockMvc.perform(get("/api/drivers/" + token + "/compliance").with(adminJwt()));
   }
 
   private DriverCnhModel cnh(DocumentStatus status, Instant reviewedAt) {
@@ -429,7 +428,7 @@ class DriverCompliancePageControllerTest {
     return mediaFiles.save(file);
   }
 
-  private static JwtRequestPostProcessor reviewerJwt() {
-    return jwt().authorities(new SimpleGrantedAuthority("review_documents"));
+  private static JwtRequestPostProcessor adminJwt() {
+    return CallerJwt.withoutUid(UserType.ADMIN);
   }
 }

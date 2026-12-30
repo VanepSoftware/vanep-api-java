@@ -79,10 +79,6 @@ class AccessRuleReferenceTest {
                   "restore",
                   "updateStatus",
                   "uploadFile")),
-          Map.entry("DriverComplianceController", Set.of("countQueues", "findDriver", "findQueue")),
-          Map.entry(
-              "DriverController",
-              Set.of("delete", "downloadPhoto", "get", "list", "restore", "update", "uploadPhoto")),
           Map.entry(
               "DriverDocumentController",
               Set.of(
@@ -95,9 +91,6 @@ class AccessRuleReferenceTest {
                   "restore",
                   "updateStatus",
                   "uploadFile")),
-          Map.entry(
-              "DriverOnboardingController",
-              Set.of("approveDriver", "listPendingDrivers", "rejectDriver")),
           Map.entry("DriverRatingController", Set.of("create", "delete", "get", "list", "status")),
           Map.entry("DriverTripController", Set.of("finish", "start")),
           Map.entry("FeatureFlagController", Set.of("listSettings", "updateSetting")),

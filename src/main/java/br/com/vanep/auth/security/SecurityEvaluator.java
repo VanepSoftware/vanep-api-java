@@ -6,7 +6,6 @@ import br.com.vanep.clientdriver.repository.ClientDriverRepository;
 import br.com.vanep.clientrating.repository.ClientRatingRepository;
 import br.com.vanep.contract.repository.ContractRepository;
 import br.com.vanep.conversation.repository.ConversationRepository;
-import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.drivercnh.repository.DriverCnhRepository;
 import br.com.vanep.driverdocument.repository.DriverDocumentRepository;
 import br.com.vanep.driverrating.repository.DriverRatingRepository;
@@ -19,7 +18,6 @@ import org.springframework.stereotype.Service;
 @Service("sec")
 public class SecurityEvaluator {
 
-  private final DriverRepository driverRepository;
   private final ClientRepository clientRepository;
   private final ClientDriverRepository clientDriverRepository;
   private final VehicleRepository vehicleRepository;
@@ -34,7 +32,6 @@ public class SecurityEvaluator {
   private final NotificationRepository notificationRepository;
 
   public SecurityEvaluator(
-      DriverRepository driverRepository,
       ClientRepository clientRepository,
       ClientDriverRepository clientDriverRepository,
       VehicleRepository vehicleRepository,
@@ -47,7 +44,6 @@ public class SecurityEvaluator {
       ConversationRepository conversationRepository,
       ContractRepository contractRepository,
       NotificationRepository notificationRepository) {
-    this.driverRepository = driverRepository;
     this.clientRepository = clientRepository;
     this.clientDriverRepository = clientDriverRepository;
     this.vehicleRepository = vehicleRepository;
@@ -60,22 +56,6 @@ public class SecurityEvaluator {
     this.conversationRepository = conversationRepository;
     this.contractRepository = contractRepository;
     this.notificationRepository = notificationRepository;
-  }
-
-  public boolean isDriverOwner(String token, Authentication authentication) {
-    return SecurityHelper.getCallerUid(authentication)
-        .flatMap(
-            uid ->
-                driverRepository
-                    .findUserTokenByDriverToken(token)
-                    .map(driverUserToken -> driverUserToken.equals(uid)))
-        .orElse(false);
-  }
-
-  // Any signed-in user may see what the driver search shows; @PreAuthorize already
-  // requires the caller to be authenticated before reaching these.
-  public boolean isSearchableDriver(String token) {
-    return driverRepository.existsSearchableByToken(token);
   }
 
   public boolean isClientOwner(String token, Authentication authentication) {

@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -24,6 +23,7 @@ import br.com.vanep.media.repository.MediaFileRepository;
 import br.com.vanep.schooltransportcredential.SchoolTransportCredentialFixtures;
 import br.com.vanep.schooltransportcredential.service.SchoolTransportCredentialService;
 import br.com.vanep.shared.SqlStatementCounter;
+import br.com.vanep.shared.access.CallerJwt;
 import br.com.vanep.shared.document.enums.DocumentRejectionReason;
 import br.com.vanep.shared.document.enums.DocumentStatus;
 import br.com.vanep.user.enums.UserType;
@@ -42,8 +42,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
@@ -271,10 +269,10 @@ class DriverMeComplianceControllerTest {
     client = users.save(client);
 
     mockMvc
-        .perform(get("/api/drivers/me/compliance").with(callerJwt(client, "ROLE_CLIENT")))
+        .perform(get("/api/drivers/me/compliance").with(CallerJwt.of(client)))
         .andExpect(status().isForbidden());
     mockMvc
-        .perform(get("/api/drivers/me/compliance").with(callerJwt(admin, "ROLE_ADMIN")))
+        .perform(get("/api/drivers/me/compliance").with(CallerJwt.of(admin)))
         .andExpect(status().isForbidden());
     mockMvc.perform(get("/api/drivers/me/compliance")).andExpect(status().isUnauthorized());
   }
@@ -288,14 +286,7 @@ class DriverMeComplianceControllerTest {
   }
 
   private ResultActions mine() throws Exception {
-    return mockMvc.perform(
-        get("/api/drivers/me/compliance").with(callerJwt(driver.getUser(), "ROLE_DRIVER")));
-  }
-
-  private static JwtRequestPostProcessor callerJwt(UserModel user, String role) {
-    return jwt()
-        .jwt(token -> token.claim("uid", user.getToken()))
-        .authorities(new SimpleGrantedAuthority(role));
+    return mockMvc.perform(get("/api/drivers/me/compliance").with(CallerJwt.of(driver.getUser())));
   }
 
   private VehicleDocumentModel vanDocument(

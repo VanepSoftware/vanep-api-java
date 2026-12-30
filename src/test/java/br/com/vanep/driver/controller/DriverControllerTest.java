@@ -1,7 +1,6 @@
 package br.com.vanep.driver.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -13,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import br.com.vanep.driver.DriverApprovalStatus;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.shared.access.CallerJwt;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
@@ -23,7 +23,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
@@ -71,36 +70,19 @@ class DriverControllerTest {
   }
 
   private JwtRequestPostProcessor adminJwt() {
-    return jwt()
-        .jwt(t -> t.claim("uid", "admin-uid").claim("roles", List.of("ROLE_ADMIN")))
-        .authorities(
-            new SimpleGrantedAuthority("ROLE_ADMIN"),
-            new SimpleGrantedAuthority("list_drivers"),
-            new SimpleGrantedAuthority("show_driver"),
-            new SimpleGrantedAuthority("update_driver"),
-            new SimpleGrantedAuthority("delete_driver"),
-            new SimpleGrantedAuthority("restore_driver"));
+    return CallerJwt.of(UserType.ADMIN, "admin-uid");
   }
 
   private JwtRequestPostProcessor clientJwt() {
-    return jwt()
-        .jwt(t -> t.claim("uid", "client-uid").claim("roles", List.of("ROLE_CLIENT")))
-        .authorities(
-            new SimpleGrantedAuthority("ROLE_CLIENT"),
-            new SimpleGrantedAuthority("list_drivers"),
-            new SimpleGrantedAuthority("show_driver"));
+    return CallerJwt.of(UserType.CLIENT, "client-uid");
   }
 
   private JwtRequestPostProcessor ownerJwt() {
-    return jwt()
-        .jwt(t -> t.claim("uid", ownerUid).claim("roles", List.of("ROLE_DRIVER")))
-        .authorities(new SimpleGrantedAuthority("ROLE_DRIVER"));
+    return CallerJwt.of(UserType.DRIVER, ownerUid);
   }
 
   private JwtRequestPostProcessor otherDriverJwt() {
-    return jwt()
-        .jwt(t -> t.claim("uid", "other-uid").claim("roles", List.of("ROLE_DRIVER")))
-        .authorities(new SimpleGrantedAuthority("ROLE_DRIVER"));
+    return CallerJwt.of(UserType.DRIVER, "other-uid");
   }
 
   @Test
@@ -123,12 +105,8 @@ class DriverControllerTest {
   }
 
   @Test
-  void listReturnsPageForClient() throws Exception {
-    mockMvc
-        .perform(get("/api/drivers").with(clientJwt()))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.content").isArray())
-        .andExpect(jsonPath("$.content[0].token").value(driverToken));
+  void listReturns403ForClient() throws Exception {
+    mockMvc.perform(get("/api/drivers").with(clientJwt())).andExpect(status().isForbidden());
   }
 
   @Test
@@ -148,13 +126,10 @@ class DriverControllerTest {
   }
 
   @Test
-  void getByTokenReturns200ForClient() throws Exception {
+  void getByTokenReturns403ForClient() throws Exception {
     mockMvc
         .perform(get("/api/drivers/" + driverToken).with(clientJwt()))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.token").value(driverToken))
-        .andExpect(jsonPath("$.name").value("Test Driver"))
-        .andExpect(jsonPath("$.displayName").value("Tio Carlos"));
+        .andExpect(status().isForbidden());
   }
 
   @Test
@@ -430,12 +405,7 @@ class DriverControllerTest {
     final String clientUid = users.save(clientUser).getToken();
 
     mockMvc
-        .perform(
-            get("/api/drivers/me")
-                .with(
-                    jwt()
-                        .jwt(t -> t.claim("uid", clientUid).claim("roles", List.of("ROLE_CLIENT")))
-                        .authorities(new SimpleGrantedAuthority("ROLE_CLIENT"))))
+        .perform(get("/api/drivers/me").with(CallerJwt.of(UserType.CLIENT, clientUid)))
         .andExpect(status().isForbidden());
   }
 
@@ -526,10 +496,7 @@ class DriverControllerTest {
     mockMvc
         .perform(
             put("/api/drivers/me/availability")
-                .with(
-                    jwt()
-                        .jwt(t -> t.claim("uid", clientUid).claim("roles", List.of("ROLE_CLIENT")))
-                        .authorities(new SimpleGrantedAuthority("ROLE_CLIENT")))
+                .with(CallerJwt.of(UserType.CLIENT, clientUid))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"available\":true}"))
         .andExpect(status().isForbidden());
