@@ -47,7 +47,6 @@ class AccessRuleReferenceTest {
           Map.entry(
               "ClientDriverController",
               Set.of("block", "create", "delete", "get", "list", "restore", "unblock")),
-          Map.entry("ClientRatingController", Set.of("create", "delete", "get", "list")),
           Map.entry("ContractController", Set.of("delete", "get", "list", "restore", "update")),
           Map.entry(
               "ContractDocumentController",
@@ -65,7 +64,6 @@ class AccessRuleReferenceTest {
                   "replaceSchoolDays",
                   "restore",
                   "update")),
-          Map.entry("DriverRatingController", Set.of("create", "delete", "get", "list", "status")),
           Map.entry("DriverTripController", Set.of("finish", "start")),
           Map.entry("NotificationController", Set.of("markRead")),
           Map.entry(
@@ -161,11 +159,21 @@ class AccessRuleReferenceTest {
   /** Routes by user type that receive an identifier, with the reason why that is safe. */
   private static final Map<String, String> CHECKED_BY_THE_SERVICE =
       Map.ofEntries(
+          Map.entry(
+              "ClientRatingController.create",
+              "the service requires a link between the client and the caller"),
+          Map.entry("ClientRatingController.get", "any driver reads every client rating"),
+          Map.entry("ClientRatingController.list", "any driver reads every client rating"),
           Map.entry("DriverCnhController.create", "the service only uses driverToken for an admin"),
           Map.entry(
               "DriverDocumentController.create", "the service only uses driverToken for an admin"),
           Map.entry(
-              "DriverDocumentController.list", "the service only uses driverToken for an admin"));
+              "DriverDocumentController.list", "the service only uses driverToken for an admin"),
+          Map.entry(
+              "DriverRatingController.create",
+              "the service requires a link between the driver and the caller"),
+          Map.entry(
+              "DriverRatingController.status", "the service only looks at the link of the caller"));
 
   private record Route(String name, String path, Method method, @Nullable String rule) {}
 

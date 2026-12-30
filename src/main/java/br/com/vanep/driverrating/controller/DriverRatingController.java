@@ -34,14 +34,14 @@ public class DriverRatingController {
 
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
-  @PreAuthorize("hasAuthority('create_driver_rating')")
+  @PreAuthorize("hasRole('CLIENT')")
   public DriverRatingResponseDTO create(
       @Valid @RequestBody DriverRatingCreateRequestDTO request, Authentication authentication) {
     return service.create(request, SecurityHelper.requireCallerUid(authentication));
   }
 
   @GetMapping
-  @PreAuthorize("hasAuthority('list_driver_ratings')")
+  @PreAuthorize("hasRole('ADMIN')")
   public Page<DriverRatingResponseDTO> list(
       @RequestParam(required = false) String driverToken,
       @PageableDefault(size = 20) Pageable pageable) {
@@ -49,21 +49,20 @@ public class DriverRatingController {
   }
 
   @GetMapping("/status")
-  @PreAuthorize("hasAuthority('create_driver_rating')")
+  @PreAuthorize("hasRole('CLIENT')")
   public DriverRatingStatusResponseDTO status(
       @RequestParam String driverToken, Authentication authentication) {
     return service.findRatingStatus(driverToken, SecurityHelper.requireCallerUid(authentication));
   }
 
   @GetMapping("/{token}")
-  @PreAuthorize(
-      "hasAuthority('show_driver_rating') or @sec.isDriverRatingOwner(#token, authentication)")
+  @PreAuthorize("@driverRatingAccess.show(#token, authentication)")
   public DriverRatingResponseDTO get(@PathVariable String token) {
     return service.findByToken(token);
   }
 
   @DeleteMapping("/{token}")
-  @PreAuthorize("hasAuthority('delete_driver_rating')")
+  @PreAuthorize("hasRole('ADMIN')")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   public void delete(@PathVariable String token) {
     service.delete(token);
