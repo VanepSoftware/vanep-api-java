@@ -1,16 +1,16 @@
 # Quem pode o quê hoje
 
-Retrato das 209 rotas com login que continuam na API, em 29/12/2026, tirado do `@PreAuthorize`, das permissões do seed e das checagens dentro dos services. É o que cada matriz de teste precisa confirmar.
+Retrato das 209 rotas com login que continuam na API, em 29/12/2026, tirado do `@PreAuthorize`, das permissões do seed e das checagens dentro dos services. Vale para qualquer opção do [`design.md`](design.md), e os testes por cargo precisam confirmar a tabela.
 
 - **sim:** qualquer registro.
 - **próprio:** só o que é da pessoa, ou de que ela faz parte (contrato, vínculo, conversa).
 - **não:** recusado.
 
-Ficam fora as 11 rotas públicas (cadastro, códigos de e-mail, senha, prévia de convite e webhook da Autentique) e as 12 de cargos e permissões, removidas na PR 15.
+Ficam fora as 11 rotas públicas (cadastro, códigos de e-mail, senha, prévia de convite e webhook da Autentique) e as 12 de cargos e permissões.
 
-A PR 12 também cobre a inscrição por WebSocket nas mensagens de uma conversa, que usa a mesma regra de `GET /conversations/{token}/messages`.
+A inscrição por WebSocket nas mensagens de uma conversa usa a mesma regra de `GET /conversations/{token}/messages`.
 
-## PR 2 — Avaliações (piloto)
+## Avaliações
 
 | Rota | Admin | Cliente | Motorista | Assistente |
 |---|---|---|---|---|
@@ -24,7 +24,7 @@ A PR 12 também cobre a inscrição por WebSocket nas mensagens de uma conversa,
 | `GET /driver-ratings/{token}` | sim | próprio | não | não |
 | `DELETE /driver-ratings/{token}` | sim | não | não | não |
 
-## PR 3 — Catálogos e administração
+## Catálogos e administração
 
 | Rota | Admin | Cliente | Motorista | Assistente |
 |---|---|---|---|---|
@@ -52,7 +52,7 @@ A PR 12 também cobre a inscrição por WebSocket nas mensagens de uma conversa,
 | `GET /feature-flags/settings` | sim | não | não | não |
 | `PUT /feature-flags/settings/{name}` | sim | não | não | não |
 
-## PR 4 — Cliente e conta
+## Cliente e conta
 
 | Rota | Admin | Cliente | Motorista | Assistente |
 |---|---|---|---|---|
@@ -72,7 +72,7 @@ A PR 12 também cobre a inscrição por WebSocket nas mensagens de uma conversa,
 | `POST /user/me/email-change` | próprio | próprio | próprio | próprio |
 | `GET /clients/me/contract-readiness` | não | próprio | não | não |
 
-## PR 5 — Motorista
+## Motorista
 
 | Rota | Admin | Cliente | Motorista | Assistente |
 |---|---|---|---|---|
@@ -102,7 +102,7 @@ A PR 12 também cobre a inscrição por WebSocket nas mensagens de uma conversa,
 | `GET /drivers/compliance/counts` | sim | não | não | não |
 | `GET /drivers/{token}/compliance` | sim | não | não | não |
 
-## PR 6 — Vans
+## Vans
 
 | Rota | Admin | Cliente | Motorista | Assistente |
 |---|---|---|---|---|
@@ -128,7 +128,7 @@ A PR 12 também cobre a inscrição por WebSocket nas mensagens de uma conversa,
 | `POST /vehicle-documents/{token}/file` | sim | não | próprio | não |
 | `GET /vehicle-documents/{token}/file` | sim | não | próprio | não |
 
-## PR 7 — Documentos do motorista
+## Documentos do motorista
 
 | Rota | Admin | Cliente | Motorista | Assistente |
 |---|---|---|---|---|
@@ -151,7 +151,7 @@ A PR 12 também cobre a inscrição por WebSocket nas mensagens de uma conversa,
 | `POST /driver-documents/{token}/file` | sim | não | próprio | não |
 | `GET /driver-documents/{token}/file` | sim | não | próprio | não |
 
-## PR 8 — Assistentes
+## Assistentes
 
 | Rota | Admin | Cliente | Motorista | Assistente |
 |---|---|---|---|---|
@@ -171,7 +171,7 @@ A PR 12 também cobre a inscrição por WebSocket nas mensagens de uma conversa,
 | `POST /assistants/{token}/photo` | não | não | próprio | próprio |
 | `GET /assistants/{token}/photo` | não | não | próprio | próprio |
 
-## PR 9 — Vínculos e passageiros
+## Vínculos e passageiros
 
 | Rota | Admin | Cliente | Motorista | Assistente |
 |---|---|---|---|---|
@@ -197,7 +197,7 @@ A PR 12 também cobre a inscrição por WebSocket nas mensagens de uma conversa,
 | `POST /drivers/me/unlinked-passengers/{token}/merge` | não | não | próprio | não |
 | `POST /drivers/me/unlinked-passengers/{token}/family-match/dismiss` | não | não | próprio | não |
 
-## PR 10 — Contratos
+## Contratos
 
 | Rota | Admin | Cliente | Motorista | Assistente |
 |---|---|---|---|---|
@@ -219,7 +219,7 @@ A PR 12 também cobre a inscrição por WebSocket nas mensagens de uma conversa,
 | `GET /vehicles/{token}/school-transport-credentials` | sim | não | próprio | não |
 | `GET /contracts/{token}/school-transport-credentials` | não | próprio | próprio | não |
 
-## PR 11 — Pedidos e propostas
+## Pedidos e propostas
 
 | Rota | Admin | Cliente | Motorista | Assistente |
 |---|---|---|---|---|
@@ -242,7 +242,7 @@ A PR 12 também cobre a inscrição por WebSocket nas mensagens de uma conversa,
 | `POST /drivers/me/proposals/{token}/withdraw` | não | não | próprio | não |
 | `POST /drivers/me/proposals/{token}/keep` | não | não | próprio | não |
 
-## PR 12 — Viagens, conversas e avisos
+## Viagens, conversas e avisos
 
 | Rota | Admin | Cliente | Motorista | Assistente |
 |---|---|---|---|---|
@@ -266,7 +266,7 @@ A PR 12 também cobre a inscrição por WebSocket nas mensagens de uma conversa,
 | `POST /devices` | próprio | próprio | próprio | próprio |
 | `DELETE /devices/{fcmToken}` | próprio | próprio | próprio | próprio |
 
-## PR 13 — Dependentes
+## Dependentes
 
 | Rota | Admin | Cliente | Motorista | Assistente |
 |---|---|---|---|---|
