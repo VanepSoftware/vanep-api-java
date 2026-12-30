@@ -32,6 +32,7 @@ import br.com.vanep.servicerequest.controller.ServiceRequestControllerFixtures;
 import br.com.vanep.servicerequest.dto.ServiceRequestCreateRequestDTO;
 import br.com.vanep.servicerequest.dto.ServiceRequestDeclineRequestDTO;
 import br.com.vanep.servicerequest.enums.ServiceRequestDeclineReason;
+import br.com.vanep.servicerequest.repository.ServiceRequestRepository;
 import br.com.vanep.servicerequest.service.ServiceRequestService;
 import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.trip.service.TripService;
@@ -39,6 +40,7 @@ import br.com.vanep.vehicle.model.VehicleModel;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.openapitools.jackson.nullable.JsonNullable;
@@ -46,10 +48,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.core.Ordered;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.WebApplicationContext;
 
@@ -67,6 +72,9 @@ class NegotiationNotificationIntegrationTest {
   @Autowired private ContractService contractService;
   @Autowired private NotificationRepository notifications;
   @Autowired private JobRepository jobs;
+  @Autowired private ServiceRequestRepository serviceRequests;
+
+  private final AtomicLong notificationsBeforeRollback = new AtomicLong();
 
   private MockMvc mockMvc;
   private ServiceRequestControllerFixtures fixtures;
@@ -124,6 +132,35 @@ class NegotiationNotificationIntegrationTest {
                         List.of())))
         .isInstanceOf(ApiProblemException.class);
 
+    assertThat(notifications.count()).isZero();
+    assertThat(jobs.count()).isZero();
+  }
+
+  @Test
+  void rollbackAfterTheEventLeavesNeitherRequestNorNotificationNorPushJob() {
+    assertThatThrownBy(
+            () ->
+                transactions.executeWithoutResult(
+                    status -> {
+                      fixtures.sendRequest(maria, carlos, pedro);
+                      TransactionSynchronizationManager.registerSynchronization(
+                          new TransactionSynchronization() {
+                            @Override
+                            public int getOrder() {
+                              return Ordered.LOWEST_PRECEDENCE;
+                            }
+
+                            @Override
+                            public void beforeCommit(boolean readOnly) {
+                              notificationsBeforeRollback.set(notifications.count());
+                              throw new IllegalStateException("Forced rollback");
+                            }
+                          });
+                    }))
+        .hasMessage("Forced rollback");
+
+    assertThat(notificationsBeforeRollback).hasValue(1);
+    assertThat(serviceRequests.count()).isZero();
     assertThat(notifications.count()).isZero();
     assertThat(jobs.count()).isZero();
   }

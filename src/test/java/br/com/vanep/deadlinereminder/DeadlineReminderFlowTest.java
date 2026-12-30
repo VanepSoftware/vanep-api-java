@@ -20,9 +20,14 @@ import br.com.vanep.notification.service.PushNotificationService;
 import br.com.vanep.proposal.controller.ProposalControllerFixtures;
 import br.com.vanep.proposal.dto.ProposalCreateRequestDTO;
 import br.com.vanep.proposal.dto.ProposalItemRequestDTO;
+import br.com.vanep.proposal.enums.ProposalStatus;
+import br.com.vanep.proposal.repository.ProposalRepository;
 import br.com.vanep.proposal.service.ProposalService;
 import br.com.vanep.schedule.dto.ScheduleSlotRequestDTO;
 import br.com.vanep.servicerequest.controller.ServiceRequestControllerFixtures;
+import br.com.vanep.servicerequest.enums.ServiceRequestStatus;
+import br.com.vanep.servicerequest.model.ServiceRequestModel;
+import br.com.vanep.servicerequest.repository.ServiceRequestRepository;
 import br.com.vanep.shared.enums.AdjustmentPolicy;
 import br.com.vanep.shared.enums.CancellationPolicy;
 import br.com.vanep.shared.enums.OperationShift;
@@ -106,6 +111,8 @@ class DeadlineReminderFlowTest {
   @Autowired private ProposalService proposalService;
   @Autowired private NotificationRepository notifications;
   @Autowired private JobRepository jobs;
+  @Autowired private ProposalRepository proposals;
+  @Autowired private ServiceRequestRepository serviceRequests;
   @Autowired private JobService jobService;
   @Autowired private JobHandlerRegistry handlers;
   @Autowired private TransactionTemplate transactions;
@@ -178,6 +185,30 @@ class DeadlineReminderFlowTest {
     assertThat(jobs.findAll())
         .extracting(job -> job.findJobType().orElseThrow())
         .containsExactly(JobType.SEND_PUSH);
+  }
+
+  @Test
+  void expiredProposalReopensTheRequestAndSchedulesItsNewReminder() {
+    String requestToken = fixtures.sendRequest(maria, carlos, pedro);
+    String proposalToken = sendProposalWithValidDays(requestToken, 1);
+    jobs.deleteAll();
+    Instant sweepAt = MONDAY_10AM_SP.plus(Duration.ofHours(24)).plusSeconds(60);
+    clock.set(sweepAt);
+
+    assertThat(proposalService.expireOverdue(sweepAt, 10)).isEqualTo(1);
+
+    assertThat(proposals.findByToken(proposalToken).orElseThrow().getStatus())
+        .isEqualTo(ProposalStatus.EXPIRED);
+    ServiceRequestModel request = serviceRequests.findByToken(requestToken).orElseThrow();
+    assertThat(request.getStatus()).isEqualTo(ServiceRequestStatus.OPEN);
+    assertThat(request.getExpiresAt()).isEqualTo(sweepAt.plus(Duration.ofHours(72)));
+    assertThat(reminderJobs())
+        .singleElement()
+        .satisfies(
+            job -> {
+              assertThat(job.getRunAt()).isEqualTo(sweepAt.plus(Duration.ofHours(48)));
+              assertThat(job.getPayload().toString()).contains(requestToken);
+            });
   }
 
   @Test

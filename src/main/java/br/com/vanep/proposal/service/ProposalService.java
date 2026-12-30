@@ -337,7 +337,8 @@ public class ProposalService {
 
     ensureChanged(proposals.touchSent(proposal.getId()), "proposal.not_current");
     adjustments.save(adjustment);
-    events.publishEvent(new ProposalEvent.AdjustmentRequested(token, driverUidOf(proposal)));
+    events.publishEvent(
+        new ProposalEvent.AdjustmentRequested(token, driverUidOf(proposal), body.field()));
     return toClientResponse(requireOfClient(client, token));
   }
 
@@ -402,11 +403,13 @@ public class ProposalService {
   void closeAndReopenRequest(ProposalModel proposal, ProposalStatus closedAs, Instant now) {
     Instant reopenedExpiresAt = now.plus(ServiceRequestService.ANSWER_WINDOW);
     ServiceRequestModel request = proposal.getServiceRequest();
+    // Read before reopen, which clears the persistence context and detaches a lazy request.
+    String requestToken = request.getToken();
     ensureChanged(requests.reopen(request.getId(), reopenedExpiresAt), "proposal.not_current");
     ensureChanged(
         proposals.updateStatus(proposal.getId(), ProposalStatus.SENT, closedAs),
         "proposal.not_current");
-    deadlineReminders.schedule(DeadlineKind.SERVICE_REQUEST, request.getToken(), reopenedExpiresAt);
+    deadlineReminders.schedule(DeadlineKind.SERVICE_REQUEST, requestToken, reopenedExpiresAt);
   }
 
   // The contract qualifies the driver by their personal address, which the onboarding leaves

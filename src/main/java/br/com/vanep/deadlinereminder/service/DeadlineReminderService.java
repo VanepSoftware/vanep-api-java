@@ -60,6 +60,9 @@ public class DeadlineReminderService {
       ApplicationEventPublisher events,
       Clock clock,
       @Value("${vanep.deadline-reminder.lead-time}") Duration leadTime) {
+    if (!leadTime.isPositive()) {
+      throw new IllegalArgumentException("vanep.deadline-reminder.lead-time must be positive.");
+    }
     this.jobs = jobs;
     this.serviceRequests = serviceRequests;
     this.proposals = proposals;
