@@ -48,7 +48,7 @@ Escolhas que completam essas, a confirmar na revisão desta spec:
 | --- | --- | --- |
 | P5 | Proposta retirada avisa só por push, sem e-mail | O pedido foi por push; o pedido da família reabre sozinho por mais 72 h |
 | P6 | Pedido reaberto também tem aviso de prazo | É o mesmo prazo de 72 h, contado de novo |
-| P7 | Motorista vê só o primeiro nome do responsável até existir contrato | É o que a tela do pedido mostra (`clientFirstName`) |
+| P7 | Motorista vê só o primeiro nome do responsável até existir contrato, nas notificações de pedido e proposta. `CHAT_MESSAGE` é exceção e leva o nome completo | É o que a tela do pedido mostra (`clientFirstName`). A conversa já entrega o nome completo ao motorista antes do contrato, então esconder só na notificação não protegeria nada |
 
 ### D2. Os quatro pushes entram no ouvinte que já existe
 
@@ -59,7 +59,7 @@ Escolhas que completam essas, a confirmar na revisão desta spec:
 | `ProposalEvent.AdjustmentRequested` | `PROPOSAL_ADJUSTMENT_REQUESTED` | motorista | proposta |
 | `ProposalEvent.Withdrawn` | `PROPOSAL_WITHDRAWN` | família | proposta |
 
-O `NotificationEventListener` ganha um método por evento. A montagem do texto sai para um `NegotiationNoticeService` (`notification.service`), no papel que o `ContractNoticeService` tem no contrato: o ouvinte já passa de 300 linhas, e os textos agora precisam do nome da outra parte. Os métodos de proposta que já existem passam a usá-lo.
+O `NotificationEventListener` ganha um método por evento. `ProposalEvent.AdjustmentRequested` passa a levar o campo pedido (`ProposalAdjustmentField`), para o texto não depender de uma busca do último ajuste. A montagem do texto sai para um `NegotiationNoticeService` (`notification.service`), no papel que o `ContractNoticeService` tem no contrato: o ouvinte já passa de 300 linhas, e os textos agora precisam do nome da outra parte. Os métodos de proposta que já existem passam a usá-lo.
 
 O nome vem do `client_driver` da proposta ou do pedido, nunca de `proposal.serviceRequest`: a proposta de renovação (VAN-65) não tem solicitação.
 
@@ -72,7 +72,7 @@ Payload: `kind` (`SERVICE_REQUEST`, `PROPOSAL`, `CONTRACT_SIGNATURE`), `token` (
 | Onde agendar | Prazo |
 | --- | --- |
 | `ServiceRequestService.send` | `expires_at` |
-| `ProposalService.closeAndReopenRequest` (retirada e vencimento) | novo `expires_at` do pedido |
+| `ProposalService.closeAndReopenRequest` (retirada e vencimento) | novo `expires_at` do pedido; o token do pedido é lido antes do `reopen`, que limpa o contexto do JPA |
 | `ProposalService.send` | `valid_until` |
 | `ContractSignatureService.send`, depois do `markSent` | vez da família |
 | `ContractSignatureReconciler.recordSignatures`, junto do `ClientSigned` | vez do motorista |
@@ -99,7 +99,7 @@ Se alguma falha, o job termina sem erro. O destinatário é decidido nessa hora,
 | `CONTRACT_SIGNATURE` | `AWAITING_CLIENT` | `CONTRACT_SIGNATURE_EXPIRING` | família |
 | `CONTRACT_SIGNATURE` | `AWAITING_DRIVER` | `CONTRACT_SIGNATURE_EXPIRING` | motorista |
 
-O pacote `br.com.vanep.deadlinereminder` tem o `DeadlineReminderService` (`schedule` e `remind`), o `RemindDeadlineJobHandler`, o enum `DeadlineKind` e o evento `DeadlineApproachingEvent` (tipo da notificação, token do item, usuário e prazo). O `remind` publica o evento, e o `NotificationEventListener` grava a notificação como as outras. A antecedência é `vanep.deadline-reminder.lead-time`.
+O pacote `br.com.vanep.deadlinereminder` tem o `DeadlineReminderService` (`schedule` e `remind`), o `RemindDeadlineJobHandler`, o enum `DeadlineKind` e o evento `DeadlineApproachingEvent` (tipo da notificação, token do item, usuário e prazo). O `remind` publica o evento, e o `NotificationEventListener` grava a notificação como as outras. A antecedência é `vanep.deadline-reminder.lead-time`; zero ou negativo impede a API de subir, porque todo lembrete seria descartado.
 
 `REMIND_DEADLINE` usa a política de tentativas de `RETIRE_COMPETING_NEGOTIATIONS`. Uma nova tentativa horas depois passa pelas mesmas três conferências.
 
@@ -143,11 +143,12 @@ Estão no canvas: `CHAT_MESSAGE`, `PROPOSAL_RECEIVED`, `PROPOSAL_ACCEPTED`, `CON
 
 Regras dos valores:
 
-- **Motorista:** nome de exibição. Nos avisos do contrato e da assinatura, o nome legal que está no documento, como hoje.
-- **Responsável:** primeiro nome até existir contrato; nome completo depois.
+- **Motorista:** nome de exibição, inclusive em `CONTRACT_STARTED`, como hoje. Nos avisos de assinatura e de cancelamento do contrato, o nome legal que está no documento.
+- **`CONTRACT_STARTED`:** tem uma chave de corpo por parte (`client.body` e `driver.body`), sem a chave `body` única dos outros tipos.
+- **Responsável:** primeiro nome até existir contrato; nome completo depois. No chat, sempre o nome completo (P7).
 - **Data:** `dd/MM` no fuso de Brasília. O horário exato fica na tela.
 - **Ajuste:** o rótulo vem de `proposal.adjustment.field.*`, que já existe.
-- **`CONTRACT_DOCUMENT_READY`:** nessa hora o contrato ainda está indo para a Autentique, então o prazo é calculado como agora + `vanep.signature.deadline`. O prazo real nunca é menor que o avisado. Se o envio para assinatura não foi pedido (assinatura digital desligada), a linha é "Revise o contrato".
+- **`CONTRACT_DOCUMENT_READY`:** nessa hora o contrato ainda está indo para a Autentique, então o prazo é calculado como agora + `vanep.signature.deadline`. O prazo real nunca é menor que o avisado. Se o envio para assinatura não foi pedido (assinatura digital desligada), a linha é "Revise o contrato". O pedido de envio é gravado no mesmo evento, também em `BEFORE_COMMIT`, então o `ContractSignatureDispatchListener` leva `@Order(HIGHEST_PRECEDENCE)` para rodar antes do `NotificationEventListener`.
 - **`CONTRACT_CANCELLED`:** os motivos ganham uma versão curta, só da notificação:
 
 | Motivo | Texto curto |
@@ -186,13 +187,13 @@ O que falta é do app (conferido na `staging` em 29/12/2026):
 
 - **família:** a proposta já abre direto; a solicitação cai na lista de propostas, e o contrato, na aba Vans;
 - **motorista:** proposta, solicitação e contrato caem na aba Propostas;
-- **item de outra pessoa ou removido** (404): abrir a home do papel com uma mensagem.
+- **item de outra pessoa ou removido** (404 no pedido e na proposta; 403 `auth.forbidden` no contrato): abrir a home do papel com uma mensagem.
 
 ## Risks / Trade-offs
 
 - **R1. O que já está em aberto no deploy não ganha lembrete.** Só prazos que começam depois recebem. O maior dura 7 dias; aceito.
 - **R2. Aviso repetido se o worker cair entre gravar a notificação e concluir o job.** São duas transações. É raro, e o efeito é um push a mais; aceito.
-- **R3. VAN-169 (PR #445) troca o liga-desliga da assinatura por contrato.** As duas mexem em `ContractSignatureService`. O D5 decide pelo pedido de envio gravado no documento (`isSendingRequested`), que vale antes e depois dela. Quem entrar por último rebaseia.
+- **R3. A VAN-169 (PR #445) já está na `staging`** e trocou o liga-desliga da assinatura por contrato (`isDigitalSignature`). O D5 decide pelo pedido de envio gravado no documento (`isSendingRequested`), e não por `isDigitalSignature`: ele só existe quando o envio foi mesmo pedido, e vale também para contrato antigo enviado pelo admin.
 - **R4. VAN-65 cria propostas sem passar pelo `ProposalService.send`.** Quem entrar por último chama o `schedule` no envio da renovação e confere que a retirada sem solicitação não agenda o pedido.
 - **R5. Mais pushes por negociação.** Cada prazo avisa uma vez só, e só quem está na vez.
 - **R6. A família assina e a API ainda não soube** (webhook atrasado): o lembrete pode chegar a quem já assinou. A reconciliação reduz a janela; aceito.
@@ -206,5 +207,7 @@ staging ─ spec ─ PR 1 (textos, pushes e prazos)
 | Phase | Contents | Depends on | Parallel with |
 | --- | --- | --- | --- |
 | 1 | Textos curtos das notificações que existem, texto próprio dos e-mails, quatro pushes da negociação, teste dos links, `REMIND_DEADLINE` e avisos de prazo | spec | — |
+
+**Exceção às regras 39 e 41:** a implementação vai em uma PR só, com cerca de 900 linhas em `src/main`. As três etapas mexem nos mesmos arquivos (`NotificationType`, `NotificationEventListener` e os textos), já estão separadas por commit e foram revisadas juntas. Dividir agora obrigaria a revisar de novo sem mudar o código.
 
 O deploy não tem ordem obrigatória com o app.

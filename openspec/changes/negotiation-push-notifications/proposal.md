@@ -22,7 +22,7 @@ Esta change fecha o que falta da fase 10 do spike de Propostas e Contratos no ba
 - **Textos curtos em todas as notificações**, as que já existem e as novas: título de poucas palavras e uma linha com o nome, o prazo ou o motivo. O push e a lista do app usam o mesmo texto.
 - **Os e-mails não mudam.** Os de contrato assinado e cancelado hoje reaproveitam o texto do push; passam a ter texto próprio, igual ao atual.
 - **Toque na notificação:** toda notificação leva o `deeplink` do item, e o destinatário consegue ler esse item pelo token mesmo depois de encerrado. A API já manda os links; esta change garante isso com teste para cada tipo.
-- **Privacidade:** antes de existir contrato, a notificação ao motorista traz só o primeiro nome do responsável, como a tela do pedido. Isso corrige a de solicitação encerrada, que hoje manda o nome completo.
+- **Privacidade:** antes de existir contrato, a notificação ao motorista sobre pedido ou proposta traz só o primeiro nome do responsável, como a tela do pedido. O chat é exceção (P7 do `design.md`). Isso corrige a de solicitação encerrada, que hoje manda o nome completo.
 
 **Fora de escopo:**
 
@@ -43,12 +43,12 @@ Esta change fecha o que falta da fase 10 do spike de Propostas e Contratos no ba
 
 ### Modified Capabilities
 
-Nenhuma. A entrega (`notification-delivery`) continua igual: a notificação é gravada na transação do evento e o push sai por job.
+- `notification-delivery`: o nome de quem mandou a mensagem sai do título do chat e vai para o corpo. A entrega continua igual: a notificação é gravada na transação do evento e o push sai por job.
 
 ## Impact
 
 - **Banco:** nenhuma migration. `notification.type` é texto de 64 posições sem `CHECK`, e o lembrete usa a tabela `jobs`.
 - **Código:** `notification` (tipos, ouvinte, textos), `job` (`REMIND_DEADLINE`), pacote novo `deadlinereminder`, `servicerequest`, `proposal` e `contractsignature` (agendar o lembrete), `ContractNoticeService` e `ContractSignatureEmailService` (texto do e-mail separado).
-- **Configuração:** `vanep.deadline-reminder.lead-time=PT24H` no `application.properties`.
+- **Configuração:** `vanep.deadline-reminder.lead-time`, com `PT24H` por padrão, pela variável `VANEP_DEADLINE_REMINDER_LEAD_TIME`. A API não sobe com valor zero ou negativo.
 - **App:** nenhuma quebra. Um tipo que o app não conhece já abre pelo `deeplink`.
-- **Changes em paralelo:** a VAN-169 (PR #445) e a VAN-65 (`contract-renewal`) mexem em arquivos próximos; ver R3 e R4 no `design.md`.
+- **Outras changes:** a VAN-169 (PR #445) já está na `staging`. A VAN-65 (`contract-renewal`) segue em paralelo e mexe em arquivos próximos; ver R3 e R4 no `design.md`.

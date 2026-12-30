@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Starting a deadline schedules its reminder
-When a deadline of a service request, a proposal or a signature turn starts, the system SHALL enqueue one `REMIND_DEADLINE` job in the same transaction, due at the deadline minus `vanep.deadline-reminder.lead-time` (24 hours by default). When that instant is not in the future, the system MUST NOT enqueue the job.
+When a deadline of a service request, a proposal or a signature turn starts, the system SHALL enqueue one `REMIND_DEADLINE` job in the same transaction, due at the deadline minus `vanep.deadline-reminder.lead-time` (24 hours by default). When that instant is not in the future, the system MUST NOT enqueue the job. The application MUST NOT start with a lead time that is zero or negative.
 
 #### Scenario: Request sent
 - **WHEN** Maria sends a request on Monday at 10:00, expiring on Thursday at 10:00
@@ -10,6 +10,10 @@ When a deadline of a service request, a proposal or a signature turn starts, the
 #### Scenario: Request reopened
 - **WHEN** Carlos withdraws his proposal and the request reopens for 72 hours
 - **THEN** a job is enqueued for 24 hours before the new deadline
+
+#### Scenario: Proposal expired
+- **WHEN** a proposal passes its deadline without an answer
+- **THEN** the proposal is `EXPIRED`, the request reopens for 72 hours and a job is enqueued for 24 hours before the new deadline
 
 #### Scenario: One-day proposal
 - **WHEN** Carlos sends a proposal valid for 1 day

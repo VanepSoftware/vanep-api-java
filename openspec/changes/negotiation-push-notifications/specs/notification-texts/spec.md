@@ -24,7 +24,7 @@ The system SHALL store every notification with a short title that says what happ
 - **THEN** a title and a body exist in `messages.properties` and in `messages_pt_BR.properties`
 
 ### Requirement: The client's full name is only shown to the driver after there is a contract
-Notifications to the driver about a service request or a proposal without a contract SHALL show only the client's first name.
+Notifications to the driver about a service request or a proposal without a contract SHALL show only the client's first name. `CHAT_MESSAGE` is an exception and SHALL show the full name, which the conversation already gives the driver.
 
 #### Scenario: New request
 - **WHEN** Maria Oliveira sends a request
@@ -34,12 +34,16 @@ Notifications to the driver about a service request or a proposal without a cont
 - **WHEN** the request of Maria Oliveira is closed because she contracted another driver
 - **THEN** the body is `Maria fechou com outro motorista`
 
+#### Scenario: Chat before the contract
+- **WHEN** Maria Oliveira sends the driver a message before there is a contract
+- **THEN** the body is `Maria Oliveira`
+
 #### Scenario: Proposal accepted
 - **WHEN** Maria Oliveira accepts the proposal and the contract is generated
 - **THEN** the body is `Maria Oliveira`
 
 ### Requirement: The contract ready notification tells the earliest deadline
-The `CONTRACT_DOCUMENT_READY` body SHALL tell a date that is never later than the client's real deadline to sign. When the contract is not going to digital signature, it MUST NOT tell a deadline. When the notification is sent does not change.
+The `CONTRACT_DOCUMENT_READY` body SHALL tell a date that is never later than the client's real deadline to sign. When the contract is not going to digital signature, it MUST NOT tell a deadline. The sending request made by the same event MUST be recorded before the body is written. When the notification is sent does not change.
 
 #### Scenario: Going to signature
 - **WHEN** a late document gets ready on 2026-12-25 at 14:00 in São Paulo and its sending for signature was requested
