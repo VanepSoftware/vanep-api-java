@@ -31,26 +31,26 @@ public class SchoolController {
   }
 
   @GetMapping
-  @PreAuthorize("hasAuthority('list_schools')")
+  @PreAuthorize("hasRole('ADMIN')")
   public Page<SchoolResponseDTO> list(@PageableDefault(size = 20) Pageable pageable) {
     return service.findAll(pageable);
   }
 
   @GetMapping("/{token}")
-  @PreAuthorize("hasAuthority('show_school')")
+  @PreAuthorize("hasRole('ADMIN')")
   public SchoolResponseDTO get(@PathVariable String token) {
     return service.findByToken(token);
   }
 
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
-  @PreAuthorize("hasAuthority('create_school')")
+  @PreAuthorize("hasRole('ADMIN')")
   public SchoolResponseDTO create(@RequestBody @Valid SchoolRequestDTO request) {
     return service.create(request);
   }
 
   @PatchMapping("/{token}")
-  @PreAuthorize("hasAuthority('update_school')")
+  @PreAuthorize("hasRole('ADMIN')")
   public SchoolResponseDTO update(
       @PathVariable String token, @RequestBody @Valid SchoolUpdateRequestDTO request) {
     return service.update(token, request);
@@ -58,13 +58,13 @@ public class SchoolController {
 
   @DeleteMapping("/{token}")
   @ResponseStatus(HttpStatus.NO_CONTENT)
-  @PreAuthorize("hasAuthority('delete_school')")
+  @PreAuthorize("hasRole('ADMIN')")
   public void delete(@PathVariable String token) {
     service.delete(token);
   }
 
   @PostMapping("/{token}/restore")
-  @PreAuthorize("hasAuthority('restore_school')")
+  @PreAuthorize("hasRole('ADMIN')")
   public SchoolResponseDTO restore(@PathVariable String token) {
     return service.restore(token);
   }

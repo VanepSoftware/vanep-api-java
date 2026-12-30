@@ -6,7 +6,6 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -15,7 +14,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import br.com.vanep.featureflag.enums.SampleFeatureFlag;
 import br.com.vanep.featureflag.service.FeatureFlagService;
-import java.util.Arrays;
+import br.com.vanep.shared.access.CallerJwt;
+import br.com.vanep.user.enums.UserType;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -29,8 +29,6 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.jdbc.Sql;
@@ -73,25 +71,18 @@ class FeatureFlagControllerTest {
     mockMvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
   }
 
-  private JwtRequestPostProcessor caller(String uid, String... authorities) {
-    return jwt()
-        .jwt(token -> token.claim("uid", uid))
-        .authorities(
-            Arrays.stream(authorities)
-                .map(SimpleGrantedAuthority::new)
-                .toArray(SimpleGrantedAuthority[]::new));
-  }
-
   private ResultActions update(String name, String body) throws Exception {
     return mockMvc.perform(
         put("/api/feature-flags/settings/{name}", name)
-            .with(caller("admin-uid", "update_feature_flag"))
+            .with(CallerJwt.of(UserType.ADMIN, "admin-uid"))
             .contentType(MediaType.APPLICATION_JSON)
             .content(body));
   }
 
   private ResultActions readFlags(String uid) throws Exception {
-    return mockMvc.perform(get("/api/feature-flags").with(caller(uid))).andExpect(status().isOk());
+    return mockMvc
+        .perform(get("/api/feature-flags").with(CallerJwt.of(UserType.CLIENT, uid)))
+        .andExpect(status().isOk());
   }
 
   @Test
@@ -135,7 +126,7 @@ class FeatureFlagControllerTest {
     update("SHARED_ROUTE", "{\"enabled\":false,\"percentage\":100}").andExpect(status().isOk());
 
     mockMvc
-        .perform(get("/api/feature-flags/settings").with(caller("admin-uid", "list_feature_flags")))
+        .perform(get("/api/feature-flags/settings").with(CallerJwt.of(UserType.ADMIN, "admin-uid")))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$[0].enabled").value(false))
         .andExpect(jsonPath("$[0].userTokens").value(contains("beta-uid")))
@@ -168,7 +159,7 @@ class FeatureFlagControllerTest {
     update("SHARED_ROUTE", "{\"enabled\":true,\"percentage\":25}").andExpect(status().isOk());
 
     mockMvc
-        .perform(get("/api/feature-flags/settings").with(caller("admin-uid", "list_feature_flags")))
+        .perform(get("/api/feature-flags/settings").with(CallerJwt.of(UserType.ADMIN, "admin-uid")))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$").value(hasSize(2)))
         .andExpect(jsonPath("$[0].enabled").value(false))
@@ -185,15 +176,15 @@ class FeatureFlagControllerTest {
   }
 
   @Test
-  void settingsRequireTheirOwnPermissions() throws Exception {
+  void settingsAreOnlyForAdmins() throws Exception {
     mockMvc
         .perform(
-            get("/api/feature-flags/settings").with(caller("client-uid", "update_feature_flag")))
+            get("/api/feature-flags/settings").with(CallerJwt.of(UserType.CLIENT, "client-uid")))
         .andExpect(status().isForbidden());
     mockMvc
         .perform(
             put("/api/feature-flags/settings/NEW_CHECKLIST")
-                .with(caller("client-uid", "list_feature_flags"))
+                .with(CallerJwt.of(UserType.CLIENT, "client-uid"))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"enabled\":true}"))
         .andExpect(status().isForbidden());
@@ -277,10 +268,10 @@ class FeatureFlagControllerTest {
   @Test
   void theTogglzActuatorEndpointIsOffEvenWhenEveryEndpointIsExposed() throws Exception {
     mockMvc
-        .perform(get("/actuator/metrics").with(caller("admin-uid", "ROLE_ADMIN")))
+        .perform(get("/actuator/metrics").with(CallerJwt.of(UserType.ADMIN, "admin-uid")))
         .andExpect(status().isOk());
     mockMvc
-        .perform(get("/actuator/togglz").with(caller("admin-uid", "ROLE_ADMIN")))
+        .perform(get("/actuator/togglz").with(CallerJwt.of(UserType.ADMIN, "admin-uid")))
         .andExpect(status().isNotFound());
   }
 

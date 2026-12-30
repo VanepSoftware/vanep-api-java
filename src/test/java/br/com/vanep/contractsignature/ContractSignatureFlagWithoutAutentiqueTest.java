@@ -1,7 +1,6 @@
 package br.com.vanep.contractsignature;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -9,11 +8,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import br.com.vanep.featureflag.enums.FeatureFlag;
 import br.com.vanep.featureflag.service.FeatureFlagService;
+import br.com.vanep.shared.access.CallerJwt;
+import br.com.vanep.user.enums.UserType;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.ResultActions;
@@ -54,10 +54,7 @@ class ContractSignatureFlagWithoutAutentiqueTest {
         .build()
         .perform(
             put("/api/feature-flags/settings/CONTRACT_SIGNATURE")
-                .with(
-                    jwt()
-                        .jwt(token -> token.claim("uid", "admin-uid"))
-                        .authorities(new SimpleGrantedAuthority("update_feature_flag")))
+                .with(CallerJwt.of(UserType.ADMIN, "admin-uid"))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body));
   }

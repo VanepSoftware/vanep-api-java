@@ -4,7 +4,6 @@ import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -22,18 +21,17 @@ import br.com.vanep.clientdriver.model.ClientDriverModel;
 import br.com.vanep.clientdriver.repository.ClientDriverRepository;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.shared.access.CallerJwt;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
@@ -104,15 +102,6 @@ class UserControllerTest {
     return users.save(user);
   }
 
-  private JwtRequestPostProcessor jwtWith(String... authorities) {
-    return jwt()
-        .jwt(token -> token.claim("uid", "caller-uid").claim("roles", List.of("ROLE_ADMIN")))
-        .authorities(
-            java.util.Arrays.stream(authorities)
-                .map(SimpleGrantedAuthority::new)
-                .toArray(SimpleGrantedAuthority[]::new));
-  }
-
   private ResultActions search(String body, JwtRequestPostProcessor caller) throws Exception {
     return mockMvc.perform(
         post("/api/users/search")
@@ -122,7 +111,7 @@ class UserControllerTest {
   }
 
   private ResultActions search(String body) throws Exception {
-    return search(body, jwtWith("list_users"));
+    return search(body, CallerJwt.of(UserType.ADMIN, "caller-uid"));
   }
 
   @Test
@@ -254,7 +243,8 @@ class UserControllerTest {
 
   @Test
   void searchIsForbiddenWithoutThePermissionAndUnauthorizedWithoutSession() throws Exception {
-    search("{\"page\":0,\"size\":20}", jwtWith("show_user")).andExpect(status().isForbidden());
+    search("{\"page\":0,\"size\":20}", CallerJwt.of(UserType.CLIENT, "caller-uid"))
+        .andExpect(status().isForbidden());
     mockMvc
         .perform(
             post("/api/users/search")
@@ -266,14 +256,19 @@ class UserControllerTest {
   @Test
   void searchIsNotAvailableThroughGetSoTheQueryNeverReachesTheUrl() throws Exception {
     mockMvc
-        .perform(get("/api/users/search").param("q", "52998224725").with(jwtWith("list_users")))
+        .perform(
+            get("/api/users/search")
+                .param("q", "52998224725")
+                .with(CallerJwt.of(UserType.ADMIN, "caller-uid")))
         .andExpect(status().is4xxClientError());
   }
 
   @Test
   void detailOfAClientShowsTheRegistrationAndItsDriver() throws Exception {
     mockMvc
-        .perform(get("/api/users/{token}", maria.getToken()).with(jwtWith("show_user")))
+        .perform(
+            get("/api/users/{token}", maria.getToken())
+                .with(CallerJwt.of(UserType.ADMIN, "caller-uid")))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.token").value(maria.getToken()))
         .andExpect(jsonPath("$.type").value("CLIENT"))
@@ -291,7 +286,9 @@ class UserControllerTest {
   @Test
   void detailOfADriverShowsItsClientsAndAssistants() throws Exception {
     mockMvc
-        .perform(get("/api/users/{token}", carlos.getToken()).with(jwtWith("show_user")))
+        .perform(
+            get("/api/users/{token}", carlos.getToken())
+                .with(CallerJwt.of(UserType.ADMIN, "caller-uid")))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.links", hasSize(2)))
         .andExpect(jsonPath("$.links[?(@.type=='CLIENT')].token").value(maria.getToken()))
@@ -302,7 +299,9 @@ class UserControllerTest {
   @Test
   void detailOfAnAssistantShowsItsDriver() throws Exception {
     mockMvc
-        .perform(get("/api/users/{token}", helena.getToken()).with(jwtWith("show_user")))
+        .perform(
+            get("/api/users/{token}", helena.getToken())
+                .with(CallerJwt.of(UserType.ADMIN, "caller-uid")))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.links", hasSize(1)))
         .andExpect(jsonPath("$.links[0].token").value(carlos.getToken()))
@@ -314,7 +313,9 @@ class UserControllerTest {
     UserModel lonely =
         saveUser("Sem Vinculo", "lonely@example.com", "98765432100", UserType.CLIENT);
     mockMvc
-        .perform(get("/api/users/{token}", lonely.getToken()).with(jwtWith("show_user")))
+        .perform(
+            get("/api/users/{token}", lonely.getToken())
+                .with(CallerJwt.of(UserType.ADMIN, "caller-uid")))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.links", hasSize(0)));
   }
@@ -322,11 +323,13 @@ class UserControllerTest {
   @Test
   void detailOfAnUnknownTokenAndOfAnAdminIsNotFound() throws Exception {
     mockMvc
-        .perform(get("/api/users/{token}", "nope").with(jwtWith("show_user")))
+        .perform(get("/api/users/{token}", "nope").with(CallerJwt.of(UserType.ADMIN, "caller-uid")))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("user.account.not_found"));
     mockMvc
-        .perform(get("/api/users/{token}", admin.getToken()).with(jwtWith("show_user")))
+        .perform(
+            get("/api/users/{token}", admin.getToken())
+                .with(CallerJwt.of(UserType.ADMIN, "caller-uid")))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("user.account.not_found"));
   }
@@ -335,7 +338,9 @@ class UserControllerTest {
   void detailOfADeletedAccountIsNotFound() throws Exception {
     users.delete(maria);
     mockMvc
-        .perform(get("/api/users/{token}", maria.getToken()).with(jwtWith("show_user")))
+        .perform(
+            get("/api/users/{token}", maria.getToken())
+                .with(CallerJwt.of(UserType.ADMIN, "caller-uid")))
         .andExpect(status().isNotFound());
     search("{\"page\":0,\"size\":20,\"q\":\"maria\"}").andExpect(jsonPath("$.content", hasSize(0)));
   }
@@ -343,7 +348,9 @@ class UserControllerTest {
   @Test
   void detailIsForbiddenWithoutThePermissionAndUnauthorizedWithoutSession() throws Exception {
     mockMvc
-        .perform(get("/api/users/{token}", maria.getToken()).with(jwtWith("list_users")))
+        .perform(
+            get("/api/users/{token}", maria.getToken())
+                .with(CallerJwt.of(UserType.CLIENT, "caller-uid")))
         .andExpect(status().isForbidden());
     mockMvc
         .perform(get("/api/users/{token}", maria.getToken()))
