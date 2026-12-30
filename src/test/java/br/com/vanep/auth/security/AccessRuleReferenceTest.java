@@ -29,17 +29,6 @@ class AccessRuleReferenceTest {
   /** Routes still on a stored permission or on {@code @sec}. This list only shrinks (VAN-159). */
   private static final Map<String, Set<String>> PENDING =
       Map.ofEntries(
-          Map.entry(
-              "AssistantController",
-              Set.of(
-                  "cancelInvite",
-                  "createInvite",
-                  "downloadPhoto",
-                  "list",
-                  "pause",
-                  "resume",
-                  "revokeByDriver",
-                  "uploadPhoto")),
           Map.entry("ClientDriverContractController", Set.of("list")),
           Map.entry(
               "ClientDriverController",

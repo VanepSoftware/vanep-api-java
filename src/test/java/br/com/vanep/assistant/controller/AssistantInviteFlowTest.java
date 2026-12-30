@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -21,6 +20,7 @@ import br.com.vanep.assistant.repository.AssistantRepository;
 import br.com.vanep.auth.mail.MailService;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.shared.access.CallerJwt;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
@@ -32,7 +32,6 @@ import org.mockito.ArgumentMatchers;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -198,36 +197,13 @@ class AssistantInviteFlowTest {
   private org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
           .JwtRequestPostProcessor
       driverJwt(UserModel driverUser) {
-    return jwt()
-        .jwt(
-            t ->
-                t.claim("uid", driverUser.getToken())
-                    .claim("roles", java.util.List.of("ROLE_DRIVER"))
-                    .subject(driverUser.getEmail()))
-        .authorities(
-            new SimpleGrantedAuthority("ROLE_DRIVER"),
-            new SimpleGrantedAuthority("create_assistant_invite"),
-            new SimpleGrantedAuthority("cancel_assistant_invite"),
-            new SimpleGrantedAuthority("list_assistants"),
-            new SimpleGrantedAuthority("pause_assistant"),
-            new SimpleGrantedAuthority("resume_assistant"),
-            new SimpleGrantedAuthority("revoke_assistant"));
+    return CallerJwt.of(UserType.DRIVER, driverUser.getToken());
   }
 
   private org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
           .JwtRequestPostProcessor
       assistantJwt(UserModel assistantUser) {
-    return jwt()
-        .jwt(
-            t ->
-                t.claim("uid", assistantUser.getToken())
-                    .claim("roles", java.util.List.of("ROLE_ASSISTANT"))
-                    .subject(assistantUser.getEmail()))
-        .authorities(
-            new SimpleGrantedAuthority("ROLE_ASSISTANT"),
-            new SimpleGrantedAuthority("show_assistant"),
-            new SimpleGrantedAuthority("update_assistant"),
-            new SimpleGrantedAuthority("revoke_assistant"));
+    return CallerJwt.of(UserType.ASSISTANT, assistantUser.getToken());
   }
 
   private UserModel createDriverUser(String email, String name) {

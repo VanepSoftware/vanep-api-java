@@ -2,7 +2,6 @@ package br.com.vanep.assistant.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -19,6 +18,7 @@ import br.com.vanep.assistant.repository.AssistantRepository;
 import br.com.vanep.assistant.service.AssistantInviteService;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.shared.access.CallerJwt;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
@@ -33,7 +33,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.domain.Limit;
 import org.springframework.http.MediaType;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
@@ -665,20 +664,7 @@ class AssistantControllerTest {
     AssistantModel linked =
         createLinkedAssistant("stale-linked@vanep.com", "26272829304", AssistantStatus.ACTIVE);
     JwtRequestPostProcessor staleDriver =
-        jwt()
-            .jwt(
-                t ->
-                    t.claim("uid", driverUid)
-                        .claim("roles", List.of("ROLE_DRIVER"))
-                        .subject(otherDriverEmail))
-            .authorities(
-                new SimpleGrantedAuthority("ROLE_DRIVER"),
-                new SimpleGrantedAuthority("create_assistant_invite"),
-                new SimpleGrantedAuthority("cancel_assistant_invite"),
-                new SimpleGrantedAuthority("list_assistants"),
-                new SimpleGrantedAuthority("pause_assistant"),
-                new SimpleGrantedAuthority("resume_assistant"),
-                new SimpleGrantedAuthority("revoke_assistant"));
+        CallerJwt.of(UserType.DRIVER, driverUid, otherDriverEmail);
 
     mockMvc
         .perform(get("/api/assistants").with(staleDriver))
@@ -725,17 +711,7 @@ class AssistantControllerTest {
     AssistantModel inactive =
         createLinkedAssistant("nouid-inactive@vanep.com", "29303132337", AssistantStatus.INACTIVE);
 
-    JwtRequestPostProcessor noUid =
-        jwt()
-            .jwt(t -> t.subject(driverEmail))
-            .authorities(
-                new SimpleGrantedAuthority("ROLE_DRIVER"),
-                new SimpleGrantedAuthority("create_assistant_invite"),
-                new SimpleGrantedAuthority("cancel_assistant_invite"),
-                new SimpleGrantedAuthority("list_assistants"),
-                new SimpleGrantedAuthority("pause_assistant"),
-                new SimpleGrantedAuthority("resume_assistant"),
-                new SimpleGrantedAuthority("revoke_assistant"));
+    JwtRequestPostProcessor noUid = CallerJwt.withoutUid(UserType.DRIVER);
 
     mockMvc
         .perform(get("/api/assistants").with(noUid))
@@ -772,51 +748,15 @@ class AssistantControllerTest {
   }
 
   private JwtRequestPostProcessor assistantJwt(UserModel assistantUser) {
-    return jwt()
-        .jwt(
-            t ->
-                t.claim("uid", assistantUser.getToken())
-                    .claim("roles", List.of("ROLE_ASSISTANT"))
-                    .subject(assistantUser.getEmail()))
-        .authorities(
-            new SimpleGrantedAuthority("ROLE_ASSISTANT"),
-            new SimpleGrantedAuthority("show_assistant"),
-            new SimpleGrantedAuthority("update_assistant"),
-            new SimpleGrantedAuthority("revoke_assistant"));
+    return CallerJwt.of(UserType.ASSISTANT, assistantUser.getToken());
   }
 
   private JwtRequestPostProcessor driverJwt() {
-    return jwt()
-        .jwt(
-            t ->
-                t.claim("uid", driverUid)
-                    .claim("roles", List.of("ROLE_DRIVER"))
-                    .subject(driverEmail))
-        .authorities(
-            new SimpleGrantedAuthority("ROLE_DRIVER"),
-            new SimpleGrantedAuthority("create_assistant_invite"),
-            new SimpleGrantedAuthority("cancel_assistant_invite"),
-            new SimpleGrantedAuthority("list_assistants"),
-            new SimpleGrantedAuthority("pause_assistant"),
-            new SimpleGrantedAuthority("resume_assistant"),
-            new SimpleGrantedAuthority("revoke_assistant"));
+    return CallerJwt.of(UserType.DRIVER, driverUid);
   }
 
   private JwtRequestPostProcessor otherDriverJwt() {
-    return jwt()
-        .jwt(
-            t ->
-                t.claim("uid", otherDriverUid)
-                    .claim("roles", List.of("ROLE_DRIVER"))
-                    .subject(otherDriverEmail))
-        .authorities(
-            new SimpleGrantedAuthority("ROLE_DRIVER"),
-            new SimpleGrantedAuthority("create_assistant_invite"),
-            new SimpleGrantedAuthority("cancel_assistant_invite"),
-            new SimpleGrantedAuthority("list_assistants"),
-            new SimpleGrantedAuthority("pause_assistant"),
-            new SimpleGrantedAuthority("resume_assistant"),
-            new SimpleGrantedAuthority("revoke_assistant"));
+    return CallerJwt.of(UserType.DRIVER, otherDriverUid);
   }
 
   private UserModel createUser(UserType type, String name, String email, String document) {

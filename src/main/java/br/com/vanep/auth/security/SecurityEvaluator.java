@@ -1,6 +1,5 @@
 package br.com.vanep.auth.security;
 
-import br.com.vanep.assistant.repository.AssistantRepository;
 import br.com.vanep.clientdriver.repository.ClientDriverRepository;
 import br.com.vanep.contract.repository.ContractRepository;
 import br.com.vanep.conversation.repository.ConversationRepository;
@@ -16,7 +15,6 @@ public class SecurityEvaluator {
   private final ClientDriverRepository clientDriverRepository;
   private final VehicleRepository vehicleRepository;
   private final TripRepository tripRepository;
-  private final AssistantRepository assistantRepository;
   private final ConversationRepository conversationRepository;
   private final ContractRepository contractRepository;
   private final NotificationRepository notificationRepository;
@@ -25,14 +23,12 @@ public class SecurityEvaluator {
       ClientDriverRepository clientDriverRepository,
       VehicleRepository vehicleRepository,
       TripRepository tripRepository,
-      AssistantRepository assistantRepository,
       ConversationRepository conversationRepository,
       ContractRepository contractRepository,
       NotificationRepository notificationRepository) {
     this.clientDriverRepository = clientDriverRepository;
     this.vehicleRepository = vehicleRepository;
     this.tripRepository = tripRepository;
-    this.assistantRepository = assistantRepository;
     this.conversationRepository = conversationRepository;
     this.contractRepository = contractRepository;
     this.notificationRepository = notificationRepository;
@@ -77,21 +73,6 @@ public class SecurityEvaluator {
     return contractRepository
         .findClientDriverTokenByToken(token)
         .map(linkToken -> isClientDriverLinkParty(linkToken, authentication))
-        .orElse(false);
-  }
-
-  // An assistant has two parties: the assistant themselves and the driver who manages them.
-  public boolean isAssistantParty(String token, Authentication authentication) {
-    return SecurityHelper.getCallerUid(authentication)
-        .flatMap(
-            uid ->
-                assistantRepository
-                    .findByToken(token)
-                    .map(
-                        assistant ->
-                            uid.equals(assistant.getUser().getToken())
-                                || (assistant.getDriver() != null
-                                    && uid.equals(assistant.getDriver().getUser().getToken()))))
         .orElse(false);
   }
 

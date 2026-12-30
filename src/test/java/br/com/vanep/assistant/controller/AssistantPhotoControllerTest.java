@@ -2,7 +2,6 @@ package br.com.vanep.assistant.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.startsWith;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -16,20 +15,19 @@ import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.media.repository.MediaFileRepository;
 import br.com.vanep.media.storage.StorageService;
+import br.com.vanep.shared.access.CallerJwt;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
@@ -123,7 +121,7 @@ class AssistantPhotoControllerTest {
     upload(png(), "foto.png", assistantJwt());
 
     mockMvc
-        .perform(get("/api/assistants").with(driverWithListJwt()))
+        .perform(get("/api/assistants").with(driverJwt()))
         .andExpect(status().isOk())
         .andExpect(
             jsonPath("$[0].photo")
@@ -133,7 +131,7 @@ class AssistantPhotoControllerTest {
   @Test
   void anAssistantWithoutPhotoCarriesNoUrl() throws Exception {
     mockMvc
-        .perform(get("/api/assistants").with(driverWithListJwt()))
+        .perform(get("/api/assistants").with(driverJwt()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$[0].photo").doesNotExist());
   }
@@ -239,33 +237,14 @@ class AssistantPhotoControllerTest {
   }
 
   private JwtRequestPostProcessor assistantJwt() {
-    return jwt()
-        .jwt(token -> token.claim("uid", assistantUid).claim("roles", List.of("ROLE_ASSISTANT")))
-        .authorities(new SimpleGrantedAuthority("ROLE_ASSISTANT"));
+    return CallerJwt.of(UserType.ASSISTANT, assistantUid);
   }
 
   private JwtRequestPostProcessor driverJwt() {
-    return jwt()
-        .jwt(token -> token.claim("uid", driverUid).claim("roles", List.of("ROLE_DRIVER")))
-        .authorities(new SimpleGrantedAuthority("ROLE_DRIVER"));
-  }
-
-  private JwtRequestPostProcessor driverWithListJwt() {
-    return jwt()
-        .jwt(
-            token ->
-                token
-                    .claim("uid", driverUid)
-                    .claim("roles", List.of("ROLE_DRIVER"))
-                    .subject(driverEmail))
-        .authorities(
-            new SimpleGrantedAuthority("ROLE_DRIVER"),
-            new SimpleGrantedAuthority("list_assistants"));
+    return CallerJwt.of(UserType.DRIVER, driverUid);
   }
 
   private JwtRequestPostProcessor strangerJwt() {
-    return jwt()
-        .jwt(token -> token.claim("uid", strangerUid).claim("roles", List.of("ROLE_DRIVER")))
-        .authorities(new SimpleGrantedAuthority("ROLE_DRIVER"));
+    return CallerJwt.of(UserType.DRIVER, strangerUid);
   }
 }
