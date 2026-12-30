@@ -45,7 +45,7 @@ public class VehicleController {
 
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
-  @PreAuthorize("hasAuthority('create_vehicle')")
+  @PreAuthorize("hasRole('ADMIN')")
   public VehicleResponseDTO create(
       @Valid @RequestBody VehicleRequestDTO request, Authentication authentication) {
     return service.create(request, SecurityHelper.requireCallerUid(authentication));
@@ -67,49 +67,47 @@ public class VehicleController {
   }
 
   @GetMapping
-  @PreAuthorize("hasAuthority('list_vehicles')")
+  @PreAuthorize("hasRole('ADMIN')")
   public List<VehicleResponseDTO> list(Authentication authentication) {
     return service.findAll(SecurityHelper.requireCallerUid(authentication));
   }
 
   @GetMapping("/{token}")
-  @PreAuthorize("hasAuthority('show_vehicle') or @sec.isVehicleOwner(#token, authentication)")
+  @PreAuthorize("@vehicleAccess.show(#token, authentication)")
   public VehicleResponseDTO get(@PathVariable String token) {
     return service.findByToken(token);
   }
 
   @PutMapping("/{token}")
-  @PreAuthorize("hasAuthority('update_vehicle') or @sec.isVehicleOwner(#token, authentication)")
+  @PreAuthorize("@vehicleAccess.update(#token, authentication)")
   public VehicleResponseDTO update(
       @PathVariable String token, @Valid @RequestBody VehicleRequestDTO request) {
     return service.update(token, request);
   }
 
   @DeleteMapping("/{token}")
-  @PreAuthorize("hasAuthority('delete_vehicle') or @sec.isVehicleOwner(#token, authentication)")
+  @PreAuthorize("@vehicleAccess.delete(#token, authentication)")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   public void delete(@PathVariable String token) {
     service.delete(token);
   }
 
   @PostMapping("/{token}/restore")
-  @PreAuthorize("hasAuthority('restore_vehicle') or @sec.isVehicleOwner(#token, authentication)")
+  @PreAuthorize("@vehicleAccess.restore(#token, authentication)")
   public VehicleResponseDTO restore(@PathVariable String token) {
     return service.restore(token);
   }
 
   @PostMapping(value = "/{token}/photo-front", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   @ResponseStatus(HttpStatus.CREATED)
-  @PreAuthorize("hasAuthority('update_vehicle') or @sec.isVehicleOwner(#token, authentication)")
+  @PreAuthorize("@vehicleAccess.update(#token, authentication)")
   public void uploadPhotoFront(
       @PathVariable String token, @RequestPart("file") MultipartFile file) {
     photoService.replace(token, MediaSlot.VEHICLE_PHOTO_FRONT, file);
   }
 
   @GetMapping("/{token}/photo-front")
-  @PreAuthorize(
-      "hasAuthority('show_vehicle') or @sec.isVehicleOwner(#token, authentication)"
-          + " or @sec.isVehicleOfSearchableDriver(#token)")
+  @PreAuthorize("@vehicleAccess.showPhoto(#token, authentication)")
   public ResponseEntity<InputStreamResource> downloadPhotoFront(
       @PathVariable String token, @RequestParam(name = "v", required = false) String version) {
     return mediaResponder.respond(
@@ -118,15 +116,13 @@ public class VehicleController {
 
   @PostMapping(value = "/{token}/photo-side", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   @ResponseStatus(HttpStatus.CREATED)
-  @PreAuthorize("hasAuthority('update_vehicle') or @sec.isVehicleOwner(#token, authentication)")
+  @PreAuthorize("@vehicleAccess.update(#token, authentication)")
   public void uploadPhotoSide(@PathVariable String token, @RequestPart("file") MultipartFile file) {
     photoService.replace(token, MediaSlot.VEHICLE_PHOTO_SIDE, file);
   }
 
   @GetMapping("/{token}/photo-side")
-  @PreAuthorize(
-      "hasAuthority('show_vehicle') or @sec.isVehicleOwner(#token, authentication)"
-          + " or @sec.isVehicleOfSearchableDriver(#token)")
+  @PreAuthorize("@vehicleAccess.showPhoto(#token, authentication)")
   public ResponseEntity<InputStreamResource> downloadPhotoSide(
       @PathVariable String token, @RequestParam(name = "v", required = false) String version) {
     return mediaResponder.respond(

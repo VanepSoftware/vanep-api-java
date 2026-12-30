@@ -19,9 +19,17 @@ public final class CallerJwt {
   private CallerJwt() {}
 
   public static JwtRequestPostProcessor of(UserType type, String uid) {
+    return of(type, uid, uid);
+  }
+
+  public static JwtRequestPostProcessor of(UserType type, String uid, String subject) {
     return SecurityMockMvcRequestPostProcessors.jwt()
-        .jwt(token -> token.claim("uid", uid).subject(uid))
+        .jwt(token -> token.claim("uid", uid).subject(subject))
         .authorities(authoritiesOf(type));
+  }
+
+  public static JwtRequestPostProcessor withoutUid(UserType type) {
+    return SecurityMockMvcRequestPostProcessors.jwt().authorities(authoritiesOf(type));
   }
 
   public static JwtRequestPostProcessor of(UserModel user) {

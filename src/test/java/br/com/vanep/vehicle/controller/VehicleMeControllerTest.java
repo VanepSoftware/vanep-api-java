@@ -1,7 +1,6 @@
 package br.com.vanep.vehicle.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -11,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.shared.access.CallerJwt;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
@@ -19,15 +19,12 @@ import br.com.vanep.vehicle.repository.VehicleRepository;
 import com.jayway.jsonpath.JsonPath;
 import java.io.ByteArrayOutputStream;
 import java.time.Instant;
-import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
@@ -76,7 +73,7 @@ class VehicleMeControllerTest {
     mockMvc
         .perform(
             post("/api/vehicles/me")
-                .with(as(driver.getUser().getToken()))
+                .with(CallerJwt.of(driver.getUser()))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(VAN))
         .andExpect(status().isCreated())
@@ -95,7 +92,7 @@ class VehicleMeControllerTest {
     mockMvc
         .perform(
             post("/api/vehicles/me")
-                .with(as(driver.getUser().getToken()))
+                .with(CallerJwt.of(driver.getUser()))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body))
         .andExpect(status().isCreated())
@@ -109,7 +106,7 @@ class VehicleMeControllerTest {
     mockMvc
         .perform(
             post("/api/vehicles/me")
-                .with(as(driver.getUser().getToken()))
+                .with(CallerJwt.of(driver.getUser()))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(VAN.replace("ABC1D23", "placa")))
         .andExpect(status().isBadRequest());
@@ -122,7 +119,7 @@ class VehicleMeControllerTest {
     mockMvc
         .perform(
             post("/api/vehicles/me")
-                .with(as(driver.getUser().getToken()))
+                .with(CallerJwt.of(driver.getUser()))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(VAN))
         .andExpect(status().isConflict());
@@ -133,11 +130,13 @@ class VehicleMeControllerTest {
     mockMvc
         .perform(
             post("/api/vehicles/me")
-                .with(as(clientUid))
+                .with(CallerJwt.of(UserType.CLIENT, clientUid))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(VAN))
         .andExpect(status().isForbidden());
-    mockMvc.perform(get("/api/vehicles/me").with(as(clientUid))).andExpect(status().isForbidden());
+    mockMvc
+        .perform(get("/api/vehicles/me").with(CallerJwt.of(UserType.CLIENT, clientUid)))
+        .andExpect(status().isForbidden());
   }
 
   @Test
@@ -146,7 +145,7 @@ class VehicleMeControllerTest {
     saveVehicle(otherDriver, "XYZ9Z99");
 
     mockMvc
-        .perform(get("/api/vehicles/me").with(as(driver.getUser().getToken())))
+        .perform(get("/api/vehicles/me").with(CallerJwt.of(driver.getUser())))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.length()").value(1))
         .andExpect(jsonPath("$[0].plate").value("ABC1D23"));
@@ -169,14 +168,14 @@ class VehicleMeControllerTest {
         .perform(
             multipart("/api/vehicles/" + van.getToken() + "/photo-front")
                 .file(new MockMultipartFile("file", "frente.png", "image/png", png()))
-                .with(as(driver.getUser().getToken())))
+                .with(CallerJwt.of(driver.getUser())))
         .andExpect(status().isCreated());
   }
 
   private String readFrontUrl() throws Exception {
     String json =
         mockMvc
-            .perform(get("/api/vehicles/me").with(as(driver.getUser().getToken())))
+            .perform(get("/api/vehicles/me").with(CallerJwt.of(driver.getUser())))
             .andReturn()
             .getResponse()
             .getContentAsString();
@@ -219,11 +218,5 @@ class VehicleMeControllerTest {
       out.write(value);
     }
     return out.toByteArray();
-  }
-
-  private JwtRequestPostProcessor as(String uid) {
-    return jwt()
-        .jwt(token -> token.claim("uid", uid).subject(uid).claim("roles", List.of("ROLE_USER")))
-        .authorities(new SimpleGrantedAuthority("ROLE_USER"));
   }
 }

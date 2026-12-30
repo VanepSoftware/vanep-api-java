@@ -108,32 +108,7 @@ class AccessRuleReferenceTest {
               "SchoolTransportCredentialController", Set.of("findToday", "findTodayForContract")),
           Map.entry(
               "TripController", Set.of("create", "delete", "get", "list", "restore", "update")),
-          Map.entry("UserController", Set.of("get", "search")),
-          Map.entry(
-              "VehicleController",
-              Set.of(
-                  "create",
-                  "delete",
-                  "downloadPhotoFront",
-                  "downloadPhotoSide",
-                  "get",
-                  "list",
-                  "restore",
-                  "update",
-                  "uploadPhotoFront",
-                  "uploadPhotoSide")),
-          Map.entry(
-              "VehicleDocumentController",
-              Set.of(
-                  "correctData",
-                  "create",
-                  "delete",
-                  "downloadFile",
-                  "get",
-                  "listByVehicle",
-                  "restore",
-                  "updateStatus",
-                  "uploadFile")));
+          Map.entry("UserController", Set.of("get", "search")));
 
   /** Controllers that VAN-159 deletes instead of migrating. */
   private static final Set<String> REMOVED_BY_THE_CLEANUP =

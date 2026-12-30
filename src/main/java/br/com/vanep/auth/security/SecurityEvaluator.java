@@ -13,7 +13,6 @@ import br.com.vanep.driverrating.repository.DriverRatingRepository;
 import br.com.vanep.notification.repository.NotificationRepository;
 import br.com.vanep.trip.repository.TripRepository;
 import br.com.vanep.vehicle.repository.VehicleRepository;
-import br.com.vanep.vehicledocument.repository.VehicleDocumentRepository;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 
@@ -32,7 +31,6 @@ public class SecurityEvaluator {
   private final AssistantRepository assistantRepository;
   private final ConversationRepository conversationRepository;
   private final ContractRepository contractRepository;
-  private final VehicleDocumentRepository vehicleDocumentRepository;
   private final NotificationRepository notificationRepository;
 
   public SecurityEvaluator(
@@ -48,7 +46,6 @@ public class SecurityEvaluator {
       AssistantRepository assistantRepository,
       ConversationRepository conversationRepository,
       ContractRepository contractRepository,
-      VehicleDocumentRepository vehicleDocumentRepository,
       NotificationRepository notificationRepository) {
     this.driverRepository = driverRepository;
     this.clientRepository = clientRepository;
@@ -62,7 +59,6 @@ public class SecurityEvaluator {
     this.assistantRepository = assistantRepository;
     this.conversationRepository = conversationRepository;
     this.contractRepository = contractRepository;
-    this.vehicleDocumentRepository = vehicleDocumentRepository;
     this.notificationRepository = notificationRepository;
   }
 
@@ -80,10 +76,6 @@ public class SecurityEvaluator {
   // requires the caller to be authenticated before reaching these.
   public boolean isSearchableDriver(String token) {
     return driverRepository.existsSearchableByToken(token);
-  }
-
-  public boolean isVehicleOfSearchableDriver(String token) {
-    return vehicleRepository.existsOfSearchableDriverByToken(token);
   }
 
   public boolean isClientOwner(String token, Authentication authentication) {
@@ -141,16 +133,6 @@ public class SecurityEvaluator {
         .flatMap(
             uid ->
                 driverDocumentRepository
-                    .findDriverUserTokenByDocumentToken(token)
-                    .map(driverUserToken -> driverUserToken.equals(uid)))
-        .orElse(false);
-  }
-
-  public boolean isVehicleDocumentOwner(String token, Authentication authentication) {
-    return SecurityHelper.getCallerUid(authentication)
-        .flatMap(
-            uid ->
-                vehicleDocumentRepository
                     .findDriverUserTokenByDocumentToken(token)
                     .map(driverUserToken -> driverUserToken.equals(uid)))
         .orElse(false);

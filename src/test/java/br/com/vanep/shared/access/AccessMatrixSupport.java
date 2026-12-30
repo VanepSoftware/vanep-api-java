@@ -57,6 +57,9 @@ public abstract class AccessMatrixSupport {
     SIGNED_OUT
   }
 
+  protected static final String REJECTION =
+      "{\"status\": \"REJECTED\", \"rejectionReasonCode\": \"ILLEGIBLE\", \"version\": 0}";
+
   protected record Route(
       String name,
       int grantedStatus,

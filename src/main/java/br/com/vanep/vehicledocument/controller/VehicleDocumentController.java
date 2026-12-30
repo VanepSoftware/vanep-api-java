@@ -52,8 +52,7 @@ public class VehicleDocumentController {
   }
 
   @GetMapping("/vehicles/{token}/documents")
-  @PreAuthorize(
-      "hasAuthority('list_vehicle_documents') or @sec.isVehicleOwner(#token, authentication)")
+  @PreAuthorize("@vehicleAccess.show(#token, authentication)")
   public Page<VehicleDocumentResponseDTO> listByVehicle(
       @PathVariable String token,
       @RequestParam(required = false) VehicleDocumentType documentType,
@@ -66,22 +65,20 @@ public class VehicleDocumentController {
       value = "/vehicles/{token}/documents",
       consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   @ResponseStatus(HttpStatus.CREATED)
-  @PreAuthorize(
-      "hasAuthority('update_vehicle_document') or @sec.isVehicleOwner(#token, authentication)")
+  @PreAuthorize("@vehicleAccess.update(#token, authentication)")
   public VehicleDocumentResponseDTO create(
       @PathVariable String token, @Valid @ModelAttribute VehicleDocumentRequestDTO request) {
     return service.create(token, request);
   }
 
   @GetMapping("/vehicle-documents/{token}")
-  @PreAuthorize(
-      "hasAuthority('show_vehicle_document') or @sec.isVehicleDocumentOwner(#token, authentication)")
+  @PreAuthorize("@vehicleDocumentAccess.show(#token, authentication)")
   public VehicleDocumentResponseDTO get(@PathVariable String token) {
     return service.findByToken(token);
   }
 
   @PutMapping("/vehicle-documents/{token}/status")
-  @PreAuthorize("hasAuthority('review_documents')")
+  @PreAuthorize("hasRole('ADMIN')")
   public VehicleDocumentResponseDTO updateStatus(
       @PathVariable String token,
       @Valid @RequestBody DocumentStatusUpdateRequestDTO request,
@@ -90,7 +87,7 @@ public class VehicleDocumentController {
   }
 
   @PutMapping("/vehicle-documents/{token}/data")
-  @PreAuthorize("hasAuthority('review_documents')")
+  @PreAuthorize("hasRole('ADMIN')")
   public VehicleDocumentResponseDTO correctData(
       @PathVariable String token,
       @Valid @RequestBody DocumentDataCorrectionRequestDTO request,
@@ -99,16 +96,14 @@ public class VehicleDocumentController {
   }
 
   @DeleteMapping("/vehicle-documents/{token}")
-  @PreAuthorize(
-      "hasAuthority('delete_vehicle_document')"
-          + " or @sec.isVehicleDocumentOwner(#token, authentication)")
+  @PreAuthorize("@vehicleDocumentAccess.delete(#token, authentication)")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   public void delete(@PathVariable String token, Authentication authentication) {
-    service.delete(token, SecurityHelper.hasAuthority(authentication, "delete_vehicle_document"));
+    service.delete(token, SecurityHelper.isAdmin(authentication));
   }
 
   @PostMapping("/vehicle-documents/{token}/restore")
-  @PreAuthorize("hasAuthority('restore_vehicle_document')")
+  @PreAuthorize("hasRole('ADMIN')")
   public VehicleDocumentResponseDTO restore(@PathVariable String token) {
     return service.restore(token);
   }
@@ -117,16 +112,13 @@ public class VehicleDocumentController {
       value = "/vehicle-documents/{token}/file",
       consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   @ResponseStatus(HttpStatus.CREATED)
-  @PreAuthorize(
-      "hasAuthority('update_vehicle_document')"
-          + " or @sec.isVehicleDocumentOwner(#token, authentication)")
+  @PreAuthorize("@vehicleDocumentAccess.update(#token, authentication)")
   public void uploadFile(@PathVariable String token, @RequestPart("file") MultipartFile file) {
     fileService.replace(token, file);
   }
 
   @GetMapping("/vehicle-documents/{token}/file")
-  @PreAuthorize(
-      "hasAuthority('show_vehicle_document') or @sec.isVehicleDocumentOwner(#token, authentication)")
+  @PreAuthorize("@vehicleDocumentAccess.show(#token, authentication)")
   public ResponseEntity<InputStreamResource> downloadFile(
       @PathVariable String token, @RequestParam(name = "v", required = false) String version) {
     return mediaResponder.respond(fileService.requireFile(token), version);
