@@ -112,9 +112,9 @@ Primeiro commit, código:
 
 Segundo commit, banco:
 
-- [ ] 4.6 Migration que remove `users.role_id`, `roles` e `role_permissions`, a partir de `feat/VAN-159-drop-role-tables`. Conferir o número: era a `V102`
-- [ ] 4.7 Subir em um PostgreSQL já populado pela versão da PR 2 e conferir login e cadastro
-- [ ] 4.8 `make lint` e `./mvnw clean verify`. O `clean` é necessário: classes apagadas ficam em `target/` e confundem os testes que varrem o código
+- [x] 4.6 Migration que remove `users.role_id`, `roles` e `role_permissions`, a partir de `feat/VAN-159-drop-role-tables`. Conferir o número: era a `V102`
+- [x] 4.7 Subir em um PostgreSQL já populado pela versão da PR 2 e conferir login e cadastro
+- [x] 4.8 `make lint` e `./mvnw clean verify`. O `clean` é necessário: classes apagadas ficam em `target/` e confundem os testes que varrem o código
 
 No merge:
 
