@@ -8,7 +8,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -26,6 +25,7 @@ import br.com.vanep.client.model.ClientModel;
 import br.com.vanep.client.repository.ClientRepository;
 import br.com.vanep.country.model.CountryModel;
 import br.com.vanep.country.repository.CountryRepository;
+import br.com.vanep.shared.access.CallerJwt;
 import br.com.vanep.state.model.StateModel;
 import br.com.vanep.state.repository.StateRepository;
 import br.com.vanep.user.enums.UserType;
@@ -34,7 +34,6 @@ import br.com.vanep.user.repository.UserRepository;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,7 +43,6 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -118,38 +116,19 @@ class ClientControllerTest {
   }
 
   private JwtRequestPostProcessor adminJwt() {
-    return jwt()
-        .jwt(t -> t.claim("uid", "admin-uid").claim("roles", List.of("ROLE_ADMIN")))
-        .authorities(
-            new SimpleGrantedAuthority("ROLE_ADMIN"),
-            new SimpleGrantedAuthority("list_clients"),
-            new SimpleGrantedAuthority("show_client"),
-            new SimpleGrantedAuthority("delete_client"));
-  }
-
-  private JwtRequestPostProcessor adminWithUpdateJwt() {
-    return jwt()
-        .jwt(t -> t.claim("uid", "admin-uid").claim("roles", List.of("ROLE_ADMIN")))
-        .authorities(
-            new SimpleGrantedAuthority("ROLE_ADMIN"), new SimpleGrantedAuthority("update_client"));
+    return CallerJwt.of(UserType.ADMIN, "admin-uid");
   }
 
   private JwtRequestPostProcessor ownerJwt() {
-    return jwt()
-        .jwt(t -> t.claim("uid", ownerUid).claim("roles", List.of("ROLE_CLIENT")))
-        .authorities(new SimpleGrantedAuthority("ROLE_CLIENT"));
+    return CallerJwt.of(UserType.CLIENT, ownerUid);
   }
 
   private JwtRequestPostProcessor otherClientJwt() {
-    return jwt()
-        .jwt(t -> t.claim("uid", "other-uid").claim("roles", List.of("ROLE_CLIENT")))
-        .authorities(new SimpleGrantedAuthority("ROLE_CLIENT"));
+    return CallerJwt.of(UserType.CLIENT, "other-uid");
   }
 
   private JwtRequestPostProcessor driverJwt(String driverUid) {
-    return jwt()
-        .jwt(t -> t.claim("uid", driverUid).claim("roles", List.of("ROLE_DRIVER")))
-        .authorities(new SimpleGrantedAuthority("ROLE_DRIVER"));
+    return CallerJwt.of(UserType.DRIVER, driverUid);
   }
 
   private AddressModel persistLinkedHomeAddress() {
@@ -178,7 +157,7 @@ class ClientControllerTest {
 
   private String changeEmailAsAdminAndCaptureToken(String newEmail) throws Exception {
     mockMvc
-        .perform(patchClient("{\"email\":\"" + newEmail + "\"}").with(adminWithUpdateJwt()))
+        .perform(patchClient("{\"email\":\"" + newEmail + "\"}").with(adminJwt()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.email").value("client@vanep.com"));
 
@@ -281,19 +260,6 @@ class ClientControllerTest {
   }
 
   @Test
-  void getByTokenReturns200ForCallerWithShowClientPermissionOnly() throws Exception {
-    JwtRequestPostProcessor withShowClient =
-        jwt()
-            .jwt(t -> t.claim("uid", "other-uid"))
-            .authorities(new SimpleGrantedAuthority("show_client"));
-
-    mockMvc
-        .perform(get("/api/clients/" + clientToken).with(withShowClient))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.token").value(clientToken));
-  }
-
-  @Test
   void getByTokenReturns403ForOtherClient() throws Exception {
     mockMvc
         .perform(get("/api/clients/" + clientToken).with(otherClientJwt()))
@@ -323,7 +289,7 @@ class ClientControllerTest {
     mockMvc
         .perform(
             patch("/api/clients/" + clientToken)
-                .with(adminWithUpdateJwt())
+                .with(adminJwt())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"photo\":\"https://example.com/photo.jpg\"}"))
         .andExpect(status().isOk())
@@ -346,7 +312,7 @@ class ClientControllerTest {
     mockMvc
         .perform(
             patch("/api/clients/" + clientToken)
-                .with(adminWithUpdateJwt())
+                .with(adminJwt())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"addressToken\":\"" + catalog.getToken() + "\"}"))
         .andExpect(status().isOk())
@@ -372,22 +338,11 @@ class ClientControllerTest {
   }
 
   @Test
-  void updateReturns403ForAdminWithoutUpdatePermission() throws Exception {
-    mockMvc
-        .perform(
-            patch("/api/clients/" + clientToken)
-                .with(adminJwt())
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{}"))
-        .andExpect(status().isForbidden());
-  }
-
-  @Test
   void updateReturns200ForAdminWithUpdatePermission() throws Exception {
     mockMvc
         .perform(
             patch("/api/clients/" + clientToken)
-                .with(adminWithUpdateJwt())
+                .with(adminJwt())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\":\"Nome Editado\"}"))
         .andExpect(status().isOk())
@@ -413,7 +368,7 @@ class ClientControllerTest {
   @Test
   void updateIgnoresTheRating() throws Exception {
     mockMvc
-        .perform(patchClient("{\"rating\":5.0}").with(adminWithUpdateJwt()))
+        .perform(patchClient("{\"rating\":5.0}").with(adminJwt()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.rating").value(3.5));
 
@@ -423,7 +378,7 @@ class ClientControllerTest {
   @Test
   void updateOfASingleFieldLeavesEveryOtherFieldUnchanged() throws Exception {
     mockMvc
-        .perform(patchClient("{\"active\":false}").with(adminWithUpdateJwt()))
+        .perform(patchClient("{\"active\":false}").with(adminJwt()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.active").value(false));
 
@@ -489,7 +444,7 @@ class ClientControllerTest {
     mockMvc
         .perform(
             patchClient("{\"name\":\"Outro Nome\",\"email\":\"segunda@vanep.com\"}")
-                .with(adminWithUpdateJwt()))
+                .with(adminJwt()))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("user.profile.email.resend.cooldown"))
         .andExpect(jsonPath("$.field").value("email"))
@@ -507,7 +462,7 @@ class ClientControllerTest {
     mockMvc
         .perform(
             patchClient("{\"name\":\"Outro Nome\",\"email\":\"client@vanep.com\"}")
-                .with(adminWithUpdateJwt()))
+                .with(adminJwt()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.name").value("Outro Nome"))
         .andExpect(jsonPath("$.email").value("client@vanep.com"));
@@ -530,7 +485,7 @@ class ClientControllerTest {
         .perform(
             patchClient(
                     "{\"name\":\"Outro Nome\",\"email\":\"ocupado@vanep.com\",\"active\":false}")
-                .with(adminWithUpdateJwt()))
+                .with(adminJwt()))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("client.email.duplicate"))
         .andExpect(jsonPath("$.field").value("email"));
@@ -543,7 +498,7 @@ class ClientControllerTest {
   @ValueSource(strings = {"{\"email\":null}", "{\"email\":\"\"}"})
   void updateWithAnEmptyEmailReturns400(String body) throws Exception {
     mockMvc
-        .perform(patchClient(body).with(adminWithUpdateJwt()))
+        .perform(patchClient(body).with(adminJwt()))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("client.email.required"));
 
@@ -555,7 +510,7 @@ class ClientControllerTest {
     mockMvc
         .perform(
             patch("/api/clients/doesnotexist")
-                .with(adminWithUpdateJwt())
+                .with(adminJwt())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{}"))
         .andExpect(status().isNotFound())

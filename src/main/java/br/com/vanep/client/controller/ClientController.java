@@ -51,26 +51,26 @@ public class ClientController {
   }
 
   @GetMapping
-  @PreAuthorize("hasAuthority('list_clients')")
+  @PreAuthorize("hasRole('ADMIN')")
   public Page<ClientResponseDTO> list(@PageableDefault(size = 20) Pageable pageable) {
     return service.findAll(pageable);
   }
 
   @GetMapping("/{token}")
-  @PreAuthorize("hasAuthority('show_client') or @sec.isClientOwner(#token, authentication)")
+  @PreAuthorize("@clientAccess.show(#token, authentication)")
   public ClientResponseDTO get(@PathVariable String token) {
     return service.findByToken(token);
   }
 
   @PatchMapping("/{token}")
-  @PreAuthorize("hasAuthority('update_client')")
+  @PreAuthorize("hasRole('ADMIN')")
   public ClientResponseDTO update(
       @PathVariable String token, @Valid @RequestBody ClientUpdateRequestDTO request) {
     return service.update(token, request);
   }
 
   @DeleteMapping("/{token}")
-  @PreAuthorize("hasAuthority('delete_client')")
+  @PreAuthorize("hasRole('ADMIN')")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   public void delete(@PathVariable String token) {
     service.delete(token);
@@ -78,13 +78,13 @@ public class ClientController {
 
   @PostMapping(value = "/{token}/photo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   @ResponseStatus(HttpStatus.CREATED)
-  @PreAuthorize("hasAuthority('update_client') or @sec.isClientOwner(#token, authentication)")
+  @PreAuthorize("@clientAccess.updatePhoto(#token, authentication)")
   public void uploadPhoto(@PathVariable String token, @RequestPart("file") MultipartFile file) {
     photoService.replace(token, file);
   }
 
   @GetMapping("/{token}/photo")
-  @PreAuthorize("hasAuthority('show_client') or @sec.isClientOwner(#token, authentication)")
+  @PreAuthorize("@clientAccess.show(#token, authentication)")
   public ResponseEntity<InputStreamResource> downloadPhoto(
       @PathVariable String token, @RequestParam(name = "v", required = false) String version) {
     return mediaResponder.respond(photoService.requirePhoto(token), version);

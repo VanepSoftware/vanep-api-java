@@ -1,7 +1,6 @@
 package br.com.vanep.auth.security;
 
 import br.com.vanep.assistant.repository.AssistantRepository;
-import br.com.vanep.client.repository.ClientRepository;
 import br.com.vanep.clientdriver.repository.ClientDriverRepository;
 import br.com.vanep.contract.repository.ContractRepository;
 import br.com.vanep.conversation.repository.ConversationRepository;
@@ -14,7 +13,6 @@ import org.springframework.stereotype.Service;
 @Service("sec")
 public class SecurityEvaluator {
 
-  private final ClientRepository clientRepository;
   private final ClientDriverRepository clientDriverRepository;
   private final VehicleRepository vehicleRepository;
   private final TripRepository tripRepository;
@@ -24,7 +22,6 @@ public class SecurityEvaluator {
   private final NotificationRepository notificationRepository;
 
   public SecurityEvaluator(
-      ClientRepository clientRepository,
       ClientDriverRepository clientDriverRepository,
       VehicleRepository vehicleRepository,
       TripRepository tripRepository,
@@ -32,7 +29,6 @@ public class SecurityEvaluator {
       ConversationRepository conversationRepository,
       ContractRepository contractRepository,
       NotificationRepository notificationRepository) {
-    this.clientRepository = clientRepository;
     this.clientDriverRepository = clientDriverRepository;
     this.vehicleRepository = vehicleRepository;
     this.tripRepository = tripRepository;
@@ -40,16 +36,6 @@ public class SecurityEvaluator {
     this.conversationRepository = conversationRepository;
     this.contractRepository = contractRepository;
     this.notificationRepository = notificationRepository;
-  }
-
-  public boolean isClientOwner(String token, Authentication authentication) {
-    return SecurityHelper.getCallerUid(authentication)
-        .flatMap(
-            uid ->
-                clientRepository
-                    .findByToken(token)
-                    .map(client -> client.getUser().getToken().equals(uid)))
-        .orElse(false);
   }
 
   public boolean isVehicleOwner(String token, Authentication authentication) {

@@ -40,9 +40,6 @@ class AccessRuleReferenceTest {
                   "resume",
                   "revokeByDriver",
                   "uploadPhoto")),
-          Map.entry(
-              "ClientController",
-              Set.of("delete", "downloadPhoto", "get", "list", "update", "uploadPhoto")),
           Map.entry("ClientDriverContractController", Set.of("list")),
           Map.entry(
               "ClientDriverController",
