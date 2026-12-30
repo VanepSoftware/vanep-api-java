@@ -1,6 +1,8 @@
-# VAN-159 — Regras de acesso no código: opções
+# VAN-159 — Regras de acesso no código
 
-> **Decisão em aberto.** Este documento registra as opções discutidas, com o que se ganha e o que se perde em cada uma. Nenhuma foi escolhida.
+> **Decidido:** `hasRole` quando a rota depende só do cargo, e uma policy por recurso quando depende de quem é o dono.
+>
+> **Falta confirmar:** a remoção das tabelas `roles` e `role_permissions`. A proposta é [remover](#tabelas-de-cargos).
 
 ## O problema
 
@@ -20,155 +22,129 @@ A tabela é editável pelo painel, e isso pode abrir acesso sem ninguém percebe
 
 Por causa do `or`, quem tem `update_vehicle` edita **qualquer** van, e o service não confere o dono. O seed não dá essa permissão ao motorista. Se alguém der pelo painel, todo motorista passa a editar a van de qualquer outro.
 
-## As rotas hoje
+## A decisão
 
-São 220 rotas, sem contar as 12 de cargos e permissões. Quem pode o quê em cada uma está no [`access.md`](access.md).
+| A rota | Usa | Exemplo |
+|---|---|---|
+| Recebe o identificador de um recurso e aceita quem não é admin | Policy | `@vehicleAccess.update(#token, authentication)` |
+| Depende só do cargo | `hasRole` ou `hasAnyRole` | `hasRole('ADMIN')` |
+| Aceita qualquer pessoa logada | `isAuthenticated()` | `GET /cities` |
 
-| Rotas | Regra atual |
-|---|---|
-| 74 | Permissão do banco, sem conferir o dono na rota |
-| 47 | Permissão do banco junto com a regra de dono |
-| 11 | Só dono |
-| 77 | `isAuthenticated()`: 23 abertas a qualquer pessoa logada e 54 em que o service confere o cargo |
-| 11 | Públicas |
+**Nunca `hasRole` e policy na mesma rota.** Se a rota usa policy, a regra inteira fica nela, inclusive se o admin entra. Assim, a regra de cada rota está em um lugar só.
 
-## Opções
-
-Todas usam `@PreAuthorize`, que é o padrão do Spring Security. O Spring não define onde a regra deve morar.
-
-Em qualquer uma, `#token` é o recurso da URL, que quem chama pode trocar. Quem está logado vem do JWT validado, que quem chama não consegue alterar.
-
-### 1. Manter a tabela `role_permissions`
-
-- **Ganha:** nenhum trabalho. Um cargo novo pode ser criado sem publicar código.
-- **Perde:** o problema acima continua. Cada permissão nova pede uma migration, e o acesso real pode ser diferente em cada ambiente.
-
-### 2. Mapa de permissões no código
-
-As permissões de cada cargo saem do banco e vão para uma classe, `UserTypePermissions`. É o modelo das PRs fechadas (#446, #447, #448 e vanep-frontend#100).
+### Na rota
 
 ```java
-@PreAuthorize("hasAuthority('update_vehicle') or @sec.isVehicleOwner(#token, authentication)") // igual a hoje
+@GetMapping
+@PreAuthorize("hasRole('ADMIN')")
+public Page<VehicleResponseDTO> list(...) { ... }
+
+@GetMapping("/{token}/photo-front")
+@PreAuthorize("@vehicleAccess.showPhoto(#token, authentication)")
+public ResponseEntity<InputStreamResource> downloadPhotoFront(@PathVariable String token, ...) { ... }
 ```
 
-- **Ganha:** nenhuma rota muda, o código já existe e um arquivo mostra o que cada cargo pode.
-- **Perde:** continua sendo o modelo de `role_permissions`, só que em outro lugar. `update_vehicle` segue querendo dizer "pode editar todas", sem o nome avisar.
+- **`#token`** é o recurso da URL. Quem chama pode trocá-lo, e a policy confere o dono.
+- **`authentication`** é quem está logado, montado pelo Spring a partir do JWT validado. Quem chama não consegue alterá-lo.
 
-### 3. Policy por recurso, com cargo e dono
-
-Toda regra de um recurso fica em uma classe, com um método por ação.
+### Na policy
 
 ```java
-public boolean update(String vehicleToken) {
-  return caller.isAdmin() || isOwner(vehicleToken);
+@Component
+public class VehicleAccess {
+
+  private final VehicleRepository vehicles;
+
+  public VehicleAccess(VehicleRepository vehicles) {
+    this.vehicles = vehicles;
+  }
+
+  public boolean update(String vehicleToken, Authentication authentication) {
+    return SecurityHelper.isAdmin(authentication) || isOwner(vehicleToken, authentication);
+  }
+
+  public boolean showPhoto(String vehicleToken, Authentication authentication) {
+    return update(vehicleToken, authentication)
+        || vehicles.existsOfSearchableDriverByToken(vehicleToken);
+  }
+
+  private boolean isOwner(String vehicleToken, Authentication authentication) {
+    return SecurityHelper.getCallerUid(authentication)
+        .flatMap(uid -> vehicles.findDriverUserTokenByVehicleToken(vehicleToken).map(uid::equals))
+        .orElse(false);
+  }
 }
 ```
 
-Há dois jeitos de chamar:
+- **Nome e lugar:** `<Recurso>Access`, em `<feature>.access`. O nome do bean é o padrão do Spring (`vehicleAccess`). O sufixo não é `Policy` porque o projeto já tem 32 classes `*Policy` com regras de negócio.
+- **Métodos:** um por ação, com o verbo do controller. Rotas com a mesma regra usam o mesmo método: enviar a foto da van é `update`.
+- **`authentication` é passado pela rota**, em vez de a classe buscar sozinha. Funciona igual no WebSocket das conversas, onde o usuário vem da conexão, e o teste não precisa montar um contexto de segurança.
 
-```java
-@PreAuthorize("@vehicleAccessPolicy.update(#token, authentication)") // 3a: recebe quem está logado
-@PreAuthorize("@vehicleAccess.update(#token)")                       // 3b: a classe descobre sozinha
-@PreAuthorize("@vehicleAccess.list()")                               // 3b, sem um recurso específico
-```
+### Quantas rotas mudam
 
-- **Ganha:** a regra inteira em um lugar e um jeito só de escrever. É mais difícil esquecer o dono, porque ele aparece ao lado do cargo.
-- **Perde:** é a que mais muda rotas (186) e cria cerca de 20 classes, várias só para dizer "é admin". Para saber quem entra, é preciso abrir a classe.
-- **3a ou 3b:** a 3a deixa explícito de onde vem o usuário, mas repete `authentication` em todas as rotas. A 3b é mais curta e fácil de testar, mas precisa de um componente que leia o usuário logado. No WebSocket das conversas, o usuário vem da conexão e tem que ser passado nas duas.
-- **Nome:** o projeto já tem 32 classes `*Policy` com regras de negócio. As de acesso seriam `VehicleAccessPolicy` ou `VehicleAccess`.
+São 132 das 209 rotas com login: 69 passam para `hasRole` ou `hasAnyRole` e 63 para 15 policies. As outras 77 já usam `isAuthenticated()` e ficam como estão. Delas, 23 são abertas a qualquer pessoa logada, e nas outras 54 o service confere o cargo e filtra pelo dono.
 
-### 4. `hasRole` para cargo, policy só quando há dono
+## O que não muda
 
-```java
-@PreAuthorize("hasRole('ADMIN')")
-@PreAuthorize("hasAnyRole('CLIENT', 'DRIVER')")
-@PreAuthorize("@vehicleAccess.update(#token)")
-```
-
-`hasRole` aceita um cargo só; para mais de um, é `hasAnyRole`. O token já traz os cargos.
-
-- **Ganha:** menos classes que a 3, e a rota que só depende do cargo se explica sozinha.
-- **Perde:** a regra de um recurso fica dividida entre a rota e a policy, e quem cria a rota precisa saber qual usar. Um cargo novo mexe em cada rota.
-
-### 5. `hasRole` para cargo, dono no service
-
-```java
-@PreAuthorize("hasAnyRole('ADMIN', 'DRIVER')") // rota: só o cargo
-
-assertOwnership(callerUid, vehicle);           // service: o dono
-```
-
-Dependentes já funcionam assim.
-
-- **Ganha:** nenhuma classe de acesso, e uma busca a menos no banco, porque o recurso já foi carregado.
-- **Perde:** nada na rota avisa que falta conferir o dono, e um teste que lê as rotas não enxerga isso. O que está no `@sec` teria que ir para os services. Uma tarefa interna, sem usuário logado, precisa de um jeito de pular a checagem.
-
-### 6. `hasRole` para cargo, dono no `SecurityEvaluator`
-
-```java
-@PreAuthorize("hasRole('ADMIN') or @sec.isVehicleOwner(#token, authentication)")
-```
-
-- **Ganha:** troca só a parte que vem do banco. Nenhuma classe nova, e a regra é lida inteira na linha da rota.
-- **Perde:** a regra não fica em um lugar só: em dependentes e em outras rotas, o dono continua no service. O `SecurityEvaluator`, com 230 linhas e 14 repositories, continua crescendo.
-
-### 7. `PermissionEvaluator` do Spring
-
-```java
-@PreAuthorize("hasPermission(#token, 'Vehicle', 'update')")
-```
-
-- **Ganha:** é a peça que o Spring oferece para permissão por objeto.
-- **Perde:** todas as rotas caem em uma classe central, que escolhe a regra a partir de textos (`'Vehicle'`, `'update'`). Não separa por recurso sozinha.
-
-### 8. Anotação própria
-
-```java
-@Authorize(policy = VehicleAccess.class, action = "update")
-```
-
-- **Ganha:** a classe é conferida pelo compilador, e a rota fica mais fácil de ler.
-- **Perde:** a ação continua sendo texto, o `token` é descoberto por convenção, e o projeto passa a manter código próprio de segurança.
-
-`hasRole` sozinho não está na lista porque não confere o dono: `hasRole('DRIVER')` em `/vehicles/{token}` deixaria qualquer motorista editar qualquer van.
-
-## Comparação
-
-| Opção | Cargo fica | Dono fica | Rotas que mudam | Classes novas |
-|---|---|---|---|---|
-| 1. Manter a tabela | Banco | Como hoje | 0 | 0 |
-| 2. Mapa no código | Uma classe | Como hoje | 0 | 1 |
-| 3. Policy com tudo | Policy | Policy | 186 | ~20 |
-| 4. `hasRole` e policy | Rota | Policy | 132 | Uma por recurso com dono |
-| 5. `hasRole` e service | Rota | Service | 132 | 0 |
-| 6. `hasRole` e `@sec` | Rota | Como hoje | 121 | 0 |
-| 7. `PermissionEvaluator` | Classe central | Classe central | Até 186 | 1 ou mais |
-| 8. Anotação própria | Policy | Policy | 186 | ~20 e a anotação |
-
-Nas opções 4, 5 e 6, a conta não inclui as 77 rotas `isAuthenticated()`, que podem ficar como estão.
-
-## O que vale para qualquer opção, menos a 1
-
-- **Quem consegue fazer algo hoje continua conseguindo, e ninguém ganha acesso.**
-- `users.type` continua dizendo o cargo de cada pessoa. As tabelas `roles` e `role_permissions` e as telas Cargos e Permissões do painel saem.
-- **Admin não entra em tudo.** Hoje ele não lê mensagens de uma conversa, não assina contrato e não bloqueia vínculo.
+- **Quem consegue fazer algo hoje continua conseguindo, e ninguém ganha acesso.** O retrato de hoje está no [`access.md`](access.md).
+- `users.type` continua dizendo o cargo de cada pessoa, e o token já traz esse cargo.
+- **Admin não entra em tudo.** Hoje ele não lê mensagens de uma conversa, não assina contrato e não bloqueia vínculo. Cada método da policy diz se ele entra.
 - Regra de negócio, como "placa repetida" e "motorista não aprovado", continua no service. Em uma lista, a consulta traz só os registros da pessoa.
-- Cinco pontos do código leem uma permissão fora das rotas e mudam junto, menos na opção 2: `ContractViewerPolicy`, a exclusão de documento do motorista e da van, e a exclusão e a restauração de CNH.
 
-## Testes, em qualquer opção
+## O que muda nas recusas
 
-1. **Por cargo:** chama cada rota como admin, dono, outra pessoa do mesmo cargo, os outros cargos e sem login. Passa antes e depois da troca.
-2. **Leitura das rotas:** a regra é um texto que o Java não confere. O teste falha se uma rota ficar sem regra ou chamar um método que não existe. Nas opções 4, 5 e 6, também falha se uma rota com `{token}` liberar quem não é admin sem conferir o dono, a não ser que esteja em uma lista de exceções.
-3. **Token alterado:** trocar o cargo no JWT sem reassinar responde `401`.
+Só dependentes: `403 dependent.forbidden` vira `403 auth.forbidden`, porque a conferência do dono sai do service. Pela regra 57, um `code` é contrato público. Hoje nenhuma tela do app trata esse, e a PR de dependentes confere de novo antes de trocar.
 
-## O que pesa na escolha
+Dependente que não existe continua respondendo `404 dependent.not_found`, e cliente sem perfil, `403 client.profile.not_found`. Nesses dois casos a policy deixa passar e o service responde.
 
-- **Constituição.** A regra 22 manda conferir o dono no `@sec` e proíbe uma classe de segurança por feature. As opções 3, 4, 5, 7 e 8 exigem mudar essa regra. A 6 só muda o exemplo dela. Em todas, menos a 1, a regra 21 passa a dizer que a regra de acesso fica no código.
-- **VAN-93 (#399, #400 e #401).** Mexe no acesso de dependentes. Uma opção que tire essa regra do service precisa esperar essas PRs.
-- **Códigos de erro (regra 57).** Se o cargo ou o dono sair do service, `user.type.forbidden` e `dependent.forbidden` viram `auth.forbidden`, com o mesmo `403`. Hoje nenhuma tela do app trata esses dois.
-- **Cargos internos no futuro**, como suporte ou financeiro. Com poucos cargos fixos, perguntar pelo cargo é mais simples. Com muitos, permissões (opções 1 e 2) evitam mexer em cada regra.
+## Tabelas de cargos
 
-## Para decidir
+**Proposta: remover `roles`, `role_permissions` e `users.role_id`, junto com as telas Cargos e Permissões.**
 
-- [ ] Qual opção seguir. Se for a 3, também 3a ou 3b e o nome das classes.
-- [ ] Se qualquer motorista deve continuar lendo as avaliações de todos os clientes (`GET /client-ratings`). É assim hoje.
+- **Ninguém mais vai ler.** Hoje a tabela só serve para colocar as permissões no token. Com `hasRole` e policies, nenhuma rota usa essas permissões, e o cargo vem de `users.type`.
+- **Manter engana.** O painel continuaria mostrando uma tela de permissões que não muda nada.
+- **O que se perde:** criar um cargo pelo painel, sem publicar código. Os quatro cargos são fixos. Se um dia existirem cargos internos, como suporte ou financeiro, o modelo é desenhado para eles.
+
+A remoção do banco é a última PR, porque é a única sem volta pelo código: depois dela, voltar a uma versão que lê as tabelas exige recriá-las ou restaurar um backup.
+
+Até a última rota migrar, a tabela ainda vale para as rotas antigas. **Durante a migração, ninguém deve editar cargos e permissões pelo painel.**
+
+## Testes
+
+1. **Por cargo (`<Recurso>AccessMatrixTest`):** chama cada rota como admin, dono, outra pessoa do mesmo cargo, os outros cargos e sem login. Passa **antes** da troca, com a regra antiga, e depois passa igual.
+2. **Leitura das rotas (`AccessRuleReferenceTest`):** a regra é um texto que o Java não confere. O teste falha se:
+   - a policy, o método ou um `#parametro` não existir;
+   - o cargo não existir em `UserType`: um erro de digitação negaria todo mundo;
+   - uma rota não tiver regra e não estiver na lista das 11 públicas;
+   - uma rota com `hasRole` ou `hasAnyRole` receber um identificador e aceitar quem não é admin, sem estar em uma lista de exceções. Hoje só `GET /client-ratings/{token}` entra nela;
+   - uma rota nova usar `isAuthenticated()` sem entrar na lista das 77 que já usam;
+   - uma rota usar `hasAuthority` ou `@sec` sem estar na lista `PENDING`, que começa com 132 e só pode diminuir.
+3. **Unitário da policy**, com Mockito, para os casos de dono.
+4. **Token alterado:** trocar o cargo no JWT sem reassinar responde `401`.
+
+## Riscos
+
+| Risco | Tratamento |
+|---|---|
+| Uma troca abre ou fecha acesso sem querer | O teste por cargo passa antes e depois, na mesma PR |
+| `role_permissions` de staging diferente do seed: a troca mudaria o acesso real | Rodar a consulta do [`tasks.md`](tasks.md) antes da primeira troca |
+| Conflito com a VAN-93 (#399, #400 e #401), que mexe no acesso de dependentes | Dependentes é o último grupo, depois delas |
+| Cargo alterado só vale quando o token expira | Já é assim. Fora do escopo |
+
+## Opções avaliadas
+
+| Opção | Por que não |
+|---|---|
+| Manter a tabela `role_permissions` | O problema continua: o painel pode abrir acesso sem ninguém perceber |
+| Mapa de permissões no código (#446) | Mesmo modelo em outro lugar: `update_vehicle` segue querendo dizer "pode editar todas" |
+| Policy também para as rotas só de cargo | Criaria classes e métodos só para dizer "é admin" |
+| `hasRole` e dono no service | Nada na rota avisa que falta conferir o dono, e tarefas internas chamam services sem usuário logado |
+| `hasRole` e dono no `SecurityEvaluator` | Uma classe só, que já depende de 14 repositories, continuaria crescendo |
+| `PermissionEvaluator` do Spring | Todas as rotas passam por uma classe central, que escolhe a regra a partir de textos. Separar por recurso daria as mesmas policies, com um intermediário a mais |
+| Anotação própria (`@Authorize`) | Código próprio de segurança para manter, com pouco ganho |
+
+## Fora do escopo
+
+- Mudar quem pode fazer o quê. **Para decidir depois:** qualquer motorista lê as avaliações de todos os clientes (`GET /client-ratings`).
+- Trocar as 54 rotas `isAuthenticated()` em que o service confere o cargo. Elas não dependem da tabela.
+- Trocar `403` por `404` para esconder que o recurso existe.

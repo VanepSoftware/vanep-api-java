@@ -1,6 +1,6 @@
 # Quem pode o quê hoje
 
-Retrato das 209 rotas com login que continuam na API, em 29/12/2026, tirado do `@PreAuthorize`, das permissões do seed e das checagens dentro dos services. Vale para qualquer opção do [`design.md`](design.md), e os testes por cargo precisam confirmar a tabela.
+Retrato das 209 rotas com login que continuam na API, em 29/12/2026, tirado do `@PreAuthorize`, das permissões do seed e das checagens dentro dos services. As decisões estão no [`design.md`](design.md), e os testes por cargo precisam confirmar a tabela.
 
 - **sim:** qualquer registro.
 - **próprio:** só o que é da pessoa, ou de que ela faz parte (contrato, vínculo, conversa).
