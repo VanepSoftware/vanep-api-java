@@ -25,14 +25,14 @@ public class DriverTripController {
   }
 
   @PostMapping("/start")
-  @PreAuthorize("hasAuthority('start_trip')")
+  @PreAuthorize("hasRole('DRIVER')")
   public TripResponseDTO start(
       Authentication authentication, @Valid @RequestBody TripStartRequestDTO request) {
     return service.startToday(SecurityHelper.requireCallerUid(authentication), request.shift());
   }
 
   @PostMapping("/finish")
-  @PreAuthorize("hasAuthority('finish_trip')")
+  @PreAuthorize("hasRole('DRIVER')")
   public TripResponseDTO finish(
       Authentication authentication, @Valid @RequestBody TripStartRequestDTO request) {
     return service.finishToday(SecurityHelper.requireCallerUid(authentication), request.shift());

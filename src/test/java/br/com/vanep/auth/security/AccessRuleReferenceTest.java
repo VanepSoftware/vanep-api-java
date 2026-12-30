@@ -35,7 +35,6 @@ class AccessRuleReferenceTest {
               "ContractDocumentController",
               Set.of("downloadDocument", "downloadSignedDocument", "retry", "summary")),
           Map.entry("ContractSignatureController", Set.of("findLink", "refuse", "retrySending")),
-          Map.entry("ConversationController", Set.of("history", "historyAfter", "mine", "send")),
           Map.entry(
               "DependentController",
               Set.of(
@@ -47,12 +46,8 @@ class AccessRuleReferenceTest {
                   "replaceSchoolDays",
                   "restore",
                   "update")),
-          Map.entry("DriverTripController", Set.of("finish", "start")),
-          Map.entry("NotificationController", Set.of("markRead")),
           Map.entry(
-              "SchoolTransportCredentialController", Set.of("findToday", "findTodayForContract")),
-          Map.entry(
-              "TripController", Set.of("create", "delete", "get", "list", "restore", "update")));
+              "SchoolTransportCredentialController", Set.of("findToday", "findTodayForContract")));
 
   /** Controllers that VAN-159 deletes instead of migrating. */
   private static final Set<String> REMOVED_BY_THE_CLEANUP =

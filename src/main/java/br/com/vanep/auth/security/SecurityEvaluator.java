@@ -2,9 +2,6 @@ package br.com.vanep.auth.security;
 
 import br.com.vanep.clientdriver.repository.ClientDriverRepository;
 import br.com.vanep.contract.repository.ContractRepository;
-import br.com.vanep.conversation.repository.ConversationRepository;
-import br.com.vanep.notification.repository.NotificationRepository;
-import br.com.vanep.trip.repository.TripRepository;
 import br.com.vanep.vehicle.repository.VehicleRepository;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
@@ -14,24 +11,15 @@ public class SecurityEvaluator {
 
   private final ClientDriverRepository clientDriverRepository;
   private final VehicleRepository vehicleRepository;
-  private final TripRepository tripRepository;
-  private final ConversationRepository conversationRepository;
   private final ContractRepository contractRepository;
-  private final NotificationRepository notificationRepository;
 
   public SecurityEvaluator(
       ClientDriverRepository clientDriverRepository,
       VehicleRepository vehicleRepository,
-      TripRepository tripRepository,
-      ConversationRepository conversationRepository,
-      ContractRepository contractRepository,
-      NotificationRepository notificationRepository) {
+      ContractRepository contractRepository) {
     this.clientDriverRepository = clientDriverRepository;
     this.vehicleRepository = vehicleRepository;
-    this.tripRepository = tripRepository;
-    this.conversationRepository = conversationRepository;
     this.contractRepository = contractRepository;
-    this.notificationRepository = notificationRepository;
   }
 
   public boolean isVehicleOwner(String token, Authentication authentication) {
@@ -40,16 +28,6 @@ public class SecurityEvaluator {
             uid ->
                 vehicleRepository
                     .findDriverUserTokenByVehicleToken(token)
-                    .map(driverUserToken -> driverUserToken.equals(uid)))
-        .orElse(false);
-  }
-
-  public boolean isTripOwner(String token, Authentication authentication) {
-    return SecurityHelper.getCallerUid(authentication)
-        .flatMap(
-            uid ->
-                tripRepository
-                    .findDriverUserTokenByTripToken(token)
                     .map(driverUserToken -> driverUserToken.equals(uid)))
         .orElse(false);
   }
@@ -73,31 +51,6 @@ public class SecurityEvaluator {
     return contractRepository
         .findClientDriverTokenByToken(token)
         .map(linkToken -> isClientDriverLinkParty(linkToken, authentication))
-        .orElse(false);
-  }
-
-  public boolean isNotificationOwner(String token, Authentication authentication) {
-    return SecurityHelper.getCallerUid(authentication)
-        .flatMap(
-            uid ->
-                notificationRepository
-                    .findUserTokenByToken(token)
-                    .map(ownerUserToken -> ownerUserToken.equals(uid)))
-        .orElse(false);
-  }
-
-  public boolean isConversationParty(String token, Authentication authentication) {
-    return SecurityHelper.getCallerUid(authentication)
-        .map(
-            uid ->
-                conversationRepository
-                        .findClientUserTokenByToken(token)
-                        .map(uid::equals)
-                        .orElse(false)
-                    || conversationRepository
-                        .findDriverUserTokenByToken(token)
-                        .map(uid::equals)
-                        .orElse(false))
         .orElse(false);
   }
 }

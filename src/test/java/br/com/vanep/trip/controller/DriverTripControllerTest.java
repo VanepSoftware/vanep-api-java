@@ -1,7 +1,6 @@
 package br.com.vanep.trip.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -11,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import br.com.vanep.driver.DriverApprovalStatus;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.shared.access.CallerJwt;
 import br.com.vanep.trip.repository.TripRepository;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
@@ -25,7 +25,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
@@ -258,25 +257,10 @@ class DriverTripControllerTest {
   }
 
   private JwtRequestPostProcessor driverJwt(String uid) {
-    return jwt()
-        .jwt(token -> token.claim("uid", uid).claim("roles", List.of("ROLE_DRIVER")).subject(uid))
-        .authorities(
-            new SimpleGrantedAuthority("ROLE_DRIVER"),
-            new SimpleGrantedAuthority("start_trip"),
-            new SimpleGrantedAuthority("finish_trip"));
+    return CallerJwt.of(UserType.DRIVER, uid);
   }
 
   private JwtRequestPostProcessor clientJwt() {
-    return jwt()
-        .jwt(
-            token ->
-                token
-                    .claim("uid", clientUid)
-                    .claim("roles", List.of("ROLE_CLIENT"))
-                    .subject(clientUid))
-        .authorities(
-            new SimpleGrantedAuthority("ROLE_CLIENT"),
-            new SimpleGrantedAuthority("start_trip"),
-            new SimpleGrantedAuthority("finish_trip"));
+    return CallerJwt.of(UserType.CLIENT, clientUid);
   }
 }

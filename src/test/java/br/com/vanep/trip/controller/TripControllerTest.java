@@ -1,7 +1,6 @@
 package br.com.vanep.trip.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -13,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import br.com.vanep.driver.DriverApprovalStatus;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.shared.access.CallerJwt;
 import br.com.vanep.shared.enums.OperationShift;
 import br.com.vanep.trip.enums.TripStatus;
 import br.com.vanep.trip.model.TripModel;
@@ -22,13 +22,11 @@ import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
@@ -341,21 +339,10 @@ class TripControllerTest {
   }
 
   private JwtRequestPostProcessor adminJwt() {
-    return jwt()
-        .jwt(token -> token.claim("roles", List.of("ROLE_ADMIN")).subject("admin@vanep.com"))
-        .authorities(
-            new SimpleGrantedAuthority("ROLE_ADMIN"),
-            new SimpleGrantedAuthority("list_trips"),
-            new SimpleGrantedAuthority("show_trip"),
-            new SimpleGrantedAuthority("create_trip"),
-            new SimpleGrantedAuthority("update_trip"),
-            new SimpleGrantedAuthority("delete_trip"),
-            new SimpleGrantedAuthority("restore_trip"));
+    return CallerJwt.withoutUid(UserType.ADMIN);
   }
 
   private JwtRequestPostProcessor driverJwt(String uid) {
-    return jwt()
-        .jwt(token -> token.claim("uid", uid).claim("roles", List.of("ROLE_DRIVER")).subject(uid))
-        .authorities(new SimpleGrantedAuthority("ROLE_DRIVER"));
+    return CallerJwt.of(UserType.DRIVER, uid);
   }
 }

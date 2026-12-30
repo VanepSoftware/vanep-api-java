@@ -1,7 +1,6 @@
 package br.com.vanep.conversation.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -18,6 +17,7 @@ import br.com.vanep.conversation.repository.ConversationRepository;
 import br.com.vanep.driver.DriverApprovalStatus;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.shared.access.CallerJwt;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
@@ -29,8 +29,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
@@ -71,8 +69,7 @@ class ConversationControllerTest {
     mockMvc
         .perform(
             post("/api/conversations")
-                .with(
-                    clientJwt(maria).authorities(new SimpleGrantedAuthority("create_conversation")))
+                .with(CallerJwt.of(maria.getUser()))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"driverToken\":\"" + carlos.getToken() + "\"}"))
         .andExpect(status().isNotFound());
@@ -90,7 +87,7 @@ class ConversationControllerTest {
     conversations.saveAll(List.of(withMaria, withBruno, newConversation(maria, helena)));
 
     mockMvc
-        .perform(get("/api/conversations/me").with(driverJwt(carlos)))
+        .perform(get("/api/conversations/me").with(CallerJwt.of(carlos.getUser())))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.length()").value(2))
         .andExpect(jsonPath("$[0].clientName").value("Bruno"))
@@ -109,7 +106,7 @@ class ConversationControllerTest {
     conversations.saveAll(List.of(withCarlos, withHelena, newConversation(bruno, carlos)));
 
     mockMvc
-        .perform(get("/api/conversations/me").with(clientJwt(maria)))
+        .perform(get("/api/conversations/me").with(CallerJwt.of(maria.getUser())))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.length()").value(2))
         .andExpect(jsonPath("$[0].driverName").value("Van Helena"))
@@ -118,25 +115,18 @@ class ConversationControllerTest {
   }
 
   @Test
-  void listingRequiresAConversationListPermission() throws Exception {
-    mockMvc
-        .perform(get("/api/conversations/me").with(partyJwt(maria.getUser())))
-        .andExpect(status().isForbidden());
-  }
-
-  @Test
   void bothPartiesSendMessages() throws Exception {
     ConversationModel conversation = conversations.save(newConversation(maria, carlos));
 
     mockMvc
-        .perform(send(conversation, "Tem vaga para a manhã?").with(partyJwt(maria.getUser())))
+        .perform(send(conversation, "Tem vaga para a manhã?").with(CallerJwt.of(maria.getUser())))
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.token").isNotEmpty())
         .andExpect(jsonPath("$.body").value("Tem vaga para a manhã?"))
         .andExpect(jsonPath("$.sender").value("CLIENT"))
         .andExpect(jsonPath("$.sentAt").isNotEmpty());
     mockMvc
-        .perform(send(conversation, "Tenho sim.").with(partyJwt(carlos.getUser())))
+        .perform(send(conversation, "Tenho sim.").with(CallerJwt.of(carlos.getUser())))
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.sender").value("DRIVER"));
 
@@ -150,10 +140,10 @@ class ConversationControllerTest {
     UserModel stranger = createClient("Bruno", "bruno@vanep.com", "12345678909").getUser();
 
     mockMvc
-        .perform(history(conversation).with(partyJwt(stranger)))
+        .perform(history(conversation).with(CallerJwt.of(stranger)))
         .andExpect(status().isForbidden());
     mockMvc
-        .perform(send(conversation, "Oi").with(partyJwt(stranger)))
+        .perform(send(conversation, "Oi").with(CallerJwt.of(stranger)))
         .andExpect(status().isForbidden());
     assertThat(messages.count()).isZero();
   }
@@ -163,10 +153,10 @@ class ConversationControllerTest {
     ConversationModel conversation = conversations.save(newConversation(maria, carlos));
 
     mockMvc
-        .perform(send(conversation, "   ").with(partyJwt(maria.getUser())))
+        .perform(send(conversation, "   ").with(CallerJwt.of(maria.getUser())))
         .andExpect(status().isBadRequest());
     mockMvc
-        .perform(send(conversation, "a".repeat(2001)).with(partyJwt(maria.getUser())))
+        .perform(send(conversation, "a".repeat(2001)).with(CallerJwt.of(maria.getUser())))
         .andExpect(status().isBadRequest());
     assertThat(messages.count()).isZero();
   }
@@ -180,7 +170,7 @@ class ConversationControllerTest {
     }
 
     mockMvc
-        .perform(history(conversation).param("page", "0").with(partyJwt(carlos.getUser())))
+        .perform(history(conversation).param("page", "0").with(CallerJwt.of(carlos.getUser())))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.content.length()").value(30))
         .andExpect(jsonPath("$.content[0].body").value("message 44"))
@@ -197,7 +187,7 @@ class ConversationControllerTest {
         .perform(
             history(conversation)
                 .param("after", saved.get(2).getToken())
-                .with(partyJwt(carlos.getUser())))
+                .with(CallerJwt.of(carlos.getUser())))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.length()").value(2))
         .andExpect(jsonPath("$[0].body").value("message 3"))
@@ -213,7 +203,7 @@ class ConversationControllerTest {
         .perform(
             history(conversation)
                 .param("after", saved.get(2).getToken())
-                .with(partyJwt(maria.getUser())))
+                .with(CallerJwt.of(maria.getUser())))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.length()").value(0));
   }
@@ -227,7 +217,7 @@ class ConversationControllerTest {
         .perform(
             history(conversation)
                 .param("after", saved.get(0).getToken())
-                .with(partyJwt(maria.getUser())))
+                .with(CallerJwt.of(maria.getUser())))
         .andExpect(jsonPath("$.length()").value(100))
         .andExpect(jsonPath("$[0].body").value("message 1"))
         .andExpect(jsonPath("$[99].body").value("message 100"));
@@ -235,7 +225,7 @@ class ConversationControllerTest {
         .perform(
             history(conversation)
                 .param("after", saved.get(100).getToken())
-                .with(partyJwt(maria.getUser())))
+                .with(CallerJwt.of(maria.getUser())))
         .andExpect(jsonPath("$.length()").value(50))
         .andExpect(jsonPath("$[0].body").value("message 101"));
   }
@@ -248,13 +238,14 @@ class ConversationControllerTest {
     ConversationMessageModel foreign = saveMessagesOneMinuteApart(other, 1).get(0);
 
     mockMvc
-        .perform(history(conversation).param("after", "unknown").with(partyJwt(maria.getUser())))
+        .perform(
+            history(conversation).param("after", "unknown").with(CallerJwt.of(maria.getUser())))
         .andExpect(status().isNotFound());
     mockMvc
         .perform(
             history(conversation)
                 .param("after", foreign.getToken())
-                .with(partyJwt(maria.getUser())))
+                .with(CallerJwt.of(maria.getUser())))
         .andExpect(status().isNotFound());
   }
 
@@ -265,7 +256,8 @@ class ConversationControllerTest {
     UserModel stranger = createClient("Bruno", "bruno@vanep.com", "12345678909").getUser();
 
     mockMvc
-        .perform(history(conversation).param("after", anchor.getToken()).with(partyJwt(stranger)))
+        .perform(
+            history(conversation).param("after", anchor.getToken()).with(CallerJwt.of(stranger)))
         .andExpect(status().isForbidden());
   }
 
@@ -275,7 +267,7 @@ class ConversationControllerTest {
     saveMessagesOneMinuteApart(conversation, 2);
 
     mockMvc
-        .perform(history(conversation).with(partyJwt(maria.getUser())))
+        .perform(history(conversation).with(CallerJwt.of(maria.getUser())))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.content.length()").value(2))
         .andExpect(jsonPath("$.totalElements").value(2));
@@ -300,24 +292,6 @@ class ConversationControllerTest {
 
   private MockHttpServletRequestBuilder history(ConversationModel conversation) {
     return get("/api/conversations/" + conversation.getToken() + "/messages");
-  }
-
-  private JwtRequestPostProcessor clientJwt(ClientModel client) {
-    return partyJwt(client.getUser())
-        .authorities(
-            new SimpleGrantedAuthority("ROLE_CLIENT"),
-            new SimpleGrantedAuthority("list_client_conversations"));
-  }
-
-  private JwtRequestPostProcessor driverJwt(DriverModel driver) {
-    return partyJwt(driver.getUser())
-        .authorities(
-            new SimpleGrantedAuthority("ROLE_DRIVER"),
-            new SimpleGrantedAuthority("list_driver_conversations"));
-  }
-
-  private JwtRequestPostProcessor partyJwt(UserModel user) {
-    return jwt().jwt(token -> token.claim("uid", user.getToken()).subject(user.getToken()));
   }
 
   private ConversationModel newConversation(ClientModel client, DriverModel driver) {

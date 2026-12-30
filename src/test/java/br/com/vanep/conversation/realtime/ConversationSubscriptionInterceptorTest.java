@@ -7,7 +7,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import br.com.vanep.auth.security.SecurityEvaluator;
+import br.com.vanep.conversation.access.ConversationAccess;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -28,14 +28,14 @@ class ConversationSubscriptionInterceptorTest {
 
   private static final Authentication CALLER = new TestingAuthenticationToken("uid", "n/a");
 
-  @Mock private SecurityEvaluator sec;
+  @Mock private ConversationAccess access;
   @Mock private MessageChannel channel;
 
   @InjectMocks private ConversationSubscriptionInterceptor interceptor;
 
   @Test
   void aPartySubscribesToTheConversationTopic() {
-    when(sec.isConversationParty(eq("abc123"), any())).thenReturn(true);
+    when(access.showMessages(eq("abc123"), any())).thenReturn(true);
     Message<byte[]> subscribe = frame(StompCommand.SUBSCRIBE, "/topic/conversations/abc123");
 
     assertThat(interceptor.preSend(subscribe, channel)).isSameAs(subscribe);
@@ -46,7 +46,7 @@ class ConversationSubscriptionInterceptorTest {
     Message<byte[]> subscribe = frame(StompCommand.SUBSCRIBE, "/user/queue/conversation-events");
 
     assertThat(interceptor.preSend(subscribe, channel)).isSameAs(subscribe);
-    verifyNoInteractions(sec);
+    verifyNoInteractions(access);
   }
 
   @Test
@@ -54,12 +54,12 @@ class ConversationSubscriptionInterceptorTest {
     Message<byte[]> subscribe = frame(StompCommand.SUBSCRIBE, "/user/queue/negotiation-changes");
 
     assertThat(interceptor.preSend(subscribe, channel)).isSameAs(subscribe);
-    verifyNoInteractions(sec);
+    verifyNoInteractions(access);
   }
 
   @Test
   void anOutsiderCannotSubscribe() {
-    when(sec.isConversationParty(eq("abc123"), any())).thenReturn(false);
+    when(access.showMessages(eq("abc123"), any())).thenReturn(false);
 
     assertThatThrownBy(
             () ->
