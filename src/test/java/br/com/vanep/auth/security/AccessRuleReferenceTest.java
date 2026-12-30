@@ -30,9 +30,6 @@ class AccessRuleReferenceTest {
   private static final Map<String, Set<String>> PENDING =
       Map.ofEntries(
           Map.entry("ClientDriverContractController", Set.of("list")),
-          Map.entry(
-              "ClientDriverController",
-              Set.of("block", "create", "delete", "get", "list", "restore", "unblock")),
           Map.entry("ContractController", Set.of("delete", "get", "list", "restore", "update")),
           Map.entry(
               "ContractDocumentController",
