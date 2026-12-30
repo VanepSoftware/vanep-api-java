@@ -70,3 +70,7 @@ Every notification about a service request, proposal or contract SHALL carry in 
 #### Scenario: Someone else's token
 - **WHEN** another driver reads the request by its token
 - **THEN** the API answers 404 `service_request.not_found`
+
+#### Scenario: Someone else's contract
+- **WHEN** a user who is not a party reads the contract by its token
+- **THEN** the API answers 403 `auth.forbidden`
