@@ -36,16 +36,15 @@ public class ContractSignatureController {
     this.refusals = refusals;
   }
 
-  // Only the parties: support never forwards a signing link (S5).
   @GetMapping("/signature-link")
-  @PreAuthorize("@sec.isContractParty(#token, authentication)")
+  @PreAuthorize("@contractAccess.showSignatureLink(#token, authentication)")
   public SignatureLinkResponseDTO findLink(
       @PathVariable String token, Authentication authentication) {
     return links.findLink(token, SecurityHelper.getCallerUid(authentication).orElse(null));
   }
 
   @PostMapping("/refuse")
-  @PreAuthorize("@sec.isContractParty(#token, authentication)")
+  @PreAuthorize("@contractAccess.refuse(#token, authentication)")
   public ContractResponseDTO refuse(
       @PathVariable String token,
       @Valid @RequestBody ContractRefusalRequestDTO request,
@@ -56,7 +55,7 @@ public class ContractSignatureController {
 
   @PostMapping("/signature/retry")
   @ResponseStatus(HttpStatus.ACCEPTED)
-  @PreAuthorize("hasAuthority('update_contract')")
+  @PreAuthorize("hasRole('ADMIN')")
   public void retrySending(@PathVariable String token) {
     retries.retrySending(token);
   }

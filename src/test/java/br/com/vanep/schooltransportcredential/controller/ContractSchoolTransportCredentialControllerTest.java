@@ -1,6 +1,5 @@
 package br.com.vanep.schooltransportcredential.controller;
 
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -18,6 +17,7 @@ import br.com.vanep.contract.repository.ContractRepository;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.driverdocument.enums.DriverDocumentType;
 import br.com.vanep.schooltransportcredential.SchoolTransportCredentialFixtures;
+import br.com.vanep.shared.access.CallerJwt;
 import br.com.vanep.shared.document.enums.DocumentStatus;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
@@ -34,7 +34,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
@@ -151,9 +150,7 @@ class ContractSchoolTransportCredentialControllerTest {
 
   @Test
   void theDriverOfTheContractReadsItToo() throws Exception {
-    mockMvc
-        .perform(get(path()).with(clientJwt(driver.getUser().getToken())))
-        .andExpect(status().isOk());
+    mockMvc.perform(get(path()).with(CallerJwt.of(driver.getUser()))).andExpect(status().isOk());
   }
 
   @Test
@@ -214,8 +211,6 @@ class ContractSchoolTransportCredentialControllerTest {
   }
 
   private static JwtRequestPostProcessor clientJwt(String uid) {
-    return jwt()
-        .jwt(token -> token.claim("uid", uid))
-        .authorities(new SimpleGrantedAuthority("ROLE_CLIENT"));
+    return CallerJwt.of(UserType.CLIENT, uid);
   }
 }

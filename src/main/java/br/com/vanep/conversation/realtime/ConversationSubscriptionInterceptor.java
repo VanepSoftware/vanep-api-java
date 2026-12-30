@@ -1,6 +1,6 @@
 package br.com.vanep.conversation.realtime;
 
-import br.com.vanep.auth.security.SecurityEvaluator;
+import br.com.vanep.conversation.access.ConversationAccess;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -25,10 +25,10 @@ public class ConversationSubscriptionInterceptor implements ChannelInterceptor {
           "/user" + ConversationMessagePublisher.EVENTS_QUEUE,
           "/user" + NegotiationChangePublisher.CHANGES_QUEUE);
 
-  private final SecurityEvaluator sec;
+  private final ConversationAccess access;
 
-  public ConversationSubscriptionInterceptor(SecurityEvaluator sec) {
-    this.sec = sec;
+  public ConversationSubscriptionInterceptor(ConversationAccess access) {
+    this.access = access;
   }
 
   @Override
@@ -61,6 +61,6 @@ public class ConversationSubscriptionInterceptor implements ChannelInterceptor {
     Matcher topic = CONVERSATION_TOPIC.matcher(destination);
     return topic.matches()
         && accessor.getUser() instanceof Authentication caller
-        && sec.isConversationParty(topic.group(1), caller);
+        && access.showMessages(topic.group(1), caller);
   }
 }

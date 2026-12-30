@@ -33,20 +33,20 @@ public class ConversationController {
   }
 
   @GetMapping("/me")
-  @PreAuthorize("hasAnyAuthority('list_driver_conversations', 'list_client_conversations')")
+  @PreAuthorize("hasAnyRole('ADMIN', 'CLIENT', 'DRIVER')")
   public List<ConversationResponseDTO> mine(Authentication authentication) {
     return service.listMyConversations(SecurityHelper.requireCallerUid(authentication));
   }
 
   @GetMapping(value = "/{token}/messages", params = "!after")
-  @PreAuthorize("@sec.isConversationParty(#token, authentication)")
+  @PreAuthorize("@conversationAccess.showMessages(#token, authentication)")
   public Page<ConversationMessageResponseDTO> history(
       @PathVariable String token, @PageableDefault(size = 30) Pageable pageable) {
     return service.listMessages(token, pageable);
   }
 
   @GetMapping(value = "/{token}/messages", params = "after")
-  @PreAuthorize("@sec.isConversationParty(#token, authentication)")
+  @PreAuthorize("@conversationAccess.showMessages(#token, authentication)")
   public List<ConversationMessageResponseDTO> historyAfter(
       @PathVariable String token, @RequestParam String after) {
     return service.listMessagesAfter(token, after);
@@ -54,7 +54,7 @@ public class ConversationController {
 
   @PostMapping("/{token}/messages")
   @ResponseStatus(HttpStatus.CREATED)
-  @PreAuthorize("@sec.isConversationParty(#token, authentication)")
+  @PreAuthorize("@conversationAccess.sendMessage(#token, authentication)")
   public ConversationMessageResponseDTO send(
       @PathVariable String token,
       @Valid @RequestBody ConversationMessageCreateRequestDTO request,

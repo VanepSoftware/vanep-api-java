@@ -3,7 +3,6 @@ package br.com.vanep.contractsignature.handler;
 import static br.com.vanep.servicerequest.controller.ServiceRequestControllerFixtures.as;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -19,9 +18,11 @@ import br.com.vanep.contractsignature.SignatureFlowTestBase;
 import br.com.vanep.contractsignature.event.ContractSignatureEvent;
 import br.com.vanep.contractsignature.repository.SignatureWebhookEventRepository;
 import br.com.vanep.job.enums.JobType;
+import br.com.vanep.shared.access.CallerJwt;
 import br.com.vanep.shared.hash.Sha256;
 import br.com.vanep.signature.enums.SignatureProvider;
 import br.com.vanep.signature.enums.SignedFileKind;
+import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -42,7 +43,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.MediaType;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
@@ -240,7 +240,7 @@ class ReconcileContractSignatureJobHandlerTest extends SignatureFlowTestBase {
             new ContractSignatureEvent.Signed(first),
             new ContractSignatureEvent.Cancelled(second, ContractCancelReason.SLOT_TAKEN, null));
     mockMvc
-        .perform(get("/api/contracts/" + second + "/document/signed").with(admin("show_contract")))
+        .perform(get("/api/contracts/" + second + "/document/signed").with(admin()))
         .andExpect(status().isOk())
         .andExpect(content().contentType(MediaType.APPLICATION_PDF));
   }
@@ -379,7 +379,7 @@ class ReconcileContractSignatureJobHandlerTest extends SignatureFlowTestBase {
     String hash = findDocument().getSignedPdfSha256();
     findContract().andExpect(jsonPath("$.signature.signedPdfSha256").value(hash));
     for (JwtRequestPostProcessor caller :
-        List.of(as(ana.getUser()), as(carlos.getUser()), admin("show_contract"))) {
+        List.of(as(ana.getUser()), as(carlos.getUser()), admin())) {
       byte[] pdf =
           openSigned(caller)
               .andExpect(status().isOk())
@@ -389,7 +389,6 @@ class ReconcileContractSignatureJobHandlerTest extends SignatureFlowTestBase {
       assertThat(Sha256.hexOf(pdf)).isEqualTo(hash);
     }
     openSigned(as(bruno)).andExpect(status().isForbidden());
-    openSigned(admin("list_contracts")).andExpect(status().isForbidden());
 
     byte[] unchanged =
         mockMvc
@@ -504,9 +503,7 @@ class ReconcileContractSignatureJobHandlerTest extends SignatureFlowTestBase {
     return mockMvc.perform(get("/api/contracts/" + contractToken).with(as(ana.getUser())));
   }
 
-  private JwtRequestPostProcessor admin(String authority) {
-    return jwt()
-        .jwt(token -> token.subject("admin@vanep.com"))
-        .authorities(new SimpleGrantedAuthority(authority));
+  private JwtRequestPostProcessor admin() {
+    return CallerJwt.withoutUid(UserType.ADMIN);
   }
 }

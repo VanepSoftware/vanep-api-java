@@ -22,8 +22,7 @@ public class ClientDriverContractController {
   }
 
   @GetMapping
-  @PreAuthorize(
-      "hasAuthority('list_contracts') or @sec.isClientDriverLinkParty(#token, authentication)")
+  @PreAuthorize("@clientDriverAccess.show(#token, authentication)")
   public List<ContractResponseDTO> list(@PathVariable String token, Authentication authentication) {
     return service.findByClientDriverToken(token, ContractViewerPolicy.resolve(authentication));
   }

@@ -4,7 +4,6 @@ import static br.com.vanep.servicerequest.controller.ServiceRequestControllerFix
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.nullValue;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -38,6 +37,7 @@ import br.com.vanep.proposal.dto.ProposalAcceptRequestDTO;
 import br.com.vanep.proposal.service.ProposalService;
 import br.com.vanep.servicerequest.controller.ServiceRequestControllerFixtures;
 import br.com.vanep.shared.SqlStatementCounter;
+import br.com.vanep.shared.access.CallerJwt;
 import br.com.vanep.shared.hash.Sha256;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
@@ -57,7 +57,6 @@ import org.springframework.context.MessageSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
@@ -164,7 +163,7 @@ class ContractDocumentControllerTest {
             String.class,
             contract.getId());
     for (JwtRequestPostProcessor caller :
-        new JwtRequestPostProcessor[] {as(anaUser), as(carlosUser), admin("show_contract")}) {
+        new JwtRequestPostProcessor[] {as(anaUser), as(carlosUser), admin()}) {
       byte[] pdf =
           mockMvc
               .perform(get(document()).with(caller))
@@ -220,13 +219,9 @@ class ContractDocumentControllerTest {
     mockMvc.perform(get(document()).with(as(brunoUser))).andExpect(status().isForbidden());
     mockMvc.perform(get(document()).with(as(joanaUser))).andExpect(status().isForbidden());
     mockMvc.perform(get(document()).with(as(assistantUser))).andExpect(status().isForbidden());
-    mockMvc
-        .perform(get(document()).with(admin("list_contracts")))
-        .andExpect(status().isForbidden());
     mockMvc.perform(get(summary()).with(as(brunoUser))).andExpect(status().isForbidden());
     mockMvc.perform(get(summary()).with(as(joanaUser))).andExpect(status().isForbidden());
     mockMvc.perform(get(summary()).with(as(assistantUser))).andExpect(status().isForbidden());
-    mockMvc.perform(get(summary()).with(admin("list_contracts"))).andExpect(status().isForbidden());
     mockMvc.perform(post(retry()).with(as(assistantUser))).andExpect(status().isForbidden());
     mockMvc
         .perform(get("/api/contracts?documentStatus=FAILED").with(as(anaUser)))
@@ -241,7 +236,7 @@ class ContractDocumentControllerTest {
   @Test
   void anUnknownContractIsNotFoundForTheAdmin() throws Exception {
     mockMvc
-        .perform(get("/api/contracts/unknown/document").with(admin("show_contract")))
+        .perform(get("/api/contracts/unknown/document").with(admin()))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("contract.not_found"));
   }
@@ -312,7 +307,7 @@ class ContractDocumentControllerTest {
     worker.runCycle();
 
     mockMvc
-        .perform(get("/api/contracts/" + contractToken).with(admin("show_contract")))
+        .perform(get("/api/contracts/" + contractToken).with(admin()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.document.status").value("FAILED"));
 
@@ -321,7 +316,7 @@ class ContractDocumentControllerTest {
         PublishedContractTemplates.contractV1().getBodySha256());
 
     mockMvc
-        .perform(post(retry()).with(admin("update_contract")))
+        .perform(post(retry()).with(admin()))
         .andExpect(status().isAccepted())
         .andExpect(jsonPath("$.status").value("PENDING"))
         .andExpect(jsonPath("$.templateType").value("CONTRACT"))
@@ -331,7 +326,7 @@ class ContractDocumentControllerTest {
     worker.runCycle();
 
     mockMvc
-        .perform(get("/api/contracts/" + contractToken).with(admin("show_contract")))
+        .perform(get("/api/contracts/" + contractToken).with(admin()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.document.status").value("READY"))
         .andExpect(jsonPath("$.document.pdfSha256").value(matchesPattern("[0-9a-f]{64}")));
@@ -342,30 +337,27 @@ class ContractDocumentControllerTest {
     mockMvc.perform(post(retry())).andExpect(status().isUnauthorized());
     mockMvc.perform(post(retry()).with(as(anaUser))).andExpect(status().isForbidden());
     mockMvc.perform(post(retry()).with(as(carlosUser))).andExpect(status().isForbidden());
-    mockMvc.perform(post(retry()).with(admin("show_contract"))).andExpect(status().isForbidden());
 
     mockMvc
-        .perform(post(retry()).with(admin("update_contract")))
+        .perform(post(retry()).with(admin()))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("contract.document.render_in_progress"));
 
     worker.runCycle();
 
     mockMvc
-        .perform(post(retry()).with(admin("update_contract")))
+        .perform(post(retry()).with(admin()))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("contract.document.already_ready"));
 
     String adminContractToken = createAdminContract(ContractStatus.ENDED).getToken();
     mockMvc
-        .perform(
-            post("/api/contracts/" + adminContractToken + "/document/retry")
-                .with(admin("update_contract")))
+        .perform(post("/api/contracts/" + adminContractToken + "/document/retry").with(admin()))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("contract.document.not_found"));
 
     mockMvc
-        .perform(post("/api/contracts/unknown/document/retry").with(admin("update_contract")))
+        .perform(post("/api/contracts/unknown/document/retry").with(admin()))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("contract.not_found"));
   }
@@ -411,33 +403,33 @@ class ContractDocumentControllerTest {
     createAdminContract(ContractStatus.ENDED);
 
     mockMvc
-        .perform(get("/api/contracts?documentStatus=READY").with(admin("list_contracts")))
+        .perform(get("/api/contracts?documentStatus=READY").with(admin()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.totalElements").value(1))
         .andExpect(jsonPath("$.content[0].token").value(contractToken))
         .andExpect(jsonPath("$.content[0].document.status").value("READY"));
 
     mockMvc
-        .perform(get("/api/contracts?documentStatus=PENDING").with(admin("list_contracts")))
+        .perform(get("/api/contracts?documentStatus=PENDING").with(admin()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.totalElements").value(1))
         .andExpect(jsonPath("$.content[0].token").value(pendingToken))
         .andExpect(jsonPath("$.content[0].document.status").value("PENDING"));
 
     mockMvc
-        .perform(get("/api/contracts?documentStatus=FAILED").with(admin("list_contracts")))
+        .perform(get("/api/contracts?documentStatus=FAILED").with(admin()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.totalElements").value(1))
         .andExpect(jsonPath("$.content[0].token").value(failedToken))
         .andExpect(jsonPath("$.content[0].document.status").value("FAILED"));
 
     mockMvc
-        .perform(get("/api/contracts").with(admin("list_contracts")))
+        .perform(get("/api/contracts").with(admin()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.totalElements").value(4));
 
     mockMvc
-        .perform(get("/api/contracts?documentStatus=INVALID").with(admin("list_contracts")))
+        .perform(get("/api/contracts?documentStatus=INVALID").with(admin()))
         .andExpect(status().isBadRequest());
   }
 
@@ -474,7 +466,7 @@ class ContractDocumentControllerTest {
     contracts.delete(contracts.findByToken(deletedToken).orElseThrow());
 
     mockMvc
-        .perform(get("/api/contracts?documentStatus=READY&size=1").with(admin("list_contracts")))
+        .perform(get("/api/contracts?documentStatus=READY&size=1").with(admin()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.totalElements").value(2))
         .andExpect(jsonPath("$.content.length()").value(1))
@@ -496,7 +488,7 @@ class ContractDocumentControllerTest {
     assertThat(failedJobService.replayFailedJobs(10)).isEqualTo(1);
 
     mockMvc
-        .perform(post(retry()).with(admin("update_contract")))
+        .perform(post(retry()).with(admin()))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("contract.document.render_in_progress"));
   }
@@ -512,8 +504,7 @@ class ContractDocumentControllerTest {
         .andExpect(jsonPath("$[0].document.status").value("PENDING"))
         .andExpect(jsonPath("$[0].document.pdfSha256").value(nullValue()));
 
-    long adminBefore =
-        countGet(counter, "/api/contracts?documentStatus=PENDING", admin("list_contracts"));
+    long adminBefore = countGet(counter, "/api/contracts?documentStatus=PENDING", admin());
     long linkBefore =
         countGet(counter, "/api/client-drivers/" + linkToken + "/contracts", as(anaUser));
 
@@ -532,8 +523,7 @@ class ContractDocumentControllerTest {
           extraClient.getUser().getToken(), prop, new ProposalAcceptRequestDTO(true), false);
     }
 
-    long adminAfter =
-        countGet(counter, "/api/contracts?documentStatus=PENDING", admin("list_contracts"));
+    long adminAfter = countGet(counter, "/api/contracts?documentStatus=PENDING", admin());
     assertThat(adminAfter).isEqualTo(adminBefore);
 
     // Add 2 more contracts with documents on the same client-driver link.
@@ -567,9 +557,7 @@ class ContractDocumentControllerTest {
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("contract.signature.disabled"));
     mockMvc
-        .perform(
-            post("/api/contracts/" + contractToken + "/signature/retry")
-                .with(admin("update_contract")))
+        .perform(post("/api/contracts/" + contractToken + "/signature/retry").with(admin()))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("contract.signature.disabled"));
 
@@ -585,7 +573,7 @@ class ContractDocumentControllerTest {
     mockMvc
         .perform(
             patch("/api/contracts/" + contractToken)
-                .with(admin("update_contract"))
+                .with(admin())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"status\": \"SIGNED\"}"))
         .andExpect(status().isConflict())
@@ -656,9 +644,7 @@ class ContractDocumentControllerTest {
     return messages.getMessage(key, null, Locale.forLanguageTag("pt-BR"));
   }
 
-  private JwtRequestPostProcessor admin(String authority) {
-    return jwt()
-        .jwt(token -> token.subject("admin@vanep.com"))
-        .authorities(new SimpleGrantedAuthority(authority));
+  private JwtRequestPostProcessor admin() {
+    return CallerJwt.withoutUid(UserType.ADMIN);
   }
 }

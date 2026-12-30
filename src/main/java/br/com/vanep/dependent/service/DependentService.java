@@ -132,11 +132,10 @@ public class DependentService {
       throw ApiProblemException.conflict("dependent.already_active");
     }
 
-    Long clientId =
-        dependents
-            .findClientIdOfDeletedByToken(token)
-            .orElseThrow(() -> ApiProblemException.notFound("dependent.not_found"));
-    assertOwnership(callerUid, admin, clientId);
+    if (!dependents.existsDeletedByToken(token)) {
+      throw ApiProblemException.notFound("dependent.not_found");
+    }
+    requireClientProfile(callerUid, admin);
 
     dependents.restoreByToken(token);
     DependentModel restored =
@@ -287,7 +286,7 @@ public class DependentService {
         dependents
             .findByToken(token)
             .orElseThrow(() -> ApiProblemException.notFound("dependent.not_found"));
-    assertOwnership(callerUid, admin, model.getClientId());
+    requireClientProfile(callerUid, admin);
     return model;
   }
 
@@ -298,7 +297,7 @@ public class DependentService {
         dependents
             .lockByToken(token)
             .orElseThrow(() -> ApiProblemException.notFound("dependent.not_found"));
-    assertOwnership(callerUid, admin, model.getClientId());
+    requireClientProfile(callerUid, admin);
     return model;
   }
 
@@ -437,13 +436,9 @@ public class DependentService {
         .orElseThrow(() -> ApiProblemException.forbidden("client.profile.not_found"));
   }
 
-  private void assertOwnership(String callerUid, boolean admin, Long clientId) {
-    if (admin) {
-      return;
-    }
-    Long actorClientId = resolveClientIdForClient(callerUid);
-    if (!actorClientId.equals(clientId)) {
-      throw ApiProblemException.forbidden("dependent.forbidden");
+  private void requireClientProfile(String callerUid, boolean admin) {
+    if (!admin) {
+      resolveClientIdForClient(callerUid);
     }
   }
 }

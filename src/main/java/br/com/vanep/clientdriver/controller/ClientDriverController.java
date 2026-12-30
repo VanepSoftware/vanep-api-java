@@ -37,13 +37,13 @@ public class ClientDriverController {
 
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
-  @PreAuthorize("hasAuthority('create_client_driver')")
+  @PreAuthorize("hasRole('ADMIN')")
   public ClientDriverResponseDTO create(@Valid @RequestBody ClientDriverCreateRequestDTO request) {
     return service.create(request);
   }
 
   @GetMapping
-  @PreAuthorize("hasAuthority('list_client_drivers')")
+  @PreAuthorize("hasRole('ADMIN')")
   public Page<ClientDriverResponseDTO> list(@PageableDefault Pageable pageable) {
     return service.findAll(pageable);
   }
@@ -55,33 +55,32 @@ public class ClientDriverController {
   }
 
   @GetMapping("/{token}")
-  @PreAuthorize(
-      "hasAuthority('show_client_driver') or @sec.isClientDriverLinkParty(#token, authentication)")
+  @PreAuthorize("@clientDriverAccess.show(#token, authentication)")
   public ClientDriverResponseDTO get(@PathVariable String token) {
     return service.findByToken(token);
   }
 
   @DeleteMapping("/{token}")
   @ResponseStatus(HttpStatus.NO_CONTENT)
-  @PreAuthorize("hasAuthority('delete_client_driver')")
+  @PreAuthorize("hasRole('ADMIN')")
   public void delete(@PathVariable String token) {
     service.delete(token);
   }
 
   @PostMapping("/{token}/restore")
-  @PreAuthorize("hasAuthority('restore_client_driver')")
+  @PreAuthorize("hasRole('ADMIN')")
   public ClientDriverResponseDTO restore(@PathVariable String token) {
     return service.restore(token);
   }
 
   @PostMapping("/{token}/block")
-  @PreAuthorize("@sec.isClientDriverLinkParty(#token, authentication)")
+  @PreAuthorize("@clientDriverAccess.block(#token, authentication)")
   public ClientDriverResponseDTO block(Authentication authentication, @PathVariable String token) {
     return blockService.block(SecurityHelper.requireCallerUid(authentication), token);
   }
 
   @PostMapping("/{token}/unblock")
-  @PreAuthorize("@sec.isClientDriverLinkParty(#token, authentication)")
+  @PreAuthorize("@clientDriverAccess.unblock(#token, authentication)")
   public ClientDriverResponseDTO unblock(
       Authentication authentication, @PathVariable String token) {
     return blockService.unblock(SecurityHelper.requireCallerUid(authentication), token);

@@ -27,51 +27,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 class AccessRuleReferenceTest {
 
   /** Routes still on a stored permission or on {@code @sec}. This list only shrinks (VAN-159). */
-  private static final Map<String, Set<String>> PENDING =
-      Map.ofEntries(
-          Map.entry(
-              "AssistantController",
-              Set.of(
-                  "cancelInvite",
-                  "createInvite",
-                  "downloadPhoto",
-                  "list",
-                  "pause",
-                  "resume",
-                  "revokeByDriver",
-                  "uploadPhoto")),
-          Map.entry(
-              "ClientController",
-              Set.of("delete", "downloadPhoto", "get", "list", "update", "uploadPhoto")),
-          Map.entry("ClientDriverContractController", Set.of("list")),
-          Map.entry(
-              "ClientDriverController",
-              Set.of("block", "create", "delete", "get", "list", "restore", "unblock")),
-          Map.entry("ClientRatingController", Set.of("create", "delete", "get", "list")),
-          Map.entry("ContractController", Set.of("delete", "get", "list", "restore", "update")),
-          Map.entry(
-              "ContractDocumentController",
-              Set.of("downloadDocument", "downloadSignedDocument", "retry", "summary")),
-          Map.entry("ContractSignatureController", Set.of("findLink", "refuse", "retrySending")),
-          Map.entry("ConversationController", Set.of("history", "historyAfter", "mine", "send")),
-          Map.entry(
-              "DependentController",
-              Set.of(
-                  "create",
-                  "delete",
-                  "findSchoolDays",
-                  "getByToken",
-                  "list",
-                  "replaceSchoolDays",
-                  "restore",
-                  "update")),
-          Map.entry("DriverRatingController", Set.of("create", "delete", "get", "list", "status")),
-          Map.entry("DriverTripController", Set.of("finish", "start")),
-          Map.entry("NotificationController", Set.of("markRead")),
-          Map.entry(
-              "SchoolTransportCredentialController", Set.of("findToday", "findTodayForContract")),
-          Map.entry(
-              "TripController", Set.of("create", "delete", "get", "list", "restore", "update")));
+  private static final Map<String, Set<String>> PENDING = Map.ofEntries();
 
   /** Controllers that VAN-159 deletes instead of migrating. */
   private static final Set<String> REMOVED_BY_THE_CLEANUP =
@@ -161,11 +117,24 @@ class AccessRuleReferenceTest {
   /** Routes by user type that receive an identifier, with the reason why that is safe. */
   private static final Map<String, String> CHECKED_BY_THE_SERVICE =
       Map.ofEntries(
+          Map.entry(
+              "ClientRatingController.create",
+              "the service requires a link between the client and the caller"),
+          Map.entry("ClientRatingController.get", "any driver reads every client rating"),
+          Map.entry("ClientRatingController.list", "any driver reads every client rating"),
+          Map.entry(
+              "DependentController.create",
+              "the service only uses clientToken for an admin, and schools are a catalog"),
           Map.entry("DriverCnhController.create", "the service only uses driverToken for an admin"),
           Map.entry(
               "DriverDocumentController.create", "the service only uses driverToken for an admin"),
           Map.entry(
-              "DriverDocumentController.list", "the service only uses driverToken for an admin"));
+              "DriverDocumentController.list", "the service only uses driverToken for an admin"),
+          Map.entry(
+              "DriverRatingController.create",
+              "the service requires a link between the driver and the caller"),
+          Map.entry(
+              "DriverRatingController.status", "the service only looks at the link of the caller"));
 
   private record Route(String name, String path, Method method, @Nullable String rule) {}
 

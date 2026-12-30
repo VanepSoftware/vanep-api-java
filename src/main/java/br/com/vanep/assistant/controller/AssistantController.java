@@ -112,7 +112,7 @@ public class AssistantController {
 
   @PostMapping("/invites")
   @ResponseStatus(HttpStatus.CREATED)
-  @PreAuthorize("hasAuthority('create_assistant_invite')")
+  @PreAuthorize("hasRole('DRIVER')")
   public AssistantInviteResponseDTO createInvite(
       @Valid @RequestBody AssistantInviteCreateRequestDTO request, Authentication authentication) {
     return inviteService.createInvite(SecurityHelper.requireCallerUid(authentication), request);
@@ -120,51 +120,47 @@ public class AssistantController {
 
   @DeleteMapping("/invites/{token}")
   @ResponseStatus(HttpStatus.NO_CONTENT)
-  @PreAuthorize(
-      "hasAuthority('cancel_assistant_invite') and @assistantSecurity.ownsInvite(#token, authentication)")
+  @PreAuthorize("@assistantAccess.cancelInvite(#token, authentication)")
   public void cancelInvite(@PathVariable String token, Authentication authentication) {
     inviteService.cancelInvite(SecurityHelper.requireCallerUid(authentication), token);
   }
 
   @GetMapping
-  @PreAuthorize("hasAuthority('list_assistants')")
+  @PreAuthorize("hasRole('DRIVER')")
   public List<AssistantListItemResponseDTO> list(Authentication authentication) {
     return linkService.listForDriver(SecurityHelper.requireCallerUid(authentication));
   }
 
   @PostMapping("/{token}/pause")
   @ResponseStatus(HttpStatus.NO_CONTENT)
-  @PreAuthorize(
-      "hasAuthority('pause_assistant') and @assistantSecurity.isDriverOfAssistant(#token, authentication)")
+  @PreAuthorize("@assistantAccess.pause(#token, authentication)")
   public void pause(@PathVariable String token, Authentication authentication) {
     linkService.pause(SecurityHelper.requireCallerUid(authentication), token);
   }
 
   @PostMapping("/{token}/resume")
   @ResponseStatus(HttpStatus.NO_CONTENT)
-  @PreAuthorize(
-      "hasAuthority('resume_assistant') and @assistantSecurity.isDriverOfAssistant(#token, authentication)")
+  @PreAuthorize("@assistantAccess.resume(#token, authentication)")
   public void resume(@PathVariable String token, Authentication authentication) {
     linkService.resume(SecurityHelper.requireCallerUid(authentication), token);
   }
 
   @PostMapping("/{token}/revoke")
   @ResponseStatus(HttpStatus.NO_CONTENT)
-  @PreAuthorize(
-      "hasAuthority('revoke_assistant') and @assistantSecurity.isDriverOfAssistant(#token, authentication)")
+  @PreAuthorize("@assistantAccess.revoke(#token, authentication)")
   public void revokeByDriver(@PathVariable String token, Authentication authentication) {
     linkService.revokeByDriver(SecurityHelper.requireCallerUid(authentication), token);
   }
 
   @PostMapping(value = "/{token}/photo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   @ResponseStatus(HttpStatus.CREATED)
-  @PreAuthorize("@sec.isAssistantParty(#token, authentication)")
+  @PreAuthorize("@assistantAccess.updatePhoto(#token, authentication)")
   public void uploadPhoto(@PathVariable String token, @RequestPart("file") MultipartFile file) {
     photoService.replace(token, file);
   }
 
   @GetMapping("/{token}/photo")
-  @PreAuthorize("@sec.isAssistantParty(#token, authentication)")
+  @PreAuthorize("@assistantAccess.showPhoto(#token, authentication)")
   public ResponseEntity<InputStreamResource> downloadPhoto(
       @PathVariable String token, @RequestParam(name = "v", required = false) String version) {
     return mediaResponder.respond(photoService.requirePhoto(token), version);

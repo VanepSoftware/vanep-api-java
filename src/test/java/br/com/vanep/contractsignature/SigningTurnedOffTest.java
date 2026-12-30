@@ -2,7 +2,6 @@ package br.com.vanep.contractsignature;
 
 import static br.com.vanep.servicerequest.controller.ServiceRequestControllerFixtures.as;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -15,14 +14,15 @@ import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contractdocument.enums.ContractCancelReason;
 import br.com.vanep.contractsignature.service.SignatureSweepService;
 import br.com.vanep.job.enums.JobType;
+import br.com.vanep.shared.access.CallerJwt;
 import br.com.vanep.signature.exception.SignatureProviderException;
+import br.com.vanep.user.enums.UserType;
 import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
@@ -133,19 +133,19 @@ class SigningTurnedOffTest extends SignatureFlowTestBase {
   }
 
   private ResultActions retry() throws Exception {
-    return mockMvc.perform(post(path("/signature/retry")).with(admin("update_contract")));
+    return mockMvc.perform(post(path("/signature/retry")).with(admin()));
   }
 
   private ResultActions changeTo(String status) throws Exception {
     return mockMvc.perform(
         patch(path(""))
-            .with(admin("update_contract"))
+            .with(admin())
             .contentType(MediaType.APPLICATION_JSON)
             .content("{\"status\": \"" + status + "\"}"));
   }
 
   private ResultActions deleteContract() throws Exception {
-    return mockMvc.perform(delete(path("")).with(admin("delete_contract")));
+    return mockMvc.perform(delete(path("")).with(admin()));
   }
 
   private void expectConflict(ResultActions result, String code) throws Exception {
@@ -156,7 +156,7 @@ class SigningTurnedOffTest extends SignatureFlowTestBase {
     return "/api/contracts/" + contractToken + suffix;
   }
 
-  private RequestPostProcessor admin(String authority) {
-    return jwt().authorities(new SimpleGrantedAuthority(authority));
+  private RequestPostProcessor admin() {
+    return CallerJwt.withoutUid(UserType.ADMIN);
   }
 }

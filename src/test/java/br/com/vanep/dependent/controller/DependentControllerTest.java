@@ -5,7 +5,6 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -28,6 +27,7 @@ import br.com.vanep.dependent.repository.DependentRepository;
 import br.com.vanep.places.client.PlacesClient;
 import br.com.vanep.school.model.SchoolModel;
 import br.com.vanep.school.repository.SchoolRepository;
+import br.com.vanep.shared.access.CallerJwt;
 import br.com.vanep.state.model.StateModel;
 import br.com.vanep.state.repository.StateRepository;
 import br.com.vanep.user.enums.Gender;
@@ -36,7 +36,6 @@ import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -45,7 +44,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.MessageSource;
 import org.springframework.http.MediaType;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -202,28 +200,20 @@ class DependentControllerTest {
     return cities.save(city);
   }
 
-  private JwtRequestPostProcessor jwtFor(String uid, String email, String role) {
-    return jwt()
-        .jwt(token -> token.claim("uid", uid).subject(email).claim("roles", List.of(role)))
-        .authorities(
-            new SimpleGrantedAuthority(role),
-            new SimpleGrantedAuthority("create_dependent"),
-            new SimpleGrantedAuthority("list_dependents"),
-            new SimpleGrantedAuthority("show_dependent"),
-            new SimpleGrantedAuthority("update_dependent"),
-            new SimpleGrantedAuthority("delete_dependent"));
+  private JwtRequestPostProcessor jwtFor(String uid, String email, UserType type) {
+    return CallerJwt.of(type, uid, email);
   }
 
   private JwtRequestPostProcessor ownerJwt() {
-    return jwtFor(ownerUid, OWNER_EMAIL, "ROLE_CLIENT");
+    return jwtFor(ownerUid, OWNER_EMAIL, UserType.CLIENT);
   }
 
   private JwtRequestPostProcessor otherJwt() {
-    return jwtFor(otherUid, OTHER_EMAIL, "ROLE_CLIENT");
+    return jwtFor(otherUid, OTHER_EMAIL, UserType.CLIENT);
   }
 
   private JwtRequestPostProcessor adminJwt() {
-    return jwtFor("admin-uid", ADMIN_EMAIL, "ROLE_ADMIN");
+    return jwtFor("admin-uid", ADMIN_EMAIL, UserType.ADMIN);
   }
 
   @Test
@@ -544,7 +534,7 @@ class DependentControllerTest {
     mockMvc
         .perform(get("/api/dependent/" + own.getToken()).with(otherJwt()))
         .andExpect(status().isForbidden())
-        .andExpect(jsonPath("$.code").value("dependent.forbidden"));
+        .andExpect(jsonPath("$.code").value("auth.forbidden"));
   }
 
   @Test
@@ -1369,30 +1359,6 @@ class DependentControllerTest {
   }
 
   @Test
-  void readingTheSchoolDaysRequiresShowDependentAndReplacingRequiresUpdateDependent()
-      throws Exception {
-    DependentModel own = createDependent(ownerClientId, "Own Kid");
-    JwtRequestPostProcessor withoutDependentPermissions =
-        jwt()
-            .jwt(
-                token ->
-                    token
-                        .claim("uid", ownerUid)
-                        .subject(OWNER_EMAIL)
-                        .claim("roles", List.of("ROLE_CLIENT")))
-            .authorities(new SimpleGrantedAuthority("ROLE_CLIENT"));
-
-    mockMvc
-        .perform(get(schoolDaysPath(own)).with(withoutDependentPermissions))
-        .andExpect(status().isForbidden());
-    mockMvc
-        .perform(
-            putSchoolDays(own, schoolDaysBody(day("MONDAY", "MORNING")))
-                .with(withoutDependentPermissions))
-        .andExpect(status().isForbidden());
-  }
-
-  @Test
   void theSchoolDaysOfAnUnknownDependentAreNotFound() throws Exception {
     mockMvc
         .perform(get("/api/dependent/doesnotexist/school-days").with(ownerJwt()))
@@ -1454,7 +1420,7 @@ class DependentControllerTest {
   @Test
   void aClientWhoseEmailChangedStillUsesAllDependentRoutesEvenWhenSubMatchesAnotherClient()
       throws Exception {
-    JwtRequestPostProcessor staleOwner = jwtFor(ownerUid, OTHER_EMAIL, "ROLE_CLIENT");
+    JwtRequestPostProcessor staleOwner = jwtFor(ownerUid, OTHER_EMAIL, UserType.CLIENT);
 
     mockMvc
         .perform(
@@ -1501,18 +1467,9 @@ class DependentControllerTest {
   }
 
   @Test
-  void dependentRoutesWithoutUidReturn401() throws Exception {
+  void aCallerWithoutUidReachesNoDependent() throws Exception {
     DependentModel own = createDependent(ownerClientId, "Own Kid");
-    JwtRequestPostProcessor noUid =
-        jwt()
-            .jwt(token -> token.subject(OWNER_EMAIL).claim("roles", List.of("ROLE_CLIENT")))
-            .authorities(
-                new SimpleGrantedAuthority("ROLE_CLIENT"),
-                new SimpleGrantedAuthority("create_dependent"),
-                new SimpleGrantedAuthority("list_dependents"),
-                new SimpleGrantedAuthority("show_dependent"),
-                new SimpleGrantedAuthority("update_dependent"),
-                new SimpleGrantedAuthority("delete_dependent"));
+    JwtRequestPostProcessor noUid = CallerJwt.withoutUid(UserType.CLIENT);
 
     mockMvc
         .perform(get("/api/dependent").with(noUid))
@@ -1528,8 +1485,8 @@ class DependentControllerTest {
         .andExpect(jsonPath("$.code").value("auth.unauthenticated"));
     mockMvc
         .perform(get("/api/dependent/" + own.getToken()).with(noUid))
-        .andExpect(status().isUnauthorized())
-        .andExpect(jsonPath("$.code").value("auth.unauthenticated"));
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("auth.forbidden"));
   }
 
   @Test

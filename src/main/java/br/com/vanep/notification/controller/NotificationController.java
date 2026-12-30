@@ -42,7 +42,7 @@ public class NotificationController {
 
   @PostMapping("/{token}/read")
   @ResponseStatus(HttpStatus.NO_CONTENT)
-  @PreAuthorize("@sec.isNotificationOwner(#token, authentication)")
+  @PreAuthorize("@notificationAccess.markRead(#token, authentication)")
   public void markRead(@PathVariable String token) {
     service.markRead(token);
   }

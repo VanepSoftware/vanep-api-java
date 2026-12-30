@@ -1,7 +1,6 @@
 package br.com.vanep.driverrating.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -24,6 +23,7 @@ import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.driverrating.model.DriverRatingModel;
 import br.com.vanep.driverrating.repository.DriverRatingRepository;
+import br.com.vanep.shared.access.CallerJwt;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
@@ -32,7 +32,6 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,7 +39,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.MessageSource;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
@@ -132,52 +130,19 @@ class DriverRatingControllerTest {
   }
 
   private JwtRequestPostProcessor adminJwt() {
-    return jwt()
-        .jwt(t -> t.claim("uid", "admin-uid").claim("roles", List.of("ROLE_ADMIN")))
-        .authorities(
-            new SimpleGrantedAuthority("ROLE_ADMIN"),
-            new SimpleGrantedAuthority("list_driver_ratings"),
-            new SimpleGrantedAuthority("show_driver_rating"),
-            new SimpleGrantedAuthority("create_driver_rating"),
-            new SimpleGrantedAuthority("delete_driver_rating"));
+    return CallerJwt.of(UserType.ADMIN, "admin-uid");
   }
 
   private JwtRequestPostProcessor clientJwt() {
-    return jwt()
-        .jwt(
-            t ->
-                t.claim("uid", clientUserUid)
-                    .subject(clientUserEmail)
-                    .claim("roles", List.of("ROLE_CLIENT")))
-        .authorities(
-            new SimpleGrantedAuthority("ROLE_CLIENT"),
-            new SimpleGrantedAuthority("create_driver_rating"));
+    return CallerJwt.of(UserType.CLIENT, clientUserUid);
   }
 
   private JwtRequestPostProcessor driverJwt() {
-    return jwt()
-        .jwt(
-            t ->
-                t.claim("uid", driverUserUid)
-                    .subject("driver@vanep.com")
-                    .claim("roles", List.of("ROLE_DRIVER")))
-        .authorities(
-            new SimpleGrantedAuthority("ROLE_DRIVER"),
-            new SimpleGrantedAuthority("create_client_rating"),
-            new SimpleGrantedAuthority("list_client_ratings"),
-            new SimpleGrantedAuthority("show_client_rating"));
+    return CallerJwt.of(UserType.DRIVER, driverUserUid);
   }
 
   private JwtRequestPostProcessor otherClientJwt() {
-    return jwt()
-        .jwt(
-            t ->
-                t.claim("uid", "other-client-uid")
-                    .subject("other@vanep.com")
-                    .claim("roles", List.of("ROLE_CLIENT")))
-        .authorities(
-            new SimpleGrantedAuthority("ROLE_CLIENT"),
-            new SimpleGrantedAuthority("create_driver_rating"));
+    return CallerJwt.of(UserType.CLIENT, "other-client-uid");
   }
 
   @Test
@@ -596,15 +561,7 @@ class DriverRatingControllerTest {
     String newDriverToken =
         linkTheClientToANewDriver(RelationshipStatus.ACTIVE, ContractStatus.ACTIVE);
     JwtRequestPostProcessor staleClient =
-        jwt()
-            .jwt(
-                t ->
-                    t.claim("uid", clientUserUid)
-                        .subject("driver@vanep.com")
-                        .claim("roles", List.of("ROLE_CLIENT")))
-            .authorities(
-                new SimpleGrantedAuthority("ROLE_CLIENT"),
-                new SimpleGrantedAuthority("create_driver_rating"));
+        CallerJwt.of(UserType.CLIENT, clientUserUid, "driver@vanep.com");
 
     mockMvc
         .perform(get("/api/driver-ratings/status?driverToken=" + newDriverToken).with(staleClient))
@@ -624,12 +581,7 @@ class DriverRatingControllerTest {
 
   @Test
   void statusAndCreateWithoutUidReturn401() throws Exception {
-    JwtRequestPostProcessor noUid =
-        jwt()
-            .jwt(t -> t.subject(clientUserEmail).claim("roles", List.of("ROLE_CLIENT")))
-            .authorities(
-                new SimpleGrantedAuthority("ROLE_CLIENT"),
-                new SimpleGrantedAuthority("create_driver_rating"));
+    JwtRequestPostProcessor noUid = CallerJwt.withoutUid(UserType.CLIENT);
 
     mockMvc
         .perform(get("/api/driver-ratings/status?driverToken=" + driverToken).with(noUid))

@@ -8,6 +8,11 @@ import br.com.vanep.assistant.model.AssistantModel;
 import br.com.vanep.assistant.repository.AssistantRepository;
 import br.com.vanep.client.model.ClientModel;
 import br.com.vanep.client.repository.ClientRepository;
+import br.com.vanep.clientdriver.enums.LinkOrigin;
+import br.com.vanep.clientdriver.enums.RelationshipStatus;
+import br.com.vanep.clientdriver.model.ClientDriverModel;
+import br.com.vanep.clientdriver.repository.ClientDriverRepository;
+import br.com.vanep.driver.DriverApprovalStatus;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.user.enums.UserType;
@@ -77,6 +82,7 @@ public abstract class AccessMatrixSupport {
   @Autowired protected DriverRepository drivers;
   @Autowired protected ClientRepository clients;
   @Autowired protected AssistantRepository assistants;
+  @Autowired protected ClientDriverRepository links;
 
   protected MockMvc mockMvc;
   protected UserModel admin;
@@ -159,6 +165,20 @@ public abstract class AccessMatrixSupport {
     };
   }
 
+  protected ClientDriverModel createLink(ClientModel linkedClient, DriverModel linkedDriver) {
+    ClientDriverModel link = new ClientDriverModel();
+    link.setClient(linkedClient);
+    link.setDriver(linkedDriver);
+    link.setOrigin(LinkOrigin.CLIENT_SEARCH);
+    link.setStatus(RelationshipStatus.ACTIVE);
+    return links.save(link);
+  }
+
+  protected void approve(DriverModel pending) {
+    pending.setApprovalStatus(DriverApprovalStatus.APPROVED);
+    drivers.save(pending);
+  }
+
   private UserModel createUser(UserType type, String name, String document) {
     UserModel user = new UserModel();
     user.setType(type);
@@ -183,7 +203,7 @@ public abstract class AccessMatrixSupport {
     return clients.save(created);
   }
 
-  private AssistantModel createAssistant(String name, String document) {
+  protected AssistantModel createAssistant(String name, String document) {
     AssistantModel created = new AssistantModel();
     created.setUser(createUser(UserType.ASSISTANT, name, document));
     return assistants.save(created);

@@ -33,26 +33,26 @@ public class TripController {
 
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
-  @PreAuthorize("hasAuthority('create_trip')")
+  @PreAuthorize("hasRole('ADMIN')")
   public TripResponseDTO create(@Valid @RequestBody TripCreateRequestDTO request) {
     return service.create(request);
   }
 
   @GetMapping
-  @PreAuthorize("hasAuthority('list_trips')")
+  @PreAuthorize("hasRole('ADMIN')")
   public Page<TripResponseDTO> list(
       @RequestParam(required = false) String driverToken, @PageableDefault Pageable pageable) {
     return service.findAll(driverToken, pageable);
   }
 
   @GetMapping("/{token}")
-  @PreAuthorize("hasAuthority('show_trip') or @sec.isTripOwner(#token, authentication)")
+  @PreAuthorize("@tripAccess.show(#token, authentication)")
   public TripResponseDTO get(@PathVariable String token) {
     return service.findByToken(token);
   }
 
   @PatchMapping("/{token}")
-  @PreAuthorize("hasAuthority('update_trip') or @sec.isTripOwner(#token, authentication)")
+  @PreAuthorize("@tripAccess.update(#token, authentication)")
   public TripResponseDTO update(
       @PathVariable String token, @Valid @RequestBody TripUpdateRequestDTO request) {
     return service.update(token, request);
@@ -60,13 +60,13 @@ public class TripController {
 
   @DeleteMapping("/{token}")
   @ResponseStatus(HttpStatus.NO_CONTENT)
-  @PreAuthorize("hasAuthority('delete_trip')")
+  @PreAuthorize("hasRole('ADMIN')")
   public void delete(@PathVariable String token) {
     service.delete(token);
   }
 
   @PostMapping("/{token}/restore")
-  @PreAuthorize("hasAuthority('restore_trip')")
+  @PreAuthorize("hasRole('ADMIN')")
   public TripResponseDTO restore(@PathVariable String token) {
     return service.restore(token);
   }

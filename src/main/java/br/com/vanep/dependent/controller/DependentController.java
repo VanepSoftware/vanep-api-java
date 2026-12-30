@@ -34,71 +34,85 @@ public class DependentController {
   }
 
   @PostMapping
-  @PreAuthorize("hasAuthority('create_dependent')")
+  @PreAuthorize("hasAnyRole('ADMIN', 'CLIENT')")
   @ResponseStatus(HttpStatus.CREATED)
   public DependentResponseDTO create(
       Authentication authentication, @Valid @RequestBody DependentCreateDTO dto) {
     return service.create(
-        SecurityHelper.requireCallerUid(authentication), isAdmin(authentication), dto);
+        SecurityHelper.requireCallerUid(authentication),
+        SecurityHelper.isAdmin(authentication),
+        dto);
   }
 
   @GetMapping
-  @PreAuthorize("hasAuthority('list_dependents')")
+  @PreAuthorize("hasAnyRole('ADMIN', 'CLIENT')")
   public List<DependentResponseDTO> list(Authentication authentication) {
-    return service.list(SecurityHelper.requireCallerUid(authentication), isAdmin(authentication));
+    return service.list(
+        SecurityHelper.requireCallerUid(authentication), SecurityHelper.isAdmin(authentication));
   }
 
   @GetMapping("/{token}")
-  @PreAuthorize("hasAuthority('show_dependent')")
+  @PreAuthorize("@dependentAccess.show(#token, authentication)")
   public DependentResponseDTO getByToken(
       Authentication authentication, @PathVariable String token) {
     return service.getByToken(
-        SecurityHelper.requireCallerUid(authentication), isAdmin(authentication), token);
+        SecurityHelper.requireCallerUid(authentication),
+        SecurityHelper.isAdmin(authentication),
+        token);
   }
 
   @PatchMapping("/{token}")
-  @PreAuthorize("hasAuthority('update_dependent')")
+  @PreAuthorize("@dependentAccess.update(#token, authentication)")
   public DependentResponseDTO update(
       Authentication authentication,
       @PathVariable String token,
       @Valid @RequestBody DependentUpdateDTO dto) {
     return service.update(
-        SecurityHelper.requireCallerUid(authentication), isAdmin(authentication), token, dto);
+        SecurityHelper.requireCallerUid(authentication),
+        SecurityHelper.isAdmin(authentication),
+        token,
+        dto);
   }
 
   @DeleteMapping("/{token}")
-  @PreAuthorize("hasAuthority('delete_dependent')")
+  @PreAuthorize("@dependentAccess.delete(#token, authentication)")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   public void delete(Authentication authentication, @PathVariable String token) {
-    service.delete(SecurityHelper.requireCallerUid(authentication), isAdmin(authentication), token);
+    service.delete(
+        SecurityHelper.requireCallerUid(authentication),
+        SecurityHelper.isAdmin(authentication),
+        token);
   }
 
   @GetMapping("/{token}/school-days")
-  @PreAuthorize("hasAuthority('show_dependent')")
+  @PreAuthorize("@dependentAccess.show(#token, authentication)")
   public List<DependentSchoolDayResponseDTO> findSchoolDays(
       Authentication authentication, @PathVariable String token) {
     return service.findSchoolDays(
-        SecurityHelper.requireCallerUid(authentication), isAdmin(authentication), token);
+        SecurityHelper.requireCallerUid(authentication),
+        SecurityHelper.isAdmin(authentication),
+        token);
   }
 
   @PutMapping("/{token}/school-days")
-  @PreAuthorize("hasAuthority('update_dependent')")
+  @PreAuthorize("@dependentAccess.update(#token, authentication)")
   public List<DependentSchoolDayResponseDTO> replaceSchoolDays(
       Authentication authentication,
       @PathVariable String token,
       @Valid @RequestBody DependentSchoolDaysRequestDTO request) {
     return service.replaceSchoolDays(
-        SecurityHelper.requireCallerUid(authentication), isAdmin(authentication), token, request);
+        SecurityHelper.requireCallerUid(authentication),
+        SecurityHelper.isAdmin(authentication),
+        token,
+        request);
   }
 
   @PostMapping("/{token}/restore")
-  @PreAuthorize("hasAuthority('update_dependent')")
+  @PreAuthorize("@dependentAccess.restore(#token, authentication)")
   public DependentResponseDTO restore(Authentication authentication, @PathVariable String token) {
     return service.restore(
-        SecurityHelper.requireCallerUid(authentication), isAdmin(authentication), token);
-  }
-
-  private static boolean isAdmin(Authentication authentication) {
-    return SecurityHelper.hasAuthority(authentication, "ROLE_ADMIN");
+        SecurityHelper.requireCallerUid(authentication),
+        SecurityHelper.isAdmin(authentication),
+        token);
   }
 }

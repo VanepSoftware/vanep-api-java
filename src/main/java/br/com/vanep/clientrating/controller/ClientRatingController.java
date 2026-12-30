@@ -33,14 +33,14 @@ public class ClientRatingController {
 
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
-  @PreAuthorize("hasAuthority('create_client_rating')")
+  @PreAuthorize("hasRole('DRIVER')")
   public ClientRatingResponseDTO create(
       @Valid @RequestBody ClientRatingCreateRequestDTO request, Authentication authentication) {
     return service.create(request, SecurityHelper.requireCallerUid(authentication));
   }
 
   @GetMapping
-  @PreAuthorize("hasAuthority('list_client_ratings')")
+  @PreAuthorize("hasAnyRole('ADMIN', 'DRIVER')")
   public Page<ClientRatingResponseDTO> list(
       @RequestParam(required = false) String clientToken,
       @PageableDefault(size = 20) Pageable pageable) {
@@ -48,15 +48,13 @@ public class ClientRatingController {
   }
 
   @GetMapping("/{token}")
-  @PreAuthorize(
-      "hasAuthority('show_client_rating') or @sec.isClientRatingOwner(#token, authentication)")
+  @PreAuthorize("hasAnyRole('ADMIN', 'DRIVER')")
   public ClientRatingResponseDTO get(@PathVariable String token) {
     return service.findByToken(token);
   }
 
   @DeleteMapping("/{token}")
-  @PreAuthorize(
-      "hasAuthority('delete_client_rating') or @sec.isClientRatingOwner(#token, authentication)")
+  @PreAuthorize("@clientRatingAccess.delete(#token, authentication)")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   public void delete(@PathVariable String token) {
     service.delete(token);

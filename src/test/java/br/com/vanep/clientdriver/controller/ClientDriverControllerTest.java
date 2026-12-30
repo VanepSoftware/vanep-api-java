@@ -1,7 +1,6 @@
 package br.com.vanep.clientdriver.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -19,17 +18,16 @@ import br.com.vanep.clientdriver.repository.ClientDriverRepository;
 import br.com.vanep.driver.DriverApprovalStatus;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.shared.access.CallerJwt;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
 import java.time.Instant;
-import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
@@ -148,7 +146,7 @@ class ClientDriverControllerTest {
     mockMvc
         .perform(
             patch("/api/client-drivers/" + link.getToken())
-                .with(partyJwt(mariaUid, "CLIENT"))
+                .with(partyJwt(mariaUid, UserType.CLIENT))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"status\":\"ACTIVE\"}"))
         .andExpect(status().isMethodNotAllowed());
@@ -215,7 +213,8 @@ class ClientDriverControllerTest {
     ClientDriverModel link = persistLink(RelationshipStatus.ACTIVE);
 
     mockMvc
-        .perform(get("/api/client-drivers/" + link.getToken()).with(partyJwt(mariaUid, "CLIENT")))
+        .perform(
+            get("/api/client-drivers/" + link.getToken()).with(partyJwt(mariaUid, UserType.CLIENT)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.token").value(link.getToken()))
         .andExpect(jsonPath("$.driverName").value("Trans Vans"))
@@ -227,7 +226,9 @@ class ClientDriverControllerTest {
     ClientDriverModel link = persistLink(RelationshipStatus.ACTIVE);
 
     mockMvc
-        .perform(get("/api/client-drivers/" + link.getToken()).with(partyJwt(carlosUid, "DRIVER")))
+        .perform(
+            get("/api/client-drivers/" + link.getToken())
+                .with(partyJwt(carlosUid, UserType.DRIVER)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.token").value(link.getToken()));
   }
@@ -238,7 +239,8 @@ class ClientDriverControllerTest {
 
     mockMvc
         .perform(
-            get("/api/client-drivers/" + link.getToken()).with(partyJwt(strangerUid, "CLIENT")))
+            get("/api/client-drivers/" + link.getToken())
+                .with(partyJwt(strangerUid, UserType.CLIENT)))
         .andExpect(status().isForbidden());
   }
 
@@ -248,11 +250,13 @@ class ClientDriverControllerTest {
 
     mockMvc
         .perform(
-            delete("/api/client-drivers/" + link.getToken()).with(partyJwt(mariaUid, "CLIENT")))
+            delete("/api/client-drivers/" + link.getToken())
+                .with(partyJwt(mariaUid, UserType.CLIENT)))
         .andExpect(status().isForbidden());
     mockMvc
         .perform(
-            delete("/api/client-drivers/" + link.getToken()).with(partyJwt(carlosUid, "DRIVER")))
+            delete("/api/client-drivers/" + link.getToken())
+                .with(partyJwt(carlosUid, UserType.DRIVER)))
         .andExpect(status().isForbidden());
 
     assertThat(links.findByToken(link.getToken())).isPresent();
@@ -278,14 +282,14 @@ class ClientDriverControllerTest {
     persistLink(RelationshipStatus.ACTIVE);
 
     mockMvc
-        .perform(get("/api/client-drivers/me").with(partyJwt(mariaUid, "CLIENT")))
+        .perform(get("/api/client-drivers/me").with(partyJwt(mariaUid, UserType.CLIENT)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.length()").value(1))
         .andExpect(jsonPath("$[0].driverName").value("Trans Vans"))
         .andExpect(jsonPath("$[0].origin").value("CLIENT_SEARCH"));
 
     mockMvc
-        .perform(get("/api/client-drivers/me").with(partyJwt(carlosUid, "DRIVER")))
+        .perform(get("/api/client-drivers/me").with(partyJwt(carlosUid, UserType.DRIVER)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.length()").value(1));
   }
@@ -293,7 +297,7 @@ class ClientDriverControllerTest {
   @Test
   void aCallerWithNoLinksGetsAnEmptyList() throws Exception {
     mockMvc
-        .perform(get("/api/client-drivers/me").with(partyJwt(strangerUid, "CLIENT")))
+        .perform(get("/api/client-drivers/me").with(partyJwt(strangerUid, UserType.CLIENT)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.length()").value(0));
   }
@@ -357,20 +361,10 @@ class ClientDriverControllerTest {
   }
 
   private JwtRequestPostProcessor adminJwt() {
-    return jwt()
-        .jwt(token -> token.claim("roles", List.of("ROLE_ADMIN")).subject("admin@vanep.com"))
-        .authorities(
-            new SimpleGrantedAuthority("ROLE_ADMIN"),
-            new SimpleGrantedAuthority("list_client_drivers"),
-            new SimpleGrantedAuthority("show_client_driver"),
-            new SimpleGrantedAuthority("create_client_driver"),
-            new SimpleGrantedAuthority("delete_client_driver"),
-            new SimpleGrantedAuthority("restore_client_driver"));
+    return CallerJwt.withoutUid(UserType.ADMIN);
   }
 
-  private JwtRequestPostProcessor partyJwt(String uid, String role) {
-    return jwt()
-        .jwt(token -> token.claim("uid", uid).claim("roles", List.of("ROLE_" + role)).subject(uid))
-        .authorities(new SimpleGrantedAuthority("ROLE_" + role));
+  private JwtRequestPostProcessor partyJwt(String uid, UserType type) {
+    return CallerJwt.of(type, uid);
   }
 }

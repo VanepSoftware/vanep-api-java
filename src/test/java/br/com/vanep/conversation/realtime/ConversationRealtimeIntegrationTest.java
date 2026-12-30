@@ -361,6 +361,7 @@ class ConversationRealtimeIntegrationTest {
         JwtClaimsSet.builder()
             .subject(user.getToken())
             .claim("uid", user.getToken())
+            .claim("roles", List.of("ROLE_" + user.getType().name()))
             .issuedAt(Instant.now())
             .expiresAt(Instant.now().plusSeconds(300))
             .build();
