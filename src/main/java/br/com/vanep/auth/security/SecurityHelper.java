@@ -19,6 +19,22 @@ public final class SecurityHelper {
     return Optional.empty();
   }
 
+  public static boolean isAdmin(Authentication authentication) {
+    return hasAuthority(authentication, "ROLE_ADMIN");
+  }
+
+  public static boolean isDriver(Authentication authentication) {
+    return hasAuthority(authentication, "ROLE_DRIVER");
+  }
+
+  public static boolean isClient(Authentication authentication) {
+    return hasAuthority(authentication, "ROLE_CLIENT");
+  }
+
+  public static boolean isAssistant(Authentication authentication) {
+    return hasAuthority(authentication, "ROLE_ASSISTANT");
+  }
+
   public static boolean hasAuthority(Authentication authentication, String authority) {
     return authentication != null
         && authentication.getAuthorities().stream()
