@@ -20,6 +20,7 @@ import br.com.vanep.contractdocument.event.ContractDocumentEvent;
 import br.com.vanep.contractdocument.model.ContractDocumentModel;
 import br.com.vanep.contractdocument.model.TermsSnapshotFixtures;
 import br.com.vanep.contractdocument.repository.ContractDocumentRepository;
+import br.com.vanep.contractdocument.service.SignatureDeadlinePolicy;
 import br.com.vanep.contractsignature.event.ContractSignatureEvent;
 import br.com.vanep.contractsignature.service.ContractNoticeService;
 import br.com.vanep.contractsignature.service.ContractNoticeService.Notice;
@@ -28,21 +29,28 @@ import br.com.vanep.conversation.enums.ConversationParticipant;
 import br.com.vanep.conversation.event.ConversationMessageSentEvent;
 import br.com.vanep.conversation.model.ConversationModel;
 import br.com.vanep.conversation.repository.ConversationRepository;
+import br.com.vanep.deadlinereminder.event.DeadlineApproachingEvent;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.event.DriverReviewEvent;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.notification.enums.NotificationType;
+import br.com.vanep.notification.service.NegotiationNoticeService;
 import br.com.vanep.notification.service.NotificationService;
+import br.com.vanep.proposal.enums.ProposalAdjustmentField;
 import br.com.vanep.proposal.event.ProposalEvent;
+import br.com.vanep.proposal.model.ProposalModel;
+import br.com.vanep.proposal.repository.ProposalRepository;
 import br.com.vanep.servicerequest.event.ServiceRequestEvent;
 import br.com.vanep.servicerequest.model.ServiceRequestModel;
 import br.com.vanep.servicerequest.repository.ServiceRequestRepository;
 import br.com.vanep.shared.deeplink.Deeplinks;
 import br.com.vanep.user.model.UserModel;
-import br.com.vanep.user.repository.UserRepository;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -56,10 +64,12 @@ import org.springframework.context.support.ResourceBundleMessageSource;
 @ExtendWith(MockitoExtension.class)
 class NotificationEventListenerTest {
 
+  private static final Instant NOW = Instant.parse("2026-12-25T17:00:00Z");
+
   @Mock private NotificationService notifications;
-  @Mock private UserRepository users;
   @Mock private ConversationRepository conversations;
   @Mock private DriverRepository drivers;
+  @Mock private ProposalRepository proposals;
   @Mock private ServiceRequestRepository serviceRequests;
   @Mock private ContractRepository contracts;
   @Mock private ContractItemRepository contractItems;
@@ -72,6 +82,7 @@ class NotificationEventListenerTest {
   private UserModel carlos;
   private ClientModel mariaClient;
   private DriverModel carlosDriver;
+  private ClientDriverModel link;
 
   @BeforeEach
   void setUp() {
@@ -79,35 +90,42 @@ class NotificationEventListenerTest {
     messages.setBasename("messages");
     messages.setDefaultEncoding("UTF-8");
     messages.setFallbackToSystemLocale(false);
-    listener = listenerAt(LocalTime.of(6, 0));
+    listener = listenerAt(LocalTime.of(6, 0), NOW);
 
-    maria = user(1L, "maria-uid", "Maria");
-    carlos = user(2L, "carlos-uid", "Carlos");
+    maria = user(1L, "maria-uid", "Maria Oliveira");
+    carlos = user(2L, "carlos-uid", "Carlos Souza Legal");
     mariaClient = new ClientModel();
     mariaClient.setUser(maria);
     carlosDriver = new DriverModel();
     carlosDriver.setUser(carlos);
-    carlosDriver.setDisplayName("Trans Vans");
+    carlosDriver.setDisplayName("Carlos Souza");
+    link = new ClientDriverModel();
+    link.setClient(mariaClient);
+    link.setDriver(carlosDriver);
   }
 
-  private NotificationEventListener listenerAt(LocalTime startNoticeTime) {
+  private NotificationEventListener listenerAt(LocalTime startNoticeTime, Instant now) {
+    Deeplinks deeplinks = new Deeplinks("https://www.vanep.com.br");
+    NegotiationNoticeService negotiationNotices =
+        new NegotiationNoticeService(proposals, serviceRequests, messages, deeplinks);
     return new NotificationEventListener(
         notifications,
-        users,
+        negotiationNotices,
         conversations,
         drivers,
-        serviceRequests,
         contracts,
         contractItems,
         contractDocuments,
         contractNotices,
+        new SignatureDeadlinePolicy(Duration.ofHours(48)),
         messages,
-        new Deeplinks("https://www.vanep.com.br"),
+        deeplinks,
+        Clock.fixed(now, ZoneOffset.UTC),
         startNoticeTime);
   }
 
   @Test
-  void aClientMessageNotifiesTheDriverWithTheSendersName() {
+  void aClientMessageNotifiesTheDriverWithShortTitleAndSenderNameInBody() {
     when(conversations.findByToken("conv-1")).thenReturn(Optional.of(conversation()));
 
     listener.notifyMessageSent(messageSent(ConversationParticipant.CLIENT));
@@ -116,13 +134,13 @@ class NotificationEventListenerTest {
         .notifyUser(
             2L,
             NotificationType.CHAT_MESSAGE,
-            "Nova mensagem de Maria",
-            "Toque para abrir a conversa.",
-            chatData("Maria"));
+            "Nova mensagem",
+            "Maria Oliveira",
+            chatData("Maria Oliveira"));
   }
 
   @Test
-  void aDriverMessageNotifiesTheClient() {
+  void aDriverMessageNotifiesTheClientWithoutExposingMessageText() {
     when(conversations.findByToken("conv-1")).thenReturn(Optional.of(conversation()));
 
     listener.notifyMessageSent(messageSent(ConversationParticipant.DRIVER));
@@ -131,9 +149,9 @@ class NotificationEventListenerTest {
         .notifyUser(
             1L,
             NotificationType.CHAT_MESSAGE,
-            "Nova mensagem de Trans Vans",
-            "Toque para abrir a conversa.",
-            chatData("Trans Vans"));
+            "Nova mensagem",
+            "Carlos Souza",
+            chatData("Carlos Souza"));
   }
 
   @Test
@@ -146,8 +164,86 @@ class NotificationEventListenerTest {
   }
 
   @Test
-  void aSentProposalNotifiesTheClient() {
-    when(users.findByToken("maria-uid")).thenReturn(Optional.of(maria));
+  void aSentServiceRequestNotifiesTheDriverWithClientFirstName() {
+    ServiceRequestModel request = new ServiceRequestModel();
+    request.setToken("req-1");
+    request.setClientDriver(link);
+    when(serviceRequests.findByToken("req-1")).thenReturn(Optional.of(request));
+
+    listener.notifyServiceRequestSent(new ServiceRequestEvent.Sent("req-1", "carlos-uid"));
+
+    verify(notifications)
+        .notifyUser(
+            2L,
+            NotificationType.SERVICE_REQUEST_RECEIVED,
+            "Novo pedido",
+            "Maria",
+            Map.of(
+                "serviceRequestToken",
+                "req-1",
+                "deeplink",
+                "https://www.vanep.com.br/deeplink/solicitacoes/req-1"));
+  }
+
+  @Test
+  void aDeclinedServiceRequestNotifiesTheClientWithoutTheNote() {
+    ServiceRequestModel request = new ServiceRequestModel();
+    request.setToken("req-1");
+    request.setDeclineNote("Private note");
+    request.setClientDriver(link);
+    when(serviceRequests.findByToken("req-1")).thenReturn(Optional.of(request));
+
+    listener.notifyServiceRequestDeclined(new ServiceRequestEvent.Declined("req-1", "maria-uid"));
+
+    verify(notifications)
+        .notifyUser(
+            1L,
+            NotificationType.SERVICE_REQUEST_DECLINED,
+            "Pedido recusado",
+            "Carlos Souza",
+            Map.of(
+                "serviceRequestToken",
+                "req-1",
+                "deeplink",
+                "https://www.vanep.com.br/deeplink/solicitacoes/req-1"));
+  }
+
+  @Test
+  void aRequestedAdjustmentNotifiesTheDriverWithTheField() {
+    ProposalModel proposal = proposal("prop-1");
+    when(proposals.findByToken("prop-1")).thenReturn(Optional.of(proposal));
+
+    listener.notifyProposalAdjustmentRequested(
+        new ProposalEvent.AdjustmentRequested(
+            "prop-1", "carlos-uid", ProposalAdjustmentField.PERIOD));
+
+    verify(notifications)
+        .notifyUser(
+            2L,
+            NotificationType.PROPOSAL_ADJUSTMENT_REQUESTED,
+            "Ajuste pedido",
+            "Maria · Período",
+            proposalData());
+  }
+
+  @Test
+  void aWithdrawnProposalNotifiesTheClientWithDriverDisplayName() {
+    when(proposals.findByToken("prop-1")).thenReturn(Optional.of(proposal("prop-1")));
+
+    listener.notifyProposalWithdrawn(new ProposalEvent.Withdrawn("prop-1", "maria-uid"));
+
+    verify(notifications)
+        .notifyUser(
+            1L,
+            NotificationType.PROPOSAL_WITHDRAWN,
+            "Proposta retirada",
+            "Carlos Souza",
+            proposalData());
+  }
+
+  @Test
+  void aSentProposalNotifiesTheClientWithDriverDisplayName() {
+    when(proposals.findByToken("prop-1")).thenReturn(Optional.of(proposal("prop-1")));
 
     listener.notifyProposalSent(new ProposalEvent.Sent("prop-1", "maria-uid"));
 
@@ -156,13 +252,13 @@ class NotificationEventListenerTest {
             1L,
             NotificationType.PROPOSAL_RECEIVED,
             "Nova proposta",
-            "Você recebeu uma proposta de transporte. Toque para ver os detalhes.",
+            "Carlos Souza",
             proposalData());
   }
 
   @Test
-  void anAcceptedProposalNotifiesTheDriver() {
-    when(users.findByToken("carlos-uid")).thenReturn(Optional.of(carlos));
+  void anAcceptedProposalNotifiesTheDriverWithClientFullName() {
+    when(proposals.findByToken("prop-1")).thenReturn(Optional.of(proposal("prop-1")));
 
     listener.notifyProposalAccepted(
         new ProposalEvent.Accepted("prop-1", "carlos-uid", "contract-1"));
@@ -171,8 +267,8 @@ class NotificationEventListenerTest {
         .notifyUser(
             2L,
             NotificationType.PROPOSAL_ACCEPTED,
-            "Proposta aceita, contrato gerado",
-            "O responsável aceitou a sua proposta e o contrato foi gerado. Ele aguarda as assinaturas.",
+            "Proposta aceita",
+            "Maria Oliveira",
             Map.of(
                 "proposalToken",
                 "prop-1",
@@ -183,33 +279,25 @@ class NotificationEventListenerTest {
   }
 
   @Test
-  void aDeclinedProposalNotifiesTheDriver() {
-    when(users.findByToken("carlos-uid")).thenReturn(Optional.of(carlos));
+  void aDeclinedProposalNotifiesTheDriverWithClientFirstName() {
+    when(proposals.findByToken("prop-1")).thenReturn(Optional.of(proposal("prop-1")));
 
     listener.notifyProposalDeclined(new ProposalEvent.Declined("prop-1", "carlos-uid"));
 
     verify(notifications)
         .notifyUser(
-            2L,
-            NotificationType.PROPOSAL_DECLINED,
-            "Proposta recusada",
-            "O responsável recusou a sua proposta.",
-            proposalData());
+            2L, NotificationType.PROPOSAL_DECLINED, "Proposta recusada", "Maria", proposalData());
   }
 
   @Test
-  void aKeptProposalNotifiesTheClient() {
-    when(users.findByToken("maria-uid")).thenReturn(Optional.of(maria));
+  void aKeptProposalNotifiesTheClientWithDriverDisplayName() {
+    when(proposals.findByToken("prop-1")).thenReturn(Optional.of(proposal("prop-1")));
 
     listener.notifyProposalKept(new ProposalEvent.KeptCurrent("prop-1", "maria-uid"));
 
     verify(notifications)
         .notifyUser(
-            1L,
-            NotificationType.PROPOSAL_KEPT,
-            "Proposta mantida",
-            "O motorista manteve a proposta como está. Toque para ver os detalhes.",
-            proposalData());
+            1L, NotificationType.PROPOSAL_KEPT, "Proposta mantida", "Carlos Souza", proposalData());
   }
 
   @Test
@@ -223,7 +311,7 @@ class NotificationEventListenerTest {
             2L,
             NotificationType.DRIVER_APPROVED,
             "Cadastro aprovado",
-            "Seu cadastro de motorista foi aprovado. Você já pode receber pedidos.",
+            "Você já pode receber pedidos",
             Map.of("deeplink", "https://www.vanep.com.br/deeplink/motorista/cadastro"));
   }
 
@@ -238,13 +326,13 @@ class NotificationEventListenerTest {
             2L,
             NotificationType.DRIVER_REJECTED,
             "Cadastro recusado",
-            "Seu cadastro de motorista foi recusado. Toque para ver o motivo.",
+            "Veja o motivo",
             Map.of("deeplink", "https://www.vanep.com.br/deeplink/motorista/cadastro"));
   }
 
   @Test
   void aProposalForAnUnknownUserNotifiesNoOneAndDoesNotThrow() {
-    when(users.findByToken("ghost-uid")).thenReturn(Optional.empty());
+    when(proposals.findByToken("prop-1")).thenReturn(Optional.of(proposal("prop-1")));
 
     listener.notifyProposalSent(new ProposalEvent.Sent("prop-1", "ghost-uid"));
 
@@ -261,8 +349,8 @@ class NotificationEventListenerTest {
   }
 
   @Test
-  void aDocumentReadyAfterFailureNotifiesOnlyTheClientWithDriverNameFromSnapshot() {
-    stubContractWithDocument("contract-1");
+  void aLateDocumentWithSendingRequestedNotifiesClientWithEarliestDeadline() {
+    stubContractWithDocument("contract-1", true);
 
     listener.notifyContractDocumentReady(
         new ContractDocumentEvent.Ready("contract-1", true, false));
@@ -272,14 +360,30 @@ class NotificationEventListenerTest {
             1L,
             NotificationType.CONTRACT_DOCUMENT_READY,
             "Seu contrato está pronto",
-            "Revise e assine o contrato com Carlos Ribeiro.",
+            "Revise e assine até 27/12",
             contractData());
     verify(notifications, never()).notifyUser(eq(2L), any(), any(), any(), any());
   }
 
   @Test
-  void aDocumentReadyAfterSixtySecondsNotifiesOnlyTheClient() {
-    stubContractWithDocument("contract-1");
+  void aLateDocumentNearMidnightFormatsTheDeadlineInSaoPauloZone() {
+    stubContractWithDocument("contract-1", true);
+
+    listenerAt(LocalTime.of(6, 0), Instant.parse("2026-12-26T01:00:00Z"))
+        .notifyContractDocumentReady(new ContractDocumentEvent.Ready("contract-1", false, true));
+
+    verify(notifications)
+        .notifyUser(
+            1L,
+            NotificationType.CONTRACT_DOCUMENT_READY,
+            "Seu contrato está pronto",
+            "Revise e assine até 27/12",
+            contractData());
+  }
+
+  @Test
+  void aLateDocumentWithoutSendingRequestedOmitsTheDeadline() {
+    stubContractWithDocument("contract-1", false);
 
     listener.notifyContractDocumentReady(
         new ContractDocumentEvent.Ready("contract-1", false, true));
@@ -289,7 +393,7 @@ class NotificationEventListenerTest {
             1L,
             NotificationType.CONTRACT_DOCUMENT_READY,
             "Seu contrato está pronto",
-            "Revise e assine o contrato com Carlos Ribeiro.",
+            "Revise o contrato",
             contractData());
     verify(notifications, never()).notifyUser(eq(2L), any(), any(), any(), any());
   }
@@ -337,10 +441,7 @@ class NotificationEventListenerTest {
   }
 
   @Test
-  void aRetiredServiceRequestNotifiesOnlyTheDriverWithClientNameAndDeeplink() {
-    ClientDriverModel link = new ClientDriverModel();
-    link.setClient(mariaClient);
-    link.setDriver(carlosDriver);
+  void aRetiredServiceRequestNotifiesOnlyTheDriverWithClientFirstNameAndDeeplink() {
     ServiceRequestModel request = new ServiceRequestModel();
     request.setToken("req-1");
     request.setClientDriver(link);
@@ -353,14 +454,33 @@ class NotificationEventListenerTest {
         .notifyUser(
             2L,
             NotificationType.SERVICE_REQUEST_WITHDRAWN,
-            "Solicitação encerrada",
-            "A família de Maria contratou outro motorista.",
+            "Pedido encerrado",
+            "Maria fechou com outro motorista",
             Map.of(
                 "serviceRequestToken",
                 "req-1",
                 "deeplink",
                 "https://www.vanep.com.br/deeplink/solicitacoes/req-1"));
     verify(notifications, never()).notifyUser(eq(1L), any(), any(), any(), any());
+  }
+
+  @Test
+  void aDeadlineApproachingEventNotifiesTheRecipientWithFormattedDate() {
+    listener.notifyDeadlineApproaching(
+        new DeadlineApproachingEvent(
+            NotificationType.CONTRACT_SIGNATURE_EXPIRING,
+            "contract-1",
+            1L,
+            "Carlos Souza",
+            Instant.parse("2026-12-28T01:00:00Z")));
+
+    verify(notifications)
+        .notifyUser(
+            1L,
+            NotificationType.CONTRACT_SIGNATURE_EXPIRING,
+            "Assinatura quase vencendo",
+            "Carlos Souza · até 27/12",
+            contractData());
   }
 
   @Test
@@ -374,7 +494,7 @@ class NotificationEventListenerTest {
   }
 
   @Test
-  void aStartedContractFormatsOneTwoAndThreeDependentsAndUsesConfiguredNoticeTime() {
+  void aStartedContractFormatsOneStudentAndUsesConfiguredNoticeTime() {
     ContractModel single = startedContract(98L, "contract-1");
     when(contracts.findByToken("contract-1")).thenReturn(Optional.of(single));
     when(contractItems.findDependentNamesByContractIdIn(List.of(98L)))
@@ -384,7 +504,7 @@ class NotificationEventListenerTest {
                 new ContractDependentNameDTO(98L, "   "),
                 new ContractDependentNameDTO(98L, "Lucas Costa")));
 
-    listenerAt(LocalTime.of(7, 30))
+    listenerAt(LocalTime.of(7, 30), NOW)
         .notifyContractStarted(new ContractTermEvent.Started("contract-1"));
 
     Instant expectedSevenThirty = Instant.parse("2027-02-01T10:30:00Z");
@@ -393,7 +513,7 @@ class NotificationEventListenerTest {
             1L,
             NotificationType.CONTRACT_STARTED,
             "Início do transporte",
-            "O transporte de Lucas com Trans Vans tem início hoje.",
+            "Lucas com Carlos Souza",
             contractData(),
             expectedSevenThirty);
     verify(notifications)
@@ -401,7 +521,7 @@ class NotificationEventListenerTest {
             2L,
             NotificationType.CONTRACT_STARTED,
             "Início do transporte",
-            "O transporte de Lucas (Maria) tem início hoje.",
+            "Lucas · Maria Oliveira",
             contractData(),
             expectedSevenThirty);
   }
@@ -425,7 +545,7 @@ class NotificationEventListenerTest {
             1L,
             NotificationType.CONTRACT_STARTED,
             "Início do transporte",
-            "O transporte de Lucas, Ana e Pedro com Trans Vans tem início hoje.",
+            "Lucas, Ana e Pedro com Carlos Souza",
             contractData(),
             expectedPushAt);
     verify(notifications)
@@ -433,7 +553,7 @@ class NotificationEventListenerTest {
             2L,
             NotificationType.CONTRACT_STARTED,
             "Início do transporte",
-            "O transporte de Lucas, Ana e Pedro (Maria) tem início hoje.",
+            "Lucas, Ana e Pedro · Maria Oliveira",
             contractData(),
             expectedPushAt);
   }
@@ -468,10 +588,14 @@ class NotificationEventListenerTest {
     verifyNoInteractions(notifications);
   }
 
+  private ProposalModel proposal(String token) {
+    ProposalModel proposal = new ProposalModel();
+    proposal.setToken(token);
+    proposal.setClientDriver(link);
+    return proposal;
+  }
+
   private ContractModel startedContract(Long id, String token) {
-    ClientDriverModel link = new ClientDriverModel();
-    link.setClient(mariaClient);
-    link.setDriver(carlosDriver);
     ContractModel contract = new ContractModel();
     contract.setId(id);
     contract.setToken(token);
@@ -506,22 +630,18 @@ class NotificationEventListenerTest {
         "https://www.vanep.com.br/deeplink/contratos/contract-1");
   }
 
-  private void stubContractWithDocument(String contractToken) {
-    stubContractWithDocument(contractToken, ContractStatus.AWAITING_SIGNATURES);
-  }
-
-  private void stubContractWithDocument(String contractToken, ContractStatus status) {
-    ClientDriverModel link = new ClientDriverModel();
-    link.setClient(mariaClient);
-    link.setDriver(carlosDriver);
+  private void stubContractWithDocument(String contractToken, boolean sendingRequested) {
     ContractModel contract = new ContractModel();
     contract.setId(99L);
     contract.setToken(contractToken);
-    contract.setStatus(status);
+    contract.setStatus(ContractStatus.AWAITING_SIGNATURES);
     contract.setClientDriver(link);
     ContractDocumentModel document = new ContractDocumentModel();
     document.setContractId(99L);
     document.setTermsSnapshot(TermsSnapshotFixtures.oneDependent());
+    if (sendingRequested) {
+      document.setSignatureSendJobToken("send-job-1");
+    }
     when(contracts.findByToken(contractToken)).thenReturn(Optional.of(contract));
     when(contractDocuments.findByContractId(99L)).thenReturn(Optional.of(document));
   }

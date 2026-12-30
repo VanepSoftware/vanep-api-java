@@ -83,7 +83,7 @@ public abstract class SignatureFlowTestBase {
   @BeforeEach
   void acceptContract() {
     gateway.reset();
-    worker = new JobWorker(jobService, handlers, transaction, 10, Duration.ofMinutes(5));
+    worker = new JobWorker(jobService, handlers, transaction, 50, Duration.ofMinutes(5));
     fixtures = new ServiceRequestControllerFixtures(context);
     proposalFixtures = new ProposalControllerFixtures(context);
     carlos = fixtures.createAvailableDriver("Carlos Lima", "carlos@vanep.com", "52998224725");

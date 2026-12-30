@@ -6,31 +6,36 @@ import br.com.vanep.contract.model.ContractModel;
 import br.com.vanep.contract.repository.ContractItemRepository;
 import br.com.vanep.contract.repository.ContractRepository;
 import br.com.vanep.contractdocument.event.ContractDocumentEvent;
+import br.com.vanep.contractdocument.model.ContractDocumentModel;
 import br.com.vanep.contractdocument.repository.ContractDocumentRepository;
+import br.com.vanep.contractdocument.service.SignatureDeadlinePolicy;
 import br.com.vanep.contractsignature.event.ContractSignatureEvent;
 import br.com.vanep.contractsignature.service.ContractNoticeService;
 import br.com.vanep.contractsignature.service.ContractNoticeService.Notice;
 import br.com.vanep.conversation.enums.ConversationParticipant;
 import br.com.vanep.conversation.event.ConversationMessageSentEvent;
 import br.com.vanep.conversation.repository.ConversationRepository;
+import br.com.vanep.deadlinereminder.event.DeadlineApproachingEvent;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.event.DriverReviewEvent;
 import br.com.vanep.notification.enums.NotificationType;
+import br.com.vanep.notification.service.NegotiationNoticeService;
 import br.com.vanep.notification.service.NotificationService;
 import br.com.vanep.proposal.event.ProposalEvent;
 import br.com.vanep.servicerequest.event.ServiceRequestEvent;
-import br.com.vanep.servicerequest.model.ServiceRequestModel;
-import br.com.vanep.servicerequest.repository.ServiceRequestRepository;
 import br.com.vanep.shared.deeplink.Deeplinks;
 import br.com.vanep.shared.text.PersonNames;
 import br.com.vanep.trip.service.TripService;
 import br.com.vanep.user.model.UserModel;
-import br.com.vanep.user.repository.UserRepository;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -48,48 +53,55 @@ public class NotificationEventListener {
 
   // Notifications are rendered once and stored as sent; they are always pt-BR.
   private static final Locale PT_BR = Locale.forLanguageTag("pt-BR");
+  private static final DateTimeFormatter DAY =
+      DateTimeFormatter.ofPattern("dd/MM").withZone(TripService.SERVICE_ZONE);
   private static final String CONTRACT_STARTED_CLIENT_BODY =
       "notification.contract_started.client.body";
   private static final String CONTRACT_STARTED_DRIVER_BODY =
       "notification.contract_started.driver.body";
+  private static final String CONTRACT_DOCUMENT_READY_WITHOUT_SIGNATURE =
+      "notification.contract_document_ready.body_without_signature";
 
   private final NotificationService notifications;
-  private final UserRepository users;
+  private final NegotiationNoticeService negotiationNotices;
   private final ConversationRepository conversations;
   private final DriverRepository drivers;
-  private final ServiceRequestRepository serviceRequests;
   private final ContractRepository contracts;
   private final ContractItemRepository contractItems;
   private final ContractDocumentRepository contractDocuments;
   private final ContractNoticeService contractNotices;
+  private final SignatureDeadlinePolicy signatureDeadlines;
   private final MessageSource messages;
   private final Deeplinks deeplinks;
+  private final Clock clock;
   private final LocalTime startNoticeTime;
 
   public NotificationEventListener(
       NotificationService notifications,
-      UserRepository users,
+      NegotiationNoticeService negotiationNotices,
       ConversationRepository conversations,
       DriverRepository drivers,
-      ServiceRequestRepository serviceRequests,
       ContractRepository contracts,
       ContractItemRepository contractItems,
       ContractDocumentRepository contractDocuments,
       ContractNoticeService contractNotices,
+      SignatureDeadlinePolicy signatureDeadlines,
       MessageSource messages,
       Deeplinks deeplinks,
+      Clock clock,
       @Value("${vanep.contract-term.start-notice-time}") LocalTime startNoticeTime) {
     this.notifications = notifications;
-    this.users = users;
+    this.negotiationNotices = negotiationNotices;
     this.conversations = conversations;
     this.drivers = drivers;
-    this.serviceRequests = serviceRequests;
     this.contracts = contracts;
     this.contractItems = contractItems;
     this.contractDocuments = contractDocuments;
     this.contractNotices = contractNotices;
+    this.signatureDeadlines = signatureDeadlines;
     this.messages = messages;
     this.deeplinks = deeplinks;
+    this.clock = clock;
     this.startNoticeTime = startNoticeTime;
   }
 
@@ -108,7 +120,7 @@ public class NotificationEventListener {
                   fromClient
                       ? conversation.getDriver().getUser()
                       : conversation.getClient().getUser();
-              send(
+              sendWithBodyArgs(
                   recipient,
                   NotificationType.CHAT_MESSAGE,
                   Map.of(
@@ -124,65 +136,79 @@ public class NotificationEventListener {
   }
 
   @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+  public void notifyServiceRequestSent(ServiceRequestEvent.Sent event) {
+    deliverNegotiation(
+        "service request sent",
+        event.requestToken(),
+        () -> negotiationNotices.writeServiceRequestSent(event));
+  }
+
+  @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+  public void notifyServiceRequestDeclined(ServiceRequestEvent.Declined event) {
+    deliverNegotiation(
+        "service request declined",
+        event.requestToken(),
+        () -> negotiationNotices.writeServiceRequestDeclined(event));
+  }
+
+  @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
   public void notifyProposalSent(ProposalEvent.Sent event) {
-    send(event.clientUid(), NotificationType.PROPOSAL_RECEIVED, proposalData(event));
+    deliverNegotiation(
+        "proposal sent", event.proposalToken(), () -> negotiationNotices.writeProposalSent(event));
+  }
+
+  @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+  public void notifyProposalAdjustmentRequested(ProposalEvent.AdjustmentRequested event) {
+    deliverNegotiation(
+        "proposal adjustment requested",
+        event.proposalToken(),
+        () -> negotiationNotices.writeProposalAdjustmentRequested(event));
   }
 
   @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
   public void notifyProposalAccepted(ProposalEvent.Accepted event) {
-    send(
-        event.driverUid(),
-        NotificationType.PROPOSAL_ACCEPTED,
-        Map.of(
-            "proposalToken",
-            event.proposalToken(),
-            "contractToken",
-            event.contractToken(),
-            Deeplinks.DATA_KEY,
-            deeplinks.contract(event.contractToken())));
+    deliverNegotiation(
+        "proposal accepted",
+        event.proposalToken(),
+        () -> negotiationNotices.writeProposalAccepted(event));
   }
 
   @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
   public void notifyProposalDeclined(ProposalEvent.Declined event) {
-    send(event.driverUid(), NotificationType.PROPOSAL_DECLINED, proposalData(event));
+    deliverNegotiation(
+        "proposal declined",
+        event.proposalToken(),
+        () -> negotiationNotices.writeProposalDeclined(event));
+  }
+
+  @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+  public void notifyProposalWithdrawn(ProposalEvent.Withdrawn event) {
+    deliverNegotiation(
+        "proposal withdrawn",
+        event.proposalToken(),
+        () -> negotiationNotices.writeProposalWithdrawn(event));
   }
 
   @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
   public void notifyProposalKept(ProposalEvent.KeptCurrent event) {
-    send(event.clientUid(), NotificationType.PROPOSAL_KEPT, proposalData(event));
+    deliverNegotiation(
+        "proposal kept", event.proposalToken(), () -> negotiationNotices.writeProposalKept(event));
   }
 
   @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
   public void notifyServiceRequestWithdrawn(ServiceRequestEvent.RetiredForCompetingContract event) {
-    serviceRequests
-        .findByToken(event.requestToken())
-        .ifPresentOrElse(
-            request -> sendServiceRequestWithdrawn(event.requestToken(), request),
-            () -> logSkipped("service request", event.requestToken()));
+    deliverNegotiation(
+        "service request withdrawn",
+        event.requestToken(),
+        () -> negotiationNotices.writeServiceRequestWithdrawn(event));
   }
 
-  void sendServiceRequestWithdrawn(String requestToken, ServiceRequestModel request) {
-    UserModel driver;
-    String title;
-    String body;
-    Map<String, String> data;
-    try {
-      driver = request.getClientDriver().getDriver().getUser();
-      String clientName = request.getClientDriver().getClient().getUser().getName();
-      title =
-          messages.getMessage(NotificationType.SERVICE_REQUEST_WITHDRAWN.titleKey(), null, PT_BR);
-      body =
-          messages.getMessage(
-              NotificationType.SERVICE_REQUEST_WITHDRAWN.bodyKey(),
-              new Object[] {clientName},
-              PT_BR);
-      data = serviceRequestData(requestToken);
-    } catch (RuntimeException failure) {
-      log.error("Could not format service request withdrawn notice for {}.", requestToken, failure);
-      return;
-    }
-    notifications.notifyUser(
-        driver.getId(), NotificationType.SERVICE_REQUEST_WITHDRAWN, title, body, data);
+  @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+  public void notifyDeadlineApproaching(DeadlineApproachingEvent event) {
+    deliverNegotiation(
+        "deadline approaching",
+        event.itemToken(),
+        () -> negotiationNotices.writeDeadlineApproaching(event));
   }
 
   @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
@@ -255,14 +281,34 @@ public class NotificationEventListener {
                 contractDocuments
                     .findByContractId(contract.getId())
                     .ifPresentOrElse(
-                        document ->
-                            sendWithBodyArgs(
-                                contract.getClientDriver().getClient().getUser(),
-                                NotificationType.CONTRACT_DOCUMENT_READY,
-                                contractData(event.contractToken()),
-                                document.getTermsSnapshot().driver().name()),
+                        document -> sendContractDocumentReady(contract, document),
                         () -> logSkipped("contract document", event.contractToken())),
             () -> logSkipped("contract", event.contractToken()));
+  }
+
+  void sendContractDocumentReady(ContractModel contract, ContractDocumentModel document) {
+    UserModel client;
+    String title;
+    String body;
+    Map<String, String> data;
+    NotificationType type = NotificationType.CONTRACT_DOCUMENT_READY;
+    try {
+      client = contract.getClientDriver().getClient().getUser();
+      title = messages.getMessage(type.titleKey(), null, PT_BR);
+      body =
+          document.isSendingRequested()
+              ? messages.getMessage(
+                  type.bodyKey(),
+                  new Object[] {DAY.format(signatureDeadlines.findDeadlineFrom(clock.instant()))},
+                  PT_BR)
+              : messages.getMessage(CONTRACT_DOCUMENT_READY_WITHOUT_SIGNATURE, null, PT_BR);
+      data = contractData(contract.getToken());
+    } catch (RuntimeException failure) {
+      log.error(
+          "Could not format contract document ready notice for {}.", contract.getToken(), failure);
+      return;
+    }
+    notifications.notifyUser(client.getId(), type, title, body, data);
   }
 
   @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
@@ -297,20 +343,19 @@ public class NotificationEventListener {
             () -> logSkipped("driver", event.driverToken()));
   }
 
-  Map<String, String> proposalData(ProposalEvent event) {
-    return Map.of(
-        "proposalToken",
-        event.proposalToken(),
-        Deeplinks.DATA_KEY,
-        deeplinks.proposal(event.proposalToken()));
-  }
-
-  Map<String, String> serviceRequestData(String requestToken) {
-    return Map.of(
-        "serviceRequestToken",
-        requestToken,
-        Deeplinks.DATA_KEY,
-        deeplinks.serviceRequest(requestToken));
+  void deliverNegotiation(
+      String label, String token, Supplier<Optional<NegotiationNoticeService.Notice>> writer) {
+    Optional<NegotiationNoticeService.Notice> notice;
+    try {
+      notice = writer.get();
+    } catch (RuntimeException failure) {
+      log.error("Could not format {} notice for {}.", label, token, failure);
+      return;
+    }
+    notice.ifPresent(
+        ready ->
+            notifications.notifyUser(
+                ready.recipientUserId(), ready.type(), ready.title(), ready.body(), ready.data()));
   }
 
   Map<String, String> contractData(String contractToken) {
@@ -318,19 +363,11 @@ public class NotificationEventListener {
         "contractToken", contractToken, Deeplinks.DATA_KEY, deeplinks.contract(contractToken));
   }
 
-  void send(String recipientUid, NotificationType type, Map<String, String> data) {
-    users
-        .findByToken(recipientUid)
-        .ifPresentOrElse(
-            recipient -> send(recipient, type, data), () -> logSkipped("user", recipientUid));
-  }
-
-  void send(
-      UserModel recipient, NotificationType type, Map<String, String> data, Object... titleArgs) {
+  void send(UserModel recipient, NotificationType type, Map<String, String> data) {
     notifications.notifyUser(
         recipient.getId(),
         type,
-        messages.getMessage(type.titleKey(), titleArgs, PT_BR),
+        messages.getMessage(type.titleKey(), null, PT_BR),
         messages.getMessage(type.bodyKey(), null, PT_BR),
         data);
   }

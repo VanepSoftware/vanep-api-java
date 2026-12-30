@@ -12,6 +12,7 @@ import br.com.vanep.contractdocument.enums.ContractRefusalReason;
 import br.com.vanep.contractsignature.service.ContractCancellationService;
 import br.com.vanep.contractsignature.service.ContractNoticeService;
 import br.com.vanep.contractsignature.service.ContractSignatureReconciler;
+import br.com.vanep.deadlinereminder.enums.DeadlineKind;
 import br.com.vanep.job.enums.JobType;
 import br.com.vanep.notification.enums.NotificationType;
 import br.com.vanep.notification.model.NotificationModel;
@@ -45,6 +46,26 @@ class ContractSignatureNotificationTest extends SignatureFlowTestBase {
   }
 
   @Test
+  void sendingForSignatureAndClientSigningEachScheduleOneDeadlineReminder() {
+    assertThat(findJobs(JobType.REMIND_DEADLINE))
+        .singleElement()
+        .satisfies(
+            job -> {
+              assertThat(job.getPayload())
+                  .containsEntry("kind", DeadlineKind.CONTRACT_SIGNATURE.name())
+                  .containsEntry("token", contractToken);
+              assertThat(job.getRunAt())
+                  .isAfter(Instant.now().plus(Duration.ofHours(23)))
+                  .isBefore(Instant.now().plus(Duration.ofHours(25)));
+            });
+
+    signAsClient(signedAt);
+    reconcileTwice();
+
+    assertThat(findJobs(JobType.REMIND_DEADLINE)).hasSize(2);
+  }
+
+  @Test
   void theDriverGetsOnePushAndNoEmailWhenTheClientSigns() {
     signAsClient(signedAt);
 
@@ -56,7 +77,8 @@ class ContractSignatureNotificationTest extends SignatureFlowTestBase {
             notification -> {
               assertThat(notification.getUserId()).isEqualTo(carlos.getUser().getId());
               assertThat(notification.getData()).isEqualTo(expectedData());
-              assertThat(notification.getBody()).startsWith("Ana Souza assinou").contains("Lucas");
+              assertThat(notification.getTitle()).isEqualTo("Contrato para assinar");
+              assertThat(notification.getBody()).startsWith("Ana Souza · até ");
               assertThat(countPushJobs(notification)).isOne();
             });
     assertThat(findEmails()).isEmpty();
@@ -72,7 +94,11 @@ class ContractSignatureNotificationTest extends SignatureFlowTestBase {
 
     assertThat(findNotifications(NotificationType.CONTRACT_AWAITING_DRIVER_SIGNATURE)).isEmpty();
     assertBothPartiesWereTold(
-        NotificationType.CONTRACT_SIGNED, "Contrato assinado", "email/contract-signed");
+        NotificationType.CONTRACT_SIGNED,
+        "Contrato assinado",
+        "email/contract-signed",
+        "Pelas duas partes",
+        "foi assinado pelas duas partes. O transporte começa em");
   }
 
   // Whoever refused did it in the app: only the other party is told, and never the note.
@@ -87,13 +113,18 @@ class ContractSignatureNotificationTest extends SignatureFlowTestBase {
         .satisfies(
             notification -> {
               assertThat(notification.getUserId()).isEqualTo(carlos.getUser().getId());
-              assertThat(notification.getBody())
-                  .isEqualTo("O contrato com Ana Souza foi cancelado.");
+              assertThat(notification.getBody()).isEqualTo("Ana Souza");
               assertThat(countPushJobs(notification)).isOne();
             });
     assertThat(findEmails())
-        .extracting(email -> email.get("to"))
-        .containsExactly("carlos@vanep.com");
+        .singleElement()
+        .satisfies(
+            email -> {
+              assertThat(email)
+                  .containsEntry("to", "carlos@vanep.com")
+                  .containsEntry("subject", "Contrato cancelado");
+              assertThat(render(email)).contains("O contrato com Ana Souza foi cancelado.");
+            });
     assertThat(findEmails().toString() + findNotifications(NotificationType.CONTRACT_CANCELLED))
         .doesNotContain("A private note");
   }
@@ -105,7 +136,11 @@ class ContractSignatureNotificationTest extends SignatureFlowTestBase {
     reconcileTwice();
 
     assertBothPartiesWereTold(
-        NotificationType.CONTRACT_CANCELLED, "Contrato cancelado", "email/contract-cancelled");
+        NotificationType.CONTRACT_CANCELLED,
+        "Contrato cancelado",
+        "email/contract-cancelled",
+        "prazo vencido",
+        "foi cancelado. Motivo: o prazo para assinar terminou.");
   }
 
   @Test
@@ -136,6 +171,27 @@ class ContractSignatureNotificationTest extends SignatureFlowTestBase {
   }
 
   @Test
+  void aLateDocumentWithDigitalSignatureEnabledIncludesTheSigningDeadline() {
+    String secondContract =
+        acceptContractOf(createClient("Bia Lima", "bia@vanep.com", "39053344705"));
+    jdbc.update(
+        "update contract_document set created_at = ? where contract_id = (select id from contract"
+            + " where token = ?)",
+        java.sql.Timestamp.from(Instant.now().minusSeconds(120)),
+        secondContract);
+
+    printDocument();
+
+    assertThat(findNotifications(NotificationType.CONTRACT_DOCUMENT_READY))
+        .singleElement()
+        .satisfies(
+            notification -> {
+              assertThat(notification.getTitle()).isEqualTo("Seu contrato está pronto");
+              assertThat(notification.getBody()).matches("Revise e assine até \\d{2}/\\d{2}");
+            });
+  }
+
+  @Test
   void aNoticeFormattingErrorDoesNotRollBackTheSignature() {
     doThrow(new IllegalStateException("Missing message key")).when(contractNotices).write(any());
     signAsClient(signedAt);
@@ -155,7 +211,12 @@ class ContractSignatureNotificationTest extends SignatureFlowTestBase {
         "http://localhost:3000/deeplink/contratos/" + contractToken);
   }
 
-  private void assertBothPartiesWereTold(NotificationType type, String title, String template) {
+  private void assertBothPartiesWereTold(
+      NotificationType type,
+      String title,
+      String template,
+      String expectedPushSnippet,
+      String expectedEmailSnippet) {
     List<NotificationModel> told = findNotifications(type);
     assertThat(told)
         .extracting(notification -> notification.getUserId())
@@ -163,6 +224,8 @@ class ContractSignatureNotificationTest extends SignatureFlowTestBase {
     assertThat(told)
         .allSatisfy(
             notification -> {
+              assertThat(notification.getTitle()).isEqualTo(title);
+              assertThat(notification.getBody()).contains(expectedPushSnippet);
               assertThat(notification.getData()).isEqualTo(expectedData());
               assertThat(countPushJobs(notification)).isOne();
             });
@@ -174,7 +237,7 @@ class ContractSignatureNotificationTest extends SignatureFlowTestBase {
             email -> {
               assertThat(email).containsEntry("subject", title).containsEntry("template", template);
               assertThat(render(email))
-                  .containsAnyOf(told.getFirst().getBody(), told.getLast().getBody())
+                  .contains(expectedEmailSnippet)
                   .contains(
                       "Olá, " + (email.get("to").equals("ana@vanep.com") ? "Ana!" : "Carlos!"))
                   .contains("/deeplink/contratos/" + contractToken)

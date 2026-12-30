@@ -15,6 +15,8 @@ import br.com.vanep.contract.repository.ContractRepository;
 import br.com.vanep.contractreadiness.service.ContractReadinessService;
 import br.com.vanep.conversation.model.ConversationModel;
 import br.com.vanep.conversation.service.ConversationService;
+import br.com.vanep.deadlinereminder.enums.DeadlineKind;
+import br.com.vanep.deadlinereminder.service.DeadlineReminderService;
 import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.dependent.model.DependentSchoolDayModel;
 import br.com.vanep.dependent.repository.DependentRepository;
@@ -55,6 +57,7 @@ import br.com.vanep.trip.service.TripService;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.service.UserService;
+import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
@@ -119,6 +122,8 @@ public class ServiceRequestService {
   private final SchoolTransportCredentialService credentials;
   private final TransactionTemplate transactions;
   private final ApplicationEventPublisher events;
+  private final DeadlineReminderService deadlineReminders;
+  private final Clock clock;
 
   public ServiceRequestService(
       ServiceRequestRepository requests,
@@ -144,7 +149,9 @@ public class ServiceRequestService {
       ProposalMapper proposalMapper,
       SchoolTransportCredentialService credentials,
       TransactionTemplate transactions,
-      ApplicationEventPublisher events) {
+      ApplicationEventPublisher events,
+      DeadlineReminderService deadlineReminders,
+      Clock clock) {
     this.requests = requests;
     this.proposals = proposals;
     this.adjustments = adjustments;
@@ -169,6 +176,8 @@ public class ServiceRequestService {
     this.credentials = credentials;
     this.transactions = transactions;
     this.events = events;
+    this.deadlineReminders = deadlineReminders;
+    this.clock = clock;
   }
 
   @Transactional
@@ -202,6 +211,8 @@ public class ServiceRequestService {
     draft.setClientDriver(link);
     ServiceRequestModel saved = keepingOneOpenRequestPerPair(() -> requests.saveAndFlush(draft));
     ConversationModel conversation = conversationService.findOrCreateForRequest(client, driver);
+    deadlineReminders.schedule(
+        DeadlineKind.SERVICE_REQUEST, saved.getToken(), saved.getExpiresAt());
     events.publishEvent(
         new ServiceRequestEvent.Sent(saved.getToken(), driver.getUser().getToken()));
     return mapper.toClientResponse(saved, tokensById(chosen), null, conversation.getToken());
@@ -285,7 +296,7 @@ public class ServiceRequestService {
   @Transactional
   public void open(String callerUid, String token) {
     ServiceRequestModel request = requireOfDriver(requireCallerDriver(callerUid), token);
-    requests.recordFirstOpening(request.getId(), Instant.now());
+    requests.recordFirstOpening(request.getId(), clock.instant());
   }
 
   @Transactional
@@ -462,7 +473,7 @@ public class ServiceRequestService {
     draft.setStatus(ServiceRequestStatus.OPEN);
     draft.setDesiredStartDate(body.desiredStartDate());
     draft.setNotes(StringUtils.hasText(body.notes()) ? body.notes().strip() : null);
-    draft.setExpiresAt(Instant.now().plus(ANSWER_WINDOW));
+    draft.setExpiresAt(clock.instant().plus(ANSWER_WINDOW));
     for (ServiceRequestItemRequestDTO itemRequest : body.items()) {
       DependentModel dependent = Objects.requireNonNull(byToken.get(itemRequest.dependentToken()));
       draft.addItem(
@@ -538,7 +549,7 @@ public class ServiceRequestService {
   ServiceRequestStatus requireOpenFor(ServiceRequestModel request, ServiceRequestStatus target) {
     boolean overdue =
         request.getStatus() == ServiceRequestStatus.OPEN
-            && !request.getExpiresAt().isAfter(Instant.now());
+            && !request.getExpiresAt().isAfter(clock.instant());
     if (!transitionPolicy.allows(request.getStatus(), target) || overdue) {
       throw ApiProblemException.conflict("service_request.not_open");
     }

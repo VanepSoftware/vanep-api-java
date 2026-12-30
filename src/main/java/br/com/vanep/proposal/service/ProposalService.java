@@ -13,6 +13,8 @@ import br.com.vanep.contract.model.ContractModel;
 import br.com.vanep.contract.repository.ContractRepository;
 import br.com.vanep.contract.service.ContractGenerationService;
 import br.com.vanep.contract.service.ContractTermsPolicy;
+import br.com.vanep.deadlinereminder.enums.DeadlineKind;
+import br.com.vanep.deadlinereminder.service.DeadlineReminderService;
 import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.dependent.repository.DependentRepository;
 import br.com.vanep.dependent.repository.DependentSchoolDayRepository;
@@ -110,6 +112,7 @@ public class ProposalService {
   private final ProposalMapper mapper;
   private final TransactionTemplate transactions;
   private final ApplicationEventPublisher events;
+  private final DeadlineReminderService deadlineReminders;
   private final Clock clock;
 
   public ProposalService(
@@ -137,6 +140,7 @@ public class ProposalService {
       ProposalMapper mapper,
       TransactionTemplate transactions,
       ApplicationEventPublisher events,
+      DeadlineReminderService deadlineReminders,
       Clock clock) {
     this.proposals = proposals;
     this.adjustments = adjustments;
@@ -162,6 +166,7 @@ public class ProposalService {
     this.mapper = mapper;
     this.transactions = transactions;
     this.events = events;
+    this.deadlineReminders = deadlineReminders;
     this.clock = clock;
   }
 
@@ -194,6 +199,7 @@ public class ProposalService {
                 "proposal.sent_conflict"));
     ProposalModel draft = newProposal(body, request, vehicle, latest, requestedIds, now);
     ProposalModel saved = keepingOneSentPerPair(() -> proposals.saveAndFlush(draft));
+    deadlineReminders.schedule(DeadlineKind.PROPOSAL, saved.getToken(), saved.getValidUntil());
     events.publishEvent(
         new ProposalEvent.Sent(
             saved.getToken(), request.getClientDriver().getClient().getUser().getToken()));
@@ -331,7 +337,8 @@ public class ProposalService {
 
     ensureChanged(proposals.touchSent(proposal.getId()), "proposal.not_current");
     adjustments.save(adjustment);
-    events.publishEvent(new ProposalEvent.AdjustmentRequested(token, driverUidOf(proposal)));
+    events.publishEvent(
+        new ProposalEvent.AdjustmentRequested(token, driverUidOf(proposal), body.field()));
     return toClientResponse(requireOfClient(client, token));
   }
 
@@ -394,13 +401,15 @@ public class ProposalService {
   }
 
   void closeAndReopenRequest(ProposalModel proposal, ProposalStatus closedAs, Instant now) {
-    ensureChanged(
-        requests.reopen(
-            proposal.getServiceRequest().getId(), now.plus(ServiceRequestService.ANSWER_WINDOW)),
-        "proposal.not_current");
+    Instant reopenedExpiresAt = now.plus(ServiceRequestService.ANSWER_WINDOW);
+    ServiceRequestModel request = proposal.getServiceRequest();
+    // Read before reopen, which clears the persistence context and detaches a lazy request.
+    String requestToken = request.getToken();
+    ensureChanged(requests.reopen(request.getId(), reopenedExpiresAt), "proposal.not_current");
     ensureChanged(
         proposals.updateStatus(proposal.getId(), ProposalStatus.SENT, closedAs),
         "proposal.not_current");
+    deadlineReminders.schedule(DeadlineKind.SERVICE_REQUEST, requestToken, reopenedExpiresAt);
   }
 
   // The contract qualifies the driver by their personal address, which the onboarding leaves

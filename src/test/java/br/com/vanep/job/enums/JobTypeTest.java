@@ -94,4 +94,15 @@ class JobTypeTest {
         .contains(Duration.ofHours(6));
     assertThat(JobType.RETIRE_COMPETING_NEGOTIATIONS.replayDelayAfter(3)).isEmpty();
   }
+
+  @Test
+  void theDeadlineReminderUsesTheSameRetryScheduleAsCompetingRetirement() {
+    assertThat(JobType.REMIND_DEADLINE.maxAttempts()).isEqualTo(5);
+    assertThat(JobType.REMIND_DEADLINE.backoffAfter(1)).isEqualTo(Duration.ofSeconds(10));
+    assertThat(JobType.REMIND_DEADLINE.backoffAfter(5)).isEqualTo(Duration.ofMinutes(2));
+    assertThat(JobType.REMIND_DEADLINE.replayDelayAfter(0)).contains(Duration.ofMinutes(15));
+    assertThat(JobType.REMIND_DEADLINE.replayDelayAfter(1)).contains(Duration.ofHours(1));
+    assertThat(JobType.REMIND_DEADLINE.replayDelayAfter(2)).contains(Duration.ofHours(6));
+    assertThat(JobType.REMIND_DEADLINE.replayDelayAfter(3)).isEmpty();
+  }
 }

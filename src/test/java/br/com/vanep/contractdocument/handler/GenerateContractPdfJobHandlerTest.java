@@ -269,7 +269,7 @@ class GenerateContractPdfJobHandlerTest {
     assertThat(readyNotifications).hasSize(1);
     assertThat(readyNotifications.getFirst().getUserId()).isEqualTo(ana.getUser().getId());
     assertThat(readyNotifications.getFirst().getTitle()).isEqualTo("Seu contrato está pronto");
-    assertThat(readyNotifications.getFirst().getBody()).contains("Carlos Lima");
+    assertThat(readyNotifications.getFirst().getBody()).isEqualTo("Revise o contrato");
     assertThat(readyNotifications.getFirst().getData())
         .containsEntry("contractToken", contractToken);
   }
@@ -336,7 +336,7 @@ class GenerateContractPdfJobHandlerTest {
             .toList();
     assertThat(readyNotifications).hasSize(1);
     assertThat(readyNotifications.getFirst().getUserId()).isEqualTo(ana.getUser().getId());
-    assertThat(readyNotifications.getFirst().getBody()).contains("Carlos Lima");
+    assertThat(readyNotifications.getFirst().getBody()).isEqualTo("Revise o contrato");
   }
 
   @Test

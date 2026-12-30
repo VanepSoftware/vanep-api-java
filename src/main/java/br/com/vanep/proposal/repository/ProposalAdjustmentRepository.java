@@ -9,6 +9,8 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 public interface ProposalAdjustmentRepository extends JpaRepository<ProposalAdjustmentModel, Long> {
+  boolean existsByProposalIdAndAnsweredAtIsNull(Long proposalId);
+
   List<ProposalAdjustmentModel> findByProposalIdInOrderByCreatedAtAscIdAsc(
       Collection<Long> proposalIds);
 

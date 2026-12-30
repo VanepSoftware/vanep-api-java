@@ -548,7 +548,10 @@ class ContractDocumentControllerTest {
   @Test
   void withSigningOffNothingIsSentAndTheContractWaits() throws Exception {
     worker.runCycle();
-    assertThat(jdbc.queryForObject("select count(*) from jobs", Long.class)).isZero();
+    assertThat(
+            jdbc.queryForObject(
+                "select count(*) from jobs where type = 'SEND_CONTRACT_FOR_SIGNATURE'", Long.class))
+        .isZero();
     mockMvc
         .perform(get("/api/contracts/" + contractToken).with(as(anaUser)))
         .andExpect(jsonPath("$.signature.status").value("NOT_SENT"));
@@ -568,7 +571,10 @@ class ContractDocumentControllerTest {
                 JobType.SEND_CONTRACT_FOR_SIGNATURE,
                 new SendContractForSignatureJobHandler.Payload(contractToken)));
     worker.runCycle();
-    assertThat(jdbc.queryForObject("select count(*) from jobs", Long.class)).isZero();
+    assertThat(
+            jdbc.queryForObject(
+                "select count(*) from jobs where type = 'SEND_CONTRACT_FOR_SIGNATURE'", Long.class))
+        .isZero();
 
     mockMvc
         .perform(
