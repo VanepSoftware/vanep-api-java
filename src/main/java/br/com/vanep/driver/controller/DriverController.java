@@ -102,48 +102,46 @@ public class DriverController {
   }
 
   @GetMapping
-  @PreAuthorize("hasAuthority('list_drivers')")
+  @PreAuthorize("hasRole('ADMIN')")
   public Page<DriverResponseDTO> list(@PageableDefault(size = 20) Pageable pageable) {
     return service.findAll(pageable);
   }
 
   @GetMapping("/{token}")
-  @PreAuthorize("hasAuthority('show_driver') or @sec.isDriverOwner(#token, authentication)")
+  @PreAuthorize("@driverAccess.show(#token, authentication)")
   public DriverResponseDTO get(@PathVariable String token) {
     return service.findByToken(token);
   }
 
   @PutMapping("/{token}")
-  @PreAuthorize("hasAuthority('update_driver') or @sec.isDriverOwner(#token, authentication)")
+  @PreAuthorize("@driverAccess.update(#token, authentication)")
   public DriverResponseDTO update(
       @PathVariable String token, @Valid @RequestBody DriverUpdateRequestDTO request) {
     return service.update(token, request);
   }
 
   @DeleteMapping("/{token}")
-  @PreAuthorize("hasAuthority('delete_driver') or @sec.isDriverOwner(#token, authentication)")
+  @PreAuthorize("@driverAccess.delete(#token, authentication)")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   public void delete(@PathVariable String token) {
     service.delete(token);
   }
 
   @PostMapping("/{token}/restore")
-  @PreAuthorize("hasAuthority('restore_driver')")
+  @PreAuthorize("hasRole('ADMIN')")
   public DriverResponseDTO restore(@PathVariable String token) {
     return service.restore(token);
   }
 
   @PostMapping(value = "/{token}/photo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   @ResponseStatus(HttpStatus.CREATED)
-  @PreAuthorize("hasAuthority('update_driver') or @sec.isDriverOwner(#token, authentication)")
+  @PreAuthorize("@driverAccess.update(#token, authentication)")
   public void uploadPhoto(@PathVariable String token, @RequestPart("file") MultipartFile file) {
     photoService.replace(token, file);
   }
 
   @GetMapping("/{token}/photo")
-  @PreAuthorize(
-      "hasAuthority('show_driver') or @sec.isDriverOwner(#token, authentication)"
-          + " or @sec.isSearchableDriver(#token)")
+  @PreAuthorize("@driverAccess.showPhoto(#token, authentication)")
   public ResponseEntity<InputStreamResource> downloadPhoto(
       @PathVariable String token, @RequestParam(name = "v", required = false) String version) {
     return mediaResponder.respond(photoService.require(token, true), version);

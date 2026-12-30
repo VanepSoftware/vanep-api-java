@@ -26,14 +26,14 @@ public class UserController {
 
   // POST so the CPF, name and e-mail travel in the body, not in the URL or access logs.
   @PostMapping("/search")
-  @PreAuthorize("hasAuthority('list_users')")
+  @PreAuthorize("hasRole('ADMIN')")
   public PagedModel<UserSummaryResponseDTO> search(
       @Valid @RequestBody UserSearchRequestDTO request) {
     return lookup.search(request);
   }
 
   @GetMapping("/{token}")
-  @PreAuthorize("hasAuthority('show_user')")
+  @PreAuthorize("hasRole('ADMIN')")
   public UserDetailResponseDTO get(@PathVariable String token) {
     return lookup.findByToken(token);
   }

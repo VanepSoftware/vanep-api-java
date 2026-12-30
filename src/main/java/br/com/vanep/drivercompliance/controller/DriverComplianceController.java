@@ -44,7 +44,7 @@ public class DriverComplianceController {
   }
 
   @GetMapping("/compliance")
-  @PreAuthorize("hasAuthority('review_documents') or hasAuthority('approve_driver')")
+  @PreAuthorize("hasRole('ADMIN')")
   public Page<DriverComplianceRowResponseDTO> findQueue(
       @RequestParam(defaultValue = "ALL") DriverComplianceView view,
       @RequestParam(name = "q", required = false) String search,
@@ -53,13 +53,13 @@ public class DriverComplianceController {
   }
 
   @GetMapping("/compliance/counts")
-  @PreAuthorize("hasAuthority('review_documents') or hasAuthority('approve_driver')")
+  @PreAuthorize("hasRole('ADMIN')")
   public DriverComplianceCountsResponseDTO countQueues() {
     return queueService.countQueues();
   }
 
   @GetMapping("/{token}/compliance")
-  @PreAuthorize("hasAuthority('review_documents') or hasAuthority('approve_driver')")
+  @PreAuthorize("hasRole('ADMIN')")
   public DriverComplianceDetailResponseDTO findDriver(@PathVariable String token) {
     return detailService.findByDriverToken(token);
   }

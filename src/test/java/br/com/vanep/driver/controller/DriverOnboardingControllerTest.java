@@ -1,7 +1,6 @@
 package br.com.vanep.driver.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -26,6 +25,7 @@ import br.com.vanep.driverdocument.repository.DriverDocumentRepository;
 import br.com.vanep.media.model.MediaFileModel;
 import br.com.vanep.media.repository.MediaFileRepository;
 import br.com.vanep.schooltransportcredential.service.SchoolTransportCredentialService;
+import br.com.vanep.shared.access.CallerJwt;
 import br.com.vanep.shared.document.enums.DocumentStatus;
 import br.com.vanep.state.model.StateModel;
 import br.com.vanep.state.repository.StateRepository;
@@ -46,7 +46,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.MessageSource;
 import org.springframework.http.MediaType;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
@@ -124,28 +123,19 @@ class DriverOnboardingControllerTest {
   private String adminUserUid;
 
   private JwtRequestPostProcessor adminJwt(String uid) {
-    return jwt()
-        .jwt(t -> t.claim("uid", uid).claim("roles", List.of("ROLE_ADMIN")))
-        .authorities(
-            new SimpleGrantedAuthority("ROLE_ADMIN"), new SimpleGrantedAuthority("approve_driver"));
+    return CallerJwt.of(UserType.ADMIN, uid);
   }
 
   private JwtRequestPostProcessor adminRoleOnlyJwt(String uid) {
-    return jwt()
-        .jwt(t -> t.claim("uid", uid).claim("roles", List.of("ROLE_ADMIN")))
-        .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"));
+    return CallerJwt.of(UserType.ADMIN, uid);
   }
 
   private JwtRequestPostProcessor driverJwt(String uid) {
-    return jwt()
-        .jwt(t -> t.claim("uid", uid).claim("roles", List.of("ROLE_DRIVER")))
-        .authorities(new SimpleGrantedAuthority("ROLE_DRIVER"));
+    return CallerJwt.of(UserType.DRIVER, uid);
   }
 
   private JwtRequestPostProcessor clientJwt(String uid) {
-    return jwt()
-        .jwt(t -> t.claim("uid", uid).claim("roles", List.of("ROLE_CLIENT")))
-        .authorities(new SimpleGrantedAuthority("ROLE_CLIENT"));
+    return CallerJwt.of(UserType.CLIENT, uid);
   }
 
   private void completeAllRequirements() {

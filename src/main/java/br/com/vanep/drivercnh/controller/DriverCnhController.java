@@ -47,33 +47,33 @@ public class DriverCnhController {
 
   @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   @ResponseStatus(HttpStatus.CREATED)
-  @PreAuthorize("hasAuthority('create_driver_cnh')")
+  @PreAuthorize("hasAnyRole('ADMIN', 'DRIVER')")
   public DriverCnhResponseDTO create(
       @Valid @ModelAttribute DriverCnhRequestDTO request, Authentication authentication) {
     return service.create(request, SecurityHelper.requireCallerUid(authentication));
   }
 
   @GetMapping
-  @PreAuthorize("hasAuthority('list_driver_cnhs')")
+  @PreAuthorize("hasAnyRole('ADMIN', 'DRIVER')")
   public List<DriverCnhResponseDTO> list(Authentication authentication) {
     return service.findAll(SecurityHelper.requireCallerUid(authentication));
   }
 
   @GetMapping("/{token}")
-  @PreAuthorize("hasAuthority('show_driver_cnh') or @sec.isCnhOwner(#token, authentication)")
+  @PreAuthorize("@driverCnhAccess.show(#token, authentication)")
   public DriverCnhResponseDTO get(@PathVariable String token) {
     return service.findByToken(token);
   }
 
   @DeleteMapping("/{token}")
-  @PreAuthorize("hasAuthority('delete_driver_cnh') or @sec.isCnhOwner(#token, authentication)")
+  @PreAuthorize("@driverCnhAccess.delete(#token, authentication)")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   public void delete(@PathVariable String token, Authentication authentication) {
-    service.delete(token, SecurityHelper.hasAuthority(authentication, "delete_driver_cnh"));
+    service.delete(token, SecurityHelper.isAdmin(authentication));
   }
 
   @PutMapping("/{token}/status")
-  @PreAuthorize("hasAuthority('review_documents')")
+  @PreAuthorize("hasRole('ADMIN')")
   public DriverCnhResponseDTO updateStatus(
       @PathVariable String token,
       @Valid @RequestBody DriverCnhStatusUpdateRequestDTO request,
@@ -82,7 +82,7 @@ public class DriverCnhController {
   }
 
   @PutMapping("/{token}/data")
-  @PreAuthorize("hasAuthority('review_documents')")
+  @PreAuthorize("hasRole('ADMIN')")
   public DriverCnhResponseDTO correctData(
       @PathVariable String token,
       @Valid @RequestBody DriverCnhDataCorrectionRequestDTO request,
@@ -91,21 +91,20 @@ public class DriverCnhController {
   }
 
   @PostMapping("/{token}/restore")
-  @PreAuthorize("hasAuthority('restore_driver_cnh') or @sec.isCnhOwner(#token, authentication)")
+  @PreAuthorize("@driverCnhAccess.restore(#token, authentication)")
   public DriverCnhResponseDTO restore(@PathVariable String token, Authentication authentication) {
-    return service.restore(
-        token, SecurityHelper.hasAuthority(authentication, "restore_driver_cnh"));
+    return service.restore(token, SecurityHelper.isAdmin(authentication));
   }
 
   @PostMapping(value = "/{token}/file", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   @ResponseStatus(HttpStatus.CREATED)
-  @PreAuthorize("hasAuthority('update_driver_cnh') or @sec.isCnhOwner(#token, authentication)")
+  @PreAuthorize("@driverCnhAccess.update(#token, authentication)")
   public void uploadFile(@PathVariable String token, @RequestPart("file") MultipartFile file) {
     fileService.replace(token, file);
   }
 
   @GetMapping("/{token}/file")
-  @PreAuthorize("hasAuthority('show_driver_cnh') or @sec.isCnhOwner(#token, authentication)")
+  @PreAuthorize("@driverCnhAccess.show(#token, authentication)")
   public ResponseEntity<InputStreamResource> downloadFile(
       @PathVariable String token, @RequestParam(name = "v", required = false) String version) {
     return mediaResponder.respond(fileService.requireFile(token), version);

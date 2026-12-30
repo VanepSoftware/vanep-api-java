@@ -20,6 +20,7 @@ import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.school.model.SchoolModel;
 import br.com.vanep.school.repository.SchoolRepository;
+import br.com.vanep.shared.access.CallerJwt;
 import br.com.vanep.state.model.StateModel;
 import br.com.vanep.state.repository.StateRepository;
 import br.com.vanep.user.enums.UserType;
@@ -336,7 +337,7 @@ class UnlinkedPassengerControllerTest {
     String van = "/api/vehicles/" + vanOf.get(carlosUid);
 
     mockMvc
-        .perform(delete(van).with(as(carlosUid)))
+        .perform(delete(van).with(CallerJwt.of(UserType.DRIVER, carlosUid)))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("vehicle.in_use"))
         .andExpect(jsonPath("$.detail").value(message("vehicle.in_use")));
@@ -345,7 +346,9 @@ class UnlinkedPassengerControllerTest {
     mockMvc
         .perform(delete(BASE + "/" + lucas).with(as(carlosUid)))
         .andExpect(status().isNoContent());
-    mockMvc.perform(delete(van).with(as(carlosUid))).andExpect(status().isNoContent());
+    mockMvc
+        .perform(delete(van).with(CallerJwt.of(UserType.DRIVER, carlosUid)))
+        .andExpect(status().isNoContent());
   }
 
   @Test

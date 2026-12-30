@@ -1,7 +1,6 @@
 package br.com.vanep.drivercnh.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -16,6 +15,7 @@ import br.com.vanep.driver.model.DriverModel;
 import br.com.vanep.drivercnh.model.DriverCnhModel;
 import br.com.vanep.drivercnh.repository.DriverCnhRepository;
 import br.com.vanep.schooltransportcredential.service.SchoolTransportCredentialService;
+import br.com.vanep.shared.access.CallerJwt;
 import br.com.vanep.shared.document.enums.DocumentStatus;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
@@ -24,7 +24,6 @@ import com.jayway.jsonpath.JsonPath;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -37,7 +36,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.MessageSource;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
@@ -132,57 +130,19 @@ class DriverCnhControllerTest {
   }
 
   private JwtRequestPostProcessor adminJwt() {
-    return jwt()
-        .jwt(
-            t ->
-                t.claim("uid", "admin-uid")
-                    .claim("roles", List.of("ROLE_ADMIN"))
-                    .subject("admin@vanep.com"))
-        .authorities(
-            new SimpleGrantedAuthority("ROLE_ADMIN"),
-            new SimpleGrantedAuthority("list_driver_cnhs"),
-            new SimpleGrantedAuthority("show_driver_cnh"),
-            new SimpleGrantedAuthority("create_driver_cnh"),
-            new SimpleGrantedAuthority("update_driver_cnh"),
-            new SimpleGrantedAuthority("delete_driver_cnh"),
-            new SimpleGrantedAuthority("restore_driver_cnh"),
-            new SimpleGrantedAuthority("review_documents"));
+    return CallerJwt.of(UserType.ADMIN, "admin-uid");
   }
 
   private JwtRequestPostProcessor driverJwt() {
-    return jwt()
-        .jwt(
-            t ->
-                t.claim("uid", ownerUid)
-                    .claim("roles", List.of("ROLE_DRIVER"))
-                    .subject(driverEmail))
-        .authorities(
-            new SimpleGrantedAuthority("ROLE_DRIVER"),
-            new SimpleGrantedAuthority("list_driver_cnhs"),
-            new SimpleGrantedAuthority("create_driver_cnh"));
+    return CallerJwt.of(UserType.DRIVER, ownerUid);
   }
 
   private JwtRequestPostProcessor otherDriverJwt() {
-    return jwt()
-        .jwt(
-            t ->
-                t.claim("uid", otherOwnerUid)
-                    .claim("roles", List.of("ROLE_DRIVER"))
-                    .subject(otherDriverEmail))
-        .authorities(
-            new SimpleGrantedAuthority("ROLE_DRIVER"),
-            new SimpleGrantedAuthority("list_driver_cnhs"),
-            new SimpleGrantedAuthority("create_driver_cnh"));
+    return CallerJwt.of(UserType.DRIVER, otherOwnerUid);
   }
 
   private JwtRequestPostProcessor clientJwt() {
-    return jwt()
-        .jwt(
-            t ->
-                t.claim("uid", "client-uid")
-                    .claim("roles", List.of("ROLE_CLIENT"))
-                    .subject("client@vanep.com"))
-        .authorities(new SimpleGrantedAuthority("ROLE_CLIENT"));
+    return CallerJwt.of(UserType.CLIENT, "client-uid");
   }
 
   @Test
@@ -692,19 +652,8 @@ class DriverCnhControllerTest {
   @Test
   void aDriverWhoseEmailChangedStillListsAndCreatesCnhs() throws Exception {
     JwtRequestPostProcessor staleOwner =
-        jwt()
-            .jwt(t -> t.claim("uid", ownerUid).subject("old.address@vanep.com"))
-            .authorities(
-                new SimpleGrantedAuthority("ROLE_DRIVER"),
-                new SimpleGrantedAuthority("list_driver_cnhs"),
-                new SimpleGrantedAuthority("create_driver_cnh"));
-    JwtRequestPostProcessor staleOther =
-        jwt()
-            .jwt(t -> t.claim("uid", otherOwnerUid).subject(driverEmail))
-            .authorities(
-                new SimpleGrantedAuthority("ROLE_DRIVER"),
-                new SimpleGrantedAuthority("list_driver_cnhs"),
-                new SimpleGrantedAuthority("create_driver_cnh"));
+        CallerJwt.of(UserType.DRIVER, ownerUid, "old.address@vanep.com");
+    JwtRequestPostProcessor staleOther = CallerJwt.of(UserType.DRIVER, otherOwnerUid, driverEmail);
 
     mockMvc
         .perform(get("/api/driver-cnhs").with(staleOwner))
@@ -720,13 +669,7 @@ class DriverCnhControllerTest {
 
   @Test
   void listAndCreateWithoutUidReturn401() throws Exception {
-    JwtRequestPostProcessor noUid =
-        jwt()
-            .jwt(t -> t.subject(driverEmail))
-            .authorities(
-                new SimpleGrantedAuthority("ROLE_DRIVER"),
-                new SimpleGrantedAuthority("list_driver_cnhs"),
-                new SimpleGrantedAuthority("create_driver_cnh"));
+    JwtRequestPostProcessor noUid = CallerJwt.withoutUid(UserType.DRIVER);
 
     mockMvc
         .perform(get("/api/driver-cnhs").with(noUid))

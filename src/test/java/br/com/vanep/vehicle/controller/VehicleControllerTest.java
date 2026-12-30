@@ -1,6 +1,5 @@
 package br.com.vanep.vehicle.controller;
 
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -11,19 +10,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.shared.access.CallerJwt;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
 import br.com.vanep.vehicle.model.VehicleModel;
 import br.com.vanep.vehicle.repository.VehicleRepository;
 import java.time.Instant;
-import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
@@ -116,56 +114,19 @@ class VehicleControllerTest {
   }
 
   private JwtRequestPostProcessor adminJwt() {
-    return jwt()
-        .jwt(
-            t ->
-                t.claim("uid", "admin-uid")
-                    .claim("roles", List.of("ROLE_ADMIN"))
-                    .subject("admin@vanep.com"))
-        .authorities(
-            new SimpleGrantedAuthority("ROLE_ADMIN"),
-            new SimpleGrantedAuthority("list_vehicles"),
-            new SimpleGrantedAuthority("show_vehicle"),
-            new SimpleGrantedAuthority("create_vehicle"),
-            new SimpleGrantedAuthority("update_vehicle"),
-            new SimpleGrantedAuthority("delete_vehicle"),
-            new SimpleGrantedAuthority("restore_vehicle"));
+    return CallerJwt.of(UserType.ADMIN, "admin-uid");
   }
 
   private JwtRequestPostProcessor driverJwt() {
-    return jwt()
-        .jwt(
-            t ->
-                t.claim("uid", ownerUid)
-                    .claim("roles", List.of("ROLE_DRIVER"))
-                    .subject(driverEmail))
-        .authorities(
-            new SimpleGrantedAuthority("ROLE_DRIVER"),
-            new SimpleGrantedAuthority("list_vehicles"),
-            new SimpleGrantedAuthority("create_vehicle"));
+    return CallerJwt.of(UserType.DRIVER, ownerUid);
   }
 
   private JwtRequestPostProcessor otherDriverJwt() {
-    return jwt()
-        .jwt(
-            t ->
-                t.claim("uid", otherOwnerUid)
-                    .claim("roles", List.of("ROLE_DRIVER"))
-                    .subject(otherDriverEmail))
-        .authorities(
-            new SimpleGrantedAuthority("ROLE_DRIVER"),
-            new SimpleGrantedAuthority("list_vehicles"),
-            new SimpleGrantedAuthority("create_vehicle"));
+    return CallerJwt.of(UserType.DRIVER, otherOwnerUid);
   }
 
   private JwtRequestPostProcessor clientJwt() {
-    return jwt()
-        .jwt(
-            t ->
-                t.claim("uid", "client-uid")
-                    .claim("roles", List.of("ROLE_CLIENT"))
-                    .subject("client@vanep.com"))
-        .authorities(new SimpleGrantedAuthority("ROLE_CLIENT"));
+    return CallerJwt.of(UserType.CLIENT, "client-uid");
   }
 
   @Test
@@ -216,7 +177,7 @@ class VehicleControllerTest {
 
     mockMvc
         .perform(
-            post("/api/vehicles")
+            post("/api/vehicles/me")
                 .with(driverJwt())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body))
@@ -245,7 +206,7 @@ class VehicleControllerTest {
 
     mockMvc
         .perform(
-            post("/api/vehicles")
+            post("/api/vehicles/me")
                 .with(driverJwt())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body))
@@ -268,7 +229,7 @@ class VehicleControllerTest {
 
     mockMvc
         .perform(
-            post("/api/vehicles")
+            post("/api/vehicles/me")
                 .with(driverJwt())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body))
@@ -278,7 +239,7 @@ class VehicleControllerTest {
   @Test
   void listReturnsOnlyDriverVehiclesForDriver() throws Exception {
     mockMvc
-        .perform(get("/api/vehicles").with(driverJwt()))
+        .perform(get("/api/vehicles/me").with(driverJwt()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$").isArray())
         .andExpect(jsonPath("$.length()").value(1))
@@ -288,7 +249,7 @@ class VehicleControllerTest {
   @Test
   void listReturnsEmptyForOtherDriver() throws Exception {
     mockMvc
-        .perform(get("/api/vehicles").with(otherDriverJwt()))
+        .perform(get("/api/vehicles/me").with(otherDriverJwt()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$").isArray())
         .andExpect(jsonPath("$.length()").value(0));
@@ -427,16 +388,10 @@ class VehicleControllerTest {
   @Test
   void aDriverWhoseEmailChangedStillListsAndCreatesVehiclesEvenWhenOldEmailBelongsToAnother()
       throws Exception {
-    JwtRequestPostProcessor staleDriver =
-        jwt()
-            .jwt(t -> t.claim("uid", ownerUid).subject(otherDriverEmail))
-            .authorities(
-                new SimpleGrantedAuthority("ROLE_DRIVER"),
-                new SimpleGrantedAuthority("list_vehicles"),
-                new SimpleGrantedAuthority("create_vehicle"));
+    JwtRequestPostProcessor staleDriver = CallerJwt.of(UserType.DRIVER, ownerUid, otherDriverEmail);
 
     mockMvc
-        .perform(get("/api/vehicles").with(staleDriver))
+        .perform(get("/api/vehicles/me").with(staleDriver))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.length()").value(1))
         .andExpect(jsonPath("$[0].token").value(vehicleToken));
@@ -454,7 +409,7 @@ class VehicleControllerTest {
         """;
     mockMvc
         .perform(
-            post("/api/vehicles")
+            post("/api/vehicles/me")
                 .with(staleDriver)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body))
@@ -462,23 +417,17 @@ class VehicleControllerTest {
         .andExpect(jsonPath("$.driverToken").value(driverToken));
 
     mockMvc
-        .perform(get("/api/vehicles").with(otherDriverJwt()))
+        .perform(get("/api/vehicles/me").with(otherDriverJwt()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.length()").value(0));
   }
 
   @Test
   void listAndCreateWithoutUidReturn401() throws Exception {
-    JwtRequestPostProcessor noUid =
-        jwt()
-            .jwt(t -> t.subject(driverEmail))
-            .authorities(
-                new SimpleGrantedAuthority("ROLE_DRIVER"),
-                new SimpleGrantedAuthority("list_vehicles"),
-                new SimpleGrantedAuthority("create_vehicle"));
+    JwtRequestPostProcessor noUid = CallerJwt.withoutUid(UserType.DRIVER);
 
     mockMvc
-        .perform(get("/api/vehicles").with(noUid))
+        .perform(get("/api/vehicles/me").with(noUid))
         .andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.code").value("auth.unauthenticated"));
 
@@ -495,7 +444,10 @@ class VehicleControllerTest {
         """;
     mockMvc
         .perform(
-            post("/api/vehicles").with(noUid).contentType(MediaType.APPLICATION_JSON).content(body))
+            post("/api/vehicles/me")
+                .with(noUid)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body))
         .andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.code").value("auth.unauthenticated"));
   }
@@ -503,14 +455,10 @@ class VehicleControllerTest {
   @Test
   void listWithRemovedAccountUidReturns404() throws Exception {
     JwtRequestPostProcessor removedUid =
-        jwt()
-            .jwt(t -> t.claim("uid", "deleted-user-uid").subject(driverEmail))
-            .authorities(
-                new SimpleGrantedAuthority("ROLE_DRIVER"),
-                new SimpleGrantedAuthority("list_vehicles"));
+        CallerJwt.of(UserType.DRIVER, "deleted-user-uid", driverEmail);
 
     mockMvc
-        .perform(get("/api/vehicles").with(removedUid))
+        .perform(get("/api/vehicles/me").with(removedUid))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("user.account.not_found"));
   }

@@ -1,7 +1,6 @@
 package br.com.vanep.drivercompliance.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -16,7 +15,9 @@ import br.com.vanep.driverdocument.repository.DriverDocumentRepository;
 import br.com.vanep.schooltransportcredential.SchoolTransportCredentialFixtures;
 import br.com.vanep.schooltransportcredential.service.SchoolTransportCredentialService;
 import br.com.vanep.shared.SqlStatementCounter;
+import br.com.vanep.shared.access.CallerJwt;
 import br.com.vanep.shared.document.enums.DocumentStatus;
+import br.com.vanep.user.enums.UserType;
 import jakarta.persistence.EntityManagerFactory;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,7 +25,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
@@ -59,7 +59,7 @@ class DriverComplianceControllerTest {
 
     for (String search : List.of("CARLOS.SILVA", "qaa-1b23", "QAA 1B23", "qaa1b23")) {
       mockMvc
-          .perform(get("/api/drivers/compliance").param("q", search).with(reviewerJwt()))
+          .perform(get("/api/drivers/compliance").param("q", search).with(adminJwt()))
           .andExpect(status().isOk())
           .andExpect(jsonPath("$.totalElements").value(1))
           .andExpect(jsonPath("$.content[0].token").value(carlos.getToken()));
@@ -73,7 +73,7 @@ class DriverComplianceControllerTest {
 
     for (String search : List.of("%", "_", "\\", " - ")) {
       mockMvc
-          .perform(get("/api/drivers/compliance").param("q", search).with(reviewerJwt()))
+          .perform(get("/api/drivers/compliance").param("q", search).with(adminJwt()))
           .andExpect(status().isOk())
           .andExpect(jsonPath("$.totalElements").value(0));
     }
@@ -84,7 +84,7 @@ class DriverComplianceControllerTest {
     createCompleteDriver(0, "carlos.silva@vanep.com", "QAA1B23");
 
     mockMvc
-        .perform(get("/api/drivers/compliance").param("sort", "name,asc").with(reviewerJwt()))
+        .perform(get("/api/drivers/compliance").param("sort", "name,asc").with(adminJwt()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.pageable.sort.sorted").value(false));
   }
@@ -104,7 +104,7 @@ class DriverComplianceControllerTest {
                 get("/api/drivers/compliance")
                     .param("size", "2")
                     .param("page", "1")
-                    .with(reviewerJwt()))
+                    .with(adminJwt()))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.totalElements").value(5))
             .andExpect(jsonPath("$.content.length()").value(2))
@@ -117,7 +117,7 @@ class DriverComplianceControllerTest {
                 get("/api/drivers/compliance")
                     .param("size", "2")
                     .param("page", "1")
-                    .with(reviewerJwt()))
+                    .with(adminJwt()))
             .andReturn()
             .getResponse()
             .getContentAsString();
@@ -130,8 +130,7 @@ class DriverComplianceControllerTest {
     createCompleteDriver(0, "carlos@vanep.com", "QAA1B23");
 
     mockMvc
-        .perform(
-            get("/api/drivers/compliance").param("view", "AWAITING_DECISION").with(reviewerJwt()))
+        .perform(get("/api/drivers/compliance").param("view", "AWAITING_DECISION").with(adminJwt()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.content[0].email").value("carlos@vanep.com"))
         .andExpect(jsonPath("$.content[0].createdAt").exists())
@@ -173,7 +172,7 @@ class DriverComplianceControllerTest {
     drivers.save(approved);
 
     mockMvc
-        .perform(get("/api/drivers/compliance/counts").with(approverJwt()))
+        .perform(get("/api/drivers/compliance/counts").with(adminJwt()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.awaitingDecision").value(2))
         .andExpect(jsonPath("$.awaitingDriver").value(1))
@@ -192,25 +191,20 @@ class DriverComplianceControllerTest {
     driverDocuments.save(record);
 
     mockMvc
-        .perform(get("/api/drivers/compliance").param("view", "EXPIRING").with(reviewerJwt()))
+        .perform(get("/api/drivers/compliance").param("view", "EXPIRING").with(adminJwt()))
         .andExpect(jsonPath("$.totalElements").value(1))
         .andExpect(jsonPath("$.content[0].email").value("vencido@vanep.com"))
         .andExpect(jsonPath("$.content[0].expiredCount").value(1));
   }
 
   @Test
-  void onlyReviewersAndApproversReadTheQueue() throws Exception {
-    mockMvc.perform(get("/api/drivers/compliance").with(reviewerJwt())).andExpect(status().isOk());
-    mockMvc.perform(get("/api/drivers/compliance").with(approverJwt())).andExpect(status().isOk());
+  void onlyAdminsReadTheQueue() throws Exception {
+    mockMvc.perform(get("/api/drivers/compliance").with(adminJwt())).andExpect(status().isOk());
     mockMvc
-        .perform(
-            get("/api/drivers/compliance")
-                .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_DRIVER"))))
+        .perform(get("/api/drivers/compliance").with(CallerJwt.withoutUid(UserType.DRIVER)))
         .andExpect(status().isForbidden());
     mockMvc
-        .perform(
-            get("/api/drivers/compliance/counts")
-                .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_DRIVER"))))
+        .perform(get("/api/drivers/compliance/counts").with(CallerJwt.withoutUid(UserType.DRIVER)))
         .andExpect(status().isForbidden());
     mockMvc.perform(get("/api/drivers/compliance")).andExpect(status().isUnauthorized());
   }
@@ -218,7 +212,7 @@ class DriverComplianceControllerTest {
   private void readTheQueue() {
     try {
       mockMvc
-          .perform(get("/api/drivers/compliance").param("size", "50").with(reviewerJwt()))
+          .perform(get("/api/drivers/compliance").param("size", "50").with(adminJwt()))
           .andExpect(status().isOk());
     } catch (Exception failure) {
       throw new IllegalStateException(failure);
@@ -247,11 +241,7 @@ class DriverComplianceControllerTest {
     driverDocuments.save(record);
   }
 
-  private static JwtRequestPostProcessor reviewerJwt() {
-    return jwt().authorities(new SimpleGrantedAuthority("review_documents"));
-  }
-
-  private static JwtRequestPostProcessor approverJwt() {
-    return jwt().authorities(new SimpleGrantedAuthority("approve_driver"));
+  private static JwtRequestPostProcessor adminJwt() {
+    return CallerJwt.withoutUid(UserType.ADMIN);
   }
 }

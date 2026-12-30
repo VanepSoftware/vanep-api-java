@@ -70,20 +70,21 @@ Quem entra primeiro ganha, e a outra PR se adapta.
 
 Base:
 
-- [ ] 2.1 `SecurityHelper`: `isAdmin`, `isDriver`, `isClient` e `isAssistant`, com testes. O `DependentController` já tem uma cópia privada de `isAdmin`
-- [ ] 2.2 `AccessRuleReferenceTest`, com a `PENDING` das rotas que existirem no início (hoje, 132), separada por controller, e a [lista de exceções](design.md#exceções-do-teste-de-leitura) com o motivo de cada rota
-- [ ] 2.3 Conferir que o teste 2.2 falha com um método errado, um parâmetro errado, um cargo errado, uma rota sem regra e uma rota com `hasRole` que recebe um identificador, no caminho, no filtro ou no corpo, fora das exceções
-- [ ] 2.4 Helper de teste que monta o usuário logado por cargo, só com `uid` e `ROLE_*`
-- [ ] 2.5 Teste do token alterado: cargo trocado sem reassinar responde `401`
-- [ ] 2.6 `make lint` e um commit
+- [x] 2.1 `SecurityHelper`: `isAdmin`, `isDriver`, `isClient` e `isAssistant`, com testes. O `DependentController` já tem uma cópia privada de `isAdmin`
+- [x] 2.2 `AccessRuleReferenceTest`, com a `PENDING` das rotas que existirem no início (hoje, 132), separada por controller, e a [lista de exceções](design.md#exceções-do-teste-de-leitura) com o motivo de cada rota
+- [x] 2.3 Conferir que o teste 2.2 falha com um método errado, um parâmetro errado, um cargo errado, uma rota sem regra e uma rota com `hasRole` que recebe um identificador, no caminho, no filtro ou no corpo, fora das exceções
+- [x] 2.4 Helper de teste que monta o usuário logado por cargo, só com `uid` e `ROLE_*`
+- [x] 2.5 Teste do token alterado: cargo trocado sem reassinar responde `401`
+- [x] 2.6 `make lint` e um commit
 
 Recursos, nesta ordem:
 
-- [ ] 2.7 **Vans (19 rotas).** `VehicleAccess` e `VehicleDocumentAccess`. A foto continua visível para quem está logado quando a van aparece na busca. A exclusão de documento recebe do controller se é o admin apagando: hoje isso vem de `delete_vehicle_document`. **É o piloto:** revisar o formato com o time antes de seguir para os outros recursos
-- [ ] 2.8 **Motorista (13 rotas).** `DriverAccess`. A foto continua visível para quem está logado quando o motorista aparece na busca. Aprovação e pendências ficam com `hasRole('ADMIN')`
-- [ ] 2.9 **Documentos (18 rotas).** `DriverCnhAccess` e `DriverDocumentAccess`. Mesmo cuidado da 2.7 na exclusão de CNH e de documento e na restauração de CNH. Criar o teste que falta: `GET /driver-documents` com documentos de dois motoristas
-- [ ] 2.10 **Catálogos (16 rotas).** Países, escolas, usuários e feature flags: só admin, nenhuma policy
-- [ ] 2.11 `make lint` e `./mvnw verify`
+- [x] 2.7 **Vans (19 rotas).** `VehicleAccess` e `VehicleDocumentAccess`. A foto continua visível para quem está logado quando a van aparece na busca. A exclusão de documento recebe do controller se é o admin apagando: hoje isso vem de `delete_vehicle_document`.
+  - [ ] **É o piloto:** o time revisa o formato no commit das vans, na PR 1
+- [x] 2.8 **Motorista (13 rotas).** `DriverAccess`. A foto continua visível para quem está logado quando o motorista aparece na busca. Aprovação e pendências ficam com `hasRole('ADMIN')`
+- [x] 2.9 **Documentos (18 rotas).** `DriverCnhAccess` e `DriverDocumentAccess`. Mesmo cuidado da 2.7 na exclusão de CNH e de documento e na restauração de CNH. Criar o teste que falta: `GET /driver-documents` com documentos de dois motoristas
+- [x] 2.10 **Catálogos (16 rotas).** Países, escolas, usuários e feature flags: só admin, nenhuma policy
+- [x] 2.11 `make lint` e `./mvnw verify`
 
 ## 3. PR 2 — Lado da família
 

@@ -2,7 +2,6 @@ package br.com.vanep.drivercnh.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.startsWith;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -16,19 +15,18 @@ import br.com.vanep.drivercnh.repository.DriverCnhRepository;
 import br.com.vanep.media.enums.MediaVisibility;
 import br.com.vanep.media.repository.MediaFileRepository;
 import br.com.vanep.media.storage.StorageService;
+import br.com.vanep.shared.access.CallerJwt;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
@@ -229,38 +227,14 @@ class DriverCnhFileControllerTest {
   }
 
   private JwtRequestPostProcessor adminJwt() {
-    return jwt()
-        .jwt(
-            token ->
-                token
-                    .claim("uid", "admin-uid")
-                    .claim("roles", List.of("ROLE_ADMIN"))
-                    .subject("admin@vanep.com"))
-        .authorities(
-            new SimpleGrantedAuthority("ROLE_ADMIN"),
-            new SimpleGrantedAuthority("show_driver_cnh"),
-            new SimpleGrantedAuthority("update_driver_cnh"));
+    return CallerJwt.of(UserType.ADMIN, "admin-uid");
   }
 
   private JwtRequestPostProcessor ownerJwt() {
-    return jwt()
-        .jwt(
-            token ->
-                token
-                    .claim("uid", ownerUid)
-                    .claim("roles", List.of("ROLE_DRIVER"))
-                    .subject(ownerEmail))
-        .authorities(new SimpleGrantedAuthority("ROLE_DRIVER"));
+    return CallerJwt.of(UserType.DRIVER, ownerUid);
   }
 
   private JwtRequestPostProcessor strangerJwt() {
-    return jwt()
-        .jwt(
-            token ->
-                token
-                    .claim("uid", strangerUid)
-                    .claim("roles", List.of("ROLE_DRIVER"))
-                    .subject("estranho@vanep.com"))
-        .authorities(new SimpleGrantedAuthority("ROLE_DRIVER"));
+    return CallerJwt.of(UserType.DRIVER, strangerUid);
   }
 }

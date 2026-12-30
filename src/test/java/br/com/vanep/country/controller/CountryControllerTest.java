@@ -1,6 +1,5 @@
 package br.com.vanep.country.controller;
 
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -11,13 +10,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import br.com.vanep.country.model.CountryModel;
 import br.com.vanep.country.repository.CountryRepository;
-import java.util.List;
+import br.com.vanep.shared.access.CallerJwt;
+import br.com.vanep.user.enums.UserType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
@@ -51,43 +50,11 @@ class CountryControllerTest {
   }
 
   private JwtRequestPostProcessor adminJwt() {
-    return jwt()
-        .jwt(
-            t ->
-                t.claim("uid", "admin-uid")
-                    .claim("roles", List.of("ROLE_ADMIN"))
-                    .subject("admin@vanep.com"))
-        .authorities(
-            new SimpleGrantedAuthority("ROLE_ADMIN"),
-            new SimpleGrantedAuthority("list_countries"),
-            new SimpleGrantedAuthority("show_country"),
-            new SimpleGrantedAuthority("create_country"),
-            new SimpleGrantedAuthority("update_country"),
-            new SimpleGrantedAuthority("delete_country"),
-            new SimpleGrantedAuthority("restore_country"));
+    return CallerJwt.of(UserType.ADMIN, "admin-uid");
   }
 
   private JwtRequestPostProcessor clientJwt() {
-    return jwt()
-        .jwt(
-            t ->
-                t.claim("uid", "client-uid")
-                    .claim("roles", List.of("ROLE_CLIENT"))
-                    .subject("client@vanep.com"))
-        .authorities(
-            new SimpleGrantedAuthority("ROLE_CLIENT"),
-            new SimpleGrantedAuthority("list_countries"),
-            new SimpleGrantedAuthority("show_country"));
-  }
-
-  private JwtRequestPostProcessor noPermissionJwt() {
-    return jwt()
-        .jwt(
-            t ->
-                t.claim("uid", "no-perm-uid")
-                    .claim("roles", List.of("ROLE_DRIVER"))
-                    .subject("driver@vanep.com"))
-        .authorities(new SimpleGrantedAuthority("ROLE_DRIVER"));
+    return CallerJwt.of(UserType.CLIENT, "client-uid");
   }
 
   @Test
@@ -97,15 +64,13 @@ class CountryControllerTest {
 
   @Test
   void listForbidsUserWithoutPermission() throws Exception {
-    mockMvc
-        .perform(get("/api/countries").with(noPermissionJwt()))
-        .andExpect(status().isForbidden());
+    mockMvc.perform(get("/api/countries").with(clientJwt())).andExpect(status().isForbidden());
   }
 
   @Test
   void listReturnsCountriesForAuthorizedUser() throws Exception {
     mockMvc
-        .perform(get("/api/countries").with(clientJwt()))
+        .perform(get("/api/countries").with(adminJwt()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$[0].name").value("Brasil"))
         .andExpect(jsonPath("$[0].token").value(countryToken))
@@ -118,7 +83,7 @@ class CountryControllerTest {
   @Test
   void showReturnsCountryByToken() throws Exception {
     mockMvc
-        .perform(get("/api/countries/" + countryToken).with(clientJwt()))
+        .perform(get("/api/countries/" + countryToken).with(adminJwt()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.name").value("Brasil"))
         .andExpect(jsonPath("$.token").value(countryToken))
@@ -131,7 +96,7 @@ class CountryControllerTest {
   @Test
   void showReturnsNotFoundForInvalidToken() throws Exception {
     mockMvc
-        .perform(get("/api/countries/invalid-token").with(clientJwt()))
+        .perform(get("/api/countries/invalid-token").with(adminJwt()))
         .andExpect(status().isNotFound());
   }
 
@@ -199,7 +164,7 @@ class CountryControllerTest {
         .andExpect(status().isNoContent());
 
     mockMvc
-        .perform(get("/api/countries/" + countryToken).with(clientJwt()))
+        .perform(get("/api/countries/" + countryToken).with(adminJwt()))
         .andExpect(status().isNotFound());
   }
 
@@ -219,7 +184,7 @@ class CountryControllerTest {
 
     // Should be retrievable again
     mockMvc
-        .perform(get("/api/countries/" + countryToken).with(clientJwt()))
+        .perform(get("/api/countries/" + countryToken).with(adminJwt()))
         .andExpect(status().isOk());
   }
 }

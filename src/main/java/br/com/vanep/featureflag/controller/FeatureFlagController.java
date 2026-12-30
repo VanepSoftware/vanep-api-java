@@ -33,13 +33,13 @@ public class FeatureFlagController {
   }
 
   @GetMapping("/settings")
-  @PreAuthorize("hasAuthority('list_feature_flags')")
+  @PreAuthorize("hasRole('ADMIN')")
   public List<FeatureFlagSettingResponseDTO> listSettings() {
     return service.findSettings();
   }
 
   @PutMapping("/settings/{name}")
-  @PreAuthorize("hasAuthority('update_feature_flag')")
+  @PreAuthorize("hasRole('ADMIN')")
   public FeatureFlagSettingResponseDTO updateSetting(
       @PathVariable String name,
       @RequestBody @Valid FeatureFlagSettingRequestDTO request,

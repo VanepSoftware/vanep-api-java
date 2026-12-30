@@ -29,39 +29,39 @@ public class CountryController {
 
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
-  @PreAuthorize("hasAuthority('create_country')")
+  @PreAuthorize("hasRole('ADMIN')")
   public CountryResponseDTO create(@Valid @RequestBody CountryRequestDTO request) {
     return service.create(request);
   }
 
   @GetMapping
-  @PreAuthorize("hasAuthority('list_countries')")
+  @PreAuthorize("hasRole('ADMIN')")
   public List<CountryResponseDTO> list() {
     return service.findAll();
   }
 
   @GetMapping("/{token}")
-  @PreAuthorize("hasAuthority('show_country')")
+  @PreAuthorize("hasRole('ADMIN')")
   public CountryResponseDTO get(@PathVariable String token) {
     return service.findByToken(token);
   }
 
   @PutMapping("/{token}")
-  @PreAuthorize("hasAuthority('update_country')")
+  @PreAuthorize("hasRole('ADMIN')")
   public CountryResponseDTO update(
       @PathVariable String token, @Valid @RequestBody CountryRequestDTO request) {
     return service.update(token, request);
   }
 
   @DeleteMapping("/{token}")
-  @PreAuthorize("hasAuthority('delete_country')")
+  @PreAuthorize("hasRole('ADMIN')")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   public void delete(@PathVariable String token) {
     service.delete(token);
   }
 
   @PostMapping("/{token}/restore")
-  @PreAuthorize("hasAuthority('restore_country')")
+  @PreAuthorize("hasRole('ADMIN')")
   public CountryResponseDTO restore(@PathVariable String token) {
     return service.restore(token);
   }

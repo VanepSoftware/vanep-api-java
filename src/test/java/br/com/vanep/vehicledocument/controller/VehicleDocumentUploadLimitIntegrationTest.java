@@ -13,6 +13,7 @@ import com.nimbusds.jose.proc.SecurityContext;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -111,6 +112,7 @@ class VehicleDocumentUploadLimitIntegrationTest {
         JwtClaimsSet.builder()
             .subject(uid)
             .claim("uid", uid)
+            .claim("roles", List.of("ROLE_DRIVER"))
             .issuedAt(Instant.now())
             .expiresAt(Instant.now().plusSeconds(300))
             .build();
