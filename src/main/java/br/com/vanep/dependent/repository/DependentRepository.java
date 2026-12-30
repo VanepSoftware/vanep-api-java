@@ -16,6 +16,18 @@ public interface DependentRepository extends JpaRepository<DependentModel, Long>
 
   Optional<DependentModel> findByToken(String token);
 
+  // Native, so it also finds the owner of a removed dependent, who may restore it.
+  @Query(
+      value =
+          """
+          SELECT u.token FROM dependent
+          JOIN client ON client.id = dependent.client_id
+          JOIN users u ON u.id = client.user_id
+          WHERE dependent.token = :token
+          """,
+      nativeQuery = true)
+  Optional<String> findClientUserTokenByDependentToken(@Param("token") String token);
+
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select dependent from DependentModel dependent where dependent.token = :token")
   Optional<DependentModel> lockByToken(@Param("token") String token);
@@ -99,11 +111,6 @@ public interface DependentRepository extends JpaRepository<DependentModel, Long>
   long countByAddressId(@Nullable Long addressId);
 
   long countByAddressIdAndIdNot(@Nullable Long addressId, Long id);
-
-  @Query(
-      value = "SELECT client_id FROM dependent WHERE token = :token AND deleted_at IS NOT NULL",
-      nativeQuery = true)
-  Optional<Long> findClientIdOfDeletedByToken(@Param("token") String token);
 
   @Modifying
   @Query(value = "UPDATE dependent SET deleted_at = NULL WHERE token = :token", nativeQuery = true)

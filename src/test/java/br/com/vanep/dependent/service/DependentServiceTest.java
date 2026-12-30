@@ -311,7 +311,7 @@ class DependentServiceTest {
     when(dependents.findByToken(TOKEN))
         .thenReturn(Optional.empty())
         .thenReturn(Optional.of(restored));
-    when(dependents.findClientIdOfDeletedByToken(TOKEN)).thenReturn(Optional.of(CLIENT_ID));
+    when(dependents.existsDeletedByToken(TOKEN)).thenReturn(true);
     when(addressService.toResponseOrNull(null)).thenReturn(null);
     when(mapper.toResponse(restored, "ctok", null, null)).thenReturn(mapped);
 
@@ -733,23 +733,6 @@ class DependentServiceTest {
   }
 
   @Test
-  void anotherClientCannotReadTheSchoolDays() {
-    stubOwnershipResolution();
-    DependentModel othersDependent = dependent();
-    othersDependent.setClientId(999L);
-    when(dependents.findByToken(TOKEN)).thenReturn(Optional.of(othersDependent));
-
-    assertThatThrownBy(() -> service.findSchoolDays(CLIENT_UID, false, TOKEN))
-        .isInstanceOfSatisfying(
-            ApiProblemException.class,
-            ex -> {
-              assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-              assertThat(ex.getCode()).isEqualTo("dependent.forbidden");
-            });
-    verifyNoInteractions(schoolDays);
-  }
-
-  @Test
   void replacingTheSchoolDaysRemovesTheOldOnesBeforeSavingTheNewOnes() {
     stubOwnershipResolution();
     stubSchoolDayMapping();
@@ -810,30 +793,6 @@ class DependentServiceTest {
             e -> {
               assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
               assertThat(e.getCode()).isEqualTo("dependent.school_days.weekday_duplicate");
-            });
-    verifyNoInteractions(schoolDays);
-  }
-
-  @Test
-  void anotherClientCannotReplaceTheSchoolDays() {
-    stubOwnershipResolution();
-    DependentModel othersDependent = dependent();
-    othersDependent.setClientId(999L);
-    when(dependents.lockByToken(TOKEN)).thenReturn(Optional.of(othersDependent));
-
-    assertThatThrownBy(
-            () ->
-                service.replaceSchoolDays(
-                    CLIENT_UID,
-                    false,
-                    TOKEN,
-                    schoolDaysRequest(
-                        new DependentSchoolDayRequestDTO(DayOfWeek.MONDAY, SchoolShift.MORNING))))
-        .isInstanceOfSatisfying(
-            ApiProblemException.class,
-            ex -> {
-              assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-              assertThat(ex.getCode()).isEqualTo("dependent.forbidden");
             });
     verifyNoInteractions(schoolDays);
   }
@@ -979,7 +938,7 @@ class DependentServiceTest {
     when(dependents.findByToken(TOKEN))
         .thenReturn(Optional.empty())
         .thenReturn(Optional.of(restored));
-    when(dependents.findClientIdOfDeletedByToken(TOKEN)).thenReturn(Optional.of(CLIENT_ID));
+    when(dependents.existsDeletedByToken(TOKEN)).thenReturn(true);
 
     service.restore(CLIENT_UID, false, TOKEN);
 

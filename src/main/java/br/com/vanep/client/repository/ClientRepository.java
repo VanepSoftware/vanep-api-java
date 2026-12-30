@@ -13,6 +13,9 @@ public interface ClientRepository extends JpaRepository<ClientModel, Long> {
 
   Optional<ClientModel> findByUserId(Long userId);
 
+  @Query("select count(client) > 0 from ClientModel client where client.user.token = :userToken")
+  boolean existsByUserToken(@Param("userToken") String userToken);
+
   @Query("select client.user.token from ClientModel client where client.token = :token")
   Optional<String> findUserTokenByClientToken(@Param("token") String token);
 

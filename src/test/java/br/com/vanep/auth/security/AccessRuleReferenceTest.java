@@ -27,19 +27,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 class AccessRuleReferenceTest {
 
   /** Routes still on a stored permission or on {@code @sec}. This list only shrinks (VAN-159). */
-  private static final Map<String, Set<String>> PENDING =
-      Map.ofEntries(
-          Map.entry(
-              "DependentController",
-              Set.of(
-                  "create",
-                  "delete",
-                  "findSchoolDays",
-                  "getByToken",
-                  "list",
-                  "replaceSchoolDays",
-                  "restore",
-                  "update")));
+  private static final Map<String, Set<String>> PENDING = Map.ofEntries();
 
   /** Controllers that VAN-159 deletes instead of migrating. */
   private static final Set<String> REMOVED_BY_THE_CLEANUP =
@@ -134,6 +122,9 @@ class AccessRuleReferenceTest {
               "the service requires a link between the client and the caller"),
           Map.entry("ClientRatingController.get", "any driver reads every client rating"),
           Map.entry("ClientRatingController.list", "any driver reads every client rating"),
+          Map.entry(
+              "DependentController.create",
+              "the service only uses clientToken for an admin, and schools are a catalog"),
           Map.entry("DriverCnhController.create", "the service only uses driverToken for an admin"),
           Map.entry(
               "DriverDocumentController.create", "the service only uses driverToken for an admin"),
