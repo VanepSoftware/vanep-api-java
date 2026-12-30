@@ -5,6 +5,7 @@ import br.com.vanep.media.service.MediaFileService;
 import br.com.vanep.shared.document.model.DocumentSubmission;
 import br.com.vanep.shared.error.ApiProblemException;
 import jakarta.servlet.http.HttpServletRequest;
+import java.net.URI;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,6 +34,7 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.ServletRequestBindingException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
@@ -132,6 +134,7 @@ public final class ApiErrorAdvice extends ResponseEntityExceptionHandler {
     ResponseEntity<Object> response =
         super.handleExceptionInternal(exception, body, headers, statusCode, request);
     if (response != null && response.getBody() instanceof ProblemDetail problem) {
+      ensureProblemInstance(problem, request);
       ensureProblemCode(exception, statusCode, problem);
     }
     return response;
@@ -143,6 +146,18 @@ public final class ApiErrorAdvice extends ResponseEntityExceptionHandler {
         ProblemDetail.forStatusAndDetail(status, resolveMessage(key, status.getReasonPhrase()));
     problem.setProperty("code", key);
     return handleExceptionInternal(exception, problem, new HttpHeaders(), status, request);
+  }
+
+  private static void ensureProblemInstance(ProblemDetail problem, WebRequest request) {
+    if (problem.getInstance() != null) {
+      return;
+    }
+    if (request instanceof ServletWebRequest servletRequest) {
+      String uri = servletRequest.getRequest().getRequestURI();
+      if (uri != null && !uri.isBlank()) {
+        problem.setInstance(URI.create(uri));
+      }
+    }
   }
 
   private void ensureProblemCode(
