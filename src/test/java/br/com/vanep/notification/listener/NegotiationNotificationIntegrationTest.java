@@ -305,7 +305,10 @@ class NegotiationNotificationIntegrationTest {
     String contractToken =
         proposalService
             .accept(
-                maria.getUser().getToken(), acceptedProposal, new ProposalAcceptRequestDTO(true))
+                maria.getUser().getToken(),
+                acceptedProposal,
+                new ProposalAcceptRequestDTO(true),
+                false)
             .contractToken();
     contractService.update(
         contractToken,
