@@ -24,14 +24,10 @@ import br.com.vanep.client.repository.ClientRepository;
 import br.com.vanep.driver.DriverApprovalStatus;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.driver.model.DriverModel;
-import br.com.vanep.role.RoleName;
-import br.com.vanep.role.model.RoleModel;
-import br.com.vanep.role.repository.RoleRepository;
 import br.com.vanep.shared.error.ApiProblemException;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
-import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -46,7 +42,6 @@ class RegistrationServiceTest {
   @Mock private ClientRepository clients;
   @Mock private DriverRepository drivers;
   @Mock private AssistantRepository assistants;
-  @Mock private RoleRepository roles;
   @Mock private UserPasswordEncoder passwordEncoder;
   @Mock private EmailVerificationService emailVerification;
 
@@ -60,21 +55,12 @@ class RegistrationServiceTest {
     return source;
   }
 
-  private RoleModel roleTaggedAs(RoleName roleName, long id) {
-    RoleModel role = new RoleModel();
-    role.setId(id);
-    role.setName(roleName.name().toLowerCase());
-    role.setRoleName(roleName);
-    return role;
-  }
-
   private RegistrationService service() {
     return new RegistrationService(
         users,
         clients,
         drivers,
         assistants,
-        roles,
         new UserPasswordService(passwordEncoder),
         emailVerification,
         messages);
@@ -99,8 +85,6 @@ class RegistrationServiceTest {
   @Test
   void registerClientCreatesUserAndClientProfile() {
     RegistrationService service = serviceThatSaves();
-    when(roles.findByRoleName(RoleName.CLIENT))
-        .thenReturn(Optional.of(roleTaggedAs(RoleName.CLIENT, 2L)));
 
     UserModel user = service.registerClient(clientRequest());
 
@@ -109,7 +93,6 @@ class RegistrationServiceTest {
     assertThat(user.getToken()).hasSize(25);
     verify(passwordEncoder).encode("secret1", user.getToken());
     assertThat(user.getTermsAcceptedAt()).isNotNull();
-    assertThat(user.getRoleId()).isEqualTo(2L);
 
     ArgumentCaptor<ClientModel> client = ArgumentCaptor.forClass(ClientModel.class);
     verify(clients).save(client.capture());
@@ -120,8 +103,6 @@ class RegistrationServiceTest {
   @Test
   void registerDriverCreatesUserAndPendingDriverProfile() {
     RegistrationService service = serviceThatSaves();
-    when(roles.findByRoleName(RoleName.DRIVER))
-        .thenReturn(Optional.of(roleTaggedAs(RoleName.DRIVER, 3L)));
     DriverSignupRequestDTO request = new DriverSignupRequestDTO();
     request.setName("Bruno");
     request.setDisplayName("Trans Vans");
@@ -134,7 +115,6 @@ class RegistrationServiceTest {
     UserModel user = service.registerDriver(request);
 
     assertThat(user.getType()).isEqualTo(UserType.DRIVER);
-    assertThat(user.getRoleId()).isEqualTo(3L);
 
     ArgumentCaptor<DriverModel> driver = ArgumentCaptor.forClass(DriverModel.class);
     verify(drivers).save(driver.capture());
@@ -146,8 +126,6 @@ class RegistrationServiceTest {
   @Test
   void registerAssistantCreatesUserAndUnlinkedProfile() {
     RegistrationService service = serviceThatSaves();
-    when(roles.findByRoleName(RoleName.ASSISTANT))
-        .thenReturn(Optional.of(roleTaggedAs(RoleName.ASSISTANT, 4L)));
     AssistantSignupRequestDTO request = new AssistantSignupRequestDTO();
     request.setName("Carla");
     request.setEmail("carla@vanep.com");
@@ -158,7 +136,6 @@ class RegistrationServiceTest {
     UserModel user = service.registerAssistant(request);
 
     assertThat(user.getType()).isEqualTo(UserType.ASSISTANT);
-    assertThat(user.getRoleId()).isEqualTo(4L);
 
     ArgumentCaptor<AssistantModel> assistant = ArgumentCaptor.forClass(AssistantModel.class);
     verify(assistants).save(assistant.capture());
@@ -171,8 +148,6 @@ class RegistrationServiceTest {
   @Test
   void registerStoresNormalizedDocument() {
     RegistrationService service = serviceThatSaves();
-    when(roles.findByRoleName(RoleName.CLIENT))
-        .thenReturn(Optional.of(roleTaggedAs(RoleName.CLIENT, 2L)));
     ClientSignupRequestDTO request = clientRequest();
     request.setDocument("390.533.447-05");
 
@@ -184,8 +159,6 @@ class RegistrationServiceTest {
   @Test
   void registerStoresPhoneDigitsAndTrimmedEmail() {
     RegistrationService service = serviceThatSaves();
-    when(roles.findByRoleName(RoleName.CLIENT))
-        .thenReturn(Optional.of(roleTaggedAs(RoleName.CLIENT, 2L)));
     ClientSignupRequestDTO request = clientRequest();
     request.setPhone("(11) 98765-4321");
     request.setEmail("  ana@example.com ");

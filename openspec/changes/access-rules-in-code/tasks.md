@@ -104,11 +104,11 @@ Só começa com a PR 2 e o painel rodando no ambiente: o painel atual ainda cham
 
 Primeiro commit, código:
 
-- [ ] 4.1 Remover a `PENDING` do teste, já vazia
-- [ ] 4.2 Remover `PermissionEnum`, `PermissionRegistry`, `SecurityEvaluator` e o claim `permissions`
-- [ ] 4.3 Remover os módulos `role` e `rolepermission` e `GET /api/permissions`, a partir de `feat/VAN-159-remove-roles`
-- [ ] 4.4 Tirar o cargo do cadastro, do login com Google, do `UserModel`, do seed e do `clean.sql` dos testes
-- [ ] 4.5 Constituição: tirar o trecho de transição da regra 22 e trocar os exemplos com permissões das regras 19 e 46
+- [x] 4.1 Remover a `PENDING` do teste, já vazia
+- [x] 4.2 Remover `PermissionEnum`, `PermissionRegistry`, `SecurityEvaluator` e o claim `permissions`
+- [x] 4.3 Remover os módulos `role` e `rolepermission` e `GET /api/permissions`, a partir de `feat/VAN-159-remove-roles`
+- [x] 4.4 Tirar o cargo do cadastro, do login com Google, do `UserModel`, do seed e do `clean.sql` dos testes
+- [x] 4.5 Constituição: tirar o trecho de transição da regra 22 e trocar os exemplos com permissões das regras 19 e 46
 
 Segundo commit, banco:
 

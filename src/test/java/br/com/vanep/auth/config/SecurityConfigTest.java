@@ -24,31 +24,26 @@ class SecurityConfigTest {
   }
 
   @Test
-  void permissionsClaimBecomesAuthoritiesWithoutPrefix() {
-    Jwt jwt =
-        jwtWithClaims(
-            Map.of("sub", "user@vanep.com", "permissions", List.of("list_roles", "delete_role")));
-
-    var authorities = converter.convert(jwt).getAuthorities();
-
-    assertThat(authorities.stream().map(authority -> authority.getAuthority()))
-        .contains("list_roles", "delete_role")
-        .noneMatch(
-            authority -> authority.startsWith("ROLE_list") || authority.startsWith("ROLE_delete"));
+  void theUserTypeInTheTokenBecomesAnAuthority() {
+    assertThat(findAuthorities(Map.of("sub", "user@vanep.com", "roles", List.of("ROLE_ADMIN"))))
+        .contains("ROLE_ADMIN");
   }
 
   @Test
-  void rolesAndPermissionsClaimsBothBecomeAuthorities() {
-    Jwt jwt =
-        jwtWithClaims(
-            Map.of(
-                "sub", "user@vanep.com",
-                "roles", List.of("ROLE_ADMIN"),
-                "permissions", List.of("list_roles")));
+  void aTokenIssuedWithPermissionsBeforeTheDeployGrantsNoneOfThem() {
+    assertThat(
+            findAuthorities(
+                Map.of(
+                    "sub", "user@vanep.com",
+                    "roles", List.of("ROLE_ADMIN"),
+                    "permissions", List.of("list_roles"))))
+        .contains("ROLE_ADMIN")
+        .doesNotContain("list_roles");
+  }
 
-    var authorities = converter.convert(jwt).getAuthorities();
-
-    assertThat(authorities.stream().map(authority -> authority.getAuthority()))
-        .contains("ROLE_ADMIN", "list_roles");
+  private List<String> findAuthorities(Map<String, Object> claims) {
+    return converter.convert(jwtWithClaims(claims)).getAuthorities().stream()
+        .map(authority -> authority.getAuthority())
+        .toList();
   }
 }

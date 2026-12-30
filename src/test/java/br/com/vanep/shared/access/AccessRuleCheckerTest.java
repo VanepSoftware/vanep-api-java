@@ -52,6 +52,7 @@ class AccessRuleCheckerTest {
         "hasRole('DRIVR') | unknown user type DRIVR",
         "hasAnyRole('ADMIN', 'ROLE_DRIVER') | unknown user type ROLE_DRIVER",
         "hasRole('ADMIN') or @sampleAccess.update(#token, authentication) | neither a user type",
+        "hasAuthority('update_vehicle') | neither a user type",
         "permitAll() | neither a user type"
       })
   void refusesABrokenRule(String rule, String problem) {
@@ -78,18 +79,6 @@ class AccessRuleCheckerTest {
   @Test
   void anAdminOnlyRouteMayReceiveAnyIdentifier() {
     assertThat(findUnchecked("update", "/samples/{token}", "hasRole('ADMIN')")).isEmpty();
-  }
-
-  @ParameterizedTest
-  @ValueSource(
-      strings = {
-        "hasAuthority('update_vehicle')",
-        "hasAnyAuthority('a', 'b')",
-        "@sec.isVehicleOwner(#token, authentication)",
-        "@assistantSecurity.ownsInvite(#token, authentication)"
-      })
-  void recognizesTheRulesBeingReplaced(String rule) {
-    assertThat(AccessRuleChecker.isLegacyRule(rule)).isTrue();
   }
 
   private static Set<String> findUnchecked(String method, String path, String rule) {

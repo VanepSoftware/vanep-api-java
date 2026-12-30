@@ -46,8 +46,6 @@ delete from media_file;
 delete from notification;
 delete from device_token;
 delete from users;
-delete from roles;
-delete from role_permissions;
 delete from school;
 delete from address;
 delete from district;

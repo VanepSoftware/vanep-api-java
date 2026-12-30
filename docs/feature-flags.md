@@ -48,7 +48,7 @@ Se a funcionalidade precisa de algo no `.env`, implemente `FeatureFlagActivation
 
 ## Ligar e desligar
 
-Só pelo admin, em `PUT /api/feature-flags/settings/{name}` (permissão `update_feature_flag`). O corpo substitui a configuração inteira da flag. `GET /api/feature-flags/settings` (`list_feature_flags`) mostra o estado atual.
+Só pelo admin, em `PUT /api/feature-flags/settings/{name}`. O corpo substitui a configuração inteira da flag. `GET /api/feature-flags/settings` mostra o estado atual.
 
 Outros processos, como o worker, podem levar até 10 segundos para ver a mudança, por causa do cache (`VANEP_FEATURE_FLAG_CACHE_SECONDS`). O mínimo é 1: com `0`, o cache nunca expira.
 

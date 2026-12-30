@@ -26,7 +26,7 @@ class UidHandshakeHandlerTest {
   void namesThePrincipalAfterTheUidClaimKeepingTheTokenAndAuthorities() {
     Jwt jwt = jwt(Map.of("sub", "subject-1", "uid", "user-token-1"));
     JwtAuthenticationToken original =
-        new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("list_conversations")));
+        new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_DRIVER")));
     when(request.getPrincipal()).thenReturn(original);
 
     Principal principal = handler.determineUser(request, socketHandler, Map.of());

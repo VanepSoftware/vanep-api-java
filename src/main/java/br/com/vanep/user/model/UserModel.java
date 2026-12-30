@@ -39,9 +39,6 @@ public class UserModel {
   @Column(nullable = false, length = 16)
   private UserType type;
 
-  @Column(name = "role_id")
-  private Long roleId;
-
   @Column(name = "country_id")
   private Long countryId;
 
