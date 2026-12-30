@@ -66,7 +66,7 @@ Quem entra primeiro ganha, e a outra PR se adapta.
 
 ## 2. PR 1 — Base
 
-- [ ] 2.1 `SecurityHelper.isAdmin`, com teste. O `DependentController` já tem uma cópia privada
+- [ ] 2.1 `SecurityHelper`: `isAdmin`, `isDriver`, `isClient` e `isAssistant`, com testes. O `DependentController` já tem uma cópia privada de `isAdmin`
 - [ ] 2.2 `AccessRuleReferenceTest`, com a `PENDING` das rotas que existirem no merge (hoje, 132), separada por controller
 - [ ] 2.3 Conferir que o teste 2.2 falha com um método errado, um parâmetro errado, um cargo errado e uma rota sem regra
 - [ ] 2.4 Helper de teste que monta o usuário logado por cargo, só com `uid` e `ROLE_*`

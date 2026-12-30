@@ -58,7 +58,8 @@ public class VehicleAccess {
   }
 
   public boolean update(String vehicleToken, Authentication authentication) {
-    return SecurityHelper.isAdmin(authentication) || isOwner(vehicleToken, authentication);
+    return SecurityHelper.isAdmin(authentication)
+        || (SecurityHelper.isDriver(authentication) && isOwner(vehicleToken, authentication));
   }
 
   public boolean showPhoto(String vehicleToken, Authentication authentication) {
@@ -74,6 +75,17 @@ public class VehicleAccess {
 }
 ```
 
+Quem consegue editar uma van:
+
+| Quem chama | Resultado |
+|---|---|
+| Admin | Libera, em qualquer van |
+| Motorista, na própria van | Libera |
+| Motorista, na van de outro | `403` |
+| Cliente ou assistente | `403`, sem consultar o dono no banco |
+
+- **Cargo e dono, os dois na policy.** O dono de uma van já é sempre um motorista, mas conferir o cargo deixa a regra clara e evita a consulta para quem nunca poderia ser dono.
+- **O admin só entra onde o método diz.** Não existe liberação automática para ele.
 - **Nome e lugar:** `<Recurso>Access`, em `<feature>.access`. O nome do bean é o padrão do Spring (`vehicleAccess`). O sufixo não é `Policy` porque o projeto já tem 32 classes `*Policy` com regras de negócio.
 - **Métodos:** um por ação, com o verbo do controller. Rotas com a mesma regra usam o mesmo método: enviar a foto da van é `update`.
 - **`authentication` é passado pela rota**, em vez de a classe buscar sozinha. Funciona igual no WebSocket das conversas, onde o usuário vem da conexão, e o teste não precisa montar um contexto de segurança.
