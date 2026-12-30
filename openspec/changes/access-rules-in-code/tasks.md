@@ -88,15 +88,15 @@ Recursos, nesta ordem:
 
 ## 3. PR 2 — Lado da família
 
-- [ ] 3.1 **Avaliações (9 rotas).** `ClientRatingAccess` (excluir) e `DriverRatingAccess` (ver). `GET /client-ratings/{token}` usa `hasAnyRole('ADMIN', 'DRIVER')` e entra na lista de exceções. O admin passa a receber `403` em `POST /client-ratings`, `POST /driver-ratings` e `GET /driver-ratings/status`
-- [ ] 3.2 **Cliente (6 rotas).** `ClientAccess`
-- [ ] 3.3 **Assistentes (8 rotas).** `AssistantAccess` substitui o `AssistantSecurityService`. O assistente mexe só na própria foto; pausar, retomar e revogar são do motorista. O admin passa a receber `403` em `GET /assistants` e `POST /assistants/invites`. Criar o teste que falta: `GET /assistants` com assistentes de dois motoristas
-- [ ] 3.4 **Vínculos (7 rotas).** `ClientDriverAccess`. O admin vê, mas não bloqueia nem desbloqueia
-- [ ] 3.5 **Viagens, conversas e avisos (13 rotas).** `TripAccess`, `ConversationAccess` e `NotificationAccess`. O `ConversationSubscriptionInterceptor` (WebSocket) passa a usar a `ConversationAccess`. `GET /conversations/me` aceita o admin, que recebe uma lista vazia, como hoje. Ao iniciar e finalizar viagem, o `code` do admin vira `auth.forbidden`
-- [ ] 3.6 **Contratos (15 rotas).** `ContractAccess`, usada também por documento, assinatura e credenciais. Os contratos de um vínculo usam a `ClientDriverAccess`, e as credenciais de uma van, a `VehicleAccess`. O `ContractViewerPolicy` passa a decidir só pelo cargo
-- [ ] 3.7 **Dependentes (8 rotas).** `DependentAccess`. Se a VAN-93 (#399 a #401) já tiver entrado, a policy inclui o responsável secundário, e a parte de dependentes do `access.md` é refeita antes. Se não, são elas que se adaptam. Conferir no app e no painel o `dependent.forbidden`, que sai. Dependente que não existe e cliente sem perfil continuam respondidos pelo service
-- [ ] 3.8 Conferir que a `PENDING` está vazia
-- [ ] 3.9 `make lint` e `./mvnw verify`
+- [x] 3.1 **Avaliações (9 rotas).** `ClientRatingAccess` (excluir) e `DriverRatingAccess` (ver). `GET /client-ratings/{token}` usa `hasAnyRole('ADMIN', 'DRIVER')` e entra na lista de exceções. O admin passa a receber `403` em `POST /client-ratings`, `POST /driver-ratings` e `GET /driver-ratings/status`
+- [x] 3.2 **Cliente (6 rotas).** `ClientAccess`
+- [x] 3.3 **Assistentes (8 rotas).** `AssistantAccess` substitui o `AssistantSecurityService`. O assistente mexe só na própria foto; pausar, retomar e revogar são do motorista. O admin passa a receber `403` em `GET /assistants` e `POST /assistants/invites`. Criar o teste que falta: `GET /assistants` com assistentes de dois motoristas
+- [x] 3.4 **Vínculos (7 rotas).** `ClientDriverAccess`. O admin vê, mas não bloqueia nem desbloqueia
+- [x] 3.5 **Viagens, conversas e avisos (13 rotas).** `TripAccess`, `ConversationAccess` e `NotificationAccess`. O `ConversationSubscriptionInterceptor` (WebSocket) passa a usar a `ConversationAccess`. `GET /conversations/me` aceita o admin, que recebe uma lista vazia, como hoje. Ao iniciar e finalizar viagem, o `code` do admin vira `auth.forbidden`
+- [x] 3.6 **Contratos (15 rotas).** `ContractAccess`, usada também por documento, assinatura e credenciais. Os contratos de um vínculo usam a `ClientDriverAccess`, e as credenciais de uma van, a `VehicleAccess`. O `ContractViewerPolicy` passa a decidir só pelo cargo
+- [x] 3.7 **Dependentes (8 rotas).** `DependentAccess`. Se a VAN-93 (#399 a #401) já tiver entrado, a policy inclui o responsável secundário, e a parte de dependentes do `access.md` é refeita antes. Se não, são elas que se adaptam. Conferir no app e no painel o `dependent.forbidden`, que sai. Dependente que não existe e cliente sem perfil continuam respondidos pelo service
+- [x] 3.8 Conferir que a `PENDING` está vazia
+- [x] 3.9 `make lint` e `./mvnw verify`
 
 ## 4. PR 3 — Limpeza
 
