@@ -59,7 +59,7 @@ Rules that MUST be followed in this codebase. Stack: **Java 25, Spring Boot 4, M
     - **User type only:** `@PreAuthorize("hasRole('ADMIN')")` or `hasAnyRole('ADMIN', 'DRIVER')`. A route open to any signed-in user keeps `isAuthenticated()`.
     - **Ownership:** a route that receives a resource identifier and accepts anyone other than an admin points to the policy, e.g. `@PreAuthorize("@vehicleAccess.update(#token, authentication)")`. Create one `<Resource>Access` component per resource, in `<feature>.access`, with one method per action. The method holds the whole rule: the user type, the ownership, and whether `ADMIN` is allowed (there is no blanket admin bypass). Resolve the caller through `SecurityHelper` and leave the owner lookup to the repository. The suffix is `Access` because `*Policy` classes already hold business rules.
     - **Service:** business rules (state, deadlines, field validation) and the filter of a list query stay in the `@Service`. A `/me` route may also leave ownership to a query filtered by the caller.
-    - **Transition (VAN-159, `openspec/changes/access-rules-in-code`):** existing routes move from `hasAuthority(...)` and `@sec` (`SecurityEvaluator`) one group per PR; do not add new uses of either. Whichever PR merges first wins: the other updates its branch and adapts.
+    - **Transition (VAN-159, `openspec/changes/access-rules-in-code`):** existing routes move from `hasAuthority(...)` and `@sec` (`SecurityEvaluator`) in the PRs of that plan; do not add new uses of either. Whichever PR merges first wins: the other updates its branch and adapts.
 
 ## Testing
 

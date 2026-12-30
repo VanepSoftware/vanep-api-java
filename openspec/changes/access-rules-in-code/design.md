@@ -115,7 +115,7 @@ Dependente que não existe continua respondendo `404 dependent.not_found`, e cli
 - **Manter engana.** O painel continuaria mostrando uma tela de permissões que não muda nada.
 - **O que se perde:** criar um cargo pelo painel, sem publicar código. Os quatro cargos são fixos. Se um dia existirem cargos internos, como suporte ou financeiro, o modelo é desenhado para eles.
 
-A remoção do banco é a última PR, porque é a única sem volta pelo código: depois dela, voltar a uma versão que lê as tabelas exige recriá-las ou restaurar um backup.
+A remoção do banco vai na última PR, depois de todas as rotas migradas, porque não tem volta pelo código: voltar a uma versão que lê as tabelas exige recriá-las ou restaurar um backup.
 
 Até a última rota migrar, a tabela ainda vale para as rotas antigas. **Durante a migração, ninguém deve editar cargos e permissões pelo painel.**
 
@@ -137,7 +137,7 @@ Os passos estão no [`tasks.md`](tasks.md).
    - uma rota não tiver regra e não estiver na lista das 11 públicas;
    - uma rota com `hasRole` ou `hasAnyRole` receber um identificador e aceitar quem não é admin, sem estar em uma lista de exceções. Hoje só `GET /client-ratings/{token}` entra nela;
    - uma rota nova usar `isAuthenticated()` sem entrar na lista das 77 que já usam;
-   - uma rota usar `hasAuthority` ou `@sec` sem estar na lista `PENDING`, que começa com as rotas que existirem no merge da PR 1 (hoje, 132) e depois só pode diminuir.
+   - uma rota usar `hasAuthority` ou `@sec` sem estar na lista `PENDING`, que começa com as rotas que existirem no início da PR 1 (hoje, 132) e depois só pode diminuir.
 3. **Unitário da policy**, com Mockito, para os casos de dono.
 4. **Token alterado:** trocar o cargo no JWT sem reassinar responde `401`.
 
