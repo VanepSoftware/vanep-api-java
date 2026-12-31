@@ -27,10 +27,14 @@ public class SecureCodes {
   }
 
   public String hmac(AuthCodePurpose purpose, Long userId, String code) {
+    return hmac(purpose, String.valueOf(userId), code);
+  }
+
+  public String hmac(AuthCodePurpose purpose, String subject, String code) {
     try {
       Mac mac = Mac.getInstance(ALGORITHM);
       mac.init(new SecretKeySpec(pepper, ALGORITHM));
-      String payload = purpose.name() + "|" + userId + "|" + code;
+      String payload = purpose.name() + "|" + subject + "|" + code;
       return HexFormat.of().formatHex(mac.doFinal(payload.getBytes(StandardCharsets.UTF_8)));
     } catch (Exception ex) {
       throw new IllegalStateException("Failed to derive the auth code hash.", ex);
@@ -38,11 +42,15 @@ public class SecureCodes {
   }
 
   public boolean matches(String storedHash, AuthCodePurpose purpose, Long userId, String code) {
+    return matches(storedHash, purpose, String.valueOf(userId), code);
+  }
+
+  public boolean matches(String storedHash, AuthCodePurpose purpose, String subject, String code) {
     if (storedHash == null || code == null) {
       return false;
     }
     return MessageDigest.isEqual(
         storedHash.getBytes(StandardCharsets.UTF_8),
-        hmac(purpose, userId, code).getBytes(StandardCharsets.UTF_8));
+        hmac(purpose, subject, code).getBytes(StandardCharsets.UTF_8));
   }
 }
