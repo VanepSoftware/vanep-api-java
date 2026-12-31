@@ -55,10 +55,10 @@ public class UserProfileService {
     UserModel user = userService.requireByToken(uid);
     String newEmail = request.email();
 
-    if (Objects.equals(newEmail, user.getEmail())) {
+    if (newEmail.equalsIgnoreCase(user.getEmail())) {
       throw ApiProblemException.badRequest("user.profile.email.same").with("field", "email");
     }
-    if (users.existsByEmail(newEmail)) {
+    if (users.existsByEmailIgnoreCase(newEmail)) {
       throw ApiProblemException.conflict("auth.signup.email.duplicate").with("field", "email");
     }
 
@@ -67,12 +67,7 @@ public class UserProfileService {
     startEmailChange(user, newEmail);
   }
 
-  /**
-   * Shared by the profile and the admin routes. Each caller refuses a taken e-mail beforehand with
-   * its own public error code, and the confirmation checks it again.
-   */
-  @Transactional
-  public void startEmailChange(UserModel user, String newEmail) {
+  void startEmailChange(UserModel user, String newEmail) {
     assertConfirmationSendAllowed(user);
     user.setPendingEmail(newEmail);
     users.save(user);

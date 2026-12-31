@@ -4,6 +4,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
 
 import br.com.vanep.assistant.service.AssistantInviteService;
+import br.com.vanep.auth.signup.SignupEmailCodeService;
 import br.com.vanep.contract.service.ContractTermService;
 import br.com.vanep.proposal.service.ProposalService;
 import br.com.vanep.servicerequest.service.ServiceRequestService;
@@ -28,6 +29,7 @@ class ExpirySweepServiceTest {
   @Mock private ServiceRequestService requests;
   @Mock private ContractTermService contractTerms;
   @Mock private AssistantInviteService assistantInvites;
+  @Mock private SignupEmailCodeService signupEmailCodes;
 
   @Test
   void expiresProposalsThenRequestsThenEndsAndActivatesContractsInSaoPauloDate() {
@@ -38,6 +40,7 @@ class ExpirySweepServiceTest {
             requests,
             contractTerms,
             assistantInvites,
+            signupEmailCodes,
             200);
 
     sweep.expireOverdue();
@@ -48,5 +51,6 @@ class ExpirySweepServiceTest {
     order.verify(contractTerms).endDue(SAO_PAULO_TODAY, 200);
     order.verify(contractTerms).activateDue(SAO_PAULO_TODAY, 200);
     verify(assistantInvites).expireOverdue(NOW, 200);
+    verify(signupEmailCodes).deleteOld(NOW);
   }
 }

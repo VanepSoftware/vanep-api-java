@@ -152,6 +152,50 @@ class EmailVerificationServiceTest {
   }
 
   @Test
+  void resendDuringAnOpenEmailChangeMailsTheNewAddressOfAVerifiedAccount() {
+    stubMessages();
+    UserModel user = verifiedUserChangingEmail();
+    when(users.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+    when(tokens.existsByUserIdAndConsumedAtIsNullAndExpiresAtAfter(eq(USER_ID), any(Instant.class)))
+        .thenReturn(true);
+
+    service.resend(EMAIL);
+
+    verify(mail).send(eq("new@vanep.com"), anyString(), eq("email/email-change"), anyMap());
+  }
+
+  @Test
+  void resendIgnoresAnExpiredEmailChangeOfAVerifiedAccount() {
+    when(users.findByEmail(EMAIL)).thenReturn(Optional.of(verifiedUserChangingEmail()));
+
+    service.resend(EMAIL);
+
+    verify(mail, never()).send(anyString(), anyString(), anyString(), anyMap());
+    verify(tokens, never()).save(any());
+  }
+
+  @Test
+  void resendInsideTheCooldownSkipsTheEmailChangeOfAVerifiedAccount() {
+    when(users.findByEmail(EMAIL)).thenReturn(Optional.of(verifiedUserChangingEmail()));
+    when(tokens.existsByUserIdAndConsumedAtIsNullAndExpiresAtAfter(eq(USER_ID), any(Instant.class)))
+        .thenReturn(true);
+    EmailVerificationTokenModel previous = new EmailVerificationTokenModel();
+    previous.setCreatedAt(Instant.now().minus(Duration.ofSeconds(5)));
+    when(tokens.findFirstByUserIdOrderByCreatedAtDesc(USER_ID)).thenReturn(Optional.of(previous));
+
+    service.resend(EMAIL);
+
+    verify(mail, never()).send(anyString(), anyString(), anyString(), anyMap());
+  }
+
+  private UserModel verifiedUserChangingEmail() {
+    UserModel user = unverifiedUser();
+    user.setVerified(true);
+    user.setPendingEmail("new@vanep.com");
+    return user;
+  }
+
+  @Test
   void resendBeyondTheDailyCapSendsNothing() {
     UserModel user = unverifiedUser();
     when(users.findByEmail(EMAIL)).thenReturn(Optional.of(user));

@@ -194,7 +194,7 @@ public class EmailVerificationService {
   }
 
   void promotePendingEmail(UserModel user, String pending, Instant now) {
-    if (users.existsByEmail(pending)) {
+    if (users.existsByEmailIgnoreCase(pending)) {
       throw ApiProblemException.conflict("auth.signup.email.duplicate").with("field", "email");
     }
     try {
@@ -212,9 +212,15 @@ public class EmailVerificationService {
   public void resend(String email) {
     // This route is public, so a pending e-mail change is throttled here like any other send.
     findUserByEmail(email)
-        .filter(user -> !user.isVerified())
+        .filter(user -> !user.isVerified() || hasOpenEmailChange(user))
         .filter(user -> issueRetryAfter(user).isEmpty())
         .ifPresent(this::startVerification);
+  }
+
+  /** An expired change stays in the column, and mailing it again would revive an abandoned one. */
+  private boolean hasOpenEmailChange(UserModel user) {
+    return hasPendingEmail(user)
+        && tokens.existsByUserIdAndConsumedAtIsNullAndExpiresAtAfter(user.getId(), Instant.now());
   }
 
   private Optional<UserModel> findUserByEmail(@Nullable String email) {

@@ -7,6 +7,7 @@ delete from jobs;
 delete from failed_jobs;
 delete from oauth_account;
 delete from signup_ticket;
+delete from signup_email_code;
 delete from password_reset_token;
 delete from email_verification_token;
 delete from assistant_invite;

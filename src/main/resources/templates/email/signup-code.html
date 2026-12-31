@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+  <head>
+    <meta charset="utf-8" />
+  </head>
+  <body style="font-family: Arial, Helvetica, sans-serif; color: #111">
+    <h2>Confirme seu e-mail</h2>
+    <p>Falta pouco para criar sua conta na Vanep. Digite este código no app:</p>
+    <p
+      style="
+        font-size: 28px;
+        font-weight: bold;
+        letter-spacing: 6px;
+        margin: 16px 0;
+        font-family: 'Courier New', Courier, monospace;
+      "
+      th:text="${code}"
+    >
+      000000
+    </p>
+    <p style="color: #666; font-size: 12px">
+      <span th:text="'O código expira em ' + ${ttl} + '.'">O código expira em breve.</span>
+      Se você não pediu este código, ignore este e-mail: nenhuma conta foi criada.
+    </p>
+  </body>
+</html>

@@ -2,6 +2,7 @@ package br.com.vanep.auth.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -42,6 +43,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
@@ -487,6 +489,70 @@ class ProfileControllerTest {
   }
 
   @Test
+  void emailChangeToAnAddressTakenInAnotherCaseReturns409() throws Exception {
+    persistOtherUser("taken@vanep.com");
+
+    mockMvc
+        .perform(emailChangeRequest("Taken@Vanep.com"))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("auth.signup.email.duplicate"))
+        .andExpect(jsonPath("$.field").value("email"));
+
+    assertThat(users.findByToken(uid).orElseThrow().getPendingEmail()).isNull();
+  }
+
+  @Test
+  void emailChangeToTheOwnAddressInAnotherCaseReturns400() throws Exception {
+    mockMvc
+        .perform(emailChangeRequest("Profile@Vanep.com"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("user.profile.email.same"));
+
+    assertThat(users.findByToken(uid).orElseThrow().getPendingEmail()).isNull();
+  }
+
+  @Test
+  void confirmingAnAddressTakenMeanwhileInAnotherCaseKeepsTheCurrentEmail() throws Exception {
+    String rawToken = requestEmailChangeAndCaptureToken("Wanted@vanep.com");
+    persistOtherUser("wanted@vanep.com");
+
+    mockMvc
+        .perform(get("/verify-email").param("token", rawToken))
+        .andExpect(status().is3xxRedirection())
+        .andExpect(redirectedUrl("/login?email_taken"));
+
+    assertThat(users.findByToken(uid).orElseThrow().getEmail()).isEqualTo(EMAIL);
+  }
+
+  @Test
+  void resendDuringAnEmailChangeSendsANewLinkThatConfirmsIt() throws Exception {
+    String firstToken = requestEmailChangeAndCaptureToken("resent@vanep.com");
+    elapseResendCooldown();
+
+    requestResend(EMAIL);
+
+    verify(mail, Mockito.times(2))
+        .send(eq("resent@vanep.com"), anyString(), eq("email/email-change"), anyMap());
+    String resentToken = captureLastToken("resent@vanep.com");
+    assertThat(resentToken).isNotEqualTo(firstToken);
+    mockMvc
+        .perform(get("/verify-email").param("token", resentToken))
+        .andExpect(redirectedUrl("/login?verified"));
+    assertThat(users.findByToken(uid).orElseThrow().getEmail()).isEqualTo("resent@vanep.com");
+  }
+
+  @Test
+  void resendAfterTheEmailChangeWasConfirmedSendsNothing() throws Exception {
+    String rawToken = requestEmailChangeAndCaptureToken("done@vanep.com");
+    mockMvc.perform(get("/verify-email").param("token", rawToken));
+    elapseResendCooldown();
+
+    requestResend("done@vanep.com");
+
+    verify(mail, Mockito.times(1)).send(anyString(), anyString(), anyString(), anyMap());
+  }
+
+  @Test
   void emailChangeTwiceInARowIsRejectedByTheResendCooldown() throws Exception {
     requestEmailChangeAndCaptureToken("first@vanep.com");
 
@@ -506,6 +572,34 @@ class ProfileControllerTest {
     assertThat(verificationTokens.findAll()).hasSize(1);
   }
 
+  private void persistOtherUser(String email) {
+    UserModel other = new UserModel();
+    other.setType(UserType.CLIENT);
+    other.setName("Other");
+    other.setEmail(email);
+    other.setDocument("11122233344");
+    other.setBirthDate(BIRTH_DATE);
+    other.setGender(Gender.MALE);
+    other.setVerified(true);
+    users.save(other);
+  }
+
+  private MockHttpServletRequestBuilder emailChangeRequest(String newEmail) {
+    return post("/api/user/me/email-change")
+        .with(jwt().jwt(token -> token.claim("uid", uid).subject(EMAIL)))
+        .contentType(MediaType.APPLICATION_JSON)
+        .content("{\"email\":\"" + newEmail + "\"}");
+  }
+
+  private void requestResend(String email) throws Exception {
+    mockMvc
+        .perform(
+            post("/api/auth/email/verify/resend")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"" + email + "\"}"))
+        .andExpect(status().isAccepted());
+  }
+
   private void elapseResendCooldown() {
     jdbc.update(
         "update email_verification_token set created_at = ?",
@@ -513,14 +607,11 @@ class ProfileControllerTest {
   }
 
   private String requestEmailChangeAndCaptureToken(String newEmail) throws Exception {
-    mockMvc
-        .perform(
-            post("/api/user/me/email-change")
-                .with(jwt().jwt(token -> token.claim("uid", uid).subject(EMAIL)))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"email\":\"" + newEmail + "\"}"))
-        .andExpect(status().isNoContent());
+    mockMvc.perform(emailChangeRequest(newEmail)).andExpect(status().isNoContent());
+    return captureLastToken(newEmail);
+  }
 
+  private String captureLastToken(String newEmail) {
     ArgumentCaptor<Map<String, Object>> vars = ArgumentCaptor.captor();
     verify(mail, Mockito.atLeastOnce())
         .send(eq(newEmail), anyString(), eq("email/email-change"), vars.capture());

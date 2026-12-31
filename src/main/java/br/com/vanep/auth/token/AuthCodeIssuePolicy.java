@@ -37,7 +37,7 @@ public class AuthCodeIssuePolicy {
    */
   public Optional<@Nullable Instant> retryAfter(
       @Nullable Instant lastIssuedAt, long issuedInWindow, Instant now) {
-    if (issuedInWindow >= maxPerDay) {
+    if (isDailyLimitReached(issuedInWindow)) {
       // A slot frees when the oldest send leaves the window; the newest one is a safe upper bound.
       Instant reference = lastIssuedAt != null ? lastIssuedAt : now;
       return Optional.of(reference.plus(DAILY_WINDOW));
@@ -46,6 +46,18 @@ public class AuthCodeIssuePolicy {
       return Optional.of(lastIssuedAt.plus(resendCooldown));
     }
     return Optional.empty();
+  }
+
+  public boolean isDailyLimitReached(long issuedInWindow) {
+    return issuedInWindow >= maxPerDay;
+  }
+
+  public Duration resendCooldown() {
+    return resendCooldown;
+  }
+
+  public Instant leavesDailyWindowAt(Instant issuedAt) {
+    return issuedAt.plus(DAILY_WINDOW);
   }
 
   public Instant dailyWindowStart(Instant now) {

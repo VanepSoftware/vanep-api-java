@@ -41,7 +41,8 @@ class AccessRuleReferenceTest {
                   "completeGoogleSignup",
                   "registerAssistant",
                   "registerClient",
-                  "registerDriver")));
+                  "registerDriver",
+                  "sendEmailCode")));
 
   /**
    * Routes open to any signed-in user, or whose service checks the user type. A new route states
