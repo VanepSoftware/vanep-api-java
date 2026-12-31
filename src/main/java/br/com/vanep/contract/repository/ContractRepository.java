@@ -1,5 +1,6 @@
 package br.com.vanep.contract.repository;
 
+import br.com.vanep.contract.dto.ClientContractStatusDTO;
 import br.com.vanep.contract.enums.ContractStatus;
 import br.com.vanep.contract.model.ContractModel;
 import java.time.LocalDate;
@@ -52,6 +53,17 @@ public interface ContractRepository extends JpaRepository<ContractModel, Long> {
       where contract.clientDriver.id = :clientDriverId
       """)
   List<ContractStatus> findStatusesByClientDriverId(Long clientDriverId);
+
+  @Query(
+      """
+      select distinct new br.com.vanep.contract.dto.ClientContractStatusDTO(
+        client.id, contract.status)
+      from ContractModel contract
+      join contract.clientDriver link
+      join link.client client
+      where client.id in :clientIds
+      """)
+  List<ClientContractStatusDTO> findStatusesByClientIdIn(Collection<Long> clientIds);
 
   @Query(
       "select contract.clientDriver.token from ContractModel contract where contract.token = :token")
