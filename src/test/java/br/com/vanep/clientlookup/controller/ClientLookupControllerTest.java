@@ -2,6 +2,7 @@ package br.com.vanep.clientlookup.controller;
 
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -70,6 +71,30 @@ class ClientLookupControllerTest extends ClientLookupTestSupport {
   void searchRejectsALongText() throws Exception {
     search("{\"page\":0,\"size\":20,\"q\":\"" + "a".repeat(101) + "\"}")
         .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void detailsAnswerTheClientWithoutTheRating() throws Exception {
+    ClientModel helena = saveClient("Helena Costa");
+
+    details(helena.getToken())
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.token").value(helena.getToken()))
+        .andExpect(jsonPath("$.missing[0].field").value("PHONE"))
+        .andExpect(jsonPath("$.rating").doesNotExist());
+  }
+
+  @Test
+  void detailsOfAnUnknownClientIsNotFound() throws Exception {
+    details("missing")
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("client.profile.not_found"));
+  }
+
+  private ResultActions details(String token) throws Exception {
+    return mockMvc.perform(
+        get("/api/clients/{token}/details", token)
+            .with(CallerJwt.of(UserType.ADMIN, "caller-uid")));
   }
 
   private ResultActions search(String body) throws Exception {

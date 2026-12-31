@@ -315,7 +315,7 @@ public class DependentService {
         addressService.toResponseOrNull(model.getAddressId()));
   }
 
-  private List<DependentResponseDTO> toResponses(List<DependentModel> models) {
+  public List<DependentResponseDTO> toResponses(List<DependentModel> models) {
     Map<Long, String> clientTokens = clientTokensById(models);
     Map<Long, SchoolModel> schoolsById = schoolsById(models);
     Map<Long, AddressResponseDTO> addresses =

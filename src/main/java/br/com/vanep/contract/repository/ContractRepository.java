@@ -42,6 +42,19 @@ public interface ContractRepository extends JpaRepository<ContractModel, Long> {
   @Query(
       """
       select contract from ContractModel contract
+      join fetch contract.clientDriver link
+      join fetch link.client client
+      join fetch client.user
+      join fetch link.driver driver
+      join fetch driver.user
+      where client.id = :clientId
+      order by contract.startsOn desc, contract.id desc
+      """)
+  List<ContractModel> findByClientId(Long clientId);
+
+  @Query(
+      """
+      select contract from ContractModel contract
       where contract.clientDriver.id = :clientDriverId
         and contract.status = br.com.vanep.contract.enums.ContractStatus.ACTIVE
       """)
