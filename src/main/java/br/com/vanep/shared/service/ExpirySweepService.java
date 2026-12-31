@@ -1,6 +1,7 @@
 package br.com.vanep.shared.service;
 
 import br.com.vanep.assistant.service.AssistantInviteService;
+import br.com.vanep.auth.signup.SignupEmailCodeService;
 import br.com.vanep.contract.service.ContractTermService;
 import br.com.vanep.proposal.service.ProposalService;
 import br.com.vanep.servicerequest.service.ServiceRequestService;
@@ -26,6 +27,7 @@ public class ExpirySweepService {
   private final ServiceRequestService requests;
   private final ContractTermService contractTerms;
   private final AssistantInviteService assistantInvites;
+  private final SignupEmailCodeService signupEmailCodes;
   private final int batchSize;
 
   public ExpirySweepService(
@@ -34,12 +36,14 @@ public class ExpirySweepService {
       ServiceRequestService requests,
       ContractTermService contractTerms,
       AssistantInviteService assistantInvites,
+      SignupEmailCodeService signupEmailCodes,
       @Value("${vanep.expiry-sweep.batch-size}") int batchSize) {
     this.clock = clock;
     this.proposals = proposals;
     this.requests = requests;
     this.contractTerms = contractTerms;
     this.assistantInvites = assistantInvites;
+    this.signupEmailCodes = signupEmailCodes;
     this.batchSize = batchSize;
   }
 
@@ -55,16 +59,23 @@ public class ExpirySweepService {
     int endedContracts = contractTerms.endDue(today, batchSize);
     int activatedContracts = contractTerms.activateDue(today, batchSize);
     int expiredInvites = assistantInvites.expireOverdue(now, batchSize);
-    if (expiredProposals + expiredRequests + endedContracts + activatedContracts + expiredInvites
+    int deletedCodes = signupEmailCodes.deleteOld(now);
+    if (expiredProposals
+            + expiredRequests
+            + endedContracts
+            + activatedContracts
+            + expiredInvites
+            + deletedCodes
         > 0) {
       log.info(
           "Expiry sweep: {} proposals and {} service requests expired; {} contracts ended and {}"
-              + " activated; {} assistant invites expired.",
+              + " activated; {} assistant invites expired; {} sign-up codes deleted.",
           expiredProposals,
           expiredRequests,
           endedContracts,
           activatedContracts,
-          expiredInvites);
+          expiredInvites,
+          deletedCodes);
     }
   }
 }
