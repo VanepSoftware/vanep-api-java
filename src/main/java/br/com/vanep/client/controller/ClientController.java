@@ -3,11 +3,9 @@ package br.com.vanep.client.controller;
 import br.com.vanep.auth.security.SecurityHelper;
 import br.com.vanep.client.dto.ClientMeSummaryResponseDTO;
 import br.com.vanep.client.dto.ClientResponseDTO;
-import br.com.vanep.client.dto.ClientUpdateRequestDTO;
 import br.com.vanep.client.service.ClientPhotoService;
 import br.com.vanep.client.service.ClientService;
 import br.com.vanep.media.web.MediaResponder;
-import jakarta.validation.Valid;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -17,12 +15,9 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
@@ -60,20 +55,6 @@ public class ClientController {
   @PreAuthorize("@clientAccess.show(#token, authentication)")
   public ClientResponseDTO get(@PathVariable String token) {
     return service.findByToken(token);
-  }
-
-  @PatchMapping("/{token}")
-  @PreAuthorize("hasRole('ADMIN')")
-  public ClientResponseDTO update(
-      @PathVariable String token, @Valid @RequestBody ClientUpdateRequestDTO request) {
-    return service.update(token, request);
-  }
-
-  @DeleteMapping("/{token}")
-  @PreAuthorize("hasRole('ADMIN')")
-  @ResponseStatus(HttpStatus.NO_CONTENT)
-  public void delete(@PathVariable String token) {
-    service.delete(token);
   }
 
   @PostMapping(value = "/{token}/photo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

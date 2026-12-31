@@ -1,5 +1,6 @@
 package br.com.vanep.contract.repository;
 
+import br.com.vanep.contract.dto.ContractDependentDTO;
 import br.com.vanep.contract.dto.ContractDependentNameDTO;
 import br.com.vanep.contract.dto.ContractedSlotDTO;
 import br.com.vanep.contract.enums.ContractStatus;
@@ -39,6 +40,16 @@ public interface ContractItemRepository extends JpaRepository<ContractItemModel,
       order by item.id
       """)
   List<ContractDependentNameDTO> findDependentNamesByContractIdIn(Collection<Long> contractIds);
+
+  @Query(
+      """
+      select new br.com.vanep.contract.dto.ContractDependentDTO(
+        item.contract.id, item.dependentId, item.snapshot)
+      from ContractItemModel item
+      where item.contract.id in :contractIds
+      order by item.id
+      """)
+  List<ContractDependentDTO> findDependentsByContractIdIn(Collection<Long> contractIds);
 
   /**
    * Items of the client's ACTIVE contracts in force on {@code serviceDate}, with their schedule.

@@ -81,6 +81,15 @@ public class RegistrationService {
     return user;
   }
 
+  /** For a sign-up that already proved the e-mail with a code, so no verification goes out. */
+  @Transactional
+  public UserModel registerWithProvenEmail(UserType type, AccountSignupRequestDTO request) {
+    UserModel user = createUser(type, request);
+    user.setVerified(true);
+    createRoleRecord(user, type, request instanceof DriverSignupFields fields ? fields : null);
+    return user;
+  }
+
   /** Shared with the Google sign-up completion, so every channel creates the same role record. */
   public void createRoleRecord(
       UserModel user, UserType type, @Nullable DriverSignupFields driverFields) {
