@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import br.com.vanep.assistant.enums.AssistantStatus;
@@ -143,6 +144,35 @@ class RegistrationServiceTest {
     assertThat(assistant.getValue().getStatus()).isEqualTo(AssistantStatus.UNLINKED);
     assertThat(assistant.getValue().getDriver()).isNull();
     verify(emailVerification).startVerification(user);
+  }
+
+  @Test
+  void registerWithProvenEmailCreatesAVerifiedAccountWithoutSendingAnything() {
+    RegistrationService service = serviceThatSaves();
+
+    UserModel user = service.registerWithProvenEmail(UserType.CLIENT, clientRequest());
+
+    assertThat(user.isVerified()).isTrue();
+    verify(clients).save(any(ClientModel.class));
+    verifyNoInteractions(emailVerification);
+  }
+
+  @Test
+  void registerWithProvenEmailKeepsTheDriverFields() {
+    RegistrationService service = serviceThatSaves();
+    DriverSignupRequestDTO request = new DriverSignupRequestDTO();
+    request.setName("Bruno");
+    request.setDisplayName("Trans Vans");
+    request.setEmail("bruno@vanep.com");
+    request.setPassword("secret1");
+    request.setDocument("52998224725");
+    request.setAcceptTerms(true);
+
+    service.registerWithProvenEmail(UserType.DRIVER, request);
+
+    ArgumentCaptor<DriverModel> driver = ArgumentCaptor.forClass(DriverModel.class);
+    verify(drivers).save(driver.capture());
+    assertThat(driver.getValue().getDisplayName()).isEqualTo("Trans Vans");
   }
 
   @Test

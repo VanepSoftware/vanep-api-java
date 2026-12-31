@@ -1,28 +1,35 @@
 package br.com.vanep.auth.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.contains;
-import static org.mockito.ArgumentMatchers.anyMap;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import br.com.vanep.auth.dto.ClientSignupRequestDTO;
+import br.com.vanep.auth.enums.AuthCodePurpose;
 import br.com.vanep.auth.mail.MailService;
+import br.com.vanep.auth.signup.PasswordSignupService;
+import br.com.vanep.auth.signup.SignupEmailCodeRepository;
+import br.com.vanep.auth.signup.model.SignupEmailCodeModel;
+import br.com.vanep.auth.token.SecureCodes;
 import br.com.vanep.client.repository.ClientRepository;
 import br.com.vanep.driver.DriverApprovalStatus;
 import br.com.vanep.driver.DriverRepository;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Locale;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers;
@@ -30,6 +37,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
@@ -40,12 +48,16 @@ class SignupApiControllerTest {
 
   private static final String VALID_CPF = "39053344705";
   private static final String OTHER_CPF = "52998224725";
+  private static final String CODE = "123456";
 
   @Autowired private WebApplicationContext context;
   @Autowired private UserRepository users;
   @Autowired private ClientRepository clients;
   @Autowired private DriverRepository drivers;
   @Autowired private PasswordEncoder passwordEncoder;
+  @Autowired private SignupEmailCodeRepository signupCodes;
+  @Autowired private SecureCodes codes;
+  @Autowired private PasswordSignupService passwordSignupService;
   @MockitoBean private MailService mail;
 
   private MockMvc mockMvc;
@@ -60,7 +72,8 @@ class SignupApiControllerTest {
   }
 
   @Test
-  void clientSignupCreatesTheAccountUnverifiedAndSendsTheVerificationEmail() throws Exception {
+  void clientSignupWithTheCodeCreatesAVerifiedAccountAndSendsNothing() throws Exception {
+    persistCode("ana@vanep.com", CODE);
     mockMvc
         .perform(
             post("/api/auth/signup/client")
@@ -68,21 +81,23 @@ class SignupApiControllerTest {
                 .content(
                     """
                     {"name":"Ana","email":"ana@vanep.com","password":"Secret@1",
-                     "document":"390.533.447-05","acceptTerms":true}
+                     "document":"390.533.447-05","acceptTerms":true,"code":"123456"}
                     """))
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.email").value("ana@vanep.com"))
-        .andExpect(jsonPath("$.emailVerified").value(false));
+        .andExpect(jsonPath("$.emailVerified").value(true));
 
     UserModel created = users.findByEmail("ana@vanep.com").orElseThrow();
     assertThat(created.getType()).isEqualTo(UserType.CLIENT);
     assertThat(created.getDocument()).isEqualTo(VALID_CPF);
     assertThat(clients.findByUserId(created.getId())).isPresent();
-    verify(mail).send(eq("ana@vanep.com"), anyString(), eq("email/verification"), anyMap());
+    assertThat(created.isVerified()).isTrue();
+    verifyNoInteractions(mail);
   }
 
   @Test
   void driverSignupCreatesAPendingDriver() throws Exception {
+    persistCode("bruno@vanep.com", CODE);
     mockMvc
         .perform(
             post("/api/auth/signup/driver")
@@ -90,10 +105,10 @@ class SignupApiControllerTest {
                 .content(
                     """
                     {"name":"Bruno","displayName":" Trans Vans ","email":"bruno@vanep.com",
-                     "password":"Secret@1","document":"52998224725","acceptTerms":true}
+                     "password":"Secret@1","document":"52998224725","acceptTerms":true,"code":"123456"}
                     """))
         .andExpect(status().isCreated())
-        .andExpect(jsonPath("$.emailVerified").value(false));
+        .andExpect(jsonPath("$.emailVerified").value(true));
 
     UserModel created = users.findByEmail("bruno@vanep.com").orElseThrow();
     assertThat(drivers.findByUserId(created.getId()).orElseThrow())
@@ -106,6 +121,7 @@ class SignupApiControllerTest {
 
   @Test
   void assistantSignupIsAccepted() throws Exception {
+    persistCode("carla@vanep.com", CODE);
     mockMvc
         .perform(
             post("/api/auth/signup/assistant")
@@ -113,7 +129,7 @@ class SignupApiControllerTest {
                 .content(
                     """
                     {"name":"Carla","email":"carla@vanep.com","password":"Secret@1",
-                     "document":"11144477735","acceptTerms":true}
+                     "document":"11144477735","acceptTerms":true,"code":"123456"}
                     """))
         .andExpect(status().isCreated());
 
@@ -129,7 +145,7 @@ class SignupApiControllerTest {
                 .content(
                     """
                     {"name":"Ana","email":"ana+vanep@vanep.com","password":"Secret@1",
-                     "document":"390.533.447-05","acceptTerms":true}
+                     "document":"390.533.447-05","acceptTerms":true,"code":"123456"}
                     """))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("validation.failed"))
@@ -149,7 +165,7 @@ class SignupApiControllerTest {
                 .content(
                     """
                     {"name":"  ","email":"ana@vanep.com","password":"Secret@1",
-                     "document":"11111111111","acceptTerms":true}
+                     "document":"11111111111","acceptTerms":true,"code":"123456"}
                     """))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("validation.failed"))
@@ -170,7 +186,7 @@ class SignupApiControllerTest {
                 .content(
                     """
                     {"name":"Ana","email":"ana@vanep.com","password":"secret",
-                     "document":"52998224725","acceptTerms":true}
+                     "document":"52998224725","acceptTerms":true,"code":"123456"}
                     """))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("validation.failed"))
@@ -186,6 +202,7 @@ class SignupApiControllerTest {
 
   @Test
   void driverSignupIgnoresABasePriceSentByAnOutdatedApp() throws Exception {
+    persistCode("bruno@vanep.com", CODE);
     mockMvc
         .perform(
             post("/api/auth/signup/driver")
@@ -193,7 +210,7 @@ class SignupApiControllerTest {
                 .content(
                     """
                     {"name":"Bruno","displayName":"Trans Vans","email":"bruno@vanep.com",
-                     "password":"Secret@1","document":"52998224725","basePrice":120.00,"acceptTerms":true}
+                     "password":"Secret@1","document":"52998224725","basePrice":120.00,"acceptTerms":true,"code":"123456"}
                     """))
         .andExpect(status().isCreated());
 
@@ -209,7 +226,7 @@ class SignupApiControllerTest {
                 .content(
                     """
                     {"name":"Bruno","displayName":"  ","email":"bruno@vanep.com",
-                     "password":"Secret@1","document":"52998224725","acceptTerms":true}
+                     "password":"Secret@1","document":"52998224725","acceptTerms":true,"code":"123456"}
                     """))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.errors[?(@.field == 'displayName')]").exists());
@@ -226,7 +243,7 @@ class SignupApiControllerTest {
                 .content(
                     """
                     {"name":"Ana","email":"ana@vanep.com","password":"Secret@1",
-                     "document":"39053344705","acceptTerms":false}
+                     "document":"39053344705","acceptTerms":false,"code":"123456"}
                     """))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.errors[?(@.field == 'acceptTerms')]").exists());
@@ -243,7 +260,7 @@ class SignupApiControllerTest {
                 .content(
                     """
                     {"name":"Other","email":"existing@vanep.com","password":"Secret@1",
-                     "document":"11144477735","acceptTerms":true}
+                     "document":"11144477735","acceptTerms":true,"code":"123456"}
                     """))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("auth.signup.email.duplicate"));
@@ -255,7 +272,7 @@ class SignupApiControllerTest {
                 .content(
                     """
                     {"name":"Other","email":"other@vanep.com","password":"Secret@1",
-                     "document":"529.982.247-25","acceptTerms":true}
+                     "document":"529.982.247-25","acceptTerms":true,"code":"123456"}
                     """))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("auth.signup.document.duplicate"));
@@ -274,7 +291,7 @@ class SignupApiControllerTest {
                 .content(
                     """
                     {"name":"Other","email":"existing@vanep.com","password":"Secret@1",
-                     "document":"529.982.247-25","phone":"11987654321","acceptTerms":true}
+                     "document":"529.982.247-25","phone":"11987654321","acceptTerms":true,"code":"123456"}
                     """))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("auth.signup.email.duplicate"))
@@ -323,6 +340,7 @@ class SignupApiControllerTest {
 
   @Test
   void authRoutesAnswerWithoutATokenAndEvenWithAStaleOne() throws Exception {
+    persistCode("ana@vanep.com", CODE);
     mockMvc
         .perform(
             post("/api/auth/signup/client")
@@ -331,7 +349,7 @@ class SignupApiControllerTest {
                 .content(
                     """
                     {"name":"Ana","email":"ana@vanep.com","password":"Secret@1",
-                     "document":"39053344705","acceptTerms":true}
+                     "document":"39053344705","acceptTerms":true,"code":"123456"}
                     """))
         .andExpect(status().isCreated());
   }
@@ -339,6 +357,127 @@ class SignupApiControllerTest {
   @Test
   void otherApiRoutesStayProtected() throws Exception {
     mockMvc.perform(get("/api/user/me")).andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void signupWithoutACodeIsRejected() throws Exception {
+    mockMvc
+        .perform(
+            post("/api/auth/signup/client")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"name":"Ana","email":"ana@vanep.com","password":"Secret@1",
+                     "document":"39053344705","acceptTerms":true}
+                    """))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("validation.failed"))
+        .andExpect(jsonPath("$.errors[?(@.field == 'code')]").exists());
+
+    assertThat(users.count()).isZero();
+  }
+
+  @Test
+  void aWrongCodeCountsAsAnAttemptAndTheRightOneStillWorks() throws Exception {
+    persistCode("ana@vanep.com", CODE);
+
+    signUpAna(VALID_CPF, "654321")
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("auth.error.invalid_code"));
+
+    assertThat(users.count()).isZero();
+    assertThat(signupCodes.findAll())
+        .singleElement()
+        .satisfies(code -> assertThat(code.getFailedAttempts()).isEqualTo(1));
+
+    signUpAna(VALID_CPF, CODE).andExpect(status().isCreated());
+  }
+
+  @Test
+  void theRightCodeStopsWorkingAfterFiveWrongOnes() throws Exception {
+    persistCode("ana@vanep.com", CODE);
+    for (int attempt = 0; attempt < 5; attempt++) {
+      signUpAna(VALID_CPF, "654321").andExpect(status().isBadRequest());
+    }
+
+    signUpAna(VALID_CPF, CODE)
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("auth.error.invalid_code"));
+
+    assertThat(users.count()).isZero();
+  }
+
+  @Test
+  void theCodeOfAnotherEmailIsNotAccepted() throws Exception {
+    persistCode("bia@vanep.com", CODE);
+
+    signUpAna(VALID_CPF, CODE)
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("auth.error.invalid_code"));
+
+    assertThat(users.count()).isZero();
+  }
+
+  @Test
+  void aTakenCpfLeavesTheCodeUsableWithAnotherOne() throws Exception {
+    persistExistingUser();
+    persistCode("ana@vanep.com", CODE);
+
+    signUpAna(OTHER_CPF, CODE)
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("auth.signup.document.duplicate"));
+
+    signUpAna(VALID_CPF, CODE).andExpect(status().isCreated());
+  }
+
+  @Test
+  void repeatingAFinishedSignupAnswersThatTheEmailIsTaken() throws Exception {
+    persistCode("ana@vanep.com", CODE);
+    signUpAna(VALID_CPF, CODE).andExpect(status().isCreated());
+
+    signUpAna(VALID_CPF, CODE)
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("auth.signup.email.duplicate"));
+  }
+
+  @Test
+  void aFailureWhileCreatingTheAccountGivesTheCodeBack() {
+    persistCode("ana@vanep.com", CODE);
+    ClientSignupRequestDTO request = new ClientSignupRequestDTO();
+    request.setName("A".repeat(300));
+    request.setEmail("ana@vanep.com");
+    request.setPassword("Secret@1");
+    request.setDocument(VALID_CPF);
+    request.setCode(CODE);
+
+    assertThatThrownBy(() -> passwordSignupService.register(UserType.CLIENT, request))
+        .isInstanceOf(DataIntegrityViolationException.class);
+
+    assertThat(signupCodes.findAll())
+        .singleElement()
+        .satisfies(code -> assertThat(code.getConsumedAt()).isNull());
+  }
+
+  private ResultActions signUpAna(String document, String code) throws Exception {
+    return mockMvc.perform(
+        post("/api/auth/signup/client")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(
+                """
+                {"name":"Ana","email":"ana@vanep.com","password":"Secret@1",
+                 "document":"%s","acceptTerms":true,"code":"%s"}
+                """
+                    .formatted(document, code)));
+  }
+
+  private void persistCode(String email, String code) {
+    Instant now = Instant.now();
+    SignupEmailCodeModel signupCode = new SignupEmailCodeModel();
+    signupCode.setEmail(email);
+    signupCode.setCodeHash(codes.hmac(AuthCodePurpose.SIGNUP_EMAIL, email, code));
+    signupCode.setCreatedAt(now);
+    signupCode.setExpiresAt(now.plus(Duration.ofMinutes(30)));
+    signupCodes.save(signupCode);
   }
 
   private void persistExistingUser() {

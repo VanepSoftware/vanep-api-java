@@ -93,6 +93,7 @@ class RegistrationControllerTest {
 
     UserModel user = users.findByEmail("ana@vanep.com").orElseThrow();
     assertThat(user.getType()).isEqualTo(UserType.CLIENT);
+    assertThat(user.isVerified()).isFalse();
     assertThat(user.getDocument()).isEqualTo(VALID_CPF_ANA);
     assertThat(clients.count()).isEqualTo(1);
   }

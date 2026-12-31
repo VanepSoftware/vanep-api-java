@@ -9,8 +9,10 @@ import br.com.vanep.auth.dto.SignupEmailCodeRequestDTO;
 import br.com.vanep.auth.dto.SignupEmailCodeResponseDTO;
 import br.com.vanep.auth.dto.SignupResponseDTO;
 import br.com.vanep.auth.signup.GoogleSignupService;
+import br.com.vanep.auth.signup.PasswordSignupService;
 import br.com.vanep.auth.signup.SignupEmailCodeService;
 import br.com.vanep.auth.web.RegistrationService;
+import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -26,14 +28,17 @@ import org.springframework.web.bind.annotation.RestController;
 public class SignupApiController {
 
   private final RegistrationService registrationService;
+  private final PasswordSignupService passwordSignupService;
   private final GoogleSignupService googleSignupService;
   private final SignupEmailCodeService signupEmailCodes;
 
   public SignupApiController(
       RegistrationService registrationService,
+      PasswordSignupService passwordSignupService,
       GoogleSignupService googleSignupService,
       SignupEmailCodeService signupEmailCodes) {
     this.registrationService = registrationService;
+    this.passwordSignupService = passwordSignupService;
     this.googleSignupService = googleSignupService;
     this.signupEmailCodes = signupEmailCodes;
   }
@@ -41,20 +46,20 @@ public class SignupApiController {
   @PostMapping("/client")
   @ResponseStatus(HttpStatus.CREATED)
   public SignupResponseDTO registerClient(@Valid @RequestBody ClientSignupRequestDTO request) {
-    return toResponse(registrationService.registerClient(request));
+    return toResponse(passwordSignupService.register(UserType.CLIENT, request));
   }
 
   @PostMapping("/driver")
   @ResponseStatus(HttpStatus.CREATED)
   public SignupResponseDTO registerDriver(@Valid @RequestBody DriverSignupRequestDTO request) {
-    return toResponse(registrationService.registerDriver(request));
+    return toResponse(passwordSignupService.register(UserType.DRIVER, request));
   }
 
   @PostMapping("/assistant")
   @ResponseStatus(HttpStatus.CREATED)
   public SignupResponseDTO registerAssistant(
       @Valid @RequestBody AssistantSignupRequestDTO request) {
-    return toResponse(registrationService.registerAssistant(request));
+    return toResponse(passwordSignupService.register(UserType.ASSISTANT, request));
   }
 
   /**
