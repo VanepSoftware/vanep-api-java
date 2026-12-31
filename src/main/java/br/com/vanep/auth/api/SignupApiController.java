@@ -5,10 +5,14 @@ import br.com.vanep.auth.dto.ClientSignupRequestDTO;
 import br.com.vanep.auth.dto.DriverSignupRequestDTO;
 import br.com.vanep.auth.dto.GoogleSignupCompleteRequestDTO;
 import br.com.vanep.auth.dto.SignupDuplicateCheckRequestDTO;
+import br.com.vanep.auth.dto.SignupEmailCodeRequestDTO;
+import br.com.vanep.auth.dto.SignupEmailCodeResponseDTO;
 import br.com.vanep.auth.dto.SignupResponseDTO;
 import br.com.vanep.auth.signup.GoogleSignupService;
+import br.com.vanep.auth.signup.SignupEmailCodeService;
 import br.com.vanep.auth.web.RegistrationService;
 import br.com.vanep.user.model.UserModel;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -23,11 +27,15 @@ public class SignupApiController {
 
   private final RegistrationService registrationService;
   private final GoogleSignupService googleSignupService;
+  private final SignupEmailCodeService signupEmailCodes;
 
   public SignupApiController(
-      RegistrationService registrationService, GoogleSignupService googleSignupService) {
+      RegistrationService registrationService,
+      GoogleSignupService googleSignupService,
+      SignupEmailCodeService signupEmailCodes) {
     this.registrationService = registrationService;
     this.googleSignupService = googleSignupService;
+    this.signupEmailCodes = signupEmailCodes;
   }
 
   @PostMapping("/client")
@@ -57,6 +65,16 @@ public class SignupApiController {
   @ResponseStatus(HttpStatus.NO_CONTENT)
   public void checkDuplicates(@RequestBody SignupDuplicateCheckRequestDTO request) {
     registrationService.rejectDuplicates(request.email(), request.document(), request.phone());
+  }
+
+  /**
+   * Sends the code that password sign-up asks for. Creates no account, and unlike the other code
+   * routes it says when it refuses: {@code /check} already tells whether the e-mail is taken.
+   */
+  @PostMapping("/email-code")
+  public SignupEmailCodeResponseDTO sendEmailCode(
+      @Valid @RequestBody SignupEmailCodeRequestDTO request, HttpServletRequest httpRequest) {
+    return signupEmailCodes.send(request, httpRequest.getRemoteAddr());
   }
 
   @PostMapping("/complete")
