@@ -41,6 +41,10 @@ public class AccountSignupRequestDTO {
 
   private Gender gender;
 
+  /** Sent to the e-mail before the account exists. The web form does not use it. */
+  @NotBlank(message = "{auth.code.required}")
+  private String code;
+
   @AssertTrue(message = "{auth.signup.terms.required}")
   private boolean acceptTerms;
 }

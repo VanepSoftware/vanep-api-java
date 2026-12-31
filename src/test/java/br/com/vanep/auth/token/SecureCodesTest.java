@@ -55,4 +55,16 @@ class SecureCodesTest {
     assertThat(codes.matches(stored, AuthCodePurpose.PASSWORD_RESET, 3L, "000043")).isFalse();
     assertThat(codes.matches(null, AuthCodePurpose.PASSWORD_RESET, 3L, "000042")).isFalse();
   }
+
+  @Test
+  void codesOfOneEmailDoNotMatchAnother() {
+    String stored = codes.hmac(AuthCodePurpose.SIGNUP_EMAIL, "ana@vanep.com", "012345");
+
+    assertThat(codes.matches(stored, AuthCodePurpose.SIGNUP_EMAIL, "ana@vanep.com", "012345"))
+        .isTrue();
+    assertThat(codes.matches(stored, AuthCodePurpose.SIGNUP_EMAIL, "bia@vanep.com", "012345"))
+        .isFalse();
+    assertThat(codes.matches(stored, AuthCodePurpose.EMAIL_VERIFICATION, "ana@vanep.com", "012345"))
+        .isFalse();
+  }
 }
