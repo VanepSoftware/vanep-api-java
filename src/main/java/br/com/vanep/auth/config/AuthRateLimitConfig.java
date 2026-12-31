@@ -26,4 +26,12 @@ public class AuthRateLimitConfig {
       @Value("${vanep.auth.signup-code.ip-window-seconds}") long windowSeconds) {
     return new RateLimiter(counters, "signup-code", enabled, capacity, windowSeconds);
   }
+
+  // Requests that run together do not see each other's code yet, so the limits read from the
+  // database let all of them through.
+  @Bean("signupCodeBurstLimiter")
+  public RateLimiter signupCodeBurstLimiter(
+      CounterStore counters, @Value("${vanep.security.rate-limit.enabled:true}") boolean enabled) {
+    return new RateLimiter(counters, "signup-code-burst", enabled, 1, 5);
+  }
 }

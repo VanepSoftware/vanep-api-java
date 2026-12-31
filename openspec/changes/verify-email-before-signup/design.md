@@ -45,6 +45,10 @@ No teto do dia, `retryAfter` é a hora em que o envio mais antigo sai da janela 
 
 O teto por IP existe porque a rota manda e-mail para um endereço que ninguém confirmou. Ele conta só os envios de fato. O limite geral de `/api/auth/**` continua valendo.
 
+Pedidos simultâneos para o mesmo e-mail não enxergam o código um do outro e passariam juntos pela espera e pelo teto do dia. Um contador atômico deixa passar um a cada 5 segundos; os demais recebem `auth.signup.code.cooldown`.
+
+**Limite aceito:** a rota é pública e o teto do dia é por e-mail. Quem souber o e-mail de outra pessoa pode gastar os 10 envios dela e travar o cadastro por até 24 horas. Contar por e-mail e IP juntos evitaria isso, mas deixaria vários IPs encherem a caixa de entrada de alguém. Os outros códigos da API já funcionam assim, e o teto por IP segura o volume.
+
 ## D5. Limpeza
 
 A `ExpirySweepService` apaga os códigos criados há mais de 24 horas. Antes disso eles ainda contam para o teto do dia.

@@ -54,6 +54,7 @@ class SignupEmailCodeServiceTest {
   @Mock private RegistrationService registrationService;
   @Mock private MailService mail;
   @Mock private RateLimiter addressLimiter;
+  @Mock private RateLimiter burstLimiter;
   @Captor private ArgumentCaptor<Map<String, Object>> mailVariables;
   @Captor private ArgumentCaptor<SignupEmailCodeModel> savedCode;
 
@@ -65,6 +66,7 @@ class SignupEmailCodeServiceTest {
     StaticMessageSource messages = new StaticMessageSource();
     messages.setUseCodeAsDefaultMessage(true);
     lenient().when(addressLimiter.tryAcquire(ADDRESS)).thenReturn(true);
+    lenient().when(burstLimiter.tryAcquire(EMAIL)).thenReturn(true);
     service =
         new SignupEmailCodeService(
             signupCodes,
@@ -74,6 +76,7 @@ class SignupEmailCodeServiceTest {
             codes,
             new AuthCodeIssuePolicy(60, MAX_PER_DAY),
             addressLimiter,
+            burstLimiter,
             Clock.fixed(NOW, ZoneOffset.UTC),
             MAX_ATTEMPTS,
             30);
@@ -172,6 +175,22 @@ class SignupEmailCodeServiceTest {
         .isInstanceOfSatisfying(
             ApiProblemException.class,
             error -> assertThat(error.getCode()).isEqualTo("request.rate_limited"));
+
+    verifyNothingSent();
+  }
+
+  @Test
+  void refusesARequestThatRunsTogetherWithAnotherForTheSameEmail() {
+    when(burstLimiter.tryAcquire(EMAIL)).thenReturn(false);
+
+    assertThatThrownBy(() -> service.send(request(" Ana@Vanep.com "), ADDRESS))
+        .isInstanceOfSatisfying(
+            ApiProblemException.class,
+            error -> {
+              assertThat(error.getCode()).isEqualTo("auth.signup.code.cooldown");
+              assertThat(error.getBody().getProperties())
+                  .containsEntry("retryAfter", NOW.plusSeconds(60));
+            });
 
     verifyNothingSent();
   }

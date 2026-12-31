@@ -22,6 +22,10 @@ The system SHALL refuse a send within the cooldown (60 seconds) with `429 auth.s
 - **WHEN** a code is requested again 10 seconds later for the same e-mail with a different case
 - **THEN** the answer is `auth.signup.code.cooldown`, no e-mail is sent and the first code still works
 
+#### Scenario: Requests at the same moment
+- **WHEN** several requests for the same e-mail arrive together
+- **THEN** one e-mail is sent and the others get `auth.signup.code.cooldown`
+
 #### Scenario: Daily cap
 - **WHEN** ten codes were sent in the last 24 hours and another is requested
 - **THEN** the answer is `auth.signup.code.daily_limit` and `retryAfter` is 24 hours after the oldest of them

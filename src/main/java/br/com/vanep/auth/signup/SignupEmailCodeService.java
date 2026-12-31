@@ -34,6 +34,7 @@ public class SignupEmailCodeService {
   private final SecureCodes codes;
   private final AuthCodeIssuePolicy issuePolicy;
   private final RateLimiter addressLimiter;
+  private final RateLimiter burstLimiter;
   private final Clock clock;
   private final int maxAttempts;
   private final Duration ttl;
@@ -46,6 +47,7 @@ public class SignupEmailCodeService {
       SecureCodes codes,
       AuthCodeIssuePolicy issuePolicy,
       @Qualifier("signupCodeRateLimiter") RateLimiter addressLimiter,
+      @Qualifier("signupCodeBurstLimiter") RateLimiter burstLimiter,
       Clock clock,
       @Value("${vanep.auth.code.max-attempts}") int maxAttempts,
       @Value("${vanep.auth.signup-code.ttl-minutes}") long ttlMinutes) {
@@ -56,6 +58,7 @@ public class SignupEmailCodeService {
     this.codes = codes;
     this.issuePolicy = issuePolicy;
     this.addressLimiter = addressLimiter;
+    this.burstLimiter = burstLimiter;
     this.clock = clock;
     this.maxAttempts = maxAttempts;
     this.ttl = Duration.ofMinutes(ttlMinutes);
@@ -70,6 +73,9 @@ public class SignupEmailCodeService {
     rejectWithinCooldown(email, now);
     if (!addressLimiter.tryAcquire(clientAddress)) {
       throw ApiProblemException.tooManyRequests("request.rate_limited");
+    }
+    if (!burstLimiter.tryAcquire(email)) {
+      throw cooldownUntil(now.plus(issuePolicy.resendCooldown()));
     }
     String code = codes.generate();
     replaceActiveCode(email, code, now);
@@ -128,9 +134,13 @@ public class SignupEmailCodeService {
         .filter(resendAvailableAt -> now.isBefore(resendAvailableAt))
         .ifPresent(
             resendAvailableAt -> {
-              throw ApiProblemException.tooManyRequests("auth.signup.code.cooldown")
-                  .with("retryAfter", resendAvailableAt);
+              throw cooldownUntil(resendAvailableAt);
             });
+  }
+
+  static ApiProblemException cooldownUntil(Instant resendAvailableAt) {
+    return ApiProblemException.tooManyRequests("auth.signup.code.cooldown")
+        .with("retryAfter", resendAvailableAt);
   }
 
   void replaceActiveCode(String email, String code, Instant now) {
