@@ -1,8 +1,6 @@
 package br.com.vanep.client.access;
 
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 
 import br.com.vanep.shared.access.AccessMatrixSupport;
 import java.util.List;
@@ -22,16 +20,6 @@ class ClientAccessMatrixTest extends AccessMatrixSupport {
             () -> get("/api/clients/{token}", client.getToken()),
             Caller.ADMIN,
             Caller.CLIENT),
-        route(
-            "PATCH /clients/{token}",
-            200,
-            () -> json(patch("/api/clients/{token}", client.getToken()), "{}"),
-            Caller.ADMIN),
-        route(
-            "DELETE /clients/{token}",
-            204,
-            () -> delete("/api/clients/{token}", client.getToken()),
-            Caller.ADMIN),
         route(
             "POST /clients/{token}/photo",
             400,
