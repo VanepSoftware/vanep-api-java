@@ -3,6 +3,7 @@ package br.com.vanep.job.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import br.com.vanep.job.enums.JobQueue;
 import br.com.vanep.job.enums.JobStatus;
 import br.com.vanep.job.enums.JobType;
 import br.com.vanep.job.handler.PermanentJobFailureException;
@@ -74,7 +75,7 @@ class JobServiceTest {
     transaction.executeWithoutResult(
         status -> service.enqueue(JobType.SEND_PUSH, new Payload("n-1", null), later));
 
-    assertThat(service.claimDueJobs("worker-a", 10)).isEmpty();
+    assertThat(service.claimDueJobs(JobQueue.GENERAL, "worker-a", 10)).isEmpty();
     assertThat(jobs.findAll().getFirst().getRunAt()).isEqualTo(later);
   }
 
@@ -82,14 +83,14 @@ class JobServiceTest {
   void claimingMarksTheJobAsProcessingByTheWorker() {
     JobModel queued = enqueue();
 
-    List<JobModel> claimed = service.claimDueJobs("worker-a", 10);
+    List<JobModel> claimed = service.claimDueJobs(JobQueue.GENERAL, "worker-a", 10);
 
     assertThat(claimed).extracting(job -> job.getToken()).containsExactly(queued.getToken());
     JobModel stored = jobs.findById(queued.getId()).orElseThrow();
     assertThat(stored.getStatus()).isEqualTo(JobStatus.PROCESSING);
     assertThat(stored.getLockedBy()).isEqualTo("worker-a");
     assertThat(stored.getLockedAt()).isNotNull();
-    assertThat(service.claimDueJobs("worker-b", 10)).isEmpty();
+    assertThat(service.claimDueJobs(JobQueue.GENERAL, "worker-b", 10)).isEmpty();
   }
 
   @Test
@@ -105,7 +106,7 @@ class JobServiceTest {
   @Test
   void aFailedAttemptReschedulesWithBackoffAndFreesTheJob() {
     JobModel queued = enqueue();
-    service.claimDueJobs("worker-a", 10);
+    service.claimDueJobs(JobQueue.GENERAL, "worker-a", 10);
     Instant before = Instant.now();
 
     service.registerFailedAttempt(queued.getId(), new IllegalStateException("fcm down"), null);
@@ -121,11 +122,11 @@ class JobServiceTest {
   @Test
   void aRescheduledJobDoesNotHoldBackTheOthers() {
     JobModel failing = enqueue();
-    service.claimDueJobs("worker-a", 10);
+    service.claimDueJobs(JobQueue.GENERAL, "worker-a", 10);
     service.registerFailedAttempt(failing.getId(), new IllegalStateException("fcm down"), null);
     JobModel next = enqueue();
 
-    assertThat(service.claimDueJobs("worker-a", 10))
+    assertThat(service.claimDueJobs(JobQueue.GENERAL, "worker-a", 10))
         .extracting(job -> job.getToken())
         .containsExactly(next.getToken());
   }
@@ -181,12 +182,12 @@ class JobServiceTest {
   @Test
   void aJobStuckPastTheLockTimeoutCountsAsAFailedAttempt() {
     JobModel queued = enqueue();
-    service.claimDueJobs("worker-a", 10);
+    service.claimDueJobs(JobQueue.GENERAL, "worker-a", 10);
     JobModel stuck = jobs.findById(queued.getId()).orElseThrow();
     stuck.setLockedAt(Instant.now().minus(Duration.ofMinutes(10)));
     jobs.save(stuck);
 
-    int recovered = service.recoverStuckJobs(Duration.ofMinutes(5), 10);
+    int recovered = service.recoverStuckJobs(JobQueue.GENERAL, Duration.ofMinutes(5), 10);
 
     assertThat(recovered).isOne();
     JobModel stored = jobs.findById(queued.getId()).orElseThrow();
@@ -199,9 +200,9 @@ class JobServiceTest {
   @Test
   void aJobWithinTheLockTimeoutIsLeftAlone() {
     JobModel queued = enqueue();
-    service.claimDueJobs("worker-a", 10);
+    service.claimDueJobs(JobQueue.GENERAL, "worker-a", 10);
 
-    assertThat(service.recoverStuckJobs(Duration.ofMinutes(5), 10)).isZero();
+    assertThat(service.recoverStuckJobs(JobQueue.GENERAL, Duration.ofMinutes(5), 10)).isZero();
     assertThat(jobs.findById(queued.getId()).orElseThrow().getStatus())
         .isEqualTo(JobStatus.PROCESSING);
   }
@@ -215,7 +216,7 @@ class JobServiceTest {
     stuck.setLockedAt(Instant.now().minus(Duration.ofMinutes(10)));
     jobs.save(stuck);
 
-    service.recoverStuckJobs(Duration.ofMinutes(5), 10);
+    service.recoverStuckJobs(JobQueue.GENERAL, Duration.ofMinutes(5), 10);
 
     assertThat(jobs.count()).isZero();
     assertThat(failedJobs.findByToken(queued.getToken())).isPresent();
@@ -229,7 +230,7 @@ class JobServiceTest {
     stuck.setLockedAt(Instant.now().minus(Duration.ofMinutes(10)));
     jobs.save(stuck);
 
-    service.recoverStuckJobs(Duration.ofMinutes(5), 10);
+    service.recoverStuckJobs(JobQueue.GENERAL, Duration.ofMinutes(5), 10);
 
     assertThat(jobs.count()).isZero();
     FailedJobModel failed = failedJobs.findByToken(stuck.getToken()).orElseThrow();
@@ -237,8 +238,47 @@ class JobServiceTest {
     assertThat(failed.getType()).isEqualTo("REMOVED_TYPE");
   }
 
+  @Test
+  void eachQueueClaimsOnlyItsOwnJobs() {
+    JobModel push = enqueue();
+    JobModel signature = enqueue(JobType.SEND_CONTRACT_FOR_SIGNATURE);
+
+    assertThat(service.claimDueJobs(JobQueue.SIGNATURE, "worker-a", 10))
+        .extracting(job -> job.getToken())
+        .containsExactly(signature.getToken());
+    assertThat(service.claimDueJobs(JobQueue.GENERAL, "worker-a", 10))
+        .extracting(job -> job.getToken())
+        .containsExactly(push.getToken());
+  }
+
+  @Test
+  void aTypeUnknownToTheCodeIsClaimedByTheGeneralQueue() {
+    JobModel removed = enqueue();
+    removed.setType("REMOVED_TYPE");
+    jobs.save(removed);
+
+    assertThat(service.claimDueJobs(JobQueue.SIGNATURE, "worker-a", 10)).isEmpty();
+    assertThat(service.claimDueJobs(JobQueue.GENERAL, "worker-a", 10)).hasSize(1);
+  }
+
+  @Test
+  void aSignatureJobPastTheLockTimeoutIsRecoveredOnlyByItsOwnQueue() {
+    JobModel stuck = enqueue(JobType.SEND_CONTRACT_FOR_SIGNATURE);
+    stuck.setStatus(JobStatus.PROCESSING);
+    stuck.setLockedAt(Instant.now().minus(Duration.ofMinutes(10)));
+    jobs.save(stuck);
+
+    assertThat(service.recoverStuckJobs(JobQueue.GENERAL, Duration.ofMinutes(5), 10)).isZero();
+    assertThat(jobs.findById(stuck.getId()).orElseThrow().getStatus())
+        .isEqualTo(JobStatus.PROCESSING);
+    assertThat(service.recoverStuckJobs(JobQueue.SIGNATURE, Duration.ofMinutes(5), 10)).isOne();
+  }
+
   private JobModel enqueue() {
-    return transaction.execute(
-        status -> service.enqueue(JobType.SEND_PUSH, new Payload("n-1", null)));
+    return enqueue(JobType.SEND_PUSH);
+  }
+
+  private JobModel enqueue(JobType type) {
+    return transaction.execute(status -> service.enqueue(type, new Payload("n-1", null)));
   }
 }

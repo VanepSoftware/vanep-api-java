@@ -23,6 +23,7 @@ import br.com.vanep.contract.service.ContractTermService;
 import br.com.vanep.contractdocument.handler.GenerateContractPdfJobHandler;
 import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.job.enums.JobQueue;
 import br.com.vanep.job.enums.JobType;
 import br.com.vanep.job.handler.JobHandlerRegistry;
 import br.com.vanep.job.model.JobModel;
@@ -280,12 +281,12 @@ class ContractActivationNotificationTest {
         .extracting(job -> (String) job.getPayload().get("notificationToken"))
         .containsExactlyInAnyOrderElementsOf(storedTokens);
     // Before 06:00 of startDate, the worker must not claim these scheduled push jobs yet.
-    assertThat(jobService.claimDueJobs("test-worker", 20)).isEmpty();
+    assertThat(jobService.claimDueJobs(JobQueue.GENERAL, "test-worker", 20)).isEmpty();
 
     // Once 06:00 arrives, the worker delivers both CONTRACT_STARTED pushes with contract deeplink.
     jdbc.update("update jobs set run_at = ?", Timestamp.from(Instant.now().minusSeconds(1)));
     when(push.sendToUser(anyLong(), any(), any(), any(), isNull())).thenReturn(List.of());
-    new JobWorker(jobService, handlers, transactions, 20, Duration.ofMinutes(5)).runCycle();
+    new JobWorker(jobService, handlers, transactions, 20, Duration.ofMinutes(5)).runGeneralCycle();
 
     verify(push)
         .sendToUser(

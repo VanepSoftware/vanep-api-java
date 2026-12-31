@@ -422,9 +422,9 @@ class ReconcileContractSignatureJobHandlerTest extends SignatureFlowTestBase {
                 new ReconcileContractSignatureJobHandler.Payload(id));
           }
         });
-    worker.runCycle();
+    worker.runSignatureCycle();
     // The final files come in a job of their own.
-    worker.runCycle();
+    worker.runSignatureCycle();
   }
 
   private CompletableFuture<Void> reconcileInBackground(String providerDocumentId) {

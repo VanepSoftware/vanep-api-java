@@ -10,6 +10,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import br.com.vanep.job.enums.JobQueue;
 import br.com.vanep.job.enums.JobType;
 import br.com.vanep.job.handler.JobHandler;
 import br.com.vanep.job.handler.JobHandlerRegistry;
@@ -143,14 +144,15 @@ class JobWorkerTest {
   void aCycleRecoversThenRunsEveryClaimedJobEvenIfOneCannotBeSettled() {
     JobModel first = job(1L);
     JobModel second = job(2L);
-    when(jobs.claimDueJobs(worker.workerId(), 20)).thenReturn(List.of(first, second));
+    when(jobs.claimDueJobs(JobQueue.GENERAL, worker.workerId(), 20))
+        .thenReturn(List.of(first, second));
     givenHandledWithPayload(first, "first");
     givenHandledWithPayload(second, "second");
     doThrow(new IllegalStateException("db down")).when(jobs).completeJob(1L);
 
-    worker.runCycle();
+    worker.runGeneralCycle();
 
-    verify(jobs).recoverStuckJobs(Duration.ofMinutes(5), 20);
+    verify(jobs).recoverStuckJobs(JobQueue.GENERAL, Duration.ofMinutes(5), 20);
     assertThat(handler.performed).containsExactly("first", "second");
     verify(jobs).completeJob(2L);
   }

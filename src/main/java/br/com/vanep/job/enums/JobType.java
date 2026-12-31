@@ -8,6 +8,7 @@ import java.util.Optional;
 public enum JobType {
   // In-queue retries cover a flaky FCM call; after that, a replay every 2 h, five times.
   SEND_PUSH(
+      JobQueue.GENERAL,
       5,
       Duration.ofSeconds(10),
       Duration.ofMinutes(2),
@@ -19,6 +20,7 @@ public enum JobType {
           Duration.ofHours(2))),
   // No in-queue retry: the first failure goes to failed_jobs, which retries it three times.
   SEND_EMAIL(
+      JobQueue.GENERAL,
       1,
       Duration.ZERO,
       Duration.ZERO,
@@ -26,6 +28,7 @@ public enum JobType {
   // Quick in-queue retries cover a brief storage hiccup; after that, failed_jobs replays up to a
   // day while marking the contract document FAILED.
   GENERATE_CONTRACT_PDF(
+      JobQueue.GENERAL,
       3,
       Duration.ofSeconds(5),
       Duration.ofMinutes(1),
@@ -34,26 +37,31 @@ public enum JobType {
   // The first retry waits for a document whose creation answer was lost to show up in the
   // provider's list, so it is found instead of created twice.
   SEND_CONTRACT_FOR_SIGNATURE(
+      JobQueue.SIGNATURE,
       5,
       Duration.ofSeconds(30),
       Duration.ofMinutes(2),
       List.of(Duration.ofMinutes(15), Duration.ofHours(1), Duration.ofHours(6))),
   RECONCILE_CONTRACT_SIGNATURE(
+      JobQueue.SIGNATURE,
       5,
       Duration.ofSeconds(10),
       Duration.ofMinutes(2),
       List.of(Duration.ofMinutes(15), Duration.ofHours(1), Duration.ofHours(6))),
   CANCEL_SIGNATURE_DOCUMENT(
+      JobQueue.SIGNATURE,
       5,
       Duration.ofSeconds(10),
       Duration.ofMinutes(2),
       List.of(Duration.ofMinutes(15), Duration.ofHours(1))),
   RETIRE_COMPETING_NEGOTIATIONS(
+      JobQueue.GENERAL,
       5,
       Duration.ofSeconds(10),
       Duration.ofMinutes(2),
       List.of(Duration.ofMinutes(15), Duration.ofHours(1), Duration.ofHours(6))),
   REMIND_DEADLINE(
+      JobQueue.GENERAL,
       5,
       Duration.ofSeconds(10),
       Duration.ofMinutes(2),
@@ -61,12 +69,19 @@ public enum JobType {
 
   private static final int MAX_DOUBLINGS = 30;
 
+  private final JobQueue queue;
   private final int maxAttempts;
   private final Duration backoffBase;
   private final Duration backoffMax;
   private final List<Duration> replayDelays;
 
-  JobType(int maxAttempts, Duration backoffBase, Duration backoffMax, List<Duration> replayDelays) {
+  JobType(
+      JobQueue queue,
+      int maxAttempts,
+      Duration backoffBase,
+      Duration backoffMax,
+      List<Duration> replayDelays) {
+    this.queue = queue;
     this.maxAttempts = maxAttempts;
     this.backoffBase = backoffBase;
     this.backoffMax = backoffMax;
@@ -90,6 +105,13 @@ public enum JobType {
       return Optional.empty();
     }
     return Optional.of(replayDelays.get(failedReplays));
+  }
+
+  public static List<String> namesIn(JobQueue queue) {
+    return Arrays.stream(values())
+        .filter(jobType -> jobType.queue == queue)
+        .map(jobType -> jobType.name())
+        .toList();
   }
 
   public static Optional<JobType> fromName(String name) {

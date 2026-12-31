@@ -79,7 +79,7 @@ class SchedulingConfigTest {
   }
 
   @Test
-  void theSchedulerHasFourThreads() {
+  void theSchedulerHasOneThreadPerScheduledTask() {
     context
         .withPropertyValues("vanep.expiry-sweep.enabled=false")
         .run(
@@ -89,7 +89,7 @@ class SchedulingConfigTest {
                             .getBean(ThreadPoolTaskScheduler.class)
                             .getScheduledThreadPoolExecutor()
                             .getCorePoolSize())
-                    .isEqualTo(4));
+                    .isEqualTo(5));
   }
 
   @Test

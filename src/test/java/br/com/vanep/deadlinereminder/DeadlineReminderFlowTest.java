@@ -160,14 +160,14 @@ class DeadlineReminderFlowTest {
 
     // Wednesday 10:01 SP: first request job is due, but request deadline moved to Friday 10:00 SP.
     clock.set(MONDAY_10AM_SP.plus(Duration.ofHours(48)).plusSeconds(60));
-    newWorker().runCycle();
+    newWorker().runGeneralCycle();
 
     assertThat(notifications.findAll()).isEmpty();
 
     // Thursday 10:01 SP: second request job (reopened) and withdrawn proposal job are due;
     // only the reopened request job notifies Carlos, with no e-mail.
     clock.set(tuesday10am.plus(Duration.ofHours(48)).plusSeconds(60));
-    newWorker().runCycle();
+    newWorker().runGeneralCycle();
 
     assertThat(notifications.findAll())
         .singleElement()

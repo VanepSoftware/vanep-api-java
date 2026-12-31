@@ -8,6 +8,15 @@ import org.junit.jupiter.api.Test;
 class JobTypeTest {
 
   @Test
+  void onlyTheJobsThatCallTheSignatureProviderUseItsQueue() {
+    assertThat(JobType.namesIn(JobQueue.SIGNATURE))
+        .containsExactlyInAnyOrder(
+            "SEND_CONTRACT_FOR_SIGNATURE",
+            "RECONCILE_CONTRACT_SIGNATURE",
+            "CANCEL_SIGNATURE_DOCUMENT");
+  }
+
+  @Test
   void thePushBackoffDoublesFromTenSeconds() {
     assertThat(JobType.SEND_PUSH.backoffAfter(1)).isEqualTo(Duration.ofSeconds(10));
     assertThat(JobType.SEND_PUSH.backoffAfter(2)).isEqualTo(Duration.ofSeconds(20));

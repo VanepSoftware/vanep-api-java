@@ -2,6 +2,7 @@ package br.com.vanep.job.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import br.com.vanep.job.enums.JobQueue;
 import br.com.vanep.job.enums.JobStatus;
 import br.com.vanep.job.enums.JobType;
 import br.com.vanep.job.model.FailedJobModel;
@@ -25,6 +26,8 @@ class JobRepositoryTest {
 
   private static final Instant NOW = Instant.parse("2026-11-25T12:00:00Z");
 
+  private static final List<String> SIGNATURE_TYPES = JobType.namesIn(JobQueue.SIGNATURE);
+
   @Autowired private JobRepository jobs;
   @Autowired private FailedJobRepository failedJobs;
   @Autowired private TransactionTemplate transaction;
@@ -40,7 +43,7 @@ class JobRepositoryTest {
     List<String> claimed =
         transaction.execute(
             status ->
-                jobs.findDueForClaim(NOW, Limit.of(2)).stream()
+                jobs.findDueForClaim(NOW, false, SIGNATURE_TYPES, Limit.of(2)).stream()
                     .map(job -> job.getToken())
                     .toList());
 
@@ -60,7 +63,10 @@ class JobRepositoryTest {
     List<String> found =
         transaction.execute(
             status ->
-                jobs.findStuck(NOW.minus(Duration.ofMinutes(5)), Limit.of(10)).stream()
+                jobs
+                    .findStuck(
+                        NOW.minus(Duration.ofMinutes(5)), false, SIGNATURE_TYPES, Limit.of(10))
+                    .stream()
                     .map(job -> job.getToken())
                     .toList());
 

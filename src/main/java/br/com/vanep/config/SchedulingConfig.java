@@ -11,15 +11,15 @@ import org.springframework.scheduling.config.ScheduledTaskRegistrar;
 @EnableScheduling
 public class SchedulingConfig implements SchedulingConfigurer {
 
-  // One thread per @Scheduled task (job worker, failed-job replayer, expiry sweep and signature
-  // sweep) when all run in the same JVM. An idle thread costs next to nothing.
-  static final int POOL_SIZE = 4;
+  // One thread per @Scheduled task (general jobs, signature jobs, failed-job replayer, expiry
+  // sweep and signature sweep) when all run in the same JVM. An idle thread costs next to nothing.
+  static final int POOL_SIZE = 5;
 
   // Without its own scheduler, @Scheduled takes the STOMP broker's, the only TaskScheduler in the
   // context, and shares its threads with the chat heartbeats.
   //
   // Graceful shutdown comes from the context lifecycle: stopping the scheduler waits for the
-  // running job batch (up to spring.lifecycle.timeout-per-shutdown-phase). Turning on
+  // running job batches (up to spring.lifecycle.timeout-per-shutdown-phase). Turning on
   // waitForTasksToCompleteOnShutdown as well would await threads parked by that stop and hold
   // every shutdown for the whole timeout.
   @Bean
