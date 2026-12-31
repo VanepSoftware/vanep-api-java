@@ -384,7 +384,7 @@ public class DependentService {
     if (schoolIds.isEmpty()) {
       return Map.of();
     }
-    return schools.findAllById(schoolIds).stream()
+    return schools.findWithCityByIdIn(schoolIds).stream()
         .collect(Collectors.toMap(school -> school.getId(), school -> school));
   }
 

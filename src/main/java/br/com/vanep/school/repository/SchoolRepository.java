@@ -19,6 +19,16 @@ public interface SchoolRepository extends JpaRepository<SchoolModel, Long> {
 
   Optional<SchoolModel> findFirstByName(String name);
 
+  @Query(
+      """
+      select school from SchoolModel school
+      left join fetch school.city city
+      left join fetch city.state state
+      left join fetch state.country
+      where school.id in :ids
+      """)
+  List<SchoolModel> findWithCityByIdIn(Collection<Long> ids);
+
   long countByAddressId(@Nullable Long addressId);
 
   long countByAddressIdAndIdNot(@Nullable Long addressId, Long id);
