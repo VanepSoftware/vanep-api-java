@@ -54,6 +54,8 @@ public interface DependentRepository extends JpaRepository<DependentModel, Long>
 
   List<DependentModel> findByClientId(Long clientId);
 
+  List<DependentModel> findByClientIdInOrderById(Collection<Long> clientIds);
+
   List<DependentModel> findByTokenInAndClientId(Collection<String> tokens, Long clientId);
 
   @Query(

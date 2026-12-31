@@ -537,7 +537,7 @@ class DependentServiceTest {
     stubOwnershipResolution();
     when(dependents.findByClientId(CLIENT_ID)).thenReturn(List.of(first, second));
     when(clients.findTokensByIdIn(List.of(CLIENT_ID))).thenReturn(List.of(clientToken()));
-    when(schools.findAllById(List.of(SCHOOL_ID, 8L)))
+    when(schools.findWithCityByIdIn(List.of(SCHOOL_ID, 8L)))
         .thenReturn(List.of(firstSchool, secondSchool));
     when(addressService.toResponsesByIds(List.of())).thenReturn(Map.of());
     when(mapper.toResponse(any(), eq("ctok"), any(), nullable(AddressResponseDTO.class)))
@@ -545,7 +545,7 @@ class DependentServiceTest {
 
     service.list(CLIENT_UID, false);
 
-    verify(schools).findAllById(List.of(SCHOOL_ID, 8L));
+    verify(schools).findWithCityByIdIn(List.of(SCHOOL_ID, 8L));
     verify(schools, never()).findById(any());
     verify(mapper)
         .toResponse(first, "ctok", new DependentSchoolDTO(SCHOOL_TOKEN, SCHOOL_NAME, null), null);
@@ -566,7 +566,7 @@ class DependentServiceTest {
     stubOwnershipResolution();
     when(dependents.findByClientId(CLIENT_ID)).thenReturn(List.of(first));
     when(clients.findTokensByIdIn(List.of(CLIENT_ID))).thenReturn(List.of(clientToken()));
-    when(schools.findAllById(List.of(SCHOOL_ID))).thenReturn(List.of(firstSchool));
+    when(schools.findWithCityByIdIn(List.of(SCHOOL_ID))).thenReturn(List.of(firstSchool));
     when(addressService.toResponsesByIds(List.of(10L, 20L)))
         .thenReturn(Map.of(10L, home, 20L, schoolAddress));
     when(mapper.toResponse(any(), eq("ctok"), any(), nullable(AddressResponseDTO.class)))

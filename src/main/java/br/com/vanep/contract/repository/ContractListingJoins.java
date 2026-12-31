@@ -2,8 +2,7 @@ package br.com.vanep.contract.repository;
 
 import br.com.vanep.contract.model.ContractModel;
 import br.com.vanep.contractdocument.model.ContractDocumentModel;
-import br.com.vanep.shared.text.AccentNormalizer;
-import br.com.vanep.shared.text.LikePatterns;
+import br.com.vanep.shared.text.AccentInsensitiveMatch;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.Expression;
 import jakarta.persistence.criteria.From;
@@ -115,16 +114,10 @@ final class ContractListingJoins {
   }
 
   Expression<String> foldedName(Path<String> name) {
-    return cb.lower(
-        cb.function(
-            "translate",
-            String.class,
-            name,
-            cb.literal(AccentNormalizer.ACCENTED_CHARACTERS),
-            cb.literal(AccentNormalizer.UNACCENTED_CHARACTERS)));
+    return AccentInsensitiveMatch.fold(cb, name);
   }
 
   Predicate nameContains(Path<String> name, String foldedText) {
-    return cb.like(foldedName(name), LikePatterns.contains(foldedText), LikePatterns.ESCAPE);
+    return AccentInsensitiveMatch.contains(cb, name, foldedText);
   }
 }

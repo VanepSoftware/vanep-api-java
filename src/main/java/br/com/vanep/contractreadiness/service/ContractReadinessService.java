@@ -74,9 +74,15 @@ public class ContractReadinessService {
       UserModel caller,
       List<DependentModel> dependents,
       List<DependentSchoolDayModel> dependentSchoolDays) {
-    return policy
-        .findMissing(toClientData(caller), toDependentData(dependents, dependentSchoolDays))
-        .isEmpty();
+    return findMissing(caller, dependents, dependentSchoolDays).isEmpty();
+  }
+
+  public List<ContractReadinessMissingDTO> findMissing(
+      UserModel caller,
+      List<DependentModel> dependents,
+      List<DependentSchoolDayModel> dependentSchoolDays) {
+    return policy.findMissing(
+        toClientData(caller), toDependentData(dependents, dependentSchoolDays));
   }
 
   private ContractReadinessClientDTO toClientData(UserModel caller) {

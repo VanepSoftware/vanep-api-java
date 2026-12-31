@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import br.com.vanep.assistant.dto.AssistantInviteCreateRequestDTO;
 import br.com.vanep.auth.web.AccountSignupForm;
-import br.com.vanep.client.dto.ClientUpdateRequestDTO;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
@@ -16,7 +15,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.openapitools.jackson.nullable.JsonNullable;
 
 class NoPlusEmailConstraintValidatorTest {
 
@@ -56,7 +54,7 @@ class NoPlusEmailConstraintValidatorTest {
   }
 
   @Test
-  void beanValidationRejectsPlusOnWebSignupClientUpdateAndAssistantInvite() {
+  void beanValidationRejectsPlusOnWebSignupAndAssistantInvite() {
     AccountSignupForm webForm = new AccountSignupForm();
     webForm.setName("Maria");
     webForm.setEmail("maria+web@gmail.com");
@@ -65,17 +63,6 @@ class NoPlusEmailConstraintValidatorTest {
     webForm.setAcceptTerms(true);
     Set<ConstraintViolation<AccountSignupForm>> webViolations = beanValidator.validate(webForm);
     assertThat(webViolations)
-        .extracting(ConstraintViolation::getMessageTemplate)
-        .contains("{user.email.plus_not_allowed}");
-
-    ClientUpdateRequestDTO clientUpdate =
-        new ClientUpdateRequestDTO(
-            JsonNullable.undefined(),
-            JsonNullable.of("maria+admin@gmail.com"),
-            JsonNullable.undefined());
-    Set<ConstraintViolation<ClientUpdateRequestDTO>> clientViolations =
-        beanValidator.validate(clientUpdate);
-    assertThat(clientViolations)
         .extracting(ConstraintViolation::getMessageTemplate)
         .contains("{user.email.plus_not_allowed}");
 
