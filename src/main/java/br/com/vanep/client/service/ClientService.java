@@ -98,10 +98,10 @@ public class ClientService {
   }
 
   void requestEmailChange(UserModel user, String newEmail) {
-    if (newEmail.equals(user.getEmail())) {
+    if (newEmail.equalsIgnoreCase(user.getEmail())) {
       return;
     }
-    if (users.existsByEmail(newEmail)) {
+    if (users.existsByEmailIgnoreCase(newEmail)) {
       throw ApiProblemException.conflict("client.email.duplicate").with("field", "email");
     }
     userProfileService.startEmailChange(user, newEmail);

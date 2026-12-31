@@ -345,7 +345,7 @@ class ClientServiceTest {
   void anEmailAlreadyTakenByAnotherUserIsRefused() {
     ClientModel client = clientWith("Ana", "ana@vanep.com", true);
     when(repository.findByToken("tok")).thenReturn(Optional.of(client));
-    when(users.existsByEmail("ocupado@vanep.com")).thenReturn(true);
+    when(users.existsByEmailIgnoreCase("ocupado@vanep.com")).thenReturn(true);
 
     assertThatThrownBy(
             () ->
@@ -408,18 +408,19 @@ class ClientServiceTest {
     verify(userProfileService, never()).startEmailChange(any(), any());
   }
 
-  @Test
-  void sendingTheCurrentEmailChangesNothing() {
+  @ParameterizedTest
+  @ValueSource(strings = {"ana@vanep.com", "Ana@Vanep.com"})
+  void sendingTheCurrentEmailInAnyCaseChangesNothing(String email) {
     ClientModel client = clientWith("Ana", "ana@vanep.com", true);
     client.getUser().setPendingEmail("nova@vanep.com");
     when(repository.findByToken("tok")).thenReturn(Optional.of(client));
     when(repository.save(any(ClientModel.class))).thenAnswer(call -> call.getArgument(0));
 
-    service.update("tok", updateWith(null, JsonNullable.of("ana@vanep.com"), null));
+    service.update("tok", updateWith(null, JsonNullable.of(email), null));
 
     assertThat(client.getUser().getEmail()).isEqualTo("ana@vanep.com");
     assertThat(client.getUser().getPendingEmail()).isEqualTo("nova@vanep.com");
-    verify(users, never()).existsByEmail(any());
+    verify(users, never()).existsByEmailIgnoreCase(any());
     verify(userProfileService, never()).startEmailChange(any(), any());
   }
 

@@ -346,7 +346,7 @@ class UserProfileServiceTest {
     user.setLastEmailChangeAt(previousEmailChange);
     user.setVerified(true);
     when(userService.requireByToken("uid-1")).thenReturn(user);
-    when(users.existsByEmail("new@vanep.com")).thenReturn(false);
+    when(users.existsByEmailIgnoreCase("new@vanep.com")).thenReturn(false);
 
     service.requestEmailChange("uid-1", new UserEmailChangeRequestDTO("new@vanep.com"));
 
@@ -361,7 +361,7 @@ class UserProfileServiceTest {
   void requestEmailChangeDuplicatePrimaryReturns409() {
     UserModel user = sampleUser();
     when(userService.requireByToken("uid-1")).thenReturn(user);
-    when(users.existsByEmail("taken@vanep.com")).thenReturn(true);
+    when(users.existsByEmailIgnoreCase("taken@vanep.com")).thenReturn(true);
 
     assertThatThrownBy(
             () ->
@@ -395,7 +395,7 @@ class UserProfileServiceTest {
               assertThat(error.getCode()).isEqualTo("user.profile.email.same");
               assertThat(error.getBody().getProperties()).containsEntry("field", "email");
             });
-    verify(users, never()).existsByEmail(any());
+    verify(users, never()).existsByEmailIgnoreCase(any());
     verify(emailVerification, never()).startVerification(any());
   }
 
@@ -405,7 +405,7 @@ class UserProfileServiceTest {
     Instant lastChange = Instant.now().minus(5, ChronoUnit.DAYS);
     user.setLastEmailChangeAt(lastChange);
     when(userService.requireByToken("uid-1")).thenReturn(user);
-    when(users.existsByEmail("new@vanep.com")).thenReturn(false);
+    when(users.existsByEmailIgnoreCase("new@vanep.com")).thenReturn(false);
 
     assertThatThrownBy(
             () ->
@@ -428,7 +428,7 @@ class UserProfileServiceTest {
     UserModel user = sampleUser();
     Instant retryAfter = Instant.now().plus(1, ChronoUnit.MINUTES);
     when(userService.requireByToken("uid-1")).thenReturn(user);
-    when(users.existsByEmail("new@vanep.com")).thenReturn(false);
+    when(users.existsByEmailIgnoreCase("new@vanep.com")).thenReturn(false);
     when(emailVerification.issueRetryAfter(user)).thenReturn(Optional.of(retryAfter));
 
     assertThatThrownBy(
@@ -452,7 +452,7 @@ class UserProfileServiceTest {
     UserModel user = sampleUser();
     user.setPendingEmail("old-pending@vanep.com");
     when(userService.requireByToken("uid-1")).thenReturn(user);
-    when(users.existsByEmail("newer@vanep.com")).thenReturn(false);
+    when(users.existsByEmailIgnoreCase("newer@vanep.com")).thenReturn(false);
 
     service.requestEmailChange("uid-1", new UserEmailChangeRequestDTO("newer@vanep.com"));
 

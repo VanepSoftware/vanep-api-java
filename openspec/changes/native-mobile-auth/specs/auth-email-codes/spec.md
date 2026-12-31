@@ -109,5 +109,11 @@ A verification code SHALL be issued only for an existing account that is not yet
 
 #### Scenario: Resend for verified account
 
-- **WHEN** a verification resend is requested for an already verified account
+- **WHEN** a verification resend is requested for an already verified account without an open e-mail change
 - **THEN** no e-mail is sent
+
+#### Scenario: Resend during an e-mail change
+
+- **WHEN** a verification resend is requested for a verified account whose e-mail change link is still open
+- **AND** the send limits allow it
+- **THEN** a new confirmation link, without a code, is sent to the pending address

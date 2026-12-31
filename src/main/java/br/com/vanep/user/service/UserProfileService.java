@@ -55,10 +55,10 @@ public class UserProfileService {
     UserModel user = userService.requireByToken(uid);
     String newEmail = request.email();
 
-    if (Objects.equals(newEmail, user.getEmail())) {
+    if (newEmail.equalsIgnoreCase(user.getEmail())) {
       throw ApiProblemException.badRequest("user.profile.email.same").with("field", "email");
     }
-    if (users.existsByEmail(newEmail)) {
+    if (users.existsByEmailIgnoreCase(newEmail)) {
       throw ApiProblemException.conflict("auth.signup.email.duplicate").with("field", "email");
     }
 

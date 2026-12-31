@@ -472,8 +472,9 @@ class ClientControllerTest {
     verify(mail, times(1)).send(anyString(), anyString(), anyString(), anyMap());
   }
 
-  @Test
-  void updateWithADuplicateEmailReturns409AndSavesNothing() throws Exception {
+  @ParameterizedTest
+  @ValueSource(strings = {"ocupado@vanep.com", "Ocupado@Vanep.com"})
+  void updateWithADuplicateEmailInAnyCaseReturns409AndSavesNothing(String email) throws Exception {
     UserModel other = new UserModel();
     other.setType(UserType.CLIENT);
     other.setName("Other");
@@ -483,8 +484,7 @@ class ClientControllerTest {
 
     mockMvc
         .perform(
-            patchClient(
-                    "{\"name\":\"Outro Nome\",\"email\":\"ocupado@vanep.com\",\"active\":false}")
+            patchClient("{\"name\":\"Outro Nome\",\"email\":\"" + email + "\",\"active\":false}")
                 .with(adminJwt()))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("client.email.duplicate"))
