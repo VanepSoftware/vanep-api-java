@@ -137,7 +137,7 @@ The system SHALL expose `POST /api/user/me/email-change` with body `{ "email": "
 
 #### Scenario: Duplicate primary email rejected with signup key
 
-- **WHEN** an authenticated user posts an email that already belongs to another active account as `users.email`
+- **WHEN** an authenticated user posts an email that already belongs to another active account as `users.email`, ignoring case
 - **THEN** the system returns `409 Conflict`
 - **AND** the body includes `code` equal to `email_duplicate` and `field` equal to `email`
 - **AND** `retryAfter` is null or omitted
@@ -145,7 +145,7 @@ The system SHALL expose `POST /api/user/me/email-change` with body `{ "email": "
 
 #### Scenario: Same as current email rejected
 
-- **WHEN** an authenticated user posts the same address as their current `users.email`
+- **WHEN** an authenticated user posts the same address as their current `users.email`, ignoring case
 - **THEN** the system returns `400 Bad Request`
 - **AND** does not create a new verification for that no-op
 
@@ -181,7 +181,7 @@ When the system issues a new email-verification challenge for a user in the emai
 
 ### Requirement: Confirm pending email on verification
 
-When an email verification token is consumed successfully and the user has a non-null `pending_email`, the system MUST attempt to set `users.email` to that pending value, clear `pending_email`, set `verified` to true, and set `last_email_change_at` to now. If another active account already owns that email, the system MUST NOT overwrite `users.email`, MUST leave the conflict detectable to the client, and MUST use message key `auth.signup.email.duplicate`. For API consumers the conflict MUST use the same structured `409` body as other profile conflicts (`code` = `email_duplicate`). For the web verify flow the system MUST surface an explicit error outcome (not a silent failure). Concurrent confirms for the same address MUST be resolved by the unique constraint on `users.email`: the first successful commit wins; the second receives the duplicate conflict. When `pending_email` is null, existing signup verification behavior (set `verified=true` only) MUST remain. Verification MUST resolve by token hash and MUST NOT depend on the GET-only `activePendingEmail` helper.
+When an email verification token is consumed successfully and the user has a non-null `pending_email`, the system MUST attempt to set `users.email` to that pending value, clear `pending_email`, set `verified` to true, and set `last_email_change_at` to now. If another active account already owns that email, ignoring case, the system MUST NOT overwrite `users.email`, MUST leave the conflict detectable to the client, and MUST use message key `auth.signup.email.duplicate`. For API consumers the conflict MUST use the same structured `409` body as other profile conflicts (`code` = `email_duplicate`). For the web verify flow the system MUST surface an explicit error outcome (not a silent failure). Concurrent confirms for the same address MUST be resolved by the unique constraint on `users.email`: the first successful commit wins; the second receives the duplicate conflict. When `pending_email` is null, existing signup verification behavior (set `verified=true` only) MUST remain. Verification MUST resolve by token hash and MUST NOT depend on the GET-only `activePendingEmail` helper.
 
 #### Scenario: Confirm promotes pending email
 
