@@ -141,7 +141,7 @@ class ContractDocumentControllerTest {
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("contract.document.not_ready"));
 
-    worker.runCycle();
+    worker.runGeneralCycle();
 
     mockMvc
         .perform(get("/api/contracts/" + contractToken).with(as(anaUser)))
@@ -156,7 +156,7 @@ class ContractDocumentControllerTest {
 
   @Test
   void bothPartiesAndTheAdminDownloadThePdfThatMatchesTheHash() throws Exception {
-    worker.runCycle();
+    worker.runGeneralCycle();
     String hash =
         jdbc.queryForObject(
             "select pdf_sha256 from contract_document where contract_id = ?",
@@ -178,7 +178,7 @@ class ContractDocumentControllerTest {
 
   @Test
   void theDownloadIsNamedAfterThePartiesAndTheYear() throws Exception {
-    worker.runCycle();
+    worker.runGeneralCycle();
     mockMvc
         .perform(get(document()).with(as(anaUser)))
         .andExpect(status().isOk())
@@ -275,7 +275,7 @@ class ContractDocumentControllerTest {
 
   @Test
   void theSummaryRepeatsTheContractTermsAndHighlightsTheClauses() throws Exception {
-    worker.runCycle();
+    worker.runGeneralCycle();
     mockMvc
         .perform(get(summary()).with(as(carlosUser)))
         .andExpect(status().isOk())
@@ -304,7 +304,7 @@ class ContractDocumentControllerTest {
   @Test
   void adminCanRetryFailedDocumentAndWorkerBringsItToReady() throws Exception {
     jdbc.update("update contract_template set body_sha256 = ? where version = 1", "0".repeat(64));
-    worker.runCycle();
+    worker.runGeneralCycle();
 
     mockMvc
         .perform(get("/api/contracts/" + contractToken).with(admin()))
@@ -323,7 +323,7 @@ class ContractDocumentControllerTest {
         .andExpect(jsonPath("$.templateVersion").value(1))
         .andExpect(jsonPath("$.pdfSha256").value(nullValue()));
 
-    worker.runCycle();
+    worker.runGeneralCycle();
 
     mockMvc
         .perform(get("/api/contracts/" + contractToken).with(admin()))
@@ -343,7 +343,7 @@ class ContractDocumentControllerTest {
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("contract.document.render_in_progress"));
 
-    worker.runCycle();
+    worker.runGeneralCycle();
 
     mockMvc
         .perform(post(retry()).with(admin()))
@@ -365,7 +365,7 @@ class ContractDocumentControllerTest {
   @Test
   void adminFiltersContractsByDocumentStatus() throws Exception {
     // First contract stays READY after worker runs.
-    worker.runCycle();
+    worker.runGeneralCycle();
 
     // Second contract stays PENDING (worker does not run after it).
     ClientModel clara = fixtures.createReadyClient("Clara Dias", "clara@vanep.com", "98765432100");
@@ -435,7 +435,7 @@ class ContractDocumentControllerTest {
 
   @Test
   void documentStatusFilterPaginatesAndExcludesSoftDeletedContracts() throws Exception {
-    worker.runCycle();
+    worker.runGeneralCycle();
 
     ClientModel secondClient =
         fixtures.createReadyClient("Helena Luz", "helena@vanep.com", "98765432100");
@@ -461,7 +461,7 @@ class ContractDocumentControllerTest {
             .accept(
                 thirdClient.getUser().getToken(), prop3, new ProposalAcceptRequestDTO(true), false)
             .contractToken();
-    worker.runCycle();
+    worker.runGeneralCycle();
 
     contracts.delete(contracts.findByToken(deletedToken).orElseThrow());
 
@@ -476,7 +476,7 @@ class ContractDocumentControllerTest {
   @Test
   void retryReturnsConflictCleanlyWhenAutomaticReplayAlreadyRequeuedSameJob() throws Exception {
     jdbc.update("update contract_template set body_sha256 = ? where version = 1", "0".repeat(64));
-    worker.runCycle();
+    worker.runGeneralCycle();
     jdbc.update(
         "update contract_template set body_sha256 = ? where version = 1",
         PublishedContractTemplates.contractV1().getBodySha256());
@@ -547,7 +547,7 @@ class ContractDocumentControllerTest {
 
   @Test
   void withSigningOffNothingIsSentAndTheContractWaits() throws Exception {
-    worker.runCycle();
+    worker.runGeneralCycle();
     assertThat(
             jdbc.queryForObject(
                 "select count(*) from jobs where type = 'SEND_CONTRACT_FOR_SIGNATURE'", Long.class))
@@ -570,7 +570,7 @@ class ContractDocumentControllerTest {
             jobService.enqueue(
                 JobType.SEND_CONTRACT_FOR_SIGNATURE,
                 new SendContractForSignatureJobHandler.Payload(contractToken)));
-    worker.runCycle();
+    worker.runSignatureCycle();
     assertThat(
             jdbc.queryForObject(
                 "select count(*) from jobs where type = 'SEND_CONTRACT_FOR_SIGNATURE'", Long.class))

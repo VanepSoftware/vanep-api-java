@@ -44,6 +44,17 @@ The system SHALL claim jobs so that two worker instances never run the same job 
 - **WHEN** a worker claims a job
 - **THEN** the job shows status `PROCESSING`, the claim time and an identifier of the claiming instance
 
+### Requirement: Signature jobs run in a queue of their own
+Every job type SHALL belong to one queue. The types that call the signature provider SHALL use the signature queue, and every other type, including one unknown to the code, SHALL use the general queue. Each queue SHALL have its own cycle, run its jobs one at a time, and claim and recover only its own jobs.
+
+#### Scenario: Provider does not answer
+- **WHEN** a signature job is waiting for the provider and an e-mail job becomes due
+- **THEN** the e-mail job runs without waiting for the signature job
+
+#### Scenario: Signature job outlives the lock timeout
+- **WHEN** a signature job is still running after the lock timeout
+- **THEN** the general cycle leaves it alone and it does not run a second time
+
 ### Requirement: Failed jobs are retried by rescheduling, under their type's policy
 The system SHALL, when a handler throws, increment `attempts`, store the error in `last_error`, return the job to `PENDING` and set `run_at` to now plus an exponential backoff capped by the job type's policy. A rescheduled job SHALL NOT delay other due jobs.
 
@@ -135,7 +146,7 @@ The system SHALL treat a job `PROCESSING` for longer than the configured lock ti
 - **THEN** it is left alone
 
 ### Requirement: Scheduling is always on and shuts down gracefully
-The system SHALL enable scheduling regardless of any single task's switch, run scheduled tasks on a dedicated scheduler with 2 threads, give each scheduled task its own switch, and wait up to the configured timeout for running tasks on shutdown.
+The system SHALL enable scheduling regardless of any single task's switch, run scheduled tasks on a dedicated scheduler with one thread per scheduled task, give each scheduled task its own switch, and wait up to the configured timeout for running tasks on shutdown.
 
 #### Scenario: Sweep off, worker on
 - **WHEN** `vanep.expiry-sweep.enabled` is false and `vanep.worker.enabled` is true

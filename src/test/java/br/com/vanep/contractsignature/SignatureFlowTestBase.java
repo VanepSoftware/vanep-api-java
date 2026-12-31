@@ -125,12 +125,13 @@ public abstract class SignatureFlowTestBase {
   }
 
   protected void printDocument() {
-    worker.runCycle();
+    worker.runGeneralCycle();
   }
 
   protected void runDueJobs() {
     jdbc.update("update jobs set run_at = created_at");
-    worker.runCycle();
+    worker.runSignatureCycle();
+    worker.runGeneralCycle();
   }
 
   protected void sendContract() {

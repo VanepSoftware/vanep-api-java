@@ -1,5 +1,6 @@
 package br.com.vanep.job.worker;
 
+import br.com.vanep.job.enums.JobQueue;
 import br.com.vanep.job.handler.JobHandler;
 import br.com.vanep.job.handler.JobHandlerRegistry;
 import br.com.vanep.job.handler.JobRetryException;
@@ -68,12 +69,21 @@ public class JobWorker {
   }
 
   @Scheduled(fixedDelayString = "${vanep.worker.poll-interval}")
-  public void runCycle() {
-    int recovered = jobs.recoverStuckJobs(lockTimeout, batchSize);
+  public void runGeneralCycle() {
+    runCycle(JobQueue.GENERAL);
+  }
+
+  @Scheduled(fixedDelayString = "${vanep.worker.poll-interval}")
+  public void runSignatureCycle() {
+    runCycle(JobQueue.SIGNATURE);
+  }
+
+  void runCycle(JobQueue queue) {
+    int recovered = jobs.recoverStuckJobs(queue, lockTimeout, batchSize);
     if (recovered > 0) {
-      log.warn("Recovered {} jobs stuck in PROCESSING.", recovered);
+      log.warn("Recovered {} {} jobs stuck in PROCESSING.", recovered, queue);
     }
-    for (JobModel job : jobs.claimDueJobs(workerId, batchSize)) {
+    for (JobModel job : jobs.claimDueJobs(queue, workerId, batchSize)) {
       runJobSafely(job);
     }
   }

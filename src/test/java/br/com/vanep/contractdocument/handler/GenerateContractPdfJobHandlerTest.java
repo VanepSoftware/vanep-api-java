@@ -23,6 +23,7 @@ import br.com.vanep.contracttemplate.model.ContractTemplateModel;
 import br.com.vanep.contracttemplate.repository.ContractTemplateRepository;
 import br.com.vanep.dependent.model.DependentModel;
 import br.com.vanep.driver.model.DriverModel;
+import br.com.vanep.job.enums.JobQueue;
 import br.com.vanep.job.enums.JobStatus;
 import br.com.vanep.job.enums.JobType;
 import br.com.vanep.job.handler.JobHandlerRegistry;
@@ -131,7 +132,7 @@ class GenerateContractPdfJobHandlerTest {
 
   @Test
   void printsPendingDocumentToReadyStoresPdfAndIsIdempotentOnRepeat() throws IOException {
-    worker.runCycle();
+    worker.runGeneralCycle();
 
     ContractDocumentModel ready = documentOf(contractToken);
     assertThat(ready.getStatus()).isEqualTo(ContractDocumentStatus.READY);
@@ -154,7 +155,7 @@ class GenerateContractPdfJobHandlerTest {
             jobService.enqueue(
                 JobType.GENERATE_CONTRACT_PDF,
                 new GenerateContractPdfJobHandler.Payload(contractToken)));
-    worker.runCycle();
+    worker.runGeneralCycle();
 
     ContractDocumentModel afterRepeat = documentOf(contractToken);
     assertThat(afterRepeat.getPdfMediaId()).isEqualTo(ready.getPdfMediaId());
@@ -181,7 +182,7 @@ class GenerateContractPdfJobHandlerTest {
     v2.setPublishedAt(Instant.now());
     templates.save(v2);
 
-    worker.runCycle();
+    worker.runGeneralCycle();
 
     ContractDocumentModel ready = documentOf(contractToken);
     assertThat(ready.getStatus()).isEqualTo(ContractDocumentStatus.READY);
@@ -193,7 +194,7 @@ class GenerateContractPdfJobHandlerTest {
     ListAppender<ILoggingEvent> logs = captureFailureLogs();
     jdbc.update("update contract_template set body_sha256 = ?", "0".repeat(64));
 
-    worker.runCycle();
+    worker.runGeneralCycle();
 
     ContractDocumentModel failed = documentOf(contractToken);
     assertThat(failed.getStatus()).isEqualTo(ContractDocumentStatus.FAILED);
@@ -211,7 +212,7 @@ class GenerateContractPdfJobHandlerTest {
 
     // Replaying without fixing the hash fails again without duplicating the alert log.
     failedJobService.replayNow(failed.getRenderJobToken());
-    worker.runCycle();
+    worker.runGeneralCycle();
     assertThat(logs.list)
         .filteredOn(e -> e.getLevel() == Level.ERROR)
         .extracting(ILoggingEvent::getFormattedMessage)
@@ -222,7 +223,7 @@ class GenerateContractPdfJobHandlerTest {
   void renderingErrorFailsPermanentlyWithRenderFailed() {
     doThrow(new IllegalStateException("broken layout")).when(pdfService).render(anyString(), any());
 
-    worker.runCycle();
+    worker.runGeneralCycle();
 
     ContractDocumentModel failed = documentOf(contractToken);
     assertThat(failed.getStatus()).isEqualTo(ContractDocumentStatus.FAILED);
@@ -241,7 +242,7 @@ class GenerateContractPdfJobHandlerTest {
 
     for (int attempt = 1; attempt <= JobType.GENERATE_CONTRACT_PDF.maxAttempts(); attempt++) {
       makePdfJobsDueNow();
-      worker.runCycle();
+      worker.runGeneralCycle();
     }
 
     ContractDocumentModel failed = documentOf(contractToken);
@@ -254,7 +255,7 @@ class GenerateContractPdfJobHandlerTest {
     // Storage recovers -> replay succeeds -> READY + failed_jobs cleared + client notified.
     reset(storage);
     failedJobService.replayNow(failed.getRenderJobToken());
-    worker.runCycle();
+    worker.runGeneralCycle();
 
     ContractDocumentModel recovered = documentOf(contractToken);
     assertThat(recovered.getStatus()).isEqualTo(ContractDocumentStatus.READY);
@@ -297,7 +298,7 @@ class GenerateContractPdfJobHandlerTest {
     siblingPush.setLockedBy("dead-worker");
     jobs.save(siblingPush);
 
-    jobService.recoverStuckJobs(Duration.ofMinutes(5), 10);
+    jobService.recoverStuckJobs(JobQueue.GENERAL, Duration.ofMinutes(5), 10);
 
     ContractDocumentModel failed = documentOf(contractToken);
     assertThat(failed.getStatus()).isEqualTo(ContractDocumentStatus.FAILED);
@@ -315,7 +316,7 @@ class GenerateContractPdfJobHandlerTest {
     contracts.save(contract);
     contracts.delete(contract);
 
-    worker.runCycle();
+    worker.runGeneralCycle();
 
     ContractDocumentModel ready = documentOf(contractToken);
     assertThat(ready.getStatus()).isEqualTo(ContractDocumentStatus.READY);
@@ -328,7 +329,7 @@ class GenerateContractPdfJobHandlerTest {
         "update contract_document set created_at = ?",
         java.sql.Timestamp.from(Instant.now().minusSeconds(120)));
 
-    worker.runCycle();
+    worker.runGeneralCycle();
 
     var readyNotifications =
         notifications.findAll().stream()
@@ -371,7 +372,7 @@ class GenerateContractPdfJobHandlerTest {
     jdbc.update("update dependent set name = 'Lucas Renamed'");
     jdbc.update("update vehicle set color = 'Azul'");
 
-    worker.runCycle();
+    worker.runGeneralCycle();
 
     ContractDocumentModel ready = documentOf(contractToken);
     assertThat(ready.getStatus()).isEqualTo(ContractDocumentStatus.READY);
@@ -388,7 +389,7 @@ class GenerateContractPdfJobHandlerTest {
                 jobService.enqueue(
                     JobType.GENERATE_CONTRACT_PDF,
                     new GenerateContractPdfJobHandler.Payload("missingcontracttoken00001")));
-    worker.runCycle();
+    worker.runGeneralCycle();
 
     assertThat(failedJobs.findByToken(orphan.getToken())).isPresent();
     assertThat(failedJobs.findByToken(orphan.getToken()).orElseThrow().isPermanent()).isTrue();

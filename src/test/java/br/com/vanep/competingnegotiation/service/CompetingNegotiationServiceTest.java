@@ -144,7 +144,7 @@ class CompetingNegotiationServiceTest {
     String joaoContract = acceptAndSign(joaoProposal);
 
     assertThat(countJobs(JobType.RETIRE_COMPETING_NEGOTIATIONS)).isEqualTo(1);
-    worker.runCycle();
+    worker.runGeneralCycle();
 
     assertRequestStatus(
         carlosRequest,

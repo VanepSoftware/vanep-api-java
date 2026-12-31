@@ -126,7 +126,7 @@ class NotificationDeliveryTest {
     NotificationModel stored = notifications.findAll().getFirst();
     when(push.sendToUser(anyLong(), any(), any(), any(), isNull())).thenReturn(List.of());
 
-    newWorker().runCycle();
+    newWorker().runGeneralCycle();
 
     verify(push)
         .sendToUser(
@@ -146,7 +146,7 @@ class NotificationDeliveryTest {
     when(push.sendToUser(anyLong(), any(), any(), any(), isNull()))
         .thenThrow(new IllegalStateException("fcm down"));
 
-    newWorker().runCycle();
+    newWorker().runGeneralCycle();
 
     JobModel retried = jobs.findAll().getFirst();
     assertThat(retried.getAttempts()).isOne();
@@ -166,7 +166,7 @@ class NotificationDeliveryTest {
     approveCarlos();
     when(push.sendToUser(anyLong(), any(), any(), any(), isNull())).thenReturn(List.of());
 
-    newWorker().runCycle();
+    newWorker().runGeneralCycle();
 
     FailedJobModel failed = failedJobs.findByToken("removed-type").orElseThrow();
     assertThat(failed.isPermanent()).isTrue();

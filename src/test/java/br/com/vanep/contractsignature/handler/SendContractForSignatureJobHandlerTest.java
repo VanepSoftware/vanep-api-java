@@ -151,7 +151,8 @@ class SendContractForSignatureJobHandlerTest extends SignatureFlowTestBase {
                 });
           }
         };
-    new JobWorker(jobService, handlers, failingCommit, 10, Duration.ofMinutes(5)).runCycle();
+    new JobWorker(jobService, handlers, failingCommit, 10, Duration.ofMinutes(5))
+        .runSignatureCycle();
     assertThat(gateway.createdRequests()).hasSize(1);
     assertThat(findDocument().getSignatureSentAt()).isNull();
 

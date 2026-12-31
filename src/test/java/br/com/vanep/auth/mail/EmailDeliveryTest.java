@@ -59,7 +59,7 @@ class EmailDeliveryTest {
   void theWorkerSendsTheEmailAndDropsTheJob() {
     transaction.executeWithoutResult(status -> sendWelcome());
 
-    newWorker().runCycle();
+    newWorker().runGeneralCycle();
 
     verify(handler).perform(any());
     assertThat(jobs.count()).isZero();
@@ -71,7 +71,7 @@ class EmailDeliveryTest {
     doThrow(new MailSendException("smtp down")).when(handler).perform(any());
     transaction.executeWithoutResult(status -> sendWelcome());
 
-    newWorker().runCycle();
+    newWorker().runGeneralCycle();
 
     assertThat(jobs.count()).isZero();
     FailedJobModel failed = failedJobs.findAll().getFirst();
@@ -81,7 +81,7 @@ class EmailDeliveryTest {
 
     makeDue(failed);
     assertThat(failedJobService.replayFailedJobs(20)).isOne();
-    newWorker().runCycle();
+    newWorker().runGeneralCycle();
 
     FailedJobModel retried = failedJobs.findAll().getFirst();
     assertThat(retried.getTries()).isOne();

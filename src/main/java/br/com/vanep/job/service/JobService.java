@@ -1,5 +1,6 @@
 package br.com.vanep.job.service;
 
+import br.com.vanep.job.enums.JobQueue;
 import br.com.vanep.job.enums.JobStatus;
 import br.com.vanep.job.enums.JobType;
 import br.com.vanep.job.event.JobEvent;
@@ -29,6 +30,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class JobService {
 
   private static final TypeReference<Map<String, Object>> PAYLOAD_MAP = new TypeReference<>() {};
+  private static final List<String> SIGNATURE_TYPES = JobType.namesIn(JobQueue.SIGNATURE);
 
   private final JobRepository jobs;
   private final FailedJobService failedJobs;
@@ -85,9 +87,11 @@ public class JobService {
   }
 
   @Transactional
-  public List<JobModel> claimDueJobs(String workerId, int batchSize) {
+  public List<JobModel> claimDueJobs(JobQueue queue, String workerId, int batchSize) {
     Instant now = clock.instant();
-    List<JobModel> due = jobs.findDueForClaim(now, Limit.of(batchSize));
+    List<JobModel> due =
+        jobs.findDueForClaim(
+            now, queue == JobQueue.SIGNATURE, SIGNATURE_TYPES, Limit.of(batchSize));
     for (JobModel job : due) {
       job.setStatus(JobStatus.PROCESSING);
       job.setLockedAt(now);
@@ -148,11 +152,14 @@ public class JobService {
   }
 
   // A crashed worker leaves its jobs PROCESSING; counting that as an attempt keeps a job that
-  // kills the worker from looping forever.
+  // kills the worker from looping forever. Each queue recovers only its own: the other cycle may
+  // still be running a batch that outlived the timeout, and running it again could create a second
+  // signature document.
   @Transactional
-  public int recoverStuckJobs(Duration lockTimeout, int batchSize) {
+  public int recoverStuckJobs(JobQueue queue, Duration lockTimeout, int batchSize) {
     Instant cutoff = clock.instant().minus(lockTimeout);
-    List<JobModel> stuck = jobs.findStuck(cutoff, Limit.of(batchSize));
+    List<JobModel> stuck =
+        jobs.findStuck(cutoff, queue == JobQueue.SIGNATURE, SIGNATURE_TYPES, Limit.of(batchSize));
     for (JobModel job : stuck) {
       registerFailedAttempt(job, new StuckJobException(job, lockTimeout), null);
     }
