@@ -38,6 +38,14 @@ class RateLimitingFilterTest {
   }
 
   @Test
+  void limitsThePasswordChangeButNotTheRestOfTheProfile() {
+    RateLimitingFilter filter =
+        new RateLimitingFilter(mock(RateLimiter.class), mock(ApiProblemResponseWriter.class));
+    assertThat(filter.shouldNotFilter(request("POST", "/api/user/me/password"))).isFalse();
+    assertThat(filter.shouldNotFilter(request("POST", "/api/user/me/email-change"))).isTrue();
+  }
+
+  @Test
   void allowsWhenUnderLimit() throws Exception {
     RateLimiter limiter = mock(RateLimiter.class);
     when(limiter.tryAcquire(org.mockito.ArgumentMatchers.anyString())).thenReturn(true);

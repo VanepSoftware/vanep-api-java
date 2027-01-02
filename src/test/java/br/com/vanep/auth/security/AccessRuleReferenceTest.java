@@ -99,7 +99,8 @@ class AccessRuleReferenceTest {
           Map.entry(
               "PersonalAddressController",
               Set.of("clearMyAddress", "findMyAddress", "replaceMyAddress")),
-          Map.entry("ProfileController", Set.of("me", "patchMe", "requestEmailChange")),
+          Map.entry(
+              "ProfileController", Set.of("changePassword", "me", "patchMe", "requestEmailChange")),
           Map.entry("SchoolResolveController", Set.of("resolve")),
           Map.entry("StateController", Set.of("get", "list")),
           Map.entry(

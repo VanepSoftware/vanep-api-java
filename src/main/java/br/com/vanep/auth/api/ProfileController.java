@@ -1,5 +1,7 @@
 package br.com.vanep.auth.api;
 
+import br.com.vanep.auth.dto.PasswordChangeRequestDTO;
+import br.com.vanep.auth.password.PasswordChangeService;
 import br.com.vanep.auth.security.SecurityHelper;
 import br.com.vanep.user.dto.UserEmailChangeRequestDTO;
 import br.com.vanep.user.dto.UserMeResponseDTO;
@@ -10,6 +12,8 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -24,10 +28,15 @@ public class ProfileController {
 
   private final UserService userService;
   private final UserProfileService userProfileService;
+  private final PasswordChangeService passwordChange;
 
-  public ProfileController(UserService userService, UserProfileService userProfileService) {
+  public ProfileController(
+      UserService userService,
+      UserProfileService userProfileService,
+      PasswordChangeService passwordChange) {
     this.userService = userService;
     this.userProfileService = userProfileService;
+    this.passwordChange = passwordChange;
   }
 
   @GetMapping("/me")
@@ -49,5 +58,16 @@ public class ProfileController {
   public void requestEmailChange(
       Authentication authentication, @Valid @RequestBody UserEmailChangeRequestDTO request) {
     userProfileService.requestEmailChange(SecurityHelper.requireCallerUid(authentication), request);
+  }
+
+  @PostMapping("/me/password")
+  @PreAuthorize("isAuthenticated()")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void changePassword(
+      Authentication authentication,
+      @AuthenticationPrincipal Jwt accessToken,
+      @Valid @RequestBody PasswordChangeRequestDTO request) {
+    passwordChange.changePassword(
+        SecurityHelper.requireCallerUid(authentication), accessToken.getTokenValue(), request);
   }
 }

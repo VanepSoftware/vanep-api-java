@@ -86,6 +86,7 @@ class ClientServiceTest {
         null,
         null,
         "CLIENT",
+        true,
         null,
         null,
         null,
