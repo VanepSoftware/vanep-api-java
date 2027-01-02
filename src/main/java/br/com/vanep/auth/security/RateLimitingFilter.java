@@ -35,6 +35,7 @@ public class RateLimitingFilter extends OncePerRequestFilter {
           "/forgot-password",
           "/reset-password",
           "/verify-email/resend",
+          "/api/user/me/password",
           TOKEN_PATH);
 
   private static final String LIMITED_PATH_PREFIX = "/api/auth/";

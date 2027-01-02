@@ -103,6 +103,10 @@ public class UserModel {
     }
   }
 
+  public boolean hasPassword() {
+    return password != null && !password.isBlank();
+  }
+
   @PrePersist
   void onCreate() {
     assignToken();

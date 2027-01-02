@@ -60,6 +60,7 @@ class UserProfileServiceTest {
                   u.getBirthDate(),
                   u.getGender(),
                   u.getType().name(),
+                  u.hasPassword(),
                   null,
                   null,
                   null,

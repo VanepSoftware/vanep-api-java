@@ -16,6 +16,7 @@ public record UserMeResponseDTO(
     LocalDate birthDate,
     Gender gender,
     String type,
+    boolean hasPassword,
     @Nullable String pendingEmail,
     @Nullable Instant nameChangeAvailableAt,
     @Nullable Instant phoneChangeAvailableAt,

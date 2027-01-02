@@ -58,6 +58,7 @@ public class UserService {
         user.getBirthDate(),
         user.getGender(),
         user.getType().name(),
+        user.hasPassword(),
         resolvePendingEmailForMe(user, now).orElse(null),
         profileChangePolicy.retryAfter(user.getLastNameChangeAt(), now).orElse(null),
         profileChangePolicy.retryAfter(user.getLastPhoneChangeAt(), now).orElse(null),

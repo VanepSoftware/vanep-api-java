@@ -69,7 +69,7 @@ public class PasswordResetService {
 
   @Transactional
   public void requestReset(String email) {
-    findUserByEmail(email).filter(PasswordResetService::hasLocalPassword).ifPresent(this::issue);
+    findUserByEmail(email).filter(UserModel::hasPassword).ifPresent(this::issue);
   }
 
   private void issue(UserModel user) {
@@ -127,8 +127,7 @@ public class PasswordResetService {
   /** The code and the link are one credential: using either consumes the other. */
   @Transactional
   public boolean resetByCode(String email, String code, String newPassword) {
-    Optional<UserModel> maybeUser =
-        findUserByEmail(email).filter(PasswordResetService::hasLocalPassword);
+    Optional<UserModel> maybeUser = findUserByEmail(email).filter(UserModel::hasPassword);
     Instant now = Instant.now();
     Optional<PasswordResetTokenModel> maybeToken =
         tokens.lockLatestActive(maybeUser.map(user -> user.getId()).orElse(NO_SUCH_USER_ID), now);
@@ -169,10 +168,6 @@ public class PasswordResetService {
       return Optional.empty();
     }
     return users.findByEmail(normalized).or(() -> users.findFirstByEmailIgnoreCase(normalized));
-  }
-
-  private static boolean hasLocalPassword(UserModel user) {
-    return user.getPassword() != null && !user.getPassword().isBlank();
   }
 
   private long issuedInWindow(UserModel user, Instant now) {

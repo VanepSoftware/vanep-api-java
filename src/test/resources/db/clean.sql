@@ -46,6 +46,7 @@ delete from driver;
 delete from media_file;
 delete from notification;
 delete from device_token;
+delete from oauth2_authorization;
 delete from users;
 delete from school;
 delete from address;
