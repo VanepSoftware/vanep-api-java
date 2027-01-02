@@ -22,7 +22,6 @@ import br.com.vanep.state.repository.StateRepository;
 import br.com.vanep.user.enums.UserType;
 import br.com.vanep.user.model.UserModel;
 import br.com.vanep.user.repository.UserRepository;
-import java.math.BigDecimal;
 import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -94,7 +93,6 @@ class ClientControllerTest {
 
     ClientModel client = new ClientModel();
     client.setUser(user);
-    client.setRating(new BigDecimal("3.5"));
     client = clients.save(client);
 
     clientToken = client.getToken();
@@ -181,6 +179,28 @@ class ClientControllerTest {
         .andExpect(jsonPath("$.content[0].address.token").value(address.getToken()))
         .andExpect(jsonPath("$.content[0].address.street").value("Rua Barão de Jaguara"))
         .andExpect(jsonPath("$.content[0].addressToken").doesNotExist());
+  }
+
+  @Test
+  void noAnswerCarriesARatingOfTheClient() throws Exception {
+    mockMvc
+        .perform(get("/api/clients").with(adminJwt()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.content[0].token").value(clientToken))
+        .andExpect(jsonPath("$.content[0].rating").doesNotHaveJsonPath());
+    mockMvc
+        .perform(get("/api/clients/" + clientToken).with(adminJwt()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.rating").doesNotHaveJsonPath());
+    mockMvc
+        .perform(get("/api/clients/me").with(ownerJwt()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.rating").doesNotHaveJsonPath());
+  }
+
+  @Test
+  void clientsCannotBeRated() throws Exception {
+    mockMvc.perform(get("/api/client-ratings").with(adminJwt())).andExpect(status().isNotFound());
   }
 
   @Test

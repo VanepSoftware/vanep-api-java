@@ -18,7 +18,6 @@ public class ClientMapper {
         client.getUser().getName(),
         client.getUser().getEmail(),
         photoUrl(client),
-        client.getRating(),
         address,
         client.isActive(),
         client.getCreatedAt());
@@ -27,7 +26,7 @@ public class ClientMapper {
   public ClientMeSummaryResponseDTO toMeSummary(
       ClientModel client, UserMeResponseDTO user, @Nullable AddressResponseDTO address) {
     return new ClientMeSummaryResponseDTO(
-        client.getToken(), photoUrl(client), client.getRating(), client.isActive(), user, address);
+        client.getToken(), photoUrl(client), client.isActive(), user, address);
   }
 
   private @Nullable String photoUrl(ClientModel client) {
