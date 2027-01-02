@@ -5,7 +5,6 @@ import br.com.vanep.auth.security.UserPasswordService;
 import br.com.vanep.client.model.ClientModel;
 import br.com.vanep.client.repository.ClientRepository;
 import br.com.vanep.clientdriver.seed.ClientDriverSeeder;
-import br.com.vanep.clientrating.seed.ClientRatingSeeder;
 import br.com.vanep.contract.seed.ContractSeeder;
 import br.com.vanep.dependent.seed.DependentSeeder;
 import br.com.vanep.driver.DriverApprovalStatus;
@@ -47,7 +46,6 @@ public class DataSeeder implements ApplicationRunner {
   private final DriverCnhSeeder driverCnhSeeder;
   private final DriverDocumentSeeder driverDocumentSeeder;
   private final DriverRatingSeeder driverRatingSeeder;
-  private final ClientRatingSeeder clientRatingSeeder;
   private final TripSeeder tripSeeder;
   private final ClientDriverSeeder clientDriverSeeder;
   private final VehicleSeeder vehicleSeeder;
@@ -83,7 +81,6 @@ public class DataSeeder implements ApplicationRunner {
       DriverCnhSeeder driverCnhSeeder,
       DriverDocumentSeeder driverDocumentSeeder,
       DriverRatingSeeder driverRatingSeeder,
-      ClientRatingSeeder clientRatingSeeder,
       TripSeeder tripSeeder,
       ClientDriverSeeder clientDriverSeeder,
       VehicleSeeder vehicleSeeder,
@@ -102,7 +99,6 @@ public class DataSeeder implements ApplicationRunner {
     this.driverCnhSeeder = driverCnhSeeder;
     this.driverDocumentSeeder = driverDocumentSeeder;
     this.driverRatingSeeder = driverRatingSeeder;
-    this.clientRatingSeeder = clientRatingSeeder;
     this.tripSeeder = tripSeeder;
     this.clientDriverSeeder = clientDriverSeeder;
     this.vehicleSeeder = vehicleSeeder;
@@ -136,7 +132,6 @@ public class DataSeeder implements ApplicationRunner {
     contractSeeder.seed();
     proposalSeeder.seedAcceptedProposal();
     driverRatingSeeder.seed();
-    clientRatingSeeder.seed();
     tripSeeder.seed();
     if (seedOnly) {
       log.info("Seed-only: data seeded; the application will shut down.");

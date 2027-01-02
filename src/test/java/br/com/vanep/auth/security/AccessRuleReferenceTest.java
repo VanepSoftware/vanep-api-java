@@ -112,11 +112,6 @@ class AccessRuleReferenceTest {
   private static final Map<String, String> CHECKED_BY_THE_SERVICE =
       Map.ofEntries(
           Map.entry(
-              "ClientRatingController.create",
-              "the service requires a link between the client and the caller"),
-          Map.entry("ClientRatingController.get", "any driver reads every client rating"),
-          Map.entry("ClientRatingController.list", "any driver reads every client rating"),
-          Map.entry(
               "DependentController.create",
               "the service only uses clientToken for an admin, and schools are a catalog"),
           Map.entry("DriverCnhController.create", "the service only uses driverToken for an admin"),

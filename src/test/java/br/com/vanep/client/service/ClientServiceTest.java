@@ -99,7 +99,7 @@ class ClientServiceTest {
     client.getUser().setAddressId(10L);
     AddressResponseDTO address = addressResponse("addr-tok");
     ClientResponseDTO response =
-        new ClientResponseDTO("abc", "Test", "t@t.com", null, null, address, true, null);
+        new ClientResponseDTO("abc", "Test", "t@t.com", null, address, true, null);
     when(repository.findAll(any(Pageable.class))).thenReturn(new PageImpl<>(List.of(client)));
     when(addressService.toResponsesByIds(List.of(10L))).thenReturn(Map.of(10L, address));
     when(mapper.toResponse(client, address)).thenReturn(response);
@@ -114,7 +114,7 @@ class ClientServiceTest {
   void findAllReturnsNullAddressWhenClientHasNone() {
     ClientModel client = clientWithToken("abc");
     ClientResponseDTO response =
-        new ClientResponseDTO("abc", "Test", "t@t.com", null, null, null, true, null);
+        new ClientResponseDTO("abc", "Test", "t@t.com", null, null, true, null);
     when(repository.findAll(any(Pageable.class))).thenReturn(new PageImpl<>(List.of(client)));
     when(addressService.toResponsesByIds(List.of())).thenReturn(Map.of());
     when(mapper.toResponse(client, null)).thenReturn(response);
@@ -130,7 +130,7 @@ class ClientServiceTest {
     client.getUser().setAddressId(10L);
     AddressResponseDTO address = addressResponse("addr-tok");
     ClientResponseDTO response =
-        new ClientResponseDTO("tok", "Name", "e@e.com", null, null, address, true, null);
+        new ClientResponseDTO("tok", "Name", "e@e.com", null, address, true, null);
     when(repository.findByToken("tok")).thenReturn(Optional.of(client));
     when(addressService.toResponseOrNull(10L)).thenReturn(address);
     when(mapper.toResponse(client, address)).thenReturn(response);
@@ -170,7 +170,7 @@ class ClientServiceTest {
   void getMyProfileReturnsNullAddressWhenClientHasNone() {
     ClientModel client = clientWithToken("client-tok");
     UserModel user = client.getUser();
-    var summary = new ClientMeSummaryResponseDTO("client-tok", null, null, true, userMe(), null);
+    var summary = new ClientMeSummaryResponseDTO("client-tok", null, true, userMe(), null);
     when(userService.requireByTokenAndType("owner-uid", UserType.CLIENT)).thenReturn(user);
     when(repository.findByUserId(1L)).thenReturn(Optional.of(client));
     when(userService.toMeResponse(user)).thenReturn(userMe());
@@ -190,7 +190,7 @@ class ClientServiceTest {
     client.getUser().setAddressId(10L);
     UserModel user = client.getUser();
     AddressResponseDTO address = addressResponse("addr-tok");
-    var summary = new ClientMeSummaryResponseDTO("client-tok", null, null, true, userMe(), address);
+    var summary = new ClientMeSummaryResponseDTO("client-tok", null, true, userMe(), address);
     when(userService.requireByTokenAndType("owner-uid", UserType.CLIENT)).thenReturn(user);
     when(repository.findByUserId(1L)).thenReturn(Optional.of(client));
     when(userService.toMeResponse(user)).thenReturn(userMe());

@@ -13,7 +13,6 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.Getter;
@@ -22,7 +21,6 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.SoftDelete;
 import org.hibernate.annotations.SoftDeleteType;
 import org.hibernate.annotations.UpdateTimestamp;
-import org.jspecify.annotations.Nullable;
 
 @Entity
 @Table(name = "client")
@@ -44,9 +42,6 @@ public class ClientModel {
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "photo_media_id")
   private MediaFileModel photo;
-
-  @Column(precision = 3, scale = 2)
-  private @Nullable BigDecimal rating;
 
   @Column(name = "is_active", nullable = false)
   private boolean active = true;
