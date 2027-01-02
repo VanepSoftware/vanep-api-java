@@ -19,14 +19,8 @@ application data.
 
 ## How to run
 
-Start the branch with the `local` profile and seed enabled on a throwaway PostgreSQL database, then
-run:
-
-```bash
-BASE_URL=http://localhost:8081 scripts/qa/api-validation-errors/qa.sh
-```
-
-The script requires `curl` and `jq` and stops on the first mismatch.
+Start the branch with the `local` profile and seed enabled on a throwaway PostgreSQL database, with
+the API on `http://localhost:8081`, and run the scenarios below with `curl` and `jq`.
 
 ## Results
 
@@ -36,3 +30,5 @@ The script requires `curl` and `jq` and stops on the first mismatch.
 | G2 | Nested validation keeps the complete field path | 400 with `address.zipCode` | 400 with `address.zipCode` | PASS |
 | P1 | Profile e-mail envelope remains backward compatible | 400 with `email_required` | 400 with legacy profile envelope | PASS |
 | A1 | Auth envelope wins on the shared controller | 400 with both field errors | 400 with legacy auth envelope | PASS |
+
+Since VAN-89 (`api-error-contract`) the expectations changed: every scenario answers the unified `ProblemDetail` with `code` `validation.failed` and a `code` per field error. G1 expects `contract.due_day.invalid` on `dueDay`, G2 `dependent_address.zip_code.invalid` on `address.zipCode`, P1 `user.profile.email.required` on `email` (no legacy envelope), and A1 `auth.signup.email.required` on `email` and `auth.code.required` on `code` (no legacy envelope). The run above predates that change.

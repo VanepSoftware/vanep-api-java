@@ -28,7 +28,7 @@
 - [x] 1.6 Atualizar `ContractDocumentModel` (`updatedAt`), `ContractDocumentRepository` (`updatedAt` nas escritas condicionais exceto `markReconciled`), `ContractDocumentFailureListener` e `ContractSignatureSendFailureListener`. Verificar testes do item 1.2 verdes
 - [x] 1.7 Criar enum `ContractSituation` com `deriveFrom(ContractStatus, ContractDocumentModel)`, atualizar `ContractDocumentResponseDTO`, `ContractSignatureResponseDTO`, `ContractResponseDTO`, `ContractDocumentMapper`, `ContractMapper`, `ContractService.findAll(..., boolean showAdminDetails)` e `ContractController.list` (passando `SecurityHelper.hasAuthority(authentication, "show_contract")`). Verificar testes 1.3 e 1.4 verdes
 - [x] 1.8 `make lint`, `./mvnw verify -B` e `make audit-n-plus-one-suite` sem regressões
-- [x] 1.9 QA da regra 55 (`scripts/qa/contract-listings/qa-pr1.sh`, registrado em `openspec/changes/contract-listings/qa.md`): `V92` aplicada sobre PostgreSQL descartável com documentos existentes, backfill sem `signature_last_reconciled_at`, e checagem de `GET /api/contracts` e `GET /api/contracts/{token}` com e sem `show_contract`
+- [x] 1.9 QA da regra 55 (registrado em `openspec/changes/contract-listings/qa.md`): `V92` aplicada sobre PostgreSQL descartável com documentos existentes, backfill sem `signature_last_reconciled_at`, e checagem de `GET /api/contracts` e `GET /api/contracts/{token}` com e sem `show_contract`
 
 ## 2. PR 2 — Filtros dinâmicos e ordenação em `GET /api/contracts` (VAN-125)
 
@@ -42,7 +42,7 @@
 - [x] 2.4 Testes HTTP em `ContractControllerTest` para `GET /api/contracts` com `situation` repetível, `needsAction=true`, `needsAction=true&situation=...`, `q`, `driver`, `updatedFrom`, `sort=updatedAt,asc` e `sort=updatedAt,desc`. Verificar com `./mvnw test -Dtest=ContractControllerTest`
 - [x] 2.5 Implementar helper compartilhado de normalização sem acento (alinhado a `LocationNameNormalizer`), `ContractAdminFilter` e `ContractAdminQueryRepository` (Criteria com `LEFT JOIN` para `ContractDocumentModel`, `fetch` na query de dados e `COUNT` limpo para totais), atualizando `ContractService.findAll` e `ContractController.list` (removendo as `@Query` fixas antigas substituídas). Verificar testes 2.2, 2.3 e 2.4 verdes
 - [x] 2.6 `make lint`, `./mvnw verify -B` e `make audit-n-plus-one-suite` verdes
-- [x] 2.7 QA da regra 55 (`scripts/qa/contract-listings/qa-pr2.sh`, atualizado em `openspec/changes/contract-listings/qa.md`): validar todos os filtros do admin contra PostgreSQL real (`situation`, `needsAction=true&size=1`, `q` com acento e prefixo de token, `driver`, `updatedFrom`, `sort=updatedAt,asc|desc`) com token OAuth real
+- [x] 2.7 QA da regra 55 (atualizado em `openspec/changes/contract-listings/qa.md`): validar todos os filtros do admin contra PostgreSQL real (`situation`, `needsAction=true&size=1`, `q` com acento e prefixo de token, `driver`, `updatedFrom`, `sort=updatedAt,asc|desc`) com token OAuth real
 
 ## 3. PR 3 — Lista "Meus Contratos" e contadores (`GET /api/contracts/me`, VAN-62/VAN-63)
 
@@ -56,4 +56,4 @@
 - [x] 3.4 Adicionar chave `contract.me.not_party_role` em `src/main/resources/messages.properties` e `src/main/resources/messages_pt_BR.properties` (regras 46 e 57)
 - [x] 3.5 Criar `ContractMeGroup`, `ContractListItemDTO`, `ContractMeSignatureDTO`, `ContractMeCountsResponseDTO`, query de projeção de nomes de dependentes em `ContractItemRepository` (`findDependentNamesByContractIdIn`), `ContractMeQueryRepository` (queries SQL paginadas por grupo + `GROUP BY` counts), `ContractMeService` e rotas `GET /api/contracts/me` e `GET /api/contracts/me/counts` em `ContractController`. Verificar testes 3.2 e 3.3 verdes
 - [x] 3.6 `make lint`, `./mvnw verify -B` e `make audit-n-plus-one-suite` verdes
-- [x] 3.7 QA da regra 55 (`scripts/qa/contract-listings/qa-pr3.sh`, finalizado em `openspec/changes/contract-listings/qa.md`): executar fluxos com tokens OAuth reais de `CLIENT`, `DRIVER`, `ASSISTANT` (403) e `ADMIN` (403) contra PostgreSQL real validando grupos, busca sem acento, ordenação, contadores e casos de erro (400/401/403)
+- [x] 3.7 QA da regra 55 (finalizado em `openspec/changes/contract-listings/qa.md`): executar fluxos com tokens OAuth reais de `CLIENT`, `DRIVER`, `ASSISTANT` (403) e `ADMIN` (403) contra PostgreSQL real validando grupos, busca sem acento, ordenação, contadores e casos de erro (400/401/403)

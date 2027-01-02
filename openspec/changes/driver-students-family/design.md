@@ -159,4 +159,4 @@ Não há backfill: as colunas novas começam nulas.
 
 ### Rollout
 
-**PR único**, por decisão do desenvolvedor, na branch `feat/VAN-57-driver-students-family`. Isso afasta as regras 36 a 41 (fases, uma camada por PR e o teto de ~600 linhas). A ordem de implementação seguiu a regra 42 dentro do mesmo PR, com os testes (regra 43), `make lint`, `./mvnw verify` e o QA da regra 55 em `scripts/qa/driver-students-family/qa.sh`, com o resultado no `qa.md`.
+**PR único**, por decisão do desenvolvedor, na branch `feat/VAN-57-driver-students-family`. Isso afasta as regras 36 a 41 (fases, uma camada por PR e o teto de ~600 linhas). A ordem de implementação seguiu a regra 42 dentro do mesmo PR, com os testes (regra 43), `make lint`, `./mvnw verify` e o QA da regra 55, com o resultado no `qa.md`.

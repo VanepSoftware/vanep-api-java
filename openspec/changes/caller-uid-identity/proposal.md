@@ -36,4 +36,4 @@ O access token identifica o usuário de duas formas: `sub`, o e-mail que ele tin
 - **Apps:** o mobile e o admin já tratam `invalid_grant` no refresh como sessão expirada (vão para o login). Nada a mudar neles.
 - **Banco:** nenhuma migration.
 - **Testes:** testes de slice de cada rota com o `sub` diferente do e-mail atual; testes do customizer e dos fluxos de token (senha, Google, código web, refresh) depois de uma troca de e-mail.
-- **QA:** `scripts/qa/caller-uid-identity/qa.sh` e `openspec/changes/caller-uid-identity/qa.md`.
+- **QA:** `openspec/changes/caller-uid-identity/qa.md`.

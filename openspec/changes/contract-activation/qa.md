@@ -2,10 +2,26 @@
 
 Registro da validação ponta a ponta da Regra 55 da `constitution.md` contra PostgreSQL 17 descartável (`vanep-van33-qa-db` em `127.0.0.1:5439`, API em `http://localhost:8085`, `VANEP_SEED_ENABLED=true`, `WORKER_ENABLED=true`, `EXPIRY_SWEEP_ENABLED=true`, `EXPIRY_SWEEP_INTERVAL=PT2S`, `VANEP_SIGNATURE_ENABLED=false`, `VANEP_MAIL_ENABLED=false`). O banco local de desenvolvimento não foi tocado.
 
-- **Script:** `scripts/qa/contract-activation/qa.sh`
-- **Ambiente descartável:** `scripts/qa/contract-activation/local-env.sh` (`start` / `stop`)
 - **Executado em:** 2026-12-19 (branch `VAN-33/6-activation-notices`)
 - **Resultado:** 34/34 cenários **PASS**
+
+## Como rodar
+
+```bash
+./mvnw -DskipTests package
+docker run -d --rm --name vanep-van33-qa-db -e POSTGRES_USER=vanep -e POSTGRES_PASSWORD=vanep \
+  -e POSTGRES_DB=vanep -p 127.0.0.1:5439:5432 postgres:17-alpine
+set -a && source .env && set +a
+SPRING_PROFILES_ACTIVE=local SERVER_PORT=8085 POSTGRES_PORT=5439 POSTGRES_USER=vanep POSTGRES_PASSWORD=vanep \
+  POSTGRES_DB=vanep VANEP_MAIL_ENABLED=false VANEP_SEED_ENABLED=true VANEP_OAUTH_ISSUER= \
+  VANEP_DEEPLINK_BASE_URL=https://www.vanep.com.br VANEP_REDIS_ENABLED=false SPRING_CACHE_TYPE=simple \
+  MEDIA_STORAGE_ROOT=/tmp/vanep-van33-qa-db-media VANEP_SIGNATURE_ENABLED=false WORKER_ENABLED=true \
+  EXPIRY_SWEEP_ENABLED=true EXPIRY_SWEEP_INTERVAL=PT2S \
+  java -jar target/vanep-0.0.1-SNAPSHOT.jar
+
+# Rodar os cenários abaixo com curl e jq e, ao terminar, apagar o banco descartável
+docker rm -f vanep-van33-qa-db
+```
 
 ## Gates automatizados
 

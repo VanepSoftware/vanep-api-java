@@ -58,7 +58,7 @@ flowchart LR
 
 - [x] 4.1 Remover `SecurityHelper.requireSubject` e conferir que `grep -rn "getSubject()" src/main` só mostra `GoogleIdTokenValidator` e `VanepOidcUserService`/`SignupController` (o `sub` do Google)
 - [x] 4.2 Conferir que nenhum `findByEmail` fora de `auth/` e de `seed/` sobrou para identificar o chamador
-- [x] 4.3 Escrever `scripts/qa/caller-uid-identity/qa.sh` com os cenários do D7 (troca de e-mail com o token antigo, e-mail antigo reaproveitado por outra conta, refresh, conta removida, principal só de e-mail, sem token e token inválido), saindo com código diferente de zero na primeira divergência
+- [x] 4.3 Rodar contra a API os cenários do D7 (troca de e-mail com o token antigo, e-mail antigo reaproveitado por outra conta, refresh, conta removida, principal só de e-mail, sem token e token inválido), registrando o resultado em `qa.md`
 - [x] 4.4 Rodar o QA contra um PostgreSQL descartável e registrar `openspec/changes/caller-uid-identity/qa.md` (como rodar e tabela cenário → requisição → esperado → observado)
 - [ ] 4.5 Só se o autor achar necessário (regra 56): evidências (saída do terminal e gravação do QA, claims do token antes e depois do refresh) na descrição do PR
 - [ ] 4.6 `make lint`, `./mvnw verify` (cobertura ≥ 75%), `make audit-n-plus-one-suite` e `openspec validate caller-uid-identity --strict`

@@ -7,14 +7,21 @@ Run from `VAN-144/student-detail-pattern`. Run date: 2026-12-16. Result: **40/40
 The script writes rows (a school without address, dependents, a two-sibling service request and proposal, temporary updates to wait tolerance and school address) and must only point at a throwaway database seeded on an empty schema.
 
 ```bash
-# 1. Throwaway Postgres (5437) + the API from the branch (8084), seed on
-scripts/qa/student-detail-pattern/local-env.sh start
+# 1. Throwaway Postgres (5437) and the API from the branch (8084), seed on
+./mvnw -DskipTests package
+docker run -d --rm --name vanep-student-detail-qa-db -e POSTGRES_USER=vanep -e POSTGRES_PASSWORD=vanep \
+  -e POSTGRES_DB=vanep -p 127.0.0.1:5437:5432 postgres:17-alpine
+set -a && source .env && set +a
+SPRING_PROFILES_ACTIVE=local SERVER_PORT=8084 POSTGRES_PORT=5437 POSTGRES_USER=vanep POSTGRES_PASSWORD=vanep \
+  POSTGRES_DB=vanep VANEP_MAIL_ENABLED=false VANEP_SEED_ENABLED=true VANEP_OAUTH_ISSUER= \
+  VANEP_DEEPLINK_BASE_URL=https://www.vanep.com.br VANEP_REDIS_ENABLED=false SPRING_CACHE_TYPE=simple \
+  MEDIA_STORAGE_ROOT=/tmp/vanep-student-detail-qa-db-media \
+  java -jar target/vanep-0.0.1-SNAPSHOT.jar
 
-# 2. The QA (needs curl, jq and docker)
-scripts/qa/student-detail-pattern/qa.sh
+# 2. Run the scenarios below with curl and jq
 
-# 3. Clean up
-scripts/qa/student-detail-pattern/local-env.sh stop
+# 3. Clean up (stop the API first)
+docker rm -f vanep-student-detail-qa-db
 ```
 
 Tokens come from the mobile password grant on `/oauth2/token` for Fabio, Gustavo and Helena (drivers), Ana, Bruno and Carla (clients) and the admin, so every request carries the real `uid` and the real permission bundles.

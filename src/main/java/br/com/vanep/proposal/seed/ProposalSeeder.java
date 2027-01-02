@@ -131,8 +131,8 @@ public class ProposalSeeder {
     log.info("Seed: SENT proposal created for the seeded service request.");
   }
 
-  // A family of its own, so the contract it generates never touches the families the QA scripts
-  // use.
+  // A family of its own, so the contract it generates never touches the families the other seeded
+  // scenarios use.
   @Transactional
   public void seedAcceptedProposal() {
     UserModel clientUser = users.findByEmail(ACCEPTED_CLIENT_EMAIL).orElse(null);

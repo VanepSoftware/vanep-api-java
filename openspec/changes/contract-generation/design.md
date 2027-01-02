@@ -526,4 +526,4 @@ main
 
 **Pilha linear**, como na fase 2: cada branch nasce da anterior e aponta para ela como `--base`. Todas as changes de que esta depende já estão na `main`, então nenhum PR espera outra change.
 
-**Tamanho:** o teto é de cerca de 1.000 linhas por PR, contando os testes, o script e o `qa.md`, como na fase 2. O PR 3 carrega o texto do v1 (HTML longo, mas não é código). O PR 5 é o maior: se passar muito do teto, a impressão por job (o `GenerateContractPdfJobHandler`, o listener da falha, as mudanças na fila e os testes deles) sai para um PR próprio entre o 5 e o 6, e o PR 5 deixa o documento `PENDING` com o job enfileirado.
+**Tamanho:** o teto é de cerca de 1.000 linhas por PR, contando os testes e o `qa.md`, como na fase 2. O PR 3 carrega o texto do v1 (HTML longo, mas não é código). O PR 5 é o maior: se passar muito do teto, a impressão por job (o `GenerateContractPdfJobHandler`, o listener da falha, as mudanças na fila e os testes deles) sai para um PR próprio entre o 5 e o 6, e o PR 5 deixa o documento `PENDING` com o job enfileirado.

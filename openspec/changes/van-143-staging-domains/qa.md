@@ -5,7 +5,35 @@ descartáveis. Tokens emitidos pelo fluxo de senha do app. Chaves e senhas são 
 execução.
 
 ```bash
-./mvnw -DskipTests package && scripts/qa/van-143/qa.sh
+./mvnw -DskipTests package
+docker run -d --rm --name vanep-van143-qa-db -p 127.0.0.1:55432:5432 -e POSTGRES_USER=vanep \
+  -e POSTGRES_PASSWORD=vanep -e POSTGRES_DB=vanep postgres:17-alpine
+docker run -d --rm --name vanep-van143-qa-redis -p 127.0.0.1:56379:6379 redis:8-alpine
+
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out /tmp/van143-private.pem
+openssl rsa -in /tmp/van143-private.pem -pubout -out /tmp/van143-public.pem
+
+API=https://api-staging.vanep.com.br
+SITE=https://staging.vanep.com.br
+SERVER_PORT=8081 SPRING_PROFILES_ACTIVE=docker,staging \
+  SPRING_DATASOURCE_URL=jdbc:postgresql://127.0.0.1:55432/vanep \
+  POSTGRES_DB=vanep POSTGRES_USER=vanep POSTGRES_PASSWORD=vanep \
+  REDIS_DOCKER_HOST=127.0.0.1 REDIS_PORT=56379 LOGGING_FILE_NAME=/tmp/van143-app.log \
+  VANEP_PASSWORD_PEPPER=$(openssl rand -hex 32) VANEP_CHAT_ENCRYPTION_KEY=$(openssl rand -hex 32) \
+  VANEP_REMEMBER_ME_KEY=$(openssl rand -hex 32) VANEP_OAUTH_CLIENT_SECRET=$(openssl rand -hex 32) \
+  VANEP_OAUTH_JWK_PRIVATE_KEY=$(base64 < /tmp/van143-private.pem | tr -d '\n') \
+  VANEP_OAUTH_JWK_PUBLIC_KEY=$(base64 < /tmp/van143-public.pem | tr -d '\n') \
+  VANEP_OAUTH_ISSUER=$API VANEP_APP_BASE_URL=$API VANEP_DEEPLINK_BASE_URL=$SITE \
+  VANEP_OAUTH_REDIRECT_URIS="$API/login/oauth2/code/vanep,$SITE/api/auth/callback/vanep,com.vanep.vanepmobile://oauth2redirect" \
+  VANEP_OAUTH_POST_LOGOUT_REDIRECT_URIS=$SITE GOOGLE_CLIENT_ID=qa GOOGLE_CLIENT_SECRET=qa \
+  VANEP_MAIL_ENABLED=false VANEP_RATE_LIMIT_ENABLED=false VANEP_SEED_ENABLED=true \
+  MEDIA_STORAGE_ROOT=/tmp/van143-media java -jar target/vanep-0.0.1-SNAPSHOT.jar
+
+# Rodar as verificações abaixo com curl e jq. As de boot (B1, B2) e as de troca de callback
+# sobem a API de novo mudando a chave pública ou VANEP_OAUTH_REDIRECT_URIS.
+
+docker rm -f vanep-van143-qa-db vanep-van143-qa-redis
+rm /tmp/van143-private.pem /tmp/van143-public.pem
 ```
 
 Resultado: **14 de 14 verificações passaram**.

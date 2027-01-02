@@ -2,11 +2,11 @@
 
 Latest run: API built from `feat/VAN-108-chat-realtime-connection`, 2026-11-28, against a throwaway PostgreSQL 17 (Flyway ran every migration from scratch): **40/40 passed** (21 HTTP, 19 realtime), on three consecutive runs. The full output of the last run is in the PR (`van-108/qa-run.txt` on `pr-assets`).
 
-The script stops at the first mismatch with a non-zero exit. That was checked by running a copy that expected `404` on D3: it failed on D3 with exit code 1.
+The run stops at the first mismatch with a non-zero exit. That was checked by running a copy that expected `404` on D3: it failed on D3 with exit code 1.
 
 ## How to run
 
-The script wipes the chat tables, so it must only point at a throwaway database.
+The run wipes the chat tables, so it must only point at a throwaway database.
 
 ```bash
 # 1. Throwaway Postgres (never the shared dev database)
@@ -21,8 +21,7 @@ SPRING_PROFILES_ACTIVE=local SERVER_PORT=8081 POSTGRES_PORT=5433 POSTGRES_USER=v
   VANEP_OAUTH_ISSUER= VANEP_CHAT_ENCRYPTION_KEY=$(openssl rand -hex 32) \
   java -jar target/vanep-0.0.1-SNAPSHOT.jar
 
-# 3. The QA (needs curl, jq, docker and Node 22+). It takes about 2 minutes: R18 and R19 wait on heartbeats
-QA_DB_CONTAINER=vanep-chat-rt-qa-db BASE_URL=http://localhost:8081 scripts/qa/chat-realtime-connection/qa.sh
+# 3. Run the scenarios below (needs curl, jq, docker and Node 22+). It takes about 2 minutes: R18 and R19 wait on heartbeats
 
 # 4. Clean up
 docker stop vanep-chat-rt-qa-db

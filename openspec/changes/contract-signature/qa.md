@@ -1,85 +1,142 @@
 # QA — contract-signature (constitution rule 55)
 
-Run from `VAN-32/7-signature-review-adjustments`. Run date: 2026-12-04. These scripts ran again on PR 7 against the real sandbox, with the signatures made in the browser:
+Run from `VAN-32/7-signature-review-adjustments`. Run date: 2026-12-04. These runs were made again on PR 7 against the real sandbox, with the signatures made in the browser:
 
-| Script | Result |
+| Run | Result |
 |---|---|
-| `closing.sh` | 68/68 |
-| `qa.sh sending-*` | 28/28 |
-| `signing.sh webhook` | 34/34 |
-| `signing.sh sweep` | 20/20 |
-| `refusing.sh` | 8/8 |
-| `notifying.sh cancelled` | 18/18 |
-| `notifying.sh signed` | 11/11 |
+| closing | 68/68 |
+| sending (five steps) | 28/28 |
+| signing, webhook | 34/34 |
+| signing, sweep | 20/20 |
+| refusing | 8/8 |
+| notifying, cancelled | 18/18 |
+| notifying, signed | 11/11 |
 
-Every e-mail went to Mailpit and every push stopped before leaving the host, so delivery to a device was not tested. The tables of PRs 1 and 2 and the regression scripts below did not run again on PR 7.
+Every e-mail went to Mailpit and every push stopped before leaving the host, so delivery to a device was not tested. The tables of PRs 1 and 2 and the regression runs below were not made again on PR 7.
 
 ## How to run
 
-The script needs a throwaway database whose contracts were generated before this change, so the migration runs over real documents. It writes only inside transactions that are rolled back. PR 1 delivers no endpoint: the API is used to apply the migration and to read a contract through the new mapping.
+Tokens come from the mobile password grant (`urn:vanep:params:oauth:grant-type:password` on `/oauth2/token`, client `vanep-mobile`, seed password `password`). The SQL checks go through `docker exec <container> psql -U vanep -d vanep -Atqc "<query>"`.
+
+### PR 1 — V90 over generated contracts
+
+The run needs a throwaway database whose contracts were generated before this change, so the migration runs over real documents. It writes only inside transactions that are rolled back. PR 1 delivers no endpoint: the API is used to apply the migration and to read a contract through the new mapping.
 
 ```bash
-# 1. Throwaway Postgres, seeded by the API of `main` (V88): seed and worker on, Places pointed at
-#    scripts/qa/service-request-proposal/places-stub.py, mail and the expiry sweep off. Wait for the
-#    seeded document to be READY.
+# 1. Throwaway Postgres (container vanep-van32-qa-db), seeded by the API of `main` (V88) on 8083: seed
+#    and worker on, Places pointed at the stub of the service-request-proposal QA (its step 2), mail
+#    and the expiry sweep off. Wait for the seeded document to be READY.
 # 2. Before this branch's migration: keep a copy of the existing documents
-scripts/qa/contract-signature/qa.sh prepare
-# 3. Restart on this branch (Flyway applies V90 over the generated contracts) and run
-scripts/qa/contract-signature/qa.sh
+docker exec vanep-van32-qa-db psql -U vanep -d vanep -c \
+  "create table qa_document_before as select * from contract_document"
+# 3. Restart on this branch (Flyway applies V90 over the generated contracts) and run the PR 1
+#    scenarios below with curl, jq and psql
 ```
 
-`BASE_URL` (default `http://localhost:8083`) and `QA_DB_CONTAINER` (default `vanep-van32-qa-db`) point the script at the API and the Postgres container.
+### PR 2 — the adapter against the real sandbox
 
-The adapter is checked against the real Autentique sandbox, without API or database:
+A small Java program runs the adapter with the classes of the built jar (`jar xf target/vanep-0.0.1-SNAPSHOT.jar`, then `java -cp "BOOT-INF/classes:BOOT-INF/lib/*"`), without API or database, with `AUTENTIQUE_API_TOKEN`, `QA_CLIENT_EMAIL` and `QA_DRIVER_EMAIL`. It creates one sandbox document, which e-mails the first signer, and deletes it at the end. It takes about a minute, because Autentique accepts 10 requests per minute.
 
-```bash
-AUTENTIQUE_API_TOKEN=... QA_CLIENT_EMAIL=... QA_DRIVER_EMAIL=... \
-  scripts/qa/contract-signature/qa.sh signature-smoke target/vanep-0.0.1-SNAPSHOT.jar
-```
+### PR 3 — the sending, in five steps
 
-It creates one sandbox document, which e-mails the first signer, and deletes it at the end. It takes about a minute, because Autentique accepts 10 requests per minute.
+Each step runs against the API of PR 1's setup restarted with these settings. `sending-off` runs on its own throwaway database; the other four share a new one. From `sending-down` on, the seeded e-mails of the contract's client and driver are replaced by `QA_CLIENT_EMAIL` and `QA_DRIVER_EMAIL` before anything reaches the provider, and the seed stays off so it does not bring them back. `sending-recovered` deletes the sandbox document at the end.
 
-PR 3 runs in five steps, with the API restarted between them, and sends one document to the real sandbox. The settings of each step are at the top of `scripts/qa/contract-signature/sending.sh`:
+| step | `VANEP_SIGNATURE_ENABLED` | `AUTENTIQUE_API_URL` | `VANEP_SEED_ENABLED` |
+|---|---|---|---|
+| sending-off | `false` | (any) | `true` |
+| sending-down | `true` | `http://localhost:1` | `true` |
+| sending-up | `true` | (default) | `false` |
+| sending-forgotten | `true` | `http://localhost:1` | `false` |
+| sending-recovered | `true` | (default) | `false` |
 
-```bash
-scripts/qa/contract-signature/qa.sh sending-off   # then -down, -up, -forgotten and -recovered
-```
+### PRs 4 to 6 — one contract signed in the real sandbox
 
-PR 4 needs a person to sign one contract as both parties. The script builds its own throwaway environment, sends one document to the real sandbox, prints the two signing links, waits up to 20 minutes, checks what follows and removes everything, the Autentique document included:
+These runs share one throwaway environment: one seeded contract sent to the real sandbox, with the e-mails of a real person (`QA_CLIENT_EMAIL`, `QA_DRIVER_EMAIL`) as its two parties. They need docker, curl, jq, Java 25 and ports 8080, 5439, 6390 and 8099. From the repository root:
 
 ```bash
 ./mvnw -DskipTests package
-QA_CLIENT_EMAIL=... QA_DRIVER_EMAIL=... QA_TUNNEL_DOMAIN=... scripts/qa/contract-signature/signing.sh
-```
-
-`QA_TUNNEL_DOMAIN` is the ngrok domain registered in both Autentique webhook endpoints. The contract becomes `SIGNED` about a minute after the last signature. The script also downloads the final files right after that signature and again five minutes later (`QA_COMPARE_AFTER_SECONDS`), and fails if the stored ones are not the same as the later ones.
-
-PR 5 has three scripts with the same throwaway environment and no tunnel. Each one sends one document to the real sandbox and deletes it at the end:
-
-```bash
 export QA_CLIENT_EMAIL=... QA_DRIVER_EMAIL=...
-scripts/qa/contract-signature/closing.sh         # nobody signs; about 20 min
-scripts/qa/contract-signature/signing.sh sweep   # a person signs as both parties; only the sweep tells Vanep
-scripts/qa/contract-signature/refusing.sh        # a person signs as the client, then tries to sign as the driver
+set -a; . ./.env; set +a   # AUTENTIQUE_API_TOKEN and AUTENTIQUE_WEBHOOK_SECRETS
+docker run -d --rm --name vanep-qa-signing-db -p 5439:5432 -e POSTGRES_USER=vanep \
+  -e POSTGRES_PASSWORD=vanep -e POSTGRES_DB=vanep postgres:17-alpine
+docker run -d --rm --name vanep-qa-signing-redis -p 6390:6379 redis:8-alpine
+# The Places stub of the service-request-proposal QA (its step 2), on port 8099 instead of 18090
+sql() { docker exec vanep-qa-signing-db psql -U vanep -d vanep -Atqc "$1"; }
+
+# api [VARIABLE=value...]: the API on 8080; the last value of a variable wins
+api() {
+  env -i PATH="$PATH" HOME="$HOME" SPRING_PROFILES_ACTIVE=local SERVER_PORT=8080 \
+    POSTGRES_HOST=localhost POSTGRES_PORT=5439 POSTGRES_DB=vanep POSTGRES_USER=vanep POSTGRES_PASSWORD=vanep \
+    REDIS_HOST=localhost REDIS_PORT=6390 MEDIA_STORAGE_ROOT=/tmp/vanep-qa-signing/media VANEP_MAIL_ENABLED=false \
+    MANAGEMENT_HEALTH_MAIL_ENABLED=false EXPIRY_SWEEP_ENABLED=false VANEP_RATE_LIMIT_ENABLED=false \
+    GOOGLE_PLACES_BASE_URL=http://localhost:8099 GOOGLE_PLACES_API_KEY=qa GOOGLE_PLACES_RATE_LIMIT_ENABLED=false \
+    VIACEP_BASE_URL=http://localhost:1 VANEP_OAUTH_CLIENT_SECRET=qa GOOGLE_CLIENT_ID=qa GOOGLE_CLIENT_SECRET=qa \
+    VANEP_SIGNATURE_ENABLED=true AUTENTIQUE_SANDBOX=true AUTENTIQUE_API_TOKEN="$AUTENTIQUE_API_TOKEN" \
+    AUTENTIQUE_WEBHOOK_SECRETS="$AUTENTIQUE_WEBHOOK_SECRETS" VANEP_SEED_ENABLED=false \
+    VANEP_OAUTH_ACCESS_TOKEN_TTL_MINUTES=60 "$@" \
+    "${JAVA_HOME:+$JAVA_HOME/bin/}java" -jar target/vanep-0.0.1-SNAPSHOT.jar >>/tmp/vanep-qa-signing/api.log 2>&1 &
+  API_PID=$!
+}
+mkdir -p /tmp/vanep-qa-signing
+
+# 1. Seed with the provider unreachable, so nothing is sent to the seeded e-mails
+api VANEP_SEED_ENABLED=true AUTENTIQUE_API_URL=http://localhost:1
+until [[ $(sql "select count(*) from contract_document where signature_send_job_token is not null") == 1 ]]; do sleep 2; done
+kill "$API_PID"; wait "$API_PID"
+CONTRACT=$(sql "select c.token from contract c join contract_document d on d.contract_id = c.id")
+
+# 2. The real person's e-mails in place of the seeded ones
+PARTY="select p.user_id from contract c join client_driver l on l.id = c.client_driver_id"
+sql "update users set email = '$QA_CLIENT_EMAIL' where id = ($PARTY join client p on p.id = l.client_id where c.token = '$CONTRACT');
+  update users set email = '$QA_DRIVER_EMAIL' where id = ($PARTY join driver p on p.id = l.driver_id where c.token = '$CONTRACT')"
+
+# 3. Restart with the settings of the run (below) and send now
+api <settings of the run>
+sql "update jobs set run_at = now() where type = 'SEND_CONTRACT_FOR_SIGNATURE'"
+until [[ $(sql "select signature_sent_at is not null from contract_document") == t ]]; do sleep 2; done
+
+# 4. Run the scenarios of the run below, then clean up: the API, the containers and the sandbox document
+kill "$API_PID"; wait "$API_PID"
+docker rm -f vanep-qa-signing-db vanep-qa-signing-redis
+#    Delete the sandbox document with the GraphQL mutation deleteDocument(id) on
+#    https://api.autentique.com.br/v2/graphql. Delete /tmp/vanep-qa-signing after reading it: it has personal data.
 ```
 
-PR 6 checks every push and e-mail. It also needs ports 1036 and 8036, for a throwaway Mailpit. The pushes go to a Firebase account that does not exist, as in the `fcm-push` QA, so the script checks the stored notification and that its push was tried:
+The settings of each run:
+
+| Run | PR | Settings in step 3 | Who signs |
+|---|---|---|---|
+| signing, webhook | 4 | none; also `ngrok http --url="$QA_TUNNEL_DOMAIN" 8080` | the person, as both parties |
+| signing, sweep | 5 | `EXPIRY_SWEEP_ENABLED=true EXPIRY_SWEEP_INTERVAL=PT15S VANEP_SIGNATURE_SWEEP_INTERVAL=PT15S VANEP_SIGNATURE_RECONCILE_AFTER=PT1M` | the person, as both parties; only the sweep tells Vanep |
+| closing | 5 | none; between its blocks the API restarts with the sweep at `PT15S` (`EXPIRY_SWEEP_ENABLED=true EXPIRY_SWEEP_INTERVAL=PT15S VANEP_SIGNATURE_SWEEP_INTERVAL=PT15S`), plus `VANEP_SIGNATURE_DEADLINE=PT2M`, `AUTENTIQUE_API_URL=http://localhost:1` or `VANEP_SIGNATURE_ENABLED=false`, and once with `SPRING_PROFILES_ACTIVE=prod`, signing off and no webhook secret; about 20 min | nobody |
+| refusing | 5 | none | the person, as the client, then tries as the driver |
+| notifying, cancelled | 6 | as below, with `VANEP_SIGNATURE_RECONCILE_AFTER=PT6H`; about 5 min | nobody |
+| notifying, signed | 6 | as below, with `VANEP_SIGNATURE_RECONCILE_AFTER=PT1M` | the person, as the client and then as the driver |
+
+`QA_TUNNEL_DOMAIN` is the ngrok domain registered in both Autentique webhook endpoints. In the webhook run the contract becomes `SIGNED` about a minute after the last signature; the final files are downloaded right after that signature and again five minutes later, and the stored ones must be the same as the later ones.
+
+The notifying runs also need ports 1036 and 8036, for a throwaway Mailpit, and send the pushes to a Firebase account that does not exist, generated as in step 2 of the `fcm-push` QA, so they check the stored notification and that its push was tried:
 
 ```bash
-scripts/qa/contract-signature/notifying.sh cancelled   # nobody signs; about 5 min
-scripts/qa/contract-signature/notifying.sh signed      # a person signs as the client and then as the driver
+docker run -d --rm --name vanep-qa-signing-mail -p 127.0.0.1:1036:1025 -p 127.0.0.1:8036:8025 axllent/mailpit:v1.27
+# settings in step 3:
+VANEP_MAIL_ENABLED=true MAIL_HOST=localhost MAIL_PORT=1036 FIREBASE_CREDENTIALS_PATH=<the generated service account> \
+  EXPIRY_SWEEP_ENABLED=true EXPIRY_SWEEP_INTERVAL=PT15S VANEP_SIGNATURE_SWEEP_INTERVAL=PT15S \
+  VANEP_SIGNATURE_RECONCILE_AFTER=PT6H   # PT1M for "signed"
 ```
+
+The e-mails are read from Mailpit's API on `http://localhost:8036/api/v1`.
 
 ## Regression and PostgreSQL checks
 
 | Check | Result |
 |---|---|
-| `scripts/qa/contract-generation/qa.sh`, on the same database after V91 (seeded from V86) | 173/173, again on PR 6 |
-| `scripts/qa/service-request-proposal/qa.sh`, on PRs 4 and 6 | 563/563 |
-| `scripts/qa/fcm-push/qa.sh`, on PR 6, with push disabled and with FCM unreachable | 61/61 and 62/62 |
-| `qa.sh`, on PR 6 | 38/38 |
-| `qa.sh sending-*`, on PRs 6 and 7, against the real sandbox | 28/28 |
-| `closing.sh`, on PR 7, against the real sandbox | 68/68 |
+| `contract-generation` QA, on the same database after V91 (seeded from V86) | 173/173, again on PR 6 |
+| `service-request-proposal` QA, on PRs 4 and 6 | 563/563 |
+| `fcm-push` QA, on PR 6, with push disabled and with FCM unreachable | 61/61 and 62/62 |
+| the PR 1 run, on PR 6 | 38/38 |
+| sending, on PRs 6 and 7, against the real sandbox | 28/28 |
+| closing, on PR 7, against the real sandbox | 68/68 |
 | API startup on an empty PostgreSQL 17 | V1 to V91 applied |
 | `ContractDocumentRepositoryTest` and `SignatureWebhookEventRepositoryTest` on PostgreSQL 17 instead of H2 | 22/22 |
 
@@ -346,7 +403,7 @@ Run on 2026-12-04 in the real sandbox, signed by both parties in the browser: 34
 | P2 | nothing is recorded | 0 | PASS |
 
 ### PR 5 — with a real signature: only the sweep tells Vanep
-Signed by both parties in the browser, with no webhook: 20/20 in `signing.sh sweep`, again on PR 7.
+Signed by both parties in the browser, with no webhook: 20/20 in the signing run with the sweep, again on PR 7.
 
 | id | scenario | expected | result |
 |---|---|---|---|
@@ -372,7 +429,7 @@ Signed by both parties in the browser, with no webhook: 20/20 in `signing.sh swe
 | S2 | its signed PDF is kept and opens | 200, same hash | PASS |
 
 ### PR 5 — with a real signature: the driver refuses after the client signed
-Signed only as the client: 8/8 in `refusing.sh`. After the refusal, the driver's link at Autentique opens a page that says the document does not exist, with no button to sign. The client, who had already signed, still sees the document.
+Signed only as the client: 8/8 in the refusing run. After the refusal, the driver's link at Autentique opens a page that says the document does not exist, with no button to sign. The client, who had already signed, still sees the document.
 
 | id | scenario | expected | result |
 |---|---|---|---|
@@ -412,7 +469,7 @@ Signed only as the client: 8/8 in `refusing.sh`. After the refusal, the driver's
 | E3 | both e-mails wait for a new attempt | 2 | PASS |
 
 ### PR 6 — with a real signature: the driver learns that it is their turn
-Signed by both parties in the browser: 11/11 in `notifying.sh signed`, with the two tables below.
+Signed by both parties in the browser: 11/11 in the notifying run, signed, with the two tables below.
 
 | id | scenario | expected | result |
 |---|---|---|---|
@@ -437,7 +494,7 @@ Signed by both parties in the browser: 11/11 in `notifying.sh signed`, with the 
 | L1.4 | the driver gets one e-mail: Contrato cancelado | O contrato com Fernanda Dias foi cancelado. Motivo: a vaga já foi preenchida por outro contrato. | PASS |
 
 ### PR 7 — review adjustments and blocking `+` in account e-mails
-Covered by the automated test suite (`./mvnw verify`: 3,206 tests passing, JaCoCo >= 75%, `NPlusOneRepositoryAuditTest` passing, `spotless:check` clean) and the PR 7 QA scripts (`signing.sh` F0 `FINISHING`, `notifying.sh cancelled`, `sending.sh` U5/U9, `closing.sh` signing off).
+Covered by the automated test suite (`./mvnw verify`: 3,206 tests passing, JaCoCo >= 75%, `NPlusOneRepositoryAuditTest` passing, `spotless:check` clean) and the PR 7 QA runs (signing, F0 `FINISHING`; notifying, cancelled; sending, U5/U9; closing, signing off).
 
 | id | scenario | expected | result |
 |---|---|---|---|

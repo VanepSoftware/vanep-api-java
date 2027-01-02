@@ -40,7 +40,7 @@
 - [x] 1.6 Conferir que a `absence` (#160) não está na `main`: ela entra depois desta change e troca os tipos de turno nas policies dela ao entrar (aviso no topo)
 - [x] 1.7 Aplicar a `V59` num PostgreSQL descartável com trips `FULLTIME` e `AFTERNOON` semeadas à mão: `FULLTIME` vira `MORNING`, `AFTERNOON` fica intacta, e os comments de `trip.shift` e `dependent.shift` são gravados (R1)
 - [x] 1.8 `make lint` + `./mvnw verify -B`
-- [x] 1.9 QA da regra 55 (`scripts/qa/contract-core/qa.sh`, resultado no `qa.md`): início de rota e trip do admin recusam `FULLTIME`, dependente aceita `FULLTIME` e a `V56` reaplicada converte uma trip `FULLTIME`
+- [x] 1.9 QA da regra 55 (resultado no `qa.md`): início de rota e trip do admin recusam `FULLTIME`, dependente aceita `FULLTIME` e a `V56` reaplicada converte uma trip `FULLTIME`
 
 ## 2. PR 2 — Schema da agenda e do aluno não vinculado
 
@@ -65,7 +65,7 @@
 - [x] 2.8 Acrescentar `schedule_slot`, `schedule` e `unlinked_passenger` ao `src/test/resources/db/clean.sql` na ordem de FK
 - [x] 2.9 **Aplicar a `V60` num PostgreSQL descartável e provar cada índice** com inserts manuais: slot duplicado no mesmo `(schedule, weekday, leg)` recusado; ida e volta no mesmo dia aceitas; slot soft-deletado e recriado aceito; `window_end` antes do início recusado; dois donos no mesmo `schedule` ou no mesmo endereço recusados; token repetido recusado; dono soft-deletado libera endereço e agenda; a consulta por `(schedule_id, weekday, shift)` usa o índice (R1)
 - [x] 2.10 `make lint` + `./mvnw verify -B`
-- [x] 2.11 QA da regra 55 (`scripts/qa/contract-core/qa.sh`, resultado no `qa.md`): índices e `CHECK` da `V57` conferidos por SQL no PostgreSQL da API
+- [x] 2.11 QA da regra 55 (resultado no `qa.md`): índices e `CHECK` da `V57` conferidos por SQL no PostgreSQL da API
 
 ## 3. PR 3 — Schema do contrato
 
@@ -86,7 +86,7 @@
 - [x] 3.7 Acrescentar `contract_item` e `contract` ao `clean.sql` antes de `schedule_slot`/`schedule` e de `client_driver`/`dependent`
 - [x] 3.8 **Aplicar a `V58` num PostgreSQL descartável e provar** o único `ACTIVE` por vínculo (segundo `ACTIVE` recusado; `ENDED` + `ACTIVE` aceito; `ACTIVE` soft-deletado + novo `ACTIVE` aceito), os `CHECK`s e a agenda única por item (R1). O `contract_active_ends_on_idx` só se confirma com volume de dados (fase 8)
 - [x] 3.9 `make lint` + `./mvnw verify -B`
-- [x] 3.10 QA da regra 55 (`scripts/qa/contract-core/qa.sh`, resultado no `qa.md`): índices e `CHECK`s da `V58` conferidos por SQL no PostgreSQL da API
+- [x] 3.10 QA da regra 55 (resultado no `qa.md`): índices e `CHECK`s da `V58` conferidos por SQL no PostgreSQL da API
 
 ## 4. PR 4 — Policies puras
 
@@ -105,7 +105,7 @@
 - [x] 4.9 Criar `schedule.dto.ScheduleSlotRequestDTO` (`weekday`, `leg`, `shift` obrigatórios; `windowStart` obrigatório; `windowEnd` opcional) — compartilhado pelo contrato e pelo aluno não vinculado
 - [x] 4.10 Implementar `schedule.service.ScheduleSlotPolicy` sobre `List<ScheduleSlotRequestDTO>`, devolvendo `Optional<ScheduleSlotViolation>`, enum só com os valores; o `ScheduleService` resolve a chave (as chaves entram na tarefa 5.7)
 - [x] 4.11 `make lint` + `./mvnw verify -B`
-- [x] 4.12 QA da regra 55 (`scripts/qa/contract-core/qa.sh`, resultado no `qa.md`): sem superfície nova; o script das fases 1 a 3 roda nesta branch
+- [x] 4.12 QA da regra 55 (resultado no `qa.md`): sem superfície nova; o QA das fases 1 a 3 roda nesta branch
 
 ## 5. PR 5 — Serviço do contrato, permissões e acesso das partes
 
@@ -144,7 +144,7 @@
 - [x] 5.10 Criar `schedule.dto.ScheduleSlotResponseDTO` e `schedule.mapper.ScheduleMapper` — compartilhados pelas duas superfícies HTTP (PR 6 e PR 8). O mapper devolve os slots ordenados por dia (`DayOfWeek`) e trecho (`OUTBOUND` antes de `RETURN`), com teste: o banco não ordena o `weekday`, que é texto (tarefa 2.2)
 - [x] 5.11 Criar `ContractResponseDTO`, `ContractItemResponseDTO` e `ContractMapper` (slots pelo `ScheduleMapper` da tarefa 5.10) (nunca devolver model — regra 12)
 - [x] 5.12 `make lint` + `./mvnw verify -B`
-- [x] 5.13 QA da regra 55 (`scripts/qa/contract-core/qa.sh`, resultado no `qa.md`): as seis permissões no token real do admin, nenhum outro bundle com elas e a `V59` reaplicada num bundle sem elas
+- [x] 5.13 QA da regra 55 (resultado no `qa.md`): as seis permissões no token real do admin, nenhum outro bundle com elas e a `V59` reaplicada num bundle sem elas
 
 ## 6. PR 6 — HTTP do contrato
 
@@ -159,7 +159,7 @@
 - [x] 6.5 Criar `contract.controller.ContractController` em `/api/contracts` (`POST`, `GET` paginado, `GET /{token}`, `PATCH /{token}`, `DELETE /{token}`, `POST /{token}/restore`) e `contract.controller.ClientDriverContractController` em `GET /api/client-drivers/{token}/contracts`, com as autorizações do D12
 - [x] 6.6 Confirmar no `SecurityConfig` que nenhuma rota nova fica pública por omissão (regras 20 e 21)
 - [x] 6.7 `make lint` + `./mvnw verify -B`
-- [x] 6.8 QA da regra 55 (`scripts/qa/contract-core/qa.sh`, resultado no `qa.md`): contrato com caminho feliz e mau uso para admin, partes e terceiros: limites, colisões de horário, transições, remoção, restauração e escritas concorrentes no mesmo vínculo
+- [x] 6.8 QA da regra 55 (resultado no `qa.md`): contrato com caminho feliz e mau uso para admin, partes e terceiros: limites, colisões de horário, transições, remoção, restauração e escritas concorrentes no mesmo vínculo
 
 ## 7. PR 7 — Vínculo com status derivado e saneamento
 
@@ -179,7 +179,7 @@
 - [x] 7.10 Aplicar a `V60` num PostgreSQL descartável com um vínculo `ACTIVE` sem contrato e conferir que vira `PENDING`
 - [x] 7.11 **Registrar na descrição do PR** o efeito aceito (aviso no topo, R2): depois da `V60`, a avaliação de motorista fica bloqueada até o admin cadastrar o contrato de cada par
 - [x] 7.12 `make lint` + `./mvnw verify -B`
-- [x] 7.13 QA da regra 55 (`scripts/qa/contract-core/qa.sh`, resultado no `qa.md`): `status` ignorado no `POST`, `PATCH` 405 para todos, `update_client_driver` fora dos bundles e do token, avaliação bloqueada sem contrato e a `V60` reaplicada
+- [x] 7.13 QA da regra 55 (resultado no `qa.md`): `status` ignorado no `POST`, `PATCH` 405 para todos, `update_client_driver` fora dos bundles e do token, avaliação bloqueada sem contrato e a `V60` reaplicada
 
 ## 8. PR 8 — Aluno não vinculado: serviço e HTTP
 
@@ -198,7 +198,7 @@
 - [x] 8.9 **Teste nomeado do PATCH parcial** (regra 16): só `notes` → nome, escola, turno, endereço e agenda inalterados
 - [x] 8.10 Criar `unlinkedpassenger.controller.UnlinkedPassengerController` com `@PreAuthorize("isAuthenticated()")`, no padrão do `DriverServiceAreaController`
 - [x] 8.11 `make lint` + `./mvnw verify -B`
-- [x] 8.12 QA da regra 55 (`scripts/qa/contract-core/qa.sh`, resultado no `qa.md`): aluno não vinculado com caminho feliz e mau uso: dono, outro motorista, cliente e admin, validações, `PATCH` de um campo, troca de agenda e soft delete
+- [x] 8.12 QA da regra 55 (resultado no `qa.md`): aluno não vinculado com caminho feliz e mau uso: dono, outro motorista, cliente e admin, validações, `PATCH` de um campo, troca de agenda e soft delete
 
 ## 9. PR 9 — Passageiros da rota
 
@@ -212,4 +212,4 @@
 - [x] 9.4 Criar `routepassenger.enums.PassengerSource` (`CONTRACT_ITEM`, `UNLINKED_PASSENGER`) e `routepassenger.dto.RoutePassengerDTO`
 - [x] 9.5 Implementar `routepassenger.service.RoutePassengerQueryService.findPassengers(driver, serviceDate, OperationShift)`, ordenando por `window_start` (Q2)
 - [x] 9.6 `make lint` + `./mvnw verify -B`
-- [x] 9.7 QA da regra 55 (`scripts/qa/contract-core/qa.sh`, resultado no `qa.md`): sem endpoint (o spec proíbe); o script completo roda nesta branch
+- [x] 9.7 QA da regra 55 (resultado no `qa.md`): sem endpoint (o spec proíbe); o QA completo roda nesta branch

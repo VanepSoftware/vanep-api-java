@@ -26,12 +26,7 @@ SERVER_PORT=8089 SPRING_PROFILES_ACTIVE=local \
   java -jar target/vanep-0.0.1-SNAPSHOT.jar
 ```
 
-3. Rodar o script de QA:
-
-```bash
-BASE_URL=http://localhost:8089 QA_DB_CONTAINER=vanep-qa-van87-pg \
-  ./scripts/qa/caller-uid-identity/qa.sh
-```
+3. Rodar os cenários abaixo com `curl` e `jq` contra `http://localhost:8089`: tokens pelo grant de senha do mobile, links de confirmação lidos na API do Mailpit (`http://localhost:8025`) e conferências no banco com `docker exec vanep-qa-van87-pg psql -U vanep -d vanep`.
 
 4. Derrubar a API e remover o container descartável (`docker rm -f vanep-qa-van87-pg`).
 

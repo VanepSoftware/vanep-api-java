@@ -42,7 +42,7 @@
 - [x] 1.9 Van sem a foto de documento: sai o `photoDocument` do `VehicleModel`, do `VehicleRepository` (`join fetch`), do `VehiclePhotoService`, do `VehicleMapper`, do `VehicleResponseDTO` e as duas rotas do `VehicleController`; `MediaSlot.VEHICLE_PHOTO_DOCUMENT` sai e `VEHICLE_DOCUMENT_FILE` entra. Testes 1.4 verdes
 - [x] 1.9a Onboarding lendo os documentos da van na `vehicle_document`, **com o mesmo conjunto exigido de hoje** (motorista: `MUNICIPAL_AUTHORIZATION`; pelo menos uma van ativa: `CRLV` e `VEHICLE_INSPECTION`), e o `DriverOnboardingDocumentsStepDTO` com `missingDriverTypes` e `vehicles` (por van ativa: `vehicleToken`, `plate`, `missingTypes`, documentos enviados); a mensagem do `submitOnboarding` lista os tipos do motorista e os de cada van com a placa. Testes do onboarding (`DriverOnboardingServiceTest`, `DriverOnboardingControllerTest`) adaptados e verdes
 - [x] 1.10 `make lint` + `./mvnw verify -B`
-- [x] 1.11 QA da regra 55 (`scripts/qa/driver-credentials-review/qa.sh`, resultado no `qa.md`): montar por SQL, antes da `V72`, `CRLV`, `VEHICLE_INSPECTION`, `PROFILE_PHOTO`, `VEHICLE_PHOTO`, `RESIDENCE_PROOF` e `OTHER` no `driver_document`, documentos da pessoa e uma van com foto de documento; aplicar a `V72` e conferir que os tipos errados foram removidos sem virar documento da van, que os da pessoa ficaram e que a coluna da foto saiu; os `CHECK`s recusam tipo da van no `driver_document`, tipo da pessoa na `vehicle_document`, autorização da van ou municipal aprovada sem número e documento da van aprovado sem validade, e aceitam os mesmos envios `PENDING` sem dados; uma `MUNICIPAL_AUTHORIZATION` aprovada sem número, montada antes, volta a `PENDING`; as permissões novas estão no bundle `ADMIN` e em nenhum outro
+- [x] 1.11 QA da regra 55 (resultado no `qa.md`): montar por SQL, antes da `V72`, `CRLV`, `VEHICLE_INSPECTION`, `PROFILE_PHOTO`, `VEHICLE_PHOTO`, `RESIDENCE_PROOF` e `OTHER` no `driver_document`, documentos da pessoa e uma van com foto de documento; aplicar a `V72` e conferir que os tipos errados foram removidos sem virar documento da van, que os da pessoa ficaram e que a coluna da foto saiu; os `CHECK`s recusam tipo da van no `driver_document`, tipo da pessoa na `vehicle_document`, autorização da van ou municipal aprovada sem número e documento da van aprovado sem validade, e aceitam os mesmos envios `PENDING` sem dados; uma `MUNICIPAL_AUTHORIZATION` aprovada sem número, montada antes, volta a `PENDING`; as permissões novas estão no bundle `ADMIN` e em nenhum outro
 
 ## 2. PR 2 — Revisão e rotas dos documentos
 
@@ -168,8 +168,8 @@
   - cada 409 do 5.4;
   - os cabeçalhos de cache com e sem `v` numa rota de foto e numa de documento;
   - a `V76` sobre dados montados antes: dois `PENDING` do mesmo dono e tipo (o mais novo fica, o outro é substituído), uma recusa sem código (vira `OTHER`), os três índices de um pendente e as `CHECK`s de código na recusa;
-  - as datas do D21 na aprovação dos dois documentos: ontem → `past`; o último dia do limite → 200; o dia seguinte → `too_far`; a certidão dez anos à frente → 200; uma aprovação fora do limite deixa o envio `PENDING`, sem os dados. As datas do script são relativas a hoje;
-  - regressão do QA dos PRs 1 a 4, com os fluxos dos PRs 2 e 3 nas regras do PR 5 (versão na decisão, código na recusa, renovação como envio novo); cada rodada termina sem envio pendente, para o script poder ser repetido
+  - as datas do D21 na aprovação dos dois documentos: ontem → `past`; o último dia do limite → 200; o dia seguinte → `too_far`; a certidão dez anos à frente → 200; uma aprovação fora do limite deixa o envio `PENDING`, sem os dados. As datas do QA são relativas a hoje;
+  - regressão do QA dos PRs 1 a 4, com os fluxos dos PRs 2 e 3 nas regras do PR 5 (versão na decisão, código na recusa, renovação como envio novo); cada rodada termina sem envio pendente, para o QA poder ser repetido
 
 ## 6. PR 6 — CNH revisada
 

@@ -774,7 +774,7 @@ Todas as branches têm o prefixo `VAN-86/`. A task desta change no Genwork é a 
 - Os PRs 4 a 7 são em série. Cada um usa o anterior: o schema, a decisão e a regra do envio, a CNH no mesmo formato e a policy sobre os três.
 - O 8 mexe só nos e-mails e no `reject`, e o 9 e o 10 só leem. Por isso o 8 nasce do 7 e pode ser revisado em paralelo com o 9 e o 10. O 9, o 10 e o 11 ficam em série porque os três mexem no `DriverComplianceController`. Quem entrar depois rebaseia.
 
-**Tamanho:** o teto é de cerca de 600 linhas produtivas e 10 arquivos novos por PR (regra 41). Testes, script e `qa.md` não contam no teto.
+**Tamanho:** o teto é de cerca de 600 linhas produtivas e 10 arquivos novos por PR (regra 41). Testes e `qa.md` não contam no teto.
 - O 5 (cerca de 440 linhas produtivas) e o 10 (cerca de 570) são os maiores.
 - Se o 5 passar do teto, o `MediaDiscardedEvent` e o `Cache-Control` saem para um PR entre o 4 e o 5.
 - O 11 tem cerca de 250 linhas produtivas e 4 arquivos novos.

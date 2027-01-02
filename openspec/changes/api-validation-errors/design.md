@@ -46,5 +46,5 @@ of scope.
 
 - Standalone advice tests cover ordering, nested paths, object errors, and interpolation.
 - Controller tests cover `JsonNullable`, dependent nesting, contracts, auth, and profile behavior.
-- A dedicated running-API script checks the global contract, nested path, profile/e-mail envelope,
+- A dedicated running-API QA run checks the global contract, nested path, profile/e-mail envelope,
   and auth envelope through real HTTP requests.

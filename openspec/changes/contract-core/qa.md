@@ -2,11 +2,11 @@
 
 Latest run: API built from `fix/van-94-strict-json-types`. Run date: 2026-11-02. Result: **269/269 passed**.
 
-The VAN-94 run verifies the global strict JSON type configuration and runs the whole script as a regression.
+The VAN-94 run verifies the global strict JSON type configuration and runs every scenario as a regression.
 
 ## How to run
 
-The script writes rows directly, flips seeded drivers and links, and re-applies migrations, so it must only point at a throwaway database seeded on an empty schema. It refuses to start unless the database holds only the seeded link and the two seeded dependents.
+The run writes rows directly, flips seeded drivers and links, and re-applies migrations, so it must only point at a throwaway database seeded on an empty schema. It refuses to start unless the database holds only the seeded link and the two seeded dependents.
 
 ```bash
 # 1. Throwaway Postgres (never the shared dev database)
@@ -20,14 +20,13 @@ SPRING_PROFILES_ACTIVE=local SERVER_PORT=8081 POSTGRES_PORT=5433 POSTGRES_USER=v
   POSTGRES_PASSWORD=vanep POSTGRES_DB=vanep VANEP_MAIL_ENABLED=false VANEP_SEED_ENABLED=true \
   VANEP_OAUTH_ISSUER= java -jar target/vanep-0.0.1-SNAPSHOT.jar
 
-# 3. The QA (needs curl, jq and docker), once the seed log shows both the cities and the trips
-QA_DB_CONTAINER=vanep-contract-qa-db BASE_URL=http://localhost:8081 scripts/qa/contract-core/qa.sh
+# 3. Run the scenarios below (needs curl, jq and docker), once the seed log shows both the cities and the trips
 
 # 4. Clean up
 docker stop vanep-contract-qa-db
 ```
 
-Tokens come from the mobile password grant (`urn:vanep:params:oauth:grant-type:password` on `/oauth2/token`) for the admin, the clients and the drivers, so every request carries the real `uid` and the real permission bundles from `role_permissions`. The script stops at the first mismatch with a non-zero exit.
+Tokens come from the mobile password grant (`urn:vanep:params:oauth:grant-type:password` on `/oauth2/token`) for the admin, the clients and the drivers, so every request carries the real `uid` and the real permission bundles from `role_permissions`. The run stops at the first mismatch with a non-zero exit.
 
 ## Startup and migration
 
@@ -396,12 +395,12 @@ Flyway applied `V56` to `V60` on an empty database at boot, after the `main` mig
 
 ## Behaviors worth knowing
 
-- **Re-applying a migration (S22, P3, M1) runs its SQL again through `psql`** against rows written by the script. The data migrations of this change are idempotent, which is what makes this a fair test of what they do to rows that already exist.
+- **Re-applying a migration (S22, P3, M1) runs its SQL again through `psql`** against rows written by the run. The data migrations of this change are idempotent, which is what makes this a fair test of what they do to rows that already exist.
 - **The schema checks (D, K) run each statement in a transaction that is rolled back**, on the same database the API migrated at boot, so they prove the indexes and `CHECK`s exactly as Flyway applied them and leave nothing behind (D12, K15).
-- **A Bean Validation failure is a 400 with the generic detail `Invalid request content.`**, as on every endpoint of the API (the dependent endpoint does the same). The key the spec names for those cases (`contract.due_day.invalid`, `contract.installments.invalid`, `contract.amount.invalid`) is resolved into the field error but not shown in the body. Errors raised by the services (422, 409 and the schedule 400s) carry the pt-BR message, and the script asserts it.
+- **A Bean Validation failure is a 400 with the generic detail `Invalid request content.`**, as on every endpoint of the API (the dependent endpoint does the same). The key the spec names for those cases (`contract.due_day.invalid`, `contract.installments.invalid`, `contract.amount.invalid`) is resolved into the field error but not shown in the body. Errors raised by the services (422, 409 and the schedule 400s) carry the pt-BR message, and the run asserts it.
 - **An unknown contract token is 403 for a party and 404 for the admin (C9, C10).** `@sec.isContractParty` runs before the service, so the API does not reveal whether a token exists to someone without `show_contract`.
 - **Concurrent writes on one link keep a single `ACTIVE` contract (Z1 to Z6).** The service checks first and the partial unique index decides the race; the request that loses gets the same `409 contract.active_conflict` as the sequential check. Before the fix in phase 5, one of six concurrent creates returned 500.
-- **The weekday-and-leg collision is enforced by the service only** (R5 in `design.md`). Two simultaneous creates for the same dependent on different links are not guarded by the database in this phase, and the script does not race them.
+- **The weekday-and-leg collision is enforced by the service only** (R5 in `design.md`). Two simultaneous creates for the same dependent on different links are not guarded by the database in this phase, and the run does not race them.
 - **Unknown and read-only fields in the create body are ignored (L5).** A contract always starts `ACTIVE`, and the pickup address always comes from the dependent.
 - **B13 is the accepted effect of R2:** with the link status derived from contracts, a client cannot rate a driver until the admin registers the contract of the pair.
 - **The admin also gets 403 on `/api/drivers/me/unlinked-passengers` (U10):** the caller must be a driver, and the token in the URL is resolved among the caller's own passengers (U5 to U8 are 404).

@@ -138,7 +138,7 @@ Sem o método, qualquer volta ao `sub` precisa ser escrita de propósito e apare
 
 ### D7. QA real (regra 55)
 
-O script `scripts/qa/caller-uid-identity/qa.sh` sobe a API num PostgreSQL descartável e usa `scripts/qa/lib.sh`:
+A QA roda contra a API num PostgreSQL descartável (como subir está no `qa.md`):
 
 1. Login por senha do motorista A (`old@…`) e guarda do access e do refresh token.
 2. `POST /api/user/me/email-change` para `new@…`, confirmação pelo link de verificação lido no Mailpit e conferência de que `users.email` mudou.

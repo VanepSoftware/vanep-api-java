@@ -1,21 +1,21 @@
 # QA — contract-generation (constitution rule 55)
 
-Run from `VAN-31/6-document-http`. Run date: 2026-11-30. Result: **195/195 passed** (**173/173** in `qa.sh`, **6/6** worker-off `PENDING` scenarios `W1`–`W6`, **12/12** `TEMPLATE_CHANGED` + admin retry + push + signing scenarios `F4`–`F14`, and **4/4** `STORAGE_FAILED` 3-attempt + recovery scenarios `F15`–`F18`), with separate API (`WORKER_ENABLED=false`) and Worker (`WORKER_ENABLED=true`) JVMs against throwaway PostgreSQL 17 (`vanep-van31-qa-db`), plus the PR 2 render check and regressions below.
+Run from `VAN-31/6-document-http`. Run date: 2026-11-30. Result: **195/195 passed** (**173/173** in the main run, **6/6** worker-off `PENDING` scenarios `W1`–`W6`, **12/12** `TEMPLATE_CHANGED` + admin retry + push + signing scenarios `F4`–`F14`, and **4/4** `STORAGE_FAILED` 3-attempt + recovery scenarios `F15`–`F18`), with separate API (`WORKER_ENABLED=false`) and Worker (`WORKER_ENABLED=true`) JVMs against throwaway PostgreSQL 17 (`vanep-van31-qa-db`), plus the PR 2 render check and regressions below.
 
 ## How to run
 
-The script writes rows (contracts, items, a second van), ends the seed's contract, renames a dependent, breaks credentials and accepts a proposal, so it only points at a throwaway database seeded on an empty schema. `QA_MEDIA_ROOT` must point at the API's `MEDIA_STORAGE_ROOT`, to compare the stored PDF with its recorded hash.
+The run writes rows (contracts, items, a second van), ends the seed's contract, renames a dependent, breaks credentials and accepts a proposal, so it only points at a throwaway database seeded on an empty schema. `QA_MEDIA_ROOT` must point at the API's `MEDIA_STORAGE_ROOT`, to compare the stored PDF with its recorded hash.
 
 ```bash
-# 1. Throwaway Postgres, seeded by the API of `main` (V86): seed on, Places pointed at
-#    scripts/qa/service-request-proposal/places-stub.py, mail and the expiry sweep off.
-# 2. Before this branch's migrations: an ended contract whose dependent is then removed
-scripts/qa/contract-generation/qa.sh prepare
-# 3. Restart on this branch (Flyway applies V87 over the seeded contracts) and run
-scripts/qa/contract-generation/qa.sh
+# 1. Throwaway Postgres, seeded by the API of `main` (V86): seed on, Places pointed at a local
+#    stub serving the fixtures under src/test/resources/fixtures/places, mail and the expiry sweep off.
+# 2. Before this branch's migrations: insert by SQL an ENDED contract of the seed's family whose
+#    item belongs to another dependent of that family, then remove that dependent logically.
+# 3. Restart on this branch (Flyway applies V87 over the seeded contracts) and run the scenarios
+#    below with curl, jq and psql.
 ```
 
-`BASE_URL` (default `http://localhost:8083`) and `QA_DB_CONTAINER` (default `vanep-van31-qa-db`) point the script at the API and the Postgres container. Tokens come from the mobile password grant on `/oauth2/token` for Ana and Bruno (clients), Fabio and Gustavo (drivers) and the admin.
+The API runs on `http://localhost:8083` against the Postgres container `vanep-van31-qa-db`. Tokens come from the mobile password grant on `/oauth2/token` for Ana and Bruno (clients), Fabio and Gustavo (drivers) and the admin.
 
 ## Regressions
 
@@ -23,10 +23,10 @@ Each one on a fresh copy of a database seeded by this branch.
 
 | QA | Result |
 |---|---|
-| `scripts/qa/contract-core/qa.sh` | 261/261 on PR 1, PR 5 and PR 6 (its SQL insert of an item now carries a snapshot; C1 and the setup guard count Fernanda's seeded contract) |
-| `scripts/qa/service-request-proposal/qa.sh` | 563/563 on PR 1, PR 4, PR 5 and PR 6 (T17 expects the removed dependent's item; V2 sends the `reasonCode` the reject requires since VAN-86; every accept sends the consent, Y25 expects the generated contract, and the admin cancels it so the later scenarios can edit Lucas) |
-| `scripts/qa/driver-students-family/qa.sh` | 70/70 on PR 1, PR 5 and PR 6 |
-| `scripts/qa/driver-credentials-review/qa.sh` | on PR 4 and PR 6: 307 passed up to the e-mail section, which was not run (it needs mail on and empties the local Mailpit inbox); `Z1x` needs the API in a zone whose date differs from São Paulo's (`TZ=UTC`, `QA_JVM_ZONE=UTC`) and `QA_MEDIA_ROOT` |
+| `contract-core` | 261/261 on PR 1, PR 5 and PR 6 (the SQL insert of an item now carries a snapshot; C1 and the setup guard count Fernanda's seeded contract) |
+| `service-request-proposal` | 563/563 on PR 1, PR 4, PR 5 and PR 6 (T17 expects the removed dependent's item; V2 sends the `reasonCode` the reject requires since VAN-86; every accept sends the consent, Y25 expects the generated contract, and the admin cancels it so the later scenarios can edit Lucas) |
+| `driver-students-family` | 70/70 on PR 1, PR 5 and PR 6 |
+| `driver-credentials-review` | on PR 4 and PR 6: 307 passed up to the e-mail section, which was not run (it needs mail on and empties the local Mailpit inbox); `Z1x` needs the API in a zone whose date differs from São Paulo's (`TZ=UTC`, `QA_JVM_ZONE=UTC`) and `QA_MEDIA_ROOT` |
 
 ## Results
 
@@ -197,7 +197,7 @@ Ana accepts Gustavo's current proposal for Lucas (the one PR 4 left SENT). Befor
 | G24 | no CONTRACT_CREATED for a generated contract | 0 | PASS |
 
 ### PR 5 — the seed's accepted proposal
-The seed now has a family of its own (Fernanda Dias and Pedro) with a proposal from Helena accepted through `ProposalService.accept`, so no older QA script meets a contract in progress.
+The seed now has a family of its own (Fernanda Dias and Pedro) with a proposal from Helena accepted through `ProposalService.accept`, so no older QA run meets a contract in progress.
 
 | id | scenario | expected | result |
 |---|---|---|---|
@@ -276,7 +276,7 @@ Gustavo (seed) sends a new version of the proposal to Ana while one credential a
 
 ### PR 2 — the PDF renders from the jar in a clean container
 
-`scripts/qa/contract-generation/render-check.sh target/vanep-0.0.1-SNAPSHOT.jar` runs `RenderCheck.java` with the classes of the built jar inside `eclipse-temurin:25-jdk-jammy`, after removing every system font (`/usr/share/fonts`, `/usr/local/share/fonts`, `/etc/fonts`), and renders a contract-like HTML of 18 clauses.
+A small renderer program runs with the classes of the built jar inside `eclipse-temurin:25-jdk-jammy`, after removing every system font (`/usr/share/fonts`, `/usr/local/share/fonts`, `/etc/fonts`), and renders a contract-like HTML of 18 clauses.
 
 | id | scenario | expected | observed | result |
 |---|---|---|---|---|

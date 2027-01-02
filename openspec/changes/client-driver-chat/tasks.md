@@ -76,7 +76,7 @@ Teto por PR: ~600 linhas produtivas e 10 arquivos novos (regra 41).
 - [x] 3.8 `ConversationMessagePublisher` com `@TransactionalEventListener(phase = AFTER_COMMIT)`
 - [x] 3.9 Verificar se o `RateLimitingFilter` atinge `/api/ws` e o envio de mensagens, e se os limites aceitam uma conversa normal (risco do design). Resultado: ele só limita POSTs de autenticação; o chat não é afetado
 - [x] 3.10 Smoke: virou o `ConversationRealtimeIntegrationTest`, com sessões STOMP reais em porta aleatória e JWT assinado pelo `JWKSource` da aplicação. O motorista recebe ao vivo o que o cliente envia por REST, o intruso e outros destinos são recusados, o handshake sem token dá 401 e mensagem com rollback não é publicada
-- [x] 3.11 **QA manual da spec inteira (regra 55, adicionada nesta fase):** API da branch contra um Postgres descartável, tokens reais pelo grant do mobile, caminho feliz e mau uso em REST e WebSocket. Script em `scripts/qa/client-driver-chat/`, resultado em `qa.md`: 59/59
+- [x] 3.11 **QA manual da spec inteira (regra 55, adicionada nesta fase):** API da branch contra um Postgres descartável, tokens reais pelo grant do mobile, caminho feliz e mau uso em REST e WebSocket. Resultado em `qa.md`: 59/59
 - [x] 3.12 `make lint` + `./mvnw verify`. Abrir PR em pt-BR, `--base feat/161-chat-http`, `Refs #161`
 
 ## 4. Phase B4 — texto cifrado no banco (PR B4)
@@ -92,7 +92,7 @@ Teto por PR: ~600 linhas produtivas e 10 arquivos novos (regra 41).
 - [x] 4.5 Migration `V54__conversation_message_body_as_text.sql`: `body` → `text`
 - [x] 4.6 `ConversationMessageCipher` (AES-256-GCM, IV de 96 bits, formato `v1:`) e `ConversationMessageBodyConverter` no campo `body`
 - [x] 4.7 Chave `vanep.chat.encryption-key` / `VANEP_CHAT_ENCRYPTION_KEY`: `application.properties`, valor de dev em `application-local.properties`, valor fixo em `application-test.properties`, placeholder em `.env.example`, geração no `make env`, checagem no `ProductionSecretsValidator`
-- [x] 4.8 QA manual (regra 55): `qa.sh` ganha a checagem do banco cifrado, rodar a spec inteira de novo e anotar no `qa.md` (incluindo subir sem chave). Resultado: 68/68 em cinco rodadas seguidas
+- [x] 4.8 QA manual (regra 55): o QA ganha a checagem do banco cifrado, rodar a spec inteira de novo e anotar no `qa.md` (incluindo subir sem chave). Resultado: 68/68 em cinco rodadas seguidas
 - [x] 4.9 `make lint` + `./mvnw verify`. Abrir PR em pt-BR, `--base feat/161-chat-realtime`, `Refs #161`
 
 ## 5. Phase B5 — o cliente lista as próprias conversas (PR B5)
@@ -104,6 +104,6 @@ Teto por PR: ~600 linhas produtivas e 10 arquivos novos (regra 41).
 - [x] 5.2 Testes: repository (`findByClientIdMostRecentFirst`), service (`listMyConversations` para motorista, cliente, perfil ausente e admin) e controller (cliente vê só as dele, mais recente primeiro; sem permissão de listagem dá 403)
 - [x] 5.3 Migration `V55__client_lists_own_conversations.sql`: `list_client_conversations` nos bundles `CLIENT` e `ADMIN`, idempotente
 - [x] 5.4 `PermissionEnum.LIST_CLIENT_CONVERSATIONS`, `DataSeeder` (bundle `CLIENT`), `findByClientIdMostRecentFirst`, `listMyConversations` e `/me` com `hasAnyAuthority`
-- [x] 5.5 QA manual (regra 55): `qa.sh` cobre a lista do cliente; rodar a spec inteira. Resultado: 69/69 em três rodadas seguidas
+- [x] 5.5 QA manual (regra 55): o QA cobre a lista do cliente; rodar a spec inteira. Resultado: 69/69 em três rodadas seguidas
 - [x] 5.6 `make lint` + `./mvnw verify`. Abrir PR em pt-BR, `--base feat/161-chat-encryption`, `Refs #161`
 

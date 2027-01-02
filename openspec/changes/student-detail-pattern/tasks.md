@@ -55,7 +55,7 @@
 ## 5. Fechamento
 
 - [x] 5.1 `make lint` + `make audit-n-plus-one-suite` + suíte completa (`./mvnw verify`)
-- [x] 5.2 QA da regra 55, registrado no `qa.md` e em `scripts/qa/student-detail-pattern/`:
+- [x] 5.2 QA da regra 55, registrado no `qa.md`:
     - **pedido do motorista:** escola com e sem endereço; a visão do responsável não muda;
     - **contrato:** consultado pelas duas partes e pelo admin; tolerância alterada pelo motorista aparece na consulta seguinte; terceiro sem vínculo continua 403;
     - **proposta:** vista pelo responsável e pelo motorista, com dois irmãos de escolas diferentes; dependente sem endereço; outro motorista e outro responsável continuam barrados.
